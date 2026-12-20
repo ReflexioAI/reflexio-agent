@@ -1350,10 +1350,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     document.addEventListener("interface-language-change", renderVault);
     let folderScope;
-    const vaultAutomation = {files: "vaultFiles", auto_capture: "vaultCapture", auto_update: "vaultUpdate", semantic: "vaultSemantic"};
+    const vaultAutomation = {topics: "vaultTopics", files: "vaultFiles", auto_capture: "vaultCapture", auto_update: "vaultUpdate", semantic: "vaultSemantic"};
     function renderVaultAutomation(result) {
       folderScope = result.scope;
       document.dispatchEvent(new CustomEvent("folder-access", {detail:result}));
+      el("#vaultCapture").closest(".settings-row").hidden = result.topics === true;
       for (const [setting, control] of Object.entries(vaultAutomation)) {
         el("#" + control).checked = result[setting] === true;
       }
@@ -1371,6 +1372,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           if (folderScope !== scope) return;
           if (setting === "files") document.dispatchEvent(new CustomEvent("folder-access", {detail:result}));
           toggle.checked = result[setting] === true;
+          if (setting === "topics") el("#vaultCapture").closest(".settings-row").hidden = toggle.checked;
         } catch (error) {
           if (folderScope !== scope) return;
           toggle.checked = !enabled;

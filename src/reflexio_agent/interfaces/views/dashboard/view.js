@@ -1,7 +1,7 @@
 /* global bindRefresh, localize, showMessagePopup */
 /* exported createDashboard */
 // The dashboard: an overview of recent activity, and one filterable table per kind of saved data.
-function createDashboard({ api, post, confirmAction, openSession, sessionOptions, sessionsChanged, sessionsDeleted }) {
+function createDashboard({ api, post, openNote, confirmAction, openSession, sessionOptions, sessionsChanged, sessionsDeleted }) {
   const el = selector => document.querySelector(selector);
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
@@ -413,9 +413,21 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
     el("#drawerClose").focus();
     try {
       if (sessions) {
-        const response = await api("/" + row.id);
+        const response = await api("/" + row.id, {headers: {"X-Reflexio-Render":"markdown"}});
         if (!response.ok) throw Error();
-        content.replaceChildren(transcript(await response.json()));
+        const events = await response.json();
+        const topics = events.find(e => e.kind === "topic_notes")?.data;
+        content.replaceChildren(transcript(events.filter(e => e.kind !== "topic_notes")));
+        if (openNote) {
+          const links = [...(topics?.links || [])];
+          const legacy = "Reflexio Sessions/" + row.id + ".md";
+          if (response.headers?.get("X-Reflexio-Linked-Note") === "1") links.push(legacy);
+          for (const path of links) {
+            const link = node("button",path === legacy ? localize("View session note ↗") : path.split("/").pop().slice(0,-3));
+            link.onclick = () => { drawer.close(); void openNote(path,topics?.scope); };
+            content.prepend(link);
+          }
+        }
       } else {
         const query = new URLSearchParams({ kind: kind(), name: row.name, source: row.source });
         const response = await api("/dashboard?" + query);
@@ -705,9 +717,9 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
   return { open, refresh, close: () => drawer.open && dismiss() };
 }
 
-window.mountDashboard = function ({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, restoreWorkspace = showChat, showSessionOptions, toggleNavigation }) {
+window.mountDashboard = function ({ openNote, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, restoreWorkspace = showChat, showSessionOptions, toggleNavigation }) {
     const dashboard = createDashboard({
-      api, post,
+      api, post, openNote,
       confirmAction: showMessagePopup,
       openSession: sessionId => {
         showChat();

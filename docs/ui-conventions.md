@@ -101,3 +101,10 @@ Follow the [live testing guide](development.md#live-testing). Check the same
 task by pointer, touch and keyboard, at narrow and wide widths, in light and
 dark themes. Verify accessible names, focus, contrast, enlarged text, long
 translations and reduced motion. Exercise dismissal, failure and recovery.
+
+## Linked documents
+
+Open the same Notes editor from chat and Dashboard. Keep source chat and
+history accessible without replacing the draft. Show suggestions quietly
+near the composer. Let people inspect the destination, files and editable
+text before saving, dismiss a suggestion, and undo a safe update.

@@ -53,6 +53,7 @@ def send(
     title_worker=None,
     document=None,
     document_size=0,
+    document_bytes=None,
     capabilities: Capabilities = NO_CAPABILITIES,
 ):
     cmd, _, arg = text.partition(" ")
@@ -118,6 +119,7 @@ def send(
             title_worker=title_worker,
             document=document,
             document_size=document_size,
+            document_bytes=document_bytes,
             capabilities=capabilities,
         )
 

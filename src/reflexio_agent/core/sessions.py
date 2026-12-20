@@ -180,6 +180,22 @@ class Session:
                 continue
         return None
 
+    def original_document(self, metadata):
+        name = metadata.get("original", "")
+        path = Path(name)
+        if not name:
+            return None
+        if (
+            path.name != name
+            or path.suffix not in {".pdf", ".docx"}
+            or UUID(path.stem).hex != path.stem
+        ):
+            raise ValueError("Invalid document.")
+        file = self.path / "artifacts" / name
+        if file.is_symlink() or not file.is_file():
+            return None
+        return file
+
     def retry_document(self, event_id):
         rows = self.events()
         target = next((row for row in rows if row["id"] == event_id), None)
@@ -246,6 +262,10 @@ class Session:
                         if event["run"] == run:
                             break
                         data = event["data"]
+                        if event["kind"] == "document_attachment":
+                            original = self.original_document(data)
+                            if original:
+                                shutil.copyfile(original, files / original.name)
                         if event["kind"] in {"attachment", "tool_result"} and isinstance(
                             data, dict
                         ):

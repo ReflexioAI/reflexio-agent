@@ -40,7 +40,7 @@ from reflexio_agent.configuration.setup import (
 )
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
-from reflexio_agent.core import session_notes
+from reflexio_agent.core import session_notes, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities, Steering
 from reflexio_agent.core.documents import (
@@ -147,6 +147,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "active?": bool,
     },
     "/notes": {
+        "session?": str,
         "sources?": dict,
         "op": str,
         "scope?": str,
@@ -940,6 +941,10 @@ def serve(
                         if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
                                 linked_note = session_notes.linked_note(s, selected) is not None
+                            with suppress(OSError, ValueError):
+                                topics = topic_notes.status(s, selected)
+                                if topics["pending"] or topics["links"]:
+                                    rows.append({"kind": "topic_notes", "data": topics})
                         return self.reply(
                             200, rows, working=working, unlocking=unlocking, linked_note=linked_note
                         )
@@ -1066,7 +1071,7 @@ def serve(
                     folder = workspace_files.configure(
                         args.get("scope"), args.get("enabled") is True
                     )
-                elif args["action"] in {"auto_capture", "auto_update", "semantic"}:
+                elif args["action"] in {"auto_capture", "auto_update", "semantic", "topics"}:
                     vault.set_automation(args["action"], args["enabled"])
                     folder = vault.selected()
                 else:
@@ -1094,6 +1099,7 @@ def serve(
                     "scope": scope,
                     "files": workspace_files.enabled(scope),
                     "auto_capture": vault.auto_capture(folder),
+                    "topics": vault.automation_enabled("topics", folder),
                     "semantic": vault.automation_enabled("semantic", folder),
                     "auto_update": vault.automation_enabled("auto_update", folder),
                 },
@@ -1175,6 +1181,9 @@ def serve(
         def chat_input(self, session, args, document_size):
             if self.path == "/retry":
                 attachment = session.retry_document(args["reply"])
+                original = session.original_document(attachment)
+                if original:
+                    args["document_data"] = base64.b64encode(original.read_bytes()).decode()
                 branch, text, image = session.retry_branch(args["reply"])
                 return (
                     branch,
@@ -1501,6 +1510,9 @@ def serve(
                         title_worker=title_worker,
                         document=document,
                         document_size=document_size,
+                        document_bytes=base64.b64decode(args["document_data"])
+                        if document_size and "document_data" in args
+                        else None,
                         capabilities=capabilities,
                     )
                 except Exception as exc:

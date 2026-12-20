@@ -1031,6 +1031,22 @@ def test_device_presence_requires_authentication_and_returns_brief_details(host)
     }
 
 
+def test_rejected_documents_do_not_create_chats_or_save_originals(host, tmp_path):
+    before = host.get("/sessions").json()
+    for name, message in [
+        ("../report.pdf", "valid filename"),
+        ("report.exe", "PDF or Word"),
+    ]:
+        response = host.post(
+            "/send", json={"text": "Save", "document": name, "document_data": "YQ=="}
+        )
+        assert response.status_code == 400
+        assert message in response.json()["error"]
+    assert host.get("/sessions").json() == before
+    assert not list(tmp_path.rglob("*.pdf"))
+    assert not list(tmp_path.rglob("*.exe"))
+
+
 def test_file_import_limits_only_exempt_the_attachment(host):
     scope = host.post("/vault", json={"action": "create"}).json()["scope"]
     assert host.post("/vault", json={"action": "files", "enabled": True, "scope": scope}).is_success

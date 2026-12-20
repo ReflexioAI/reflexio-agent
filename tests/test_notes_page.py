@@ -133,7 +133,7 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     q("#noteSource").click()
     expect(q("article")).to_contain_text("Meeting details")
     q("#sessionNoteLink").click()
-    expect(q("#sessionNoteBody")).to_contain_text("New agenda")
+    expect(q("#noteReader")).to_contain_text("New agenda")
 
 
 @pytest.mark.e2e

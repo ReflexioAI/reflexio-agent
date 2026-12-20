@@ -115,6 +115,40 @@ Under **Settings → Notes**, automatic capture lets the provider review useful
 attachments after completed turns. Automatic updates also send the linked note
 and new turns. Updates append to preserve edits. Kimi Code skips both.
 
+### Suggest lasting notes
+
+Enable **Settings → Notes → Suggest lasting notes** on the host to review
+recent completed conversations, including text-only chats. This replaces
+attachment-only capture while enabled. Every five minutes the reviewer
+checks the last hour. It can send up to eight turns, two attachments,
+excerpts from six candidate notes, recent dismissed titles and category
+counts to your provider. Leave it off to keep using manual saves.
+
+Choose **Review note** below the message box. Check the destination and
+files, edit the proposal, then create, append or dismiss. Each chat holds
+one pending proposal at a time. Related chats can contribute to the same
+document. Review, dismissal and Undo stay available in chat if you remove
+the optional Notes page. Proposals, history and saved documents survive
+removal. Restore the page with `/interface restore notes` to reopen the editor.
+New documents live in `Topics/`. The reviewer skips one-time
+questions when it finds no future value. Use **Save to Notes** to keep
+a reply yourself.
+
+With **Keep session notes up to date** on, the reviewer may append clear,
+non-sensitive additions to an unchanged topic already accepted in this
+chat. Cross-chat matches, files and changed notes require review.
+**Note history** lists recent changes for this chat. Undo requires the
+saved revision. Earlier file versions are also in `.trash/`. Keep linked
+files at their original paths. Deleting a chat removes its source history
+and feedback while leaving saved notes and files in the vault.
+
+The web composer stores new PDF and Word originals with the conversation.
+When included in a proposal, saved files and images use content-based names
+in a sibling `attachments/` folder. Open a document link for a text preview.
+External videos stay links. Undo leaves attachment files in place because
+other notes may use them. Back up the whole folder.
+
+
 ## Files
 
 **Settings → Notes → Show documents and media in Files** expands access to

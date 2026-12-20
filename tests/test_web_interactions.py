@@ -3360,6 +3360,19 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(current).to_have_text(str(default))
     expect(manage).to_be_focused()
     assert default.is_dir()
+    topics = page.locator("#vaultTopics")
+    updates = page.locator("#vaultUpdate")
+    delayed = []
+    chat_page.route("**/vault", lambda route: delayed.append(route), times=1)
+    with chat_page.expect_request("**/vault"):
+        topics.check()
+    with chat_page.expect_response("**/vault"):
+        updates.check()
+    delayed[0].fulfill(json={"topics": True, "auto_update": False})
+    expect(topics).to_be_enabled()
+    expect(updates).to_be_checked()
+    updates.uncheck()
+    topics.uncheck()
     auto_capture = page.get_by_role("switch", name="Save notes for useful attachments")
     expect(auto_capture).not_to_be_checked()
     expect(page.locator("#vaultCaptureStatus")).to_have_css("display", "block")
@@ -3559,7 +3572,7 @@ def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
     expect(draft).to_have_value("")
 
 
-def test_session_note_link_opens_dashboard_and_returns_to_source(chat_page, tmp_path, monkeypatch):
+def test_session_note_link_opens_notes_and_returns_to_source(chat_page, tmp_path, monkeypatch):
     from reflexio_agent.tools import vault
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -3576,23 +3589,17 @@ def test_session_note_link_opens_dashboard_and_returns_to_source(chat_page, tmp_
     message.fill("/summarize")
     message.press("Enter")
     expect(link).to_be_visible()
+    message.fill("Keep this")
     link.click()
-    expect(page.get_by_role("heading", name="Session note", exact=True)).to_be_focused()
-    expect(page.locator("#sessionNoteBody")).to_contain_text("Conversation summary")
-    page.locator('#dashboardSidebar [data-collection="overview"]').click()
-    expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
-    expect(page.locator("#sessionNotePage")).to_be_hidden()
-    page.locator("#dashboardBack").click()
-    link.click()
-    expect(page.locator("#sessionNoteBody")).to_contain_text("Conversation summary")
-    source = page.get_by_role("button", name="Open source chat")
-    source.click()
+    expect(page.locator("#noteReader")).to_contain_text("Conversation summary")
+    expect(page.locator("#notesPage")).to_be_visible()
+    expect(page.locator("#dashboardSidebar")).to_be_hidden()
+    page.locator("#noteMore").click()
+    page.locator("#noteSource").click()
     expect(link).to_be_focused()
+    expect(message).to_have_value("Keep this")
     expect(page.get_by_role("region", name="Your message")).to_contain_text("bicycle workshop")
-    page.route("**/session-note?*", lambda route: route.fulfill(status=404), times=1)
-    link.click()
-    expect(page.get_by_text("Could not load the session note.")).to_be_visible()
-    page.locator("#dashboardBack").click()
+    message.fill("")
     page.locator("#newChat").click()
     expect(link).to_be_hidden()
 

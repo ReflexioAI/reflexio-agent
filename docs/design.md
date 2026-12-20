@@ -114,3 +114,21 @@ These are conditions to test whenever an implementation changes.
 
 See [learning and recovery](learning.md), [profile storage](configuration.md#profile-storage)
 and [contributing](development.md).
+
+## Sessions and durable knowledge
+
+Conversations are temporary working spaces. Notes are durable, user-owned
+knowledge. Selectively turn valuable information into organized documents,
+preserve sources and respect the user's edits. A topic can span chats and a
+chat can contribute to several topics. Most conversations need no note.
+Keep chat history searchable until the user deletes it.
+
+1. Open linked documents in the shared Notes editor. Preserve the draft.
+2. Ask whether losing the information would matter. Consider longevity,
+   reuse, accumulation, importance and the benefit of organizing it.
+3. Adapt the structure to the evidence. Keep original URLs and distinguish
+   decisions, hypotheses, outstanding questions and confirmed facts.
+4. Search for the same project across chats. Review ambiguous matches.
+5. Give saved attachments their own lifetime in the vault.
+6. Keep source navigation, protect edits with revisions and offer Undo.
+7. Use local decisions to improve subsequent suggestions within that vault.
