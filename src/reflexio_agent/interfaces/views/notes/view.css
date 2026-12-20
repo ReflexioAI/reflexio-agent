@@ -134,7 +134,7 @@
 #fileViews [aria-pressed=true] { background:var(--card); color:var(--ink); box-shadow:0 1px 4px #0002; font-weight:550; }
 #notesPage.file-overview { --layout-width:var(--overview-width); }
 #notesPage.file-overview :is(#noteEditor,#noteLibrary) { display:none; }
-#fileShelf :is(input,select,button) { font-size:.9rem; padding:8px; max-width:100%; min-width:0; }
+#fileShelf :is(input,select,button) { font-size:.9rem; padding-block:8px; max-width:100%; min-width:0; }
 #fileQuery { flex:1 1 140px; }
 #fileShelf select { width:auto; max-width:25%; }
 #fileShelf #fileAdd { background:var(--ink); color:var(--page); }

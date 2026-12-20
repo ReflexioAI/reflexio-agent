@@ -332,7 +332,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         const secondary = [...bar.children].filter(b => !b.classList.contains("primary") &&
           !(t.timer && b.textContent === localize("Stop timer")));
         const more = node("details", "");
-        more.className = "task-more";
+        more.className = "task-secondary";
         more.append(node("summary", localize("More")));
         actions(more, ...secondary);
         bar.append(more);

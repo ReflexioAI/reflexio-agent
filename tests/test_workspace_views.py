@@ -112,6 +112,22 @@ def test_reminder_delivery_and_limits(folder):
     ] == ["Tea"]
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("on_time", [True, False])
+def test_matching_deadline_deduplicates_only_delivered_reminders(folder, on_time):
+    now = datetime(2031, 3, 2, 9, 30)
+    tasks.sidebar(
+        "create", "Check in", fields={"due": "2031-03-02", "time": "09:30", "reminder": "09:30"}
+    )
+    notifications.handle({"action": "save", "changes": {"brief": False}}, True)
+    if on_time:
+        notifications.tick(now, True)
+    notifications.tick(now + timedelta(days=1), True)
+    (alert,) = notifications.handle({"action": "read"}, True)["recent"]
+    assert alert["kind"] == ("reminder" if on_time else "check")
+    assert "Check in" in alert["body"]
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_today_across_layouts(chat_page, folder):

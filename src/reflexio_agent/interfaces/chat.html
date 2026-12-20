@@ -2714,7 +2714,12 @@
           download.onclick = async event => {
             event.preventDefault();
             try { await navigator.share({files:[copy]}); }
-            catch (e) { if (e.name !== "AbortError") download.onclick = null; }
+            catch (e) {
+              if (e.name !== "AbortError") {
+                download.textContent = localize("Download");
+                download.onclick = null;
+              }
+            }
           };
         }
         fileContent.replaceChildren(node("small", file.path), download);

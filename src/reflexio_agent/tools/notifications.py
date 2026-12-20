@@ -286,14 +286,13 @@ def daily(state, now, task_access):
         state["briefed"] = True
         group = tasks
     else:
+        # An assigned time is not delivery evidence. After a missed day the
+        # ordinary overdue check still needs to reach the user.
+        delivered = state.get("task_reminders", {})
         group = [
             item
             for item in due
-            if not (
-                prefs["reminders"]
-                and item.get("reminder") == item.get("time")
-                and item.get("reminder")
-            )
+            if delivered.get(item["id"]) != deadline(item)
             and previous.get(item["id"], "") not in (None, deadline(item))
         ]
     from reflexio_agent.tools.task_calendar import mirror

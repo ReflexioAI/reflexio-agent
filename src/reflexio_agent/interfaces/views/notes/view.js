@@ -414,7 +414,9 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     placeLibrary();
   }
   function fileAccess(enabled) {
-    views.hidden = !enabled;
+    // Device presence can arrive before the folder listing. Wait for its
+    // scope so the first view click cannot race the initial note selection.
+    views.hidden = !enabled || !scope;
     const label = localize(enabled ? "Files" : "Notes");
     open.lastChild.textContent = " " + label;
     title.textContent = label;
