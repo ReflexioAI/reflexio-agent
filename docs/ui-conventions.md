@@ -10,7 +10,10 @@ Center the shared content column in the space left after navigation.
 Keep related headings, controls, results and the chat composer aligned.
 Allow tables and code to scroll within their own bounds. On a phone,
 respect safe areas, large touch targets and the on-screen keyboard.
-Keep primary actions reachable with the keyboard open.
+Keep primary actions reachable with the keyboard open. In the iPhone app,
+keep the empty composer compact. While editing, give the draft the full width
+and put attachments on the left and recording and send controls on the right
+in a row below it.
 
 ## Navigation and focus
 
