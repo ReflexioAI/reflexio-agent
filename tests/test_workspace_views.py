@@ -205,7 +205,7 @@ def test_phone_workspace_tasks(chat_page, folder):
     q = chat_page.locator
     q("#sidebarToggle").click()
     q("#openTasks").click()
-    q("#taskKind").select_option("Goals")
+    chat_page.get_by_label("Task type", exact=True).select_option("Goals")
     q("#taskLayouts [data-layout=board]").click()
     q("#taskGroups .task-body").click()
     expect(q("#taskBack")).to_be_visible()
