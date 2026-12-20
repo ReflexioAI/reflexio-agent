@@ -236,13 +236,18 @@ final class ReflexioTests: XCTestCase {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let result = try await browser.callAsyncJavaScript("""
             document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            // Reproduce the shared chat button spacing around the zero-sized label.
+            document.head.insertAdjacentHTML('beforeend',
+                '<style>.compose-actions button { display:inline-flex; align-items:center; justify-content:center; gap:6px }</style>');
             document.body.innerHTML = `<main id="chat"><form>
                 <label class="phone-file"></label><button class="phone-action"></button>
-                <button id="dictate"></button><button id="stop">Stop</button>
+                <button id="dictate"></button><div class="compose-actions"><button id="stop">Stop</button></div>
                 <button type="submit"></button><div id="voiceBar" hidden>
                 <button id="discardRecording">×</button><button id="finishRecording">■</button>
                 </div></form></main>`;
             \(Connection.phoneLayout)
+            const stopButton = document.querySelector('#stop');
+            if (getComputedStyle(stopButton).columnGap !== '0px') return 'Stop square offset by label gap';
             const disc = selector => getComputedStyle(document.querySelector(selector)).backgroundImage;
             for (const theme of ['light', 'dark']) {
                 document.documentElement.style.colorScheme = theme;
