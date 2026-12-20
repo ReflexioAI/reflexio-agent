@@ -390,6 +390,18 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     page.locator("#searchResults .palette-row").filter(has_text="counter").first.click()
     result = saved.locator("output")
     expect(result).to_have_text("2")
+    # A damaged local preference must not lock the user out of a saved page.
+    close = page.locator("#savedPage").get_by_text("Close", exact=True)
+    close.click()
+    revision = pages.personal("counter", host=True)["revision"]
+    page.evaluate("key => localStorage.setItem(key, '{')", f"interface:counter:{revision}")
+    page.locator(".personal-link").click()
+    expect(result).to_have_text("0")
+    saved.locator("#step").click()
+    expect(result).to_have_text("1")
+    close.click()
+    page.locator(".personal-link").click()
+    expect(result).to_have_text("1")
     assert (
         saved.locator("body").evaluate("""() => {
         try { return !!parent.document } catch { return false }

@@ -288,7 +288,11 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
       }
       bar.append(button("Close", () => dialog.close()));
       if (preview?.state && preview.source === page.document) writeState(page, preview.state);
-      else page.state = JSON.parse(localStorage.getItem(stateKey(page)));
+      else {
+        // Device preferences are optional. A damaged entry must not hide the saved page.
+        try { page.state = JSON.parse(localStorage.getItem(stateKey(page))); }
+        catch { page.state = {}; }
+      }
       dialog.append(bar, frameFor(page.document, page.interactive, false, page));
       document.body.append(dialog);
       dialog.onclose = () => dialog.remove();
