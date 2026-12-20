@@ -251,6 +251,32 @@ Desktop and web chat can display visual answers composed directly by the model. 
 
 Static HTML and SVG illustrations open inline in completed replies. Choose **Back to code** to inspect or copy the source. If a document needs JavaScript, select **Preview** to run it in an isolated frame.
 
+### Keep a personal interface
+
+Try “Make an interactive study planner. Remember my preferred session length
+and let me choose when to load my tasks.” Try the controls in **Preview**.
+On the host, choose **Keep** and give the page a name such as `study-plan`.
+Find it in the sidebar, search for its name or type `/interface open study-plan`.
+The server keeps the page across restarts. A page can remember up to 8 KB of
+preferences per browser and revision. Private browsers and the iPhone app
+can forget these values when their web session ends.
+
+- **Share once** allows a requested list of task summaries, note paths or
+  file names. Check the task shown by Reflexio before confirming completion.
+  Tool and workflow requests open a draft. Review the attachment and send
+  the request to use the usual chat permissions.
+- **… → Improve** attaches the current HTML to a draft. Describe the change
+  and send it. Try the reply, then **Keep** under another name or confirm
+  **Replace**. A replacement starts with sharing off. You can also keep a
+  previous preview from chat under a new name.
+- **… → Share with workspace** makes that revision and its source available
+  to devices with workspace access. Avoid embedding private records in a page.
+  **Stop sharing** blocks further loads. It cannot recall copies already read.
+- **… → Remove** deletes the saved HTML and its grant. Chats, tasks, notes,
+  tools and learned preferences have independent lifetimes. An externally
+  edited page or one saved by `/interface save` opens with scripts off.
+  To enable interaction, choose **… → Preview**, review it and choose **Keep**.
+
 Use [learning and recovery](learning.md#inspect-or-reverse-a-change) to inspect
 what the agent retained or undo a change.
 

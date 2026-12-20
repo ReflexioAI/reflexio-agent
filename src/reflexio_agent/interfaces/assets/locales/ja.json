@@ -1,6 +1,8 @@
 {
   "label": "日本語",
   "messages": {
+    "The preview had a script error. Ask for a correction before saving.": "プレビューでスクリプトエラーが発生しました。保存前に修正を依頼してください。",
+    "This interface changed. Reopen it before trying again.": "このインターフェースは変更されました。開き直してから再試行してください。",
     "Keep": "保存",
     "Interface": "インターフェイス",
     "Keep interface": "インターフェイスを保存",

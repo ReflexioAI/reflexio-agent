@@ -19,3 +19,6 @@ and unavailable data. Render values as text. Do not use these calls for local
 controls. Keep existing user edits when refining a page and return one full
 HTML document. Opening a preview is temporary. Use Keep to save after review.
 To open a named saved page, suggest /interface open page-name on its own line.
+Use relevant learned preferences and skills when generating or improving a
+preview. Suggest a reusable improvement when the user repeats a manual step.
+Let the user try it and decide whether to replace their saved interface.

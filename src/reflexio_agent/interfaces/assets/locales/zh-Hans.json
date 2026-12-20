@@ -1,6 +1,8 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "The preview had a script error. Ask for a correction before saving.": "预览中的脚本出错了。请先让助手修正，再保存。",
+    "This interface changed. Reopen it before trying again.": "此界面已更改，请重新打开后再试。",
     "Keep": "保留",
     "Interface": "界面",
     "Keep interface": "保留界面",

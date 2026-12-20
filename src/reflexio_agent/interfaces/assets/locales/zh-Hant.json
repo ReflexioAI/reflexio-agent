@@ -1,6 +1,8 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "The preview had a script error. Ask for a correction before saving.": "預覽中的指令碼發生錯誤。請先讓助理修正，再儲存。",
+    "This interface changed. Reopen it before trying again.": "此介面已變更，請重新開啟後再試。",
     "Keep": "保留",
     "Interface": "介面",
     "Keep interface": "保留介面",

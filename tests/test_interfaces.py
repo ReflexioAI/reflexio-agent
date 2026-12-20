@@ -361,9 +361,32 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     draft.fill("")
     page.locator("article [data-code=preview]").click()
     page.locator(".keep-interface").click()
+    expect(page.locator("#keepInterface input")).to_have_value("")
+    page.locator("#keepInterface button").first.click()
+    run = str(uuid4())
+    tag = "0123456789abcdef"
+    original = pages.custom("counter")
+    session.add(
+        run,
+        "user",
+        f"Add a heading\n\n[Attached file {tag}: counter.html]\n{original}\n[End of attached file {tag}]",
+    )
+    session.add(run, "document_attachment", {"name": "counter.html"})
+    session.add(run, "assistant", f"```html\n{source}<h1>Improved</h1>\n```")
+    page.reload()
+    expect(page.locator("article summary").filter(has_text="counter.html")).to_be_visible()
+    page.locator("article [data-code=preview]").last.click()
+    page.locator(".keep-interface").last.click()
     expect(page.locator("#keepInterface input")).to_have_value("counter")
     page.locator("#keepInterface [type=submit]").click()
     accept.click()
+    expect(saved.locator("h1")).to_have_text("Improved")
+    page.locator("#savedPage").get_by_text("Close", exact=True).click()
+    page.locator(".keep-interface").last.click()
+    page.locator("#keepInterface [type=submit]").click()
+    expect(page.locator("#keepInterface [role=status]")).to_contain_text("changed")
+    page.keyboard.press("Escape")
+    page.locator(".personal-link").click()
     menu.click()
     page.locator("#savedPage details").get_by_text("Remove", exact=True).click()
     accept.click()
@@ -371,6 +394,29 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     assert not (pages.directory() / "counter.html").exists()
     assert tasks.sidebar("read")["items"][0]["done"]
     assert not errors
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_failed_preview_cannot_be_kept(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    page.set_default_timeout(5000)
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<!doctype html><script>throw Error('broken')</script>\n```",
+    )
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    page.locator("article [data-code=preview]").click()
+    page.frame_locator("article iframe").locator("body").wait_for(state="attached")
+    page.locator(".keep-interface").click()
+    page.locator("#keepInterface input").fill("broken")
+    page.locator("#keepInterface [type=submit]").click()
+    expect(page.locator("#keepInterface [role=status]")).to_contain_text("script error")
+    assert "broken" not in pages.names()
 
 
 @pytest.mark.browser

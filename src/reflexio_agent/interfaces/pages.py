@@ -220,9 +220,10 @@ def change(action, name, document="", *, revision="", shared=False):
             if action in {"save", "keep", "update"}:
                 if not data.strip() or len(data) > LIMIT:
                     raise ValueError("Choose a nonempty HTML document up to 500 KB.")
-                if action != "update" and (path.exists() or path.is_symlink()):
+                replacing = action == "update" or (action == "save" and revision)
+                if not replacing and (path.exists() or path.is_symlink()):
                     raise ValueError("Choose a new name.")
-            if action in {"update", "share"} or (action == "remove" and revision):
+            if action in {"update", "share"} or (action in {"save", "remove"} and revision):
                 if revision != _revision(custom(name)):
                     raise ValueError("This interface changed. Reopen it before trying again.")
             if action == "share" and grants.get(name) not in ([revision, True], [revision, False]):

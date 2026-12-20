@@ -2333,6 +2333,7 @@
             card.prepend(toolbar);
             const rendered = card.querySelector(".rendered-code");
             if (!rendered || !["html", "htm", "svg"].includes(card.dataset.extension)) continue;
+            card.interfaceSource = userTurns.get(e.run)?.interfaceSource;
             if (e.kind === "draft") {
               // Never mount partial markup or flash a growing block of source.
               card.replaceChildren(node("small", localize("Loading…")));
@@ -2351,8 +2352,16 @@
           }
         } else if (e.kind === "user" || e.kind === "assistant") {
           s.setAttribute("aria-label", e.kind === "user" ? localize("Your message") : localize("Assistant reply"));
-          s.append(node("p", e.data));
-          if (e.kind === "user") userTurns.set(e.run, s);
+          if (e.kind === "user") {
+            s.interfaceSource = personal.attached(e.data);
+            userTurns.set(e.run, s);
+          }
+          s.append(node("p", s.interfaceSource?.prompt ?? e.data));
+          if (s.interfaceSource) {
+            const file = node("details", "");
+            file.append(node("summary", s.interfaceSource.name + ".html"), node("pre", s.interfaceSource.document));
+            s.append(file);
+          }
         } else if (e.kind === "started") {
           s.append(node("strong", e.data.command));
           if (!finishedRuns.has(e.run)) {
@@ -2525,7 +2534,8 @@
           const attachment = fresh.querySelector(".sent-image");
           const prior = old.querySelector(".sent-image");
           const awaitingAttachment = working && fresh.dataset.eventId === retriedMessage?.id && !attachment;
-          if (old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
+          if (old.interfaceSource?.name !== fresh.interfaceSource?.name ||
+              old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
               old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
               (!awaitingAttachment && prior?.disabled !== attachment?.disabled)) return fresh;
           return old;

@@ -1,6 +1,8 @@
 {
   "label": "Español",
   "messages": {
+    "The preview had a script error. Ask for a correction before saving.": "La vista previa tiene un error de script. Pide una corrección antes de guardar.",
+    "This interface changed. Reopen it before trying again.": "Esta interfaz cambió. Vuelve a abrirla antes de intentarlo de nuevo.",
     "Keep": "Guardar",
     "Interface": "Interfaz",
     "Keep interface": "Guardar interfaz",

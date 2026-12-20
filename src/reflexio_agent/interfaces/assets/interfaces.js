@@ -28,6 +28,7 @@ const pageClient = `<script>
       pending.set(id, {resolve, reject});
     });
   }
+  addEventListener("error", () => ready.then(port => port.postMessage({failed:true})));
   window.reflexio = {invoke, remember: value => invoke("remember", value), state: INITIAL_STATE};
 })();
 </script>`;
@@ -119,7 +120,9 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
       } finally { busy = false; }
     }
     port1.onmessage = async ({data}) => {
-      if (!alive() || !Number.isSafeInteger(data?.id)) return;
+      if (!alive()) return;
+      if (data?.failed) { page.failed = true; return; }
+      if (!Number.isSafeInteger(data?.id)) return;
       const {id, operation, args} = data;
       try {
         const value = await invoke(operation, args);
@@ -149,21 +152,28 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     return frame;
   }
 
-  function keep(source, page, initialName = "") {
+  function keep(source, page, original) {
     const form = document.querySelector("#keepInterface");
     const input = form.querySelector("input"), submit = form.querySelector("[type=submit]");
     const error = form.querySelector("[role=status]");
-    input.value = initialName;
+    input.value = original?.name || "";
     error.textContent = "";
     form.onsubmit = async event => {
       event.preventDefault();
       const name = input.value;
       submit.disabled = true;
       try {
-        const revision = editing.get(name);
-        if (revision && !await confirm(localize("Replace this interface and turn off sharing?") + " · " + name, "Replace")) return;
-        await post("/interfaces", {action:revision ? "update" : "keep", name, document:source, revision});
-        editing.delete(name);
+        if (page.failed) throw Error(localize("The preview had a script error. Ask for a correction before saving."));
+        let revision;
+        if (name === original?.name) {
+          const current = await read(name);
+          if (current.document !== original.document)
+            throw Error(localize("This interface changed. Reopen it before trying again."));
+          revision = current.revision;
+          if (!await confirm(localize("Replace this interface and turn off sharing?") + " · " + name, "Replace")) return;
+        }
+        const action = page.interactive ? (revision ? "update" : "keep") : "save";
+        await post("/interfaces", {action, name, document:source, revision});
         form.close();
         await refresh();
         await open(name, page.state);
@@ -174,12 +184,24 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     input.select();
   }
 
-  const editing = new Map();
+  // Tie replacement to this turn's actual source, including after a reload.
+  // A canceled draft or an unrelated HTML response can't replace another page.
+  function attached(text) {
+    const end = /\n\[End of attached file ([a-f0-9]{16})\]$/.exec(text);
+    if (!end) return;
+    const marker = "\n\n[Attached file " + end[1] + ": ";
+    const start = text.indexOf(marker);
+    if (start < 0) return;
+    const file = text.slice(start + marker.length, end.index);
+    const match = /^([a-z][a-z0-9-]{0,47})\.html\]\n/.exec(file);
+    if (match) return {name:match[1], document:file.slice(match[0].length), prompt:text.slice(0, start)};
+  }
+
   function preview(card, source, interactive, automatic) {
-    const page = {};
+    const page = {interactive};
     const frame = frameFor(source, interactive, automatic, page);
     if (local) {
-      const b = button("Keep", () => keep(source, page, editing.size === 1 ? editing.keys().next().value : ""));
+      const b = button("Keep", () => keep(source, page, card.interfaceSource));
       b.className = "keep-interface";
       card.querySelector(".code-toolbar").append(b);
     }
@@ -206,7 +228,6 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
           try {
             editDraft(localize("Improve the attached interface. Return a full HTML preview.") + " ",
               new File([page.document], name + ".html", {type:"text/html"}));
-            editing.set(name, page.revision);
             dialog.close();
           } catch (e) { void message(e.message); }
         }));
@@ -221,15 +242,17 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
           });
           options.append(share);
         } else {
-          options.append(button("Preview", () => {
+          const review = button("Preview", () => {
             menu.open = false;
-            dialog.querySelector("iframe").replaceWith(frameFor(page.document, true));
+            review.remove();
+            const candidate = {interactive:true};
+            dialog.querySelector("iframe").replaceWith(frameFor(page.document, true, false, candidate));
             bar.prepend(button("Keep", () => {
-              editing.set(name, page.revision);
               dialog.close();
-              keep(page.document, {}, name);
+              keep(page.document, candidate, page);
             }));
-          }));
+          });
+          options.append(review);
         }
         options.append(button("Remove", async () => {
           if (!await confirm(localize("Remove interface?") + " · " + name, "Remove")) return;
@@ -269,5 +292,5 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
       return {section:"actions", id:"interface:" + name, title:name, detail:localize("Interface"), keywords:["interface", "page", name.replaceAll("-", " ")], run};
     });
   }
-  return {refresh, preview, open, items:() => catalog};
+  return {refresh, preview, open, attached, items:() => catalog};
 };
