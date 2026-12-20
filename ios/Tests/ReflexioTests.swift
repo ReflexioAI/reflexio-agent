@@ -32,6 +32,20 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    func testQuietSpeechAndSoftFollowUp() {
+        var pause = DictationPause()
+        let step = 2048.0 / 48000
+        for _ in 0..<20 { XCTAssertFalse(pause.consumeSpeech(rms: 0.02, duration: step)) }
+        for _ in 0..<30 { XCTAssertFalse(pause.consumeSpeech(rms: 0.006, duration: step)) }
+        var steady = pause
+        for _ in 0..<5 { XCTAssertFalse(steady.consumeSpeech(rms: 0.006, duration: step)) }
+        XCTAssertTrue(steady.consumeSpeech(rms: 0.006, duration: step))
+        for _ in 0..<5 { XCTAssertFalse(pause.consumeSpeech(rms: 0.001, duration: step)) }
+        XCTAssertFalse(pause.consumeSpeech(rms: 0.006, duration: step))
+        XCTAssertFalse(pause.consumeSpeech(rms: 0.001, duration: 1.4))
+        XCTAssertTrue(pause.consumeSpeech(rms: 0.001, duration: 0.11))
+    }
+
     func testHostDictationPCM() throws {
         XCTAssertThrowsError(try PhoneClip().pcm16())
         for rate in [16000, 44100, 48000] {
@@ -51,11 +65,14 @@ final class ReflexioTests: XCTestCase {
             const location = {protocol: 'https:'};
             \(Connection.phoneLayout)
             const width = id => document.querySelector(id).getBoundingClientRect().width;
-            const idle = [width('#dictate'), width('#phoneMicSlot')];
+            const remoteMic = document.querySelector('#dictate');
+            remoteMic.hidden = false;
+            await Promise.resolve();
+            const idle = [Number(remoteMic.hidden), width('#dictate'), width('#phoneMicSlot')];
             document.querySelector('#stop').hidden = false;
             return [...idle, width('#phoneMicSlot')];
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Int], [0, 44, 0])
+        XCTAssertEqual(result as? [Int], [1, 0, 44, 0])
     }
 
     func testPauseNeedsWordsAndContinuousQuiet() {

@@ -140,6 +140,11 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         draft?.form?.querySelector('button[type=submit] svg path')?.setAttribute('d', 'M12 21V3m-8 8 8-8 8 8');
         const mic = draft?.form?.querySelector('#dictate');
         if (mic) {
+            // Search and keyboard actions check the DOM flag, not the CSS.
+            // Web recorder initialization may finish after the user script.
+            const hideWebMic = () => { if (!mic.hidden) mic.hidden = true; };
+            hideWebMic();
+            new MutationObserver(hideWebMic).observe(mic, {attributeFilter: ['hidden']});
             const slot = document.createElement('span');
             slot.id = 'phoneMicSlot';
             slot.setAttribute('aria-hidden', 'true');

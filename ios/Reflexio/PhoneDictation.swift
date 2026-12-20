@@ -69,17 +69,19 @@ struct DictationPause {
     private var floor: Float = 0.002
     private var voiced: TimeInterval = 0
     private var peak: Float = 0
+    private var room: Float?
 
     mutating func consumeSpeech(rms: Float, duration: TimeInterval) -> Bool {
-        // A short click should not arm auto-finish. Track a fraction of
-        // recent speech volume so room noise can still count as a pause.
-        // Only decay the peak during speech. Otherwise steady noise can
-        // cross a falling threshold halfway through the same quiet pause.
-        if rms > max(0.003, peak * 0.14) {
+        // During a pause hold the speech peak steady and learn the quieter
+        // room level. A rise above that level can be a softer follow-up word.
+        let threshold = max(0.003, min(peak * 0.35, room.map { $0 * 2 } ?? 0.015))
+        if rms > threshold {
+            room = nil
             peak = max(rms, peak * Float(pow(0.8, duration)))
             voiced += duration
             if voiced >= 0.15 { quiet = 0 }
         } else if let elapsed = quiet {
+            room = room.map { $0 + (rms - $0) * 0.2 } ?? rms
             quiet = elapsed + duration
         } else {
             voiced = 0
