@@ -1,4 +1,5 @@
 import test from "node:test";
+import {EventEmitter} from "node:events";
 import assert from "node:assert/strict";
 import {loginItem} from "../../../packaging/macos/login.cjs";
 
@@ -16,31 +17,43 @@ test("Mac startup follows system changes without registering on launch", () => {
       if (!state.status) state = settings;
     },
   };
-  const {checkbox, preference, sync} = loginItem({app, dialog:{showErrorBox(){errors++;}}}, () => changes++);
+  const {checkbox, bind} = loginItem({app, dialog:{showErrorBox(){errors++;}}}, () => changes++);
+  const tray = new EventEmitter(), opened = [];
+  const menu = {getMenuItemById:id => id === "login" ? checkbox : null};
+  tray.setIgnoreDoubleClickEvents = value => assert.equal(value,true);
+  tray.popUpContextMenu = current => {
+    assert.equal(current,menu);
+    opened.push([checkbox.checked,checkbox.enabled]);
+  };
+  const preference = bind(tray,menu);
   assert.equal(checkbox.checked,true);
   assert.deepEqual(writes,[]);
-  assert.equal(preference(checkbox,false),false);
+  assert.equal(preference(false),false);
   assert.equal(checkbox.checked,false);
   checkbox.checked = true;
   checkbox.click(checkbox);
   assert.deepEqual(writes,[{openAtLogin:false},{openAtLogin:true}]);
   assert.equal(changes,1);
+  state = {openAtLogin:false};
+  tray.emit("right-click");
+  assert.deepEqual(opened,[[false,true]]);
   state = {openAtLogin:false, status:"requires-approval"};
-  sync(checkbox);
+  tray.emit("click");
   assert.equal(checkbox.checked,false);
-  assert.equal(preference(checkbox,true),"requires-approval");
+  assert.deepEqual(opened.at(-1),[false,false]);
+  assert.equal(preference(true),"requires-approval");
   checkbox.checked = true;
   checkbox.click(checkbox);
   assert.equal(errors,1);
   assert.equal(checkbox.checked,false);
   state = {openAtLogin:true, reject:true};
-  assert.throws(() => preference(checkbox,false));
+  assert.throws(() => preference(false));
   assert.equal(checkbox.checked,true);
   state = null;
-  sync(checkbox);
+  tray.emit("click");
   assert.equal(checkbox.enabled,false);
   state = {openAtLogin:false};
-  sync(checkbox);
+  tray.emit("click");
   assert.equal(checkbox.enabled,true);
   assert.equal(checkbox.checked,false);
 });

@@ -76,10 +76,7 @@ function start() {
         {label: "Restart Reflexio", click: () => { if (restartPrepared()) return; restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},
       ]);
-      const loginEntry = menu.getMenuItemById("login");
-      menu.on("menu-will-show", () => login.sync(loginEntry));
-      app.reflexioLauncher.startAtLogin = enabled => login.preference(loginEntry, enabled);
-      tray.setContextMenu(menu);
+      app.reflexioLauncher.startAtLogin = login.bind(tray, menu);
       app.reflexioLauncher.automaticUpdates = enabled => {
         const checked = automatic(enabled);
         menu.getMenuItemById("automatic").checked = checked;

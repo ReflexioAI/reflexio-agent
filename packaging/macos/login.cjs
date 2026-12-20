@@ -8,7 +8,7 @@ function loginItem({app, dialog}, changed) {
     try {
       const value = read();
       item.checked = value === true;
-      item.enabled = true;
+      item.enabled = value !== "requires-approval";
       return value;
     } catch (error) {
       item.enabled = false;
@@ -42,6 +42,19 @@ function loginItem({app, dialog}, changed) {
     },
   };
   sync(checkbox);
-  return {checkbox, preference, sync};
+  function bind(tray, menu) {
+    const item = menu.getMenuItemById("login");
+    // Electron copies the model into the native menu before menu-will-show.
+    // Refresh before opening, including secondary clicks and VoiceOver.
+    const show = () => {
+      sync(item);
+      tray.popUpContextMenu(menu);
+    };
+    tray.setIgnoreDoubleClickEvents(true);
+    tray.on("click", show);
+    tray.on("right-click", show);
+    return enabled => preference(item, enabled);
+  }
+  return {checkbox, bind};
 }
 module.exports = {loginItem};

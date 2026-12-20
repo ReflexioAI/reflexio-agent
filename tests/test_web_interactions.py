@@ -5086,6 +5086,7 @@ def test_start_at_login_tracks_the_mac(chat_page):
     page.evaluate("window.approval = true")
     switch.click()
     expect(status).to_contain_text("System Settings")
+    expect(switch).to_be_disabled()
     expect(switch).not_to_be_checked()
     page.evaluate(
         "window.approval = false; window.loginState = true; dispatchEvent(new Event('focus'))"

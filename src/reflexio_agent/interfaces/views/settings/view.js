@@ -42,7 +42,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           const value = await bridge[preference](save ? desired : undefined);
           if (request !== sequence) return;
           control.checked = value === true;
-          control.disabled = false;
+          control.disabled = value === "requires-approval";
           status.textContent = value === "requires-approval"
             ? localize("Allow Reflexio Agent in System Settings → General → Login Items.")
             : save && value !== desired ? localize("Couldn’t save. Try again.") : "";
