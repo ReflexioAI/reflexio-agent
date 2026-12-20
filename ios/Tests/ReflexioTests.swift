@@ -17,6 +17,21 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    func testHostPauseThresholdStaysAboveRoomNoise() {
+        for rate in [16000, 44100, 48000] {
+            var pause = DictationPause()
+            let step = 2048 / Double(rate)
+            for _ in 0..<Int(1 / step) {
+                XCTAssertFalse(pause.consumeSpeech(rms: 0.07, duration: step))
+            }
+            let blocks = Int(ceil(1.5 / step))
+            for _ in 1..<blocks {
+                XCTAssertFalse(pause.consumeSpeech(rms: 0.009, duration: step))
+            }
+            XCTAssertTrue(pause.consumeSpeech(rms: 0.009, duration: step))
+        }
+    }
+
     func testHostDictationPCM() throws {
         XCTAssertThrowsError(try PhoneClip().pcm16())
         for rate in [16000, 44100, 48000] {
