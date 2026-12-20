@@ -237,6 +237,13 @@ def test_workspace_files(chat_page, folder):
     expect(q("#openNotes")).to_have_text("Notes")
     expect(q("#fileRows")).to_be_empty()
     assert (folder / "Ticket.txt").exists()
+    workspace_files.configure(workspace_files.grant(folder), True)
+    page.route("**/device-presence", lambda route: route.abort(), times=1)
+    page.reload()
+    expect(q("#openNotes")).to_have_text("Files")
+    q("#openNotes").click()
+    q("[data-files=gallery]").click()
+    expect(q("#fileRows")).to_contain_text("Kyoto.gif")
 
 
 @pytest.mark.browser

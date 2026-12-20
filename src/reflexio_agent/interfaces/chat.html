@@ -1041,21 +1041,25 @@
       }
     }
     let checkingDevices = false;
-    async function refreshDevices() {
+    async function refreshDevices(retry = true) {
       if (checkingDevices) return;
       checkingDevices = true;
       const version = accessVersion;
       try {
         const state = await post("/device-presence", {id: deviceId, ipad});
+        if (version !== accessVersion) return;
         if (!local) {
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
-          if (version === accessVersion) applyAccess(state.workspace === true);
+          applyAccess(state.workspace === true);
         }
-        if (workspace && version === accessVersion && fileScope !== (state.file_scope || "")) {
+        if (workspace && fileScope !== (state.file_scope || "")) {
           document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
         }
         await settingsView?.presence(state);
-      } catch {
+      } catch (error) {
+        // A missed presence read at launch would otherwise leave the workspace
+        // labels and access stale until the next heartbeat.
+        if (retry && error instanceof TypeError) setTimeout(() => refreshDevices(false), 1000);
         settingsView?.presenceError();
       } finally { checkingDevices = false; }
     }

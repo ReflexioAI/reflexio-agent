@@ -140,6 +140,7 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     expect(row).to_contain_text("Revoke access")
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect(page.locator("#taskOwner")).to_have_value("reflexio")
+    expect(page.locator("#openNotes")).to_have_text("Files")
     expect(page.locator("#taskName")).to_have_value("Keep my draft")
     assert client.get(lan + "/interfaces", headers=trusted).status_code == 403
     for name in ("dashboard", "settings", "tasks", "notes"):
