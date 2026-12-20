@@ -39,6 +39,7 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
 #sidebar .pin-action[aria-pressed=true] { order: 0; }
 #sidebar .session-row .session-link { padding-inline-start: 10px; }
 #phoneNoteBack { display: none; }
+#phoneRemoteDesktop { align-self: flex-start; margin-inline: 12px; min-height: 44px; font-size: 16px; }
 
 /* One workspace switcher, including the two-column landscape layout. */
 #workspaceTabs { gap: 2px; padding: 3px; border: 0; border-radius: 13px; background: var(--accent); }

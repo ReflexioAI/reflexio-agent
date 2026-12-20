@@ -961,3 +961,117 @@ def test_minimax_account_isolation(tmp_path, monkeypatch):
     setup.configure("minimax-plan", "remove")
     assert list(keys.values()) == ["regular"]
     assert "sk-cp-" not in (tmp_path / "config.yaml").read_text()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("provider", ["chatgpt", "openai"])
+def test_stop_releases_run_while_keychain_is_blocked(tmp_path, monkeypatch, provider):
+    from threading import Event, Thread
+
+    from reflexio_agent.core import engine
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", provider)
+    entered, release, returned = Event(), Event(), Event()
+
+    def blocked(*args, **kwargs):
+        entered.set()
+        release.wait(5)
+        returned.set()
+        return (("user", "client"), "test-token") if provider == "chatgpt" else "test-token"
+
+    monkeypatch.setattr(engine, "credential", blocked)
+    monkeypatch.setattr(chatgpt, "grant", blocked)
+    session = Session(str(uuid4()))
+    worker = Thread(target=run, args=(session, "Review screenshot"), kwargs={"image": b"image"})
+    worker.start()
+    try:
+        assert entered.wait(3)
+        session.cancel_latest_run(session.events()[0]["run"])
+        worker.join(timeout=2)
+        assert not worker.is_alive()
+        with session.run_lock():
+            assert session.events()[-1]["data"] == "InterruptedError: Run cancelled"
+    finally:
+        release.set()
+    assert returned.wait(2)
+    assert [e["kind"] for e in session.events()] == ["started", "finished"]
+
+
+@pytest.mark.integration
+def test_credential_wait_is_bounded_and_reports_denial(tmp_path, monkeypatch):
+    from threading import BoundedSemaphore
+
+    from keyring.errors import KeyringLocked
+
+    from reflexio_agent import secrets
+    from reflexio_agent.core import engine
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
+
+    def denied(*args):
+        raise KeyringLocked("private OS error")
+
+    monkeypatch.setattr(engine, "credential", denied)
+    session = Session(str(uuid4()))
+    run(session, "Review this")
+    reason = session.events()[-1]["data"]
+    assert "Keychain access was denied" in reason and "private" not in reason
+    monkeypatch.setattr(secrets, "_access_slots", BoundedSemaphore(0))
+    monkeypatch.setattr(secrets, "_ACCESS_TIMEOUT", 0.05)
+    run(session, "Retry")
+    assert "Check the keychain prompt" in session.events()[-1]["data"]
+
+
+@pytest.mark.integration
+def test_credential_wait_does_not_refresh_after_cancellation(tmp_path, monkeypatch):
+    from threading import BoundedSemaphore, Event, Thread
+
+    from keyring.errors import KeyringError
+
+    from reflexio_agent import secrets
+    from reflexio_agent.secrets import chatgpt
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    entered, released, cancelled, refreshed = Event(), Event(), Event(), Event()
+
+    def read(*args):
+        entered.set()
+        assert released.wait(5)
+        return '{"sub":"user","client_id":"id","expires":0,"refresh_token":"test"}'
+
+    def check():
+        if cancelled.is_set():
+            raise InterruptedError
+
+    def lookup():
+        with pytest.raises(InterruptedError):
+            secrets.wait_for_credentials("test", check, chatgpt.grant, account="test")
+
+    monkeypatch.setattr(chatgpt, "credential", read)
+    monkeypatch.setattr(chatgpt, "exchange", lambda **kwargs: refreshed.set())
+    slots = BoundedSemaphore(1)
+    monkeypatch.setattr(secrets, "_access_slots", slots)
+    caller = Thread(target=lookup)
+    caller.start()
+    try:
+        assert entered.wait(3)
+        assert not secrets.waiting_for_credentials("test")
+        secrets._waiting["test"] -= 4
+        assert secrets.waiting_for_credentials("test")
+        cancelled.set()
+        caller.join(2)
+        assert not caller.is_alive()
+        assert not secrets.waiting_for_credentials("test")
+    finally:
+        released.set()
+    assert slots.acquire(timeout=2)
+    assert not refreshed.is_set()
+    slots.release()
+
+    def fail():
+        raise KeyringError("secret")
+
+    with pytest.raises(secrets.NoKeychain, match="Check the keychain prompt"):
+        secrets.wait_for_credentials(None, lambda: None, fail)

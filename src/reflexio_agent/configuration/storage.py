@@ -87,6 +87,15 @@ def prepare(root: Path):
             moves[source] = target
         for source, target in moves.items():
             source.rename(target)
+        # Before automatic suggestions, disconnect removed every vault preference.
+        # Remember fresh profiles before setup creates an otherwise ambiguous config.
+        if not (root / "config.yaml").exists():
+            _directory(base / "state")
+            (base / "state" / "notes-default-eligible").touch(exist_ok=True)
+
+
+def can_initialize_notes(root: Path) -> bool:
+    return (root / ".internal/state/notes-default-eligible").is_file()
 
 
 def internal(root: Path, name: str) -> Path:

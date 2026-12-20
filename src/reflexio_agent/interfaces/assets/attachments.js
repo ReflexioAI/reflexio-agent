@@ -173,7 +173,7 @@ function createAttachments() {
     if (chat.contains(event.target)) stage(event.dataTransfer.files);
   });
 
-  async function message(text) {
+  async function message(text, pending) {
     if (preparing) {
       const task = preparing;
       const file = await task.catch(() => null);
@@ -182,6 +182,8 @@ function createAttachments() {
     if (!staged && !chip.hidden) throw Error(status.textContent);
     if (!staged) return {text};
     const {file, isImage, isDocument} = staged;
+    // Keep the exact file in memory until the host has journaled the prompt.
+    if (pending) pending.file = file;
     if (isImage || isDocument) {
       const encoded = await new Promise((resolve, reject) => {
         const reader = new FileReader();

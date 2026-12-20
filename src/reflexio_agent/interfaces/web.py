@@ -75,7 +75,7 @@ from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_sourc
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
 from reflexio_agent.models.choices import choices, options, resolve, save_default
-from reflexio_agent.secrets import credential
+from reflexio_agent.secrets import credential, waiting_for_credentials
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
     gmail,
@@ -207,7 +207,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/retry": {**SESSION_ID, "reply": str},
     "/undo-skill": {"id": str, "event": str},
-    "/stop": SESSION_ID,
+    "/stop": {**SESSION_ID, "run?": str},
     "/new": SESSION_ID,
 }
 
@@ -448,7 +448,7 @@ def serve(
             *,
             encoding=None,
             working=None,
-            unlocking=False,
+            waiting=None,
             task_after=None,
             title_revision=None,
             linked_note=False,
@@ -461,8 +461,8 @@ def serve(
                 or "Content-Length" in self.headers
             ):
                 self.send_header("Connection", "close")
-            if unlocking:
-                self.send_header("X-Reflexio-Waiting", "unlock")
+            if waiting:
+                self.send_header("X-Reflexio-Waiting", waiting)
             if working is not None:
                 self.send_header("X-Reflexio-Working", "1" if working else "0")
             if task_after is not None:
@@ -821,7 +821,9 @@ def serve(
                 s = Session(parts[0])
                 with activity_lock:
                     working = s.id in active_chats
-                    unlocking = s.id in waiting_unlock
+                    waiting = "unlock" if s.id in waiting_unlock else None
+                    if working and waiting_for_credentials(s.id):
+                        waiting = "credentials"
                     frame = frames.get(s.id)
                 if (
                     frame
@@ -946,7 +948,7 @@ def serve(
                                 if topics["pending"] or topics["links"]:
                                     rows.append({"kind": "topic_notes", "data": topics})
                         return self.reply(
-                            200, rows, working=working, unlocking=unlocking, linked_note=linked_note
+                            200, rows, working=working, waiting=waiting, linked_note=linked_note
                         )
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
@@ -1849,7 +1851,7 @@ def serve(
             if self.path == "/browser-decision":
                 return self.decide_browser(s, args)
             if self.path == "/stop":
-                stop(s)
+                stop(s, args.get("run"))
             elif self.path in {"/send", "/retry"}:
                 return self.start_chat(s, args, document_size)
             elif self.path != "/new":

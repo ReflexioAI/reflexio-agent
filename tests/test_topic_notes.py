@@ -19,8 +19,13 @@ def library(tmp_path, monkeypatch):
     return session, root
 
 
+def start(session, run, root):
+    session.add(run, "started", {"topic_scope": topic.review_scope(topic.settings(), root)})
+
+
 def propose(session, root, monkeypatch, *, file=None, **kwargs):
     run = str(uuid4())
+    start(session, run, root)
     session.add(run, "user", "Plan our family trip to Japan.")
     if file:
         session.add(
@@ -188,6 +193,7 @@ def test_image_is_durable_and_unrelated_files_are_ignored(library, monkeypatch):
     run = str(uuid4())
     image = b"\x89PNG\r\n\x1a\n" + b"picture"
     name = session.artifact(image, ".png").name
+    start(session, run, root)
     session.add(run, "user", "Save the itinerary photo")
     session.add(run, "attachment", {"artifact": name})
     session.add(run, "finished", "complete")
@@ -213,6 +219,7 @@ def test_review_loses_access_on_setting_change(library, monkeypatch):
         vault.set_automation("topics", False)
 
     run = str(uuid4())
+    start(session, run, root)
     session.add(run, "user", "Keep the itinerary")
     session.add(run, "finished", "complete")
     with pytest.raises(InterruptedError):
@@ -285,6 +292,7 @@ def test_deleted_session_is_not_sent_to_provider(library, monkeypatch):
     monkeypatch.setattr(
         session_notes, "ask_summary", lambda *a, **kw: sent.append(True) or {"save": False}
     )
+    start(session, "x", root)
     session.add("x", "user", "Plan our trip")
     session.add("x", "finished", "complete")
     with pytest.raises(FileNotFoundError):
@@ -363,6 +371,7 @@ def test_folder_swap_during_review(library, monkeypatch):
         root.mkdir()
         return {"save": True, "title": "Book", "content": "New"}
 
+    start(session, "q", root)
     session.add("q", "user", "Book plan")
     session.add("q", "finished", "complete")
     monkeypatch.setattr(session_notes, "ask_summary", swap)
@@ -382,6 +391,7 @@ def test_changing_candidate_retries_negative_decision(library, monkeypatch):
         (root / item["path"]).write_text("Replacement")
         return {"save": False}
 
+    start(session, "q", root)
     session.add("q", "user", "Japan plan")
     session.add("q", "finished", "complete")
     monkeypatch.setattr(session_notes, "ask_summary", change)
@@ -463,3 +473,119 @@ def test_failed_state_publication_keeps_decisions_retryable(library, monkeypatch
         assert path.read_bytes() == changed
     action(session, root, update, "topic_undo")
     assert path.read_bytes() == original
+
+
+@pytest.mark.integration
+def test_background_suggestions_without_setup_or_automatic_save(tmp_path, monkeypatch):
+    from threading import Event
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    calls = []
+
+    def review(*args, **kwargs):
+        calls.append(kwargs["topic"])
+        return {"title": "Kyoto", "save": True, "category": "project", "content": "Trip plan"}
+
+    def scan():
+        stop = Event()
+        monkeypatch.setattr(stop, "wait", lambda _: stop.set())
+        session_notes.review_recent("", stop)
+
+    monkeypatch.setattr(session_notes, "ask_summary", review)
+    session = Session(str(uuid4()))
+    scan()
+    root = tmp_path / "notes"
+    assert vault.selected() == root
+    start(session, "chat", root)
+    session.add("chat", "user", "Plan a Kyoto trip.")
+    session.add("chat", "finished", "complete")
+    scan()
+    assert len(calls) == 1
+    assert topic.status(session, root)["pending"]["title"] == "Kyoto"
+    assert not list(root.rglob("*.md"))
+    assert not vault.automation_enabled("auto_update")
+    vault.set_automation("topics", False)
+    other = Session(str(uuid4()))
+    start(other, "chat", root)
+    other.add("chat", "user", "Plan a trip to Seoul.")
+    other.add("chat", "finished", "complete")
+    scan()
+    assert len(calls) == 1
+    vault.configure("disconnect")
+    scan()
+    assert vault.selected() is None
+    vault.configure("create")
+    assert not vault.automation_enabled("topics")
+
+
+@pytest.mark.unit
+def test_older_profiles_and_folder_scope(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    vault.write_config({"vault_path": str(root)})
+    assert vault.automation_enabled("topics", root)
+    assert not vault.automation_enabled("topics", tmp_path)
+    for mode in ("notes_auto_update", "notes_auto_capture"):
+        vault.write_config({"vault_path": str(root), mode: True})
+        assert not vault.automation_enabled("topics", root)
+        vault.set_automation("topics", True)
+        assert vault.automation_enabled("topics", root)
+    vault.write_config({"vault_path": str(root), "notes_topics": "bad"})
+    assert not vault.automation_enabled("topics")
+
+
+@pytest.mark.unit
+def test_first_launch_leaves_unconnected_notes_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = tmp_path / "notes"
+    root.mkdir()
+    (root / "Personal.md").write_text("Private")
+    assert vault.configure("create", initial=True) is None
+    assert not vault.automation_enabled("topics")
+    assert vault.configure("create") == root
+    vault.set_automation("auto_update", True)
+    assert vault.automation_enabled("topics", root)
+    vault.set_automation("topics", False)
+    other = tmp_path.with_name(tmp_path.name + "-other")
+    other.mkdir()
+    vault.configure("connect", str(other))
+    assert not vault.automation_enabled("topics", other)
+
+
+@pytest.mark.integration
+def test_automatic_review_ignores_unmarked_and_other_provider_turns(library, monkeypatch):
+    session, root = library
+    for name, data in [
+        ("original", {}),
+        ("demo", {"model": "fixture"}),
+        ("different", {"topic_scope": "other"}),
+    ]:
+        session.add(name, "started", data)
+        session.add(name, "user", "Private earlier chat")
+        session.add(name, "finished", "complete")
+    monkeypatch.setattr(session_notes, "ask_summary", lambda *a, **kw: pytest.fail("Sent chat"))
+    session_notes.capture(session, root, 0, "", lambda: None)
+
+
+@pytest.mark.unit
+def test_retry_initialization_after_configuration_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "write_config", lambda _: (_ for _ in ()).throw(OSError()))
+        with pytest.raises(OSError):
+            vault.configure("create", initial=True)
+    assert vault.configure("create", initial=True) == tmp_path / "notes"
+
+
+@pytest.mark.unit
+def test_upgrade_without_connected_folder_does_not_reverse_disconnect(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    (tmp_path / "config.yaml").write_text("{}")
+    assert vault.configure("create", initial=True) is None
+    assert not (tmp_path / "notes").exists()
+    root = vault.configure("create")
+    vault.write_config({"vault_path": str(root), "notes_auto_capture": False})
+    vault.configure("disconnect")
+    vault.configure("create")
+    assert not vault.automation_enabled("topics")
