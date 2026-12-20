@@ -1045,20 +1045,21 @@
       }
     }
     // Keep essential controls available without a provider or the optional Settings page.
+    let alertDialog = 0;
     function openChatAlerts() {
       const dialog = el("#chatAlerts"), panel = dialog.querySelector("section");
       const status = dialog.querySelector("[role=status]"), retry = dialog.querySelector("[data-refresh]");
       if (!canManageAlerts || dialog.open) return;
-      let closed = false;
-      dialog.addEventListener("close", () => { closed = true; }, {once: true});
+      const opening = ++alertDialog;
+      const closed = () => !dialog.open || opening !== alertDialog;
       async function change(request = {action: "read"}) {
-        if (closed) return;
+        if (closed()) return;
         retry.hidden = true;
         status.textContent = localize(request.action === "read" ? "Loading…" : "Saving preference…");
         for (const control of panel.querySelectorAll("button,input")) control.disabled = true;
         try {
           const {prefs, jobs} = await requestAlerts(request);
-          if (closed) return;
+          if (closed()) return;
           for (const input of panel.querySelectorAll("input")) {
             input.disabled = false;
             input.checked = prefs[input.name];
@@ -1069,7 +1070,7 @@
           status.textContent = "";
           panel.hidden = false;
         } catch (error) {
-          if (closed) return;
+          if (closed()) return;
           const {message, reconnect} = alertFailure(error, request.action !== "read");
           status.textContent = message;
           retry.textContent = localize(reconnect ? "Reconnect" : "Refresh");

@@ -1501,7 +1501,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       list.closest("section").hidden = !prefs.enabled && !jobs.length;
       renderSchedules(list, {prefs, jobs}, changeAlerts);
     }
+    let alertRequest = 0;
     async function changeAlerts(request = {action: "read"}) {
+      const current = ++alertRequest;
       el("#alertReconnect").hidden = true;
       alertStatus.textContent = alertPanel.hidden && alertRecover.hidden ? localize("Loading…") : "";
       for (const input of alertControls) input.disabled = true;
@@ -1510,11 +1512,13 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         let data;
         try {
           data = await requestAlerts(request);
+          if (current !== alertRequest) return;
           alertStatus.textContent = "";
         } catch (error) {
           if (request.action === "read" || error.status === 403) throw error;
           // Restore the saved values without replaying a failed write.
           data = await requestAlerts({action: "read"});
+          if (current !== alertRequest) return;
           const conflict = request.changes?.end === data.prefs.start && !data.prefs.quiet;
           alertStatus.textContent = localize(conflict
             ? "Choose a different time or change the start of quiet hours."
@@ -1524,7 +1528,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         renderAlerts(data);
         alertPanel.hidden = false;
       } catch (error) {
-        alertsUnavailable(error);
+        if (current === alertRequest) alertsUnavailable(error);
       }
     }
     alertsNav.onclick = () => {

@@ -459,6 +459,19 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     expect(page.locator("#alertRecover")).to_be_hidden()
     expect(master).to_be_enabled()
     expect(master).to_be_checked()
+    # Reopening while a save is pending must keep the panel hidden until
+    # the new read completes. The old save cannot re-enable stale controls.
+    page.unroute("**/notifications")
+    page.route("**/notifications", lambda r: pending.append(r))
+    with page.expect_request("**/notifications"):
+        master.uncheck()
+    page.locator("#alertsNav").click()
+    with page.expect_request("**/notifications"):
+        pending.pop().continue_()
+    expect(master).to_be_hidden()
+    pending.pop().continue_()
+    expect(master).to_be_visible()
+    expect(master).not_to_be_checked()
 
 
 @pytest.mark.unit
