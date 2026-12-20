@@ -132,7 +132,13 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/window-share": {"action": str, "key?": str, "panel?": list, "revision?": str},
     "/steer": {"id": str, "run": str, "text": str},
     "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
-    "/interfaces": {"action": str, "name": str, "document?": str},
+    "/interfaces": {
+        "action": str,
+        "name": str,
+        "document?": str,
+        "revision?": str,
+        "shared?": bool,
+    },
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
     "/device-computer": {"code": str, "enabled": bool},
@@ -413,6 +419,7 @@ def serve(
         "/assets/voice.js": "text/javascript",
         "/assets/companion.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
+        "/assets/interfaces.js": "text/javascript",
         "/assets/palette.js": "text/javascript",
         "/assets/shortcuts.js": "text/javascript",
         "/assets/chat-find.js": "text/javascript",
@@ -669,6 +676,22 @@ def serve(
                         "hostCommands": host_commands,
                     },
                 )
+            if path == "/personal-pages":
+                if not access.workspace:
+                    return self.reply(403, {})
+                query = parse_qs(urlsplit(self.path).query)
+                name = query.get("name", [""])[0]
+                try:
+                    if "check" in query:
+                        if not name:
+                            return self.reply(200, {})
+                        page = pages.personal(name, host=access.administer)
+                        return self.reply(200, {"revision": page["revision"]})
+                    if not name:
+                        return self.reply(200, pages.personal_names(host=access.administer))
+                    return self.reply(200, pages.personal(name, host=access.administer))
+                except (ValueError, OSError):
+                    return self.reply(404, {"error": "Interface unavailable."})
             if path == "/interfaces":
                 if not access.administer:
                     return self.reply(403, {})
@@ -1484,6 +1507,9 @@ def serve(
                 app_access=apps,
                 before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
+                workspace_interfaces=access.workspace,
+                file_access=access.workspace
+                and workspace_files.enabled(workspace_files.grant(vault.selected())),
                 interface_commands=access.administer,
                 manage_tools=access.administer,
                 notifications=access.administer and alert_host,
@@ -1783,7 +1809,13 @@ def serve(
                     return self.reply(200, {"document": pages.custom(args["name"])})
                 return self.reply(
                     200,
-                    pages.change(args["action"], args["name"], args.get("document", "")),
+                    pages.change(
+                        args["action"],
+                        args["name"],
+                        args.get("document", ""),
+                        revision=args.get("revision", ""),
+                        shared=args.get("shared", False),
+                    ),
                 )
             except (ValueError, OSError) as exc:
                 return self.reply(400, {"error": str(exc)})

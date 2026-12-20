@@ -87,7 +87,7 @@ function createAttachments() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
   }
-  async function stage(files) {
+  async function stage(files, interfaceSource = false) {
     const chosen = Array.from(files);
     clear();
     chip.hidden = false;
@@ -109,7 +109,7 @@ function createAttachments() {
       status.textContent = localize("Choose a PDF or Word document up to 10 MB.");
       return;
     }
-    if (!isDocument && file.size > (isImage ? 20000000 : 16000)) {
+    if (!isDocument && file.size > (isImage ? 20000000 : interfaceSource ? 500000 : 16000)) {
       status.textContent = isImage ? localize("Choose an image up to 20 MB.") : localize("Choose text up to 16 KB.");
       return;
     }
@@ -129,7 +129,7 @@ function createAttachments() {
         if (preparing === task) preparing = null;
       }
     }
-    staged = {file, isImage, isDocument};
+    staged = {file, isImage, isDocument, interfaceSource};
     status.textContent = original.name || (isImage ? localize("Pasted image") : localize("Attached file"));
     info.textContent = localize(isImage ? "Image" : isDocument ? "Document" : "Text file") + " · " +
       (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
@@ -183,7 +183,10 @@ function createAttachments() {
     if (!staged) return {text};
     const {file, isImage, isDocument} = staged;
     // Keep the exact file in memory until the host has journaled the prompt.
-    if (pending) pending.file = file;
+    if (pending) {
+      pending.file = file;
+      pending.interfaceSource = staged.interfaceSource;
+    }
     if (isImage || isDocument) {
       const encoded = await new Promise((resolve, reject) => {
         const reader = new FileReader();

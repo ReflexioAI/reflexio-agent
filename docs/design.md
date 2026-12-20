@@ -58,6 +58,21 @@ eliminate unnecessary work before optimizing or automating what remains.
    mandatory checks in code. A skill can suggest a meeting summary format.
    A workflow can reject unknown event IDs. Neither proves the wording is true.
 
+### Personal interfaces
+
+Start with a temporary HTML preview. A useful page can become a local
+interface through **Keep**. The page owns its presentation. Tasks, Notes,
+files and tools retain their records and permission checks. Use the existing
+learning process for durable preferences and skills. Apply feedback to a new
+preview, let the owner compare it with the original and check the original
+revision before replacing it. Learning alone cannot install or share code.
+
+Treat every generated page as untrusted, including pages the owner saved.
+Keep the document sandboxed and send only the fields needed for an approved
+operation. The host names the actual target in its own confirmation. Expand
+the bridge only when a new operation has a clear data owner, permission check
+and cancellation path. Route other requests through a reviewable chat draft.
+
 ## Capability guide
 
 Choose by **who owns the information or controls the action**. Reuse the

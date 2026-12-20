@@ -83,6 +83,23 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     for route in ("/device-access", "/settings", "/vault", "/access-rules"):
         assert client.post(lan + route, headers=trusted, json={}).status_code == 403
     admin = {"Origin": local, "Authorization": "Bearer " + host_key}
+    # Paired workspace users can only open revisions shared by the host.
+    listing_url = lan + "/personal-pages"
+    page_url = listing_url + "?name=counter"
+    assert client.get(listing_url, headers=headers).status_code == 403
+    keep = {"action": "keep", "name": "counter", "document": "<!doctype html>counter"}
+    assert client.post(lan + "/interfaces", headers=trusted, json=keep).status_code == 403
+    host.evaluate("args => post('/interfaces', args)", keep)
+    assert client.get(page_url, headers=trusted).status_code == 404
+    revision = client.get(local + "/personal-pages?name=counter", headers=admin).json()["revision"]
+    share = {"action": "share", "name": "counter", "revision": revision, "shared": True}
+    host.evaluate("args => post('/interfaces', args)", share)
+    assert client.get(listing_url, headers=trusted).json() == ["counter"]
+    assert client.get(page_url, headers=trusted).json()["document"] == keep["document"]
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".personal-link")).to_have_count(1)
+    host.evaluate("args => post('/interfaces', args)", {**share, "shared": False})
+    assert client.get(page_url, headers=trusted).status_code == 404
     scope = client.post(local + "/vault", headers=admin, json={"action": "create"}).json()["scope"]
     grant = {"action": "files", "scope": scope, "enabled": True}
     listing = {"op": "files", "scope": scope}

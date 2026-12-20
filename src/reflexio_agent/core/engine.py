@@ -29,7 +29,7 @@ from reflexio_agent.conversation_learning import (
     prior_context,
 )
 from reflexio_agent.core import session_notes
-from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
+from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
@@ -1264,6 +1264,12 @@ def run(
                             ],
                         )
                     vault_root = vault.selected() if capabilities.vault_access else None
+                    # Only the user's own words express permission. Text files keep
+                    # their random delimiters in the journal, including on retry.
+                    assert isinstance(message, str)
+                    intent = (
+                        message[:-document_size] if document_size else ATTACHED.sub("", message)
+                    ).strip()
                     env = Environment(
                         session,
                         event,
@@ -1273,10 +1279,8 @@ def run(
                         # Offer the notes tool only when a notes folder is selected.
                         capabilities=replace(capabilities, vault_access=vault_root is not None),
                         instructions=personal_instructions(),
-                        host_review=message,
-                        judge=Judge(
-                            mode, message[:-document_size] if document_size else message, event
-                        ),
+                        host_review=intent,
+                        judge=Judge(mode, intent, event),
                         attachment=attachment,
                         vault_root=vault_root,
                     )

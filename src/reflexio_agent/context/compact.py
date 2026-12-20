@@ -5,7 +5,7 @@ from itertools import groupby
 
 from reflexio_agent.context.budget import cost, tokens
 from reflexio_agent.context.related import terms
-from reflexio_agent.conversation_learning import ATTACHED
+from reflexio_agent.core.attachments import ATTACHED
 from reflexio_agent.core.sessions import conversation_role
 
 

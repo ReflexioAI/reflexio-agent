@@ -7,7 +7,7 @@ from heapq import nlargest
 from uuid import UUID
 
 from reflexio_agent.context.lexical import _runs
-from reflexio_agent.conversation_learning import ATTACHED
+from reflexio_agent.core.attachments import ATTACHED
 from reflexio_agent.core.sessions import CORRECTION, run_completed
 
 # Limit both disk reads and the amount of historical text sent to a provider.

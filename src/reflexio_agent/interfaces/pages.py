@@ -13,6 +13,7 @@ from tempfile import NamedTemporaryFile
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 BUILTINS = ("dashboard", "tasks", "notes", "settings")
 SOURCE = Path(__file__).with_name("views")
@@ -148,7 +149,52 @@ def names():
     )
 
 
-def change(action, name, document=""):
+def _access():
+    path = internal(home(), "interface-access.json")
+    if path.is_symlink():
+        raise ValueError("Invalid interface access file.")
+    with suppress(FileNotFoundError, ValueError):
+        data = json.loads(path.read_text())
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _revision(document):
+    return hashlib.sha256(document.encode()).hexdigest()
+
+
+def personal_names(*, host):
+    with FileLock(str(directory() / ".lock")):
+        grants = _access()
+        return [n for n in names() if n not in BUILTINS and (host or _shared(n, grants))]
+
+
+def personal(name, *, host) -> dict:
+    """Only the exact document the owner shared may leave the host."""
+    with FileLock(str(directory() / ".lock")):
+        grants = _access()
+        document = custom(name)
+        revision = _revision(document)
+        shared = grants.get(name) == [revision, True]
+        if not host and not shared:
+            raise ValueError("Interface unavailable.")
+        return dict(
+            document=document,
+            revision=revision,
+            shared=shared,
+            interactive=shared or grants.get(name) == [revision, False],
+        )
+
+
+def _shared(name, grants):
+    with suppress(OSError, ValueError):
+        if name in grants:
+            return grants[name] == [_revision(custom(name)), True]
+    return False
+
+
+def change(action, name, document="", *, revision="", shared=False):
     root = directory()
     with FileLock(str(root / ".lock")):
         if name in BUILTINS:
@@ -167,27 +213,60 @@ def change(action, name, document=""):
                     folder.rmdir()
             else:
                 raise ValueError("Choose remove or restore.")
-        elif action == "save":
-            path = _custom(name)
-            data = document.encode()
-            if not data.strip() or len(data) > LIMIT or path.exists() or path.is_symlink():
-                raise ValueError("Choose a new name and a nonempty HTML document up to 500 KB.")
-            _write(path, data)
-        elif action == "remove":
-            path = _custom(name)
-            if path.is_symlink() or not path.is_file():
-                raise ValueError("Unavailable page.")
-            path.unlink()
         else:
-            raise ValueError("Unknown interface.")
+            path = _custom(name)
+            grants = _access()
+            data = document.encode()
+            if action in {"save", "keep", "update"}:
+                if not data.strip() or len(data) > LIMIT:
+                    raise ValueError("Choose a nonempty HTML document up to 500 KB.")
+                replacing = action == "update" or (action == "save" and revision)
+                if not replacing and (path.exists() or path.is_symlink()):
+                    raise ValueError("Choose a new name.")
+            if action in {"update", "share"} or (action in {"save", "remove"} and revision):
+                if revision != _revision(custom(name)):
+                    raise ValueError("This interface changed. Reopen it before trying again.")
+            if action == "share" and grants.get(name) not in ([revision, True], [revision, False]):
+                raise ValueError("Preview and keep this interface before sharing.")
+            previous = grants.copy()
+            grants.pop(name, None)
+            if action in {"save", "keep", "update"}:
+                if action != "save":
+                    grants[name] = [_revision(document), False]
+            elif action == "remove":
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError("Unavailable page.")
+            elif action == "share":
+                grants[name] = [revision, shared]
+            else:
+                raise ValueError("Unknown interface.")
+            # Publish the digest grant first under the same lock. A mismatch
+            # leaves the old document inert if the process stops between writes.
+            access = internal(home(), "interface-access.json")
+            if grants != previous:
+                _write(access, json.dumps(grants).encode())
+            try:
+                if action == "remove":
+                    path.unlink()
+                elif action != "share":
+                    _write(path, data)
+            except OSError:
+                if grants != previous:
+                    _write(access, json.dumps(previous).encode())
+                raise
     return names()
 
 
 def custom(name):
     path = _custom(name)
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > LIMIT:
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_nlink != 1
+        or path.stat().st_size > LIMIT
+    ):
         raise ValueError("Unavailable page.")
-    return path.read_text()
+    return path.read_bytes().decode()
 
 
 def render(template: bytes):

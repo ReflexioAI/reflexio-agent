@@ -98,6 +98,16 @@ working from **Take control** once it pauses. Enable **Resume** after a live
 view arrives and all gestures finish. Closing the view must release held
 input without resuming the agent.
 
+## Personal interfaces
+
+Use the same preview in chat and when reopening a saved page. Keep the
+page name, Close, management menu and permission prompts outside the
+generated document. Make the primary action **Keep** after preview, and
+put Improve, sharing and removal under **…**. Keep drafts intact when a
+page requests help. Support the active theme, keyboard dismissal and
+touch targets at phone width. Show saved pages in search and the existing
+sidebar. Avoid a separate destination for each kind of generated page.
+
 ## Verification
 
 Follow the [live testing guide](development.md#live-testing). Check the same

@@ -13,7 +13,7 @@ from filelock import FileLock, Timeout
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
+from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.tools.workspace import clear_scratch
 
 TITLE_REVISION_FILE = "titles.changed"
@@ -245,6 +245,11 @@ class Session:
                 # Keep the exact file section at the end for extraction and redaction.
                 size = self.retry_document(event_id).get("section_size", 0)
                 boundary = len(prompt) - size if 0 < size <= len(prompt) else len(prompt)
+                if not size:
+                    # Inline text attachments carry a tag instead of a byte count.
+                    for section in ATTACHED.finditer(prompt):
+                        if section.end() == len(prompt):
+                            boundary = len(prompt[: section.start()].removesuffix("\n\n"))
                 corrections = "".join(CORRECTION + text for text in changes)
                 prompt = prompt[:boundary] + corrections + prompt[boundary:]
 

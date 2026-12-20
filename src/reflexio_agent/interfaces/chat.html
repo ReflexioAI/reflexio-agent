@@ -254,6 +254,15 @@
       <div data-jobs></div>
     </section>
   </dialog>
+  <dialog id="keepInterface" class="popup" aria-labelledby="keepTitle">
+    <form>
+      <strong id="keepTitle">Keep interface</strong>
+      <label>Interface name<input required pattern="[a-z][a-z0-9\-]{0,47}" maxlength="48" autocapitalize="none" autocomplete="off" placeholder="my-page" autofocus /></label>
+      <small>Use lowercase letters, numbers and hyphens. Start with a letter.</small>
+      <span role="status"></span>
+      <div><button type="button">Cancel</button><button type="submit">Keep</button></div>
+    </form>
+  </dialog>
   <template id="messagePopup">
     <dialog class="popup message-popup" closedby="any"><p></p><form method="dialog"><button value="cancel">Cancel</button><button value="accept">Close</button></form></dialog>
   </template>
@@ -320,6 +329,7 @@
   <script src="/assets/attachments.js"></script>
   <script src="/assets/companion.js"></script>
   <script src="/assets/composer.js"></script>
+  <script src="/assets/interfaces.js"></script>
   <script src="/assets/palette.js"></script>
   <script src="/assets/shortcuts.js"></script>
   <script src="/assets/chat-find.js"></script>
@@ -1030,6 +1040,7 @@
       if (local || workspace === enabled) return;
       accessVersion++;
       workspace = enabled;
+      void personal.refresh();
       previous = "";
       taskView?.access();
       notesView?.access();
@@ -1223,26 +1234,29 @@
         }
       };
     }
-    function previewFrame(source, interactive = false, automatic = false) {
-      const frame = document.createElement("iframe");
-      frame.title = localize("HTML document preview");
-      frame.setAttribute("sandbox", interactive ? "allow-scripts" : "");
-      if (automatic) frame.loading = "lazy";
-      frame.referrerPolicy = "no-referrer";
-      frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
-      const policy = "default-src 'none'; " + (interactive ? "script-src 'unsafe-inline'; " : "") +
-        "style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
-      frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' +
-        '<style>img,svg{max-width:100%}body>svg:only-child{display:block;margin:auto;height:auto;max-height:calc(100vh - 16px)}</style>' +
-        source;
-      return frame;
-    }
+    el("#keepInterface button").onclick = () => el("#keepInterface").close();
+    const personal = window.personalInterfaces({
+      api, post, local, workspace: () => workspace, node,
+      editDraft(text, file) {
+        if (draft.value || !el("#attachment").hidden || !el("#voiceBar").hidden)
+          throw Error(localize("Finish your draft first."));
+        showChat();
+        if (file) void attachments.stage([file], true);
+        draft.value = text;
+        draft.dispatchEvent(new Event("input"));
+        requestAnimationFrame(() => draft.focus());
+      },
+    });
+    void personal.refresh();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) void personal.refresh();
+    });
     function openCodePreview(card, automatic) {
       const rendered = card.querySelector(".rendered-code");
       const body = node("div", "");
       body.className = "code-preview-body";
       if (rendered?.classList.contains("document-preview")) {
-        const frame = previewFrame(card.querySelector(":scope > pre").textContent,
+        const frame = personal.preview(card, card.querySelector(":scope > pre").textContent,
           rendered.classList.contains("interactive") && !automatic, automatic);
         body.replaceChildren(frame);
       } else {
@@ -1279,6 +1293,7 @@
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       } else if (button.dataset.code === "back") {
         card.querySelector(".code-preview-body")?.remove();
+        card.querySelector(".keep-interface")?.remove();
         card.classList.remove("previewing", "automatic-preview", "awaiting-preview");
         card.querySelector(".code-language").textContent = card.dataset.language;
         card.querySelector('[data-code="preview"]').focus({preventScroll: true});
@@ -2047,7 +2062,7 @@
           if (!draft.value && el("#attachment").hidden &&
               events.some(e => e.kind === "finished" && e.data !== "complete")) {
             restoreDraft(text);
-            if (file) void attachments.stage([file]);
+            if (file) void attachments.stage([file], pendingPrompt.interfaceSource);
           }
           section.remove();
           pendingPrompt = null;
@@ -2318,6 +2333,7 @@
             card.prepend(toolbar);
             const rendered = card.querySelector(".rendered-code");
             if (!rendered || !["html", "htm", "svg"].includes(card.dataset.extension)) continue;
+            card.interfaceSource = userTurns.get(e.run)?.interfaceSource;
             if (e.kind === "draft") {
               // Never mount partial markup or flash a growing block of source.
               card.replaceChildren(node("small", localize("Loading…")));
@@ -2336,8 +2352,16 @@
           }
         } else if (e.kind === "user" || e.kind === "assistant") {
           s.setAttribute("aria-label", e.kind === "user" ? localize("Your message") : localize("Assistant reply"));
-          s.append(node("p", e.data));
-          if (e.kind === "user") userTurns.set(e.run, s);
+          if (e.kind === "user") {
+            s.interfaceSource = personal.attached(e.data);
+            userTurns.set(e.run, s);
+          }
+          s.append(node("p", s.interfaceSource?.prompt ?? e.data));
+          if (s.interfaceSource) {
+            const file = node("details", "");
+            file.append(node("summary", s.interfaceSource.name + ".html"), node("pre", s.interfaceSource.document));
+            s.append(file);
+          }
         } else if (e.kind === "started") {
           s.append(node("strong", e.data.command));
           if (!finishedRuns.has(e.run)) {
@@ -2430,7 +2454,7 @@
           const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
           const proposal = paragraphs.find(text => pageCommand.test(text));
-          if (local && proposal) {
+          if (proposal && (local || (workspace && proposal.startsWith("/interface open ")))) {
             const apply = node("button", proposal.slice(11));
             const source = latestPreview;
             apply.onclick = () => runPageCommand(proposal, source);
@@ -2510,7 +2534,8 @@
           const attachment = fresh.querySelector(".sent-image");
           const prior = old.querySelector(".sent-image");
           const awaitingAttachment = working && fresh.dataset.eventId === retriedMessage?.id && !attachment;
-          if (old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
+          if (old.interfaceSource?.name !== fresh.interfaceSource?.name ||
+              old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
               old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
               (!awaitingAttachment && prior?.disabled !== attachment?.disabled)) return fresh;
           return old;
@@ -2839,6 +2864,7 @@
         el("#chat form textarea").focus();
       },
       localItems: () => [
+        ...personal.items(),
         ...(!workspace && taskView ? taskView.items() : []),
         ...(settingsView?.items() || []),
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
@@ -2912,13 +2938,17 @@
     let sendingView = null;
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
-    const pageCommand = /^\/interface (remove|restore|save|theme|quiet) ([a-z][a-z0-9-]{0,47}|\d\d:\d\d-\d\d:\d\d)$/;
+    const pageCommand = /^\/interface (remove|restore|save|theme|quiet|open) ([a-z][a-z0-9-]{0,47}|\d\d:\d\d-\d\d:\d\d)$/;
     function previewSource(root) {
       return Array.from(root.querySelectorAll(".code-card:has(.document-preview) > pre")).at(-1)?.textContent;
     }
     async function runPageCommand(command, preview) {
       const input = el("#chat form textarea");
       const [, action, name] = command.match(pageCommand);
+      if (action === "open") {
+        if (input.value.trim() === command) { input.value = ""; input.dispatchEvent(new Event("input")); }
+        return personal.open(name);
+      }
       const source = action === "save" ? preview : undefined;
       const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden ||
         el("#chat button[type=submit]").disabled;
@@ -2947,29 +2977,6 @@
         else void showMessagePopup("Change saved. Reopen chat after finishing your draft.");
       } catch (error) { void showMessagePopup(error.message); }
     }
-    async function savedPages() {
-      const response = await api("/interfaces");
-      if (!response.ok) return;
-      for (const name of await response.json()) {
-        if (["settings", "tasks", "dashboard", "notes"].includes(name)) continue;
-        const button = node("button", name);
-        button.onclick = async () => {
-          try {
-            const result = await post("/interfaces", {action: "open", name});
-            const dialog = document.createElement("dialog");
-            dialog.id = "savedPage";
-            const close = node("button", localize("Close"));
-            close.onclick = () => dialog.close();
-            dialog.onclose = () => dialog.remove();
-            dialog.append(close, previewFrame(result.document));
-            document.body.append(dialog);
-            dialog.showModal();
-          } catch (error) { void showMessagePopup(error.message); }
-        };
-        el(".chat-actions").append(button);
-      }
-    }
-    if (local) void savedPages().catch(() => {});
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       const command = draft.value.trim();
@@ -2978,7 +2985,7 @@
       if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
-      if (local && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
+      if ((local || (workspace && command.startsWith("/interface open "))) && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
       if (models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
       sendingDrafts.set(target, view);
