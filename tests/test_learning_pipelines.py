@@ -49,7 +49,8 @@ def local(tmp_path, monkeypatch):
 @pytest.mark.evaluation
 def test_extraction_cannot_copy_an_answer_as_a_user_fact(local):
     question = {"id": "u", "kind": "user", "data": "Count files. My garden inventory uses CSV."}
-    reply = {"id": "a", "kind": "assistant", "data": "There are 0 files."}
+    result = {"id": "r", "run": "count", "kind": "tool_result", "data": {"result": 0}}
+    reply = {"id": "a", "run": "count", "kind": "assistant", "data": "There are 0 files."}
     requests = Mock()
     requests.ask.return_value = {
         "changes": [
@@ -57,22 +58,28 @@ def test_extraction_cannot_copy_an_answer_as_a_user_fact(local):
             change("memory", "garden", "My garden inventory uses CSV.", "u"),
         ]
     }
-    assert extract([question, reply], requests, Catalog.load()) == [
+    assert extract([question, result, reply], requests, Catalog.load()) == [
         {"memory": "garden", "removed": False}
     ]
     assert not target("memory", "count").exists()
-    # Repeating a fact verbatim in a reply does not invalidate the user's own words.
+    # The assistant can echo a real correction in different words.
     reply["data"] = "My garden inventory uses TSV."
-    question["data"] = "Correction. " + reply["data"]
+    question["data"] = "Actually, I use TSV for my garden inventory."
     requests.ask.return_value = {"changes": [change("memory", "garden", reply["data"], "u")]}
-    assert extract([question, reply], requests, Catalog.load())
+    assert extract([question, result, reply], requests, Catalog.load())
     assert target("memory", "garden").read_text().strip() == reply["data"]
+    # Formatting changes in a new note do not invalidate the user's actual words.
+    question["data"] = "Please remember this. I prefer tea. I like apples"
+    reply["data"] = "I prefer tea.\nI like apples."
+    requests.ask.return_value = {"changes": [change("memory", "food", reply["data"], "u")]}
+    assert extract([question, result, reply], requests, Catalog.load())
+    assert target("memory", "food").read_text().strip() == reply["data"]
 
 
 @pytest.mark.evaluation
 def test_partial_forgetting_preserves_facts_echoed_in_reply(local):
     kept = "My cat is named Peach."
-    save_memory("pets", "My dog is named Rex.\n" + kept, None)
+    save_memory("pets", "My dog is Rex and my cat is Peach.", None)
     question = {"id": "u", "kind": "user", "data": "Forget my dog's name in pets."}
     reply = {"id": "a", "kind": "assistant", "data": kept}
     requests = Mock()

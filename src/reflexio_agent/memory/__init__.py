@@ -33,19 +33,22 @@ def save_change(name, body, sources, evidence, existing):
     previous = existing.get(("memory", name))
     if previous == body:
         return None
-    # Reject task answers copied as new facts while citing only the question.
-    # Retaining existing facts during a partial deletion needs no new assertion.
-    if isinstance(body, str) and (fact := body.strip()):
+    # Guard new records copied from a tool-backed answer. Ordinary replies,
+    # corrections and partial removals can legitimately restate a user's facts.
+    if previous is None and isinstance(body, str) and (fact := body.strip()):
+        runs = {e.get("run") for e in evidence.values() if e["kind"] == "tool_result"}
         copied = any(
-            e["kind"] == "assistant" and isinstance(e["data"], str) and e["data"].strip() == fact
+            e["kind"] == "assistant"
+            and e.get("run") in runs
+            and isinstance(e["data"], str)
+            and e["data"].strip() == fact
             for e in evidence.values()
         )
-        if (
-            copied
-            and not any(fact in evidence[source]["data"] for source in sources)
-            and not (previous and all(line.strip() in previous for line in fact.splitlines()))
-        ):
-            return None
+        if copied:
+            words = " ".join(fact.casefold().split()).rstrip(".。")
+            cited = " ".join(evidence[source]["data"] for source in sources)
+            if words not in " ".join(cited.casefold().split()):
+                return None
     if body is None:
         # A model can quote "forget my pets" from "do not forget my pets".
         # Require a whole request naming this topic or its entire saved fact.

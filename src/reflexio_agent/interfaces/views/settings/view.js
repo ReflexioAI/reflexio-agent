@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, renderSchedules, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1474,14 +1474,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = tasksNav.hidden;
     function alertsUnavailable(error) {
       alertPanel.hidden = true;
-      const expired = error.status === 403;
-      const picker = desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
-      alertStatus.textContent = localize(expired
-        ? picker ? "Reconnect to the local agent to load notification settings."
-          : "Open the latest local link from the service terminal to reconnect."
-        : "Could not load notification settings. Check that the service is running.");
-      alertRecover.hidden = Boolean(expired && picker);
-      el("#alertReconnect").hidden = !alertRecover.hidden;
+      const {message, reconnect} = alertFailure(error);
+      alertStatus.textContent = message;
+      alertRecover.hidden = reconnect;
+      el("#alertReconnect").hidden = !reconnect;
     }
     function renderAlerts({prefs, jobs}) {
       for (const input of alertControls) {
@@ -1513,12 +1509,12 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       try {
         let data;
         try {
-          data = await post("/notifications", request);
+          data = await requestAlerts(request);
           alertStatus.textContent = "";
         } catch (error) {
           if (request.action === "read" || error.status === 403) throw error;
           // Restore the saved values without replaying a failed write.
-          data = await post("/notifications", {action: "read"});
+          data = await requestAlerts({action: "read"});
           const conflict = request.changes?.end === data.prefs.start && !data.prefs.quiet;
           alertStatus.textContent = localize(conflict
             ? "Choose a different time or change the start of quiet hours."

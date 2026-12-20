@@ -262,6 +262,49 @@ def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch
     expect(master).to_be_checked()
     panel.get_by_role("button", name="Close").click()
     expect(draft).to_have_value("")
+    page.route("**/notifications", lambda r: r.fulfill(status=403, json={}), times=1)
+    draft.fill("/notifications")
+    draft.press("Enter")
+    expect(panel.get_by_role("status")).to_contain_text("latest local link")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
+def test_reopen_notifications_during_save(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    for hour in ("09", "17"):
+        alerts.execute(
+            str(uuid4()), dict(op="schedule", message="Review", at=f"2099-01-01T{hour}:00")
+        )
+    draft = page.locator("#chat textarea")
+    panel = page.locator("#chatAlerts")
+    draft.fill("/notifications")
+    draft.press("Enter")
+    master = panel.get_by_role("switch", name="Allow notifications")
+    expect(master).to_be_checked()
+    pending = []
+    page.route("**/notifications", lambda r: pending.append(r), times=1)
+    with page.expect_request("**/notifications"):
+        master.uncheck()
+    panel.get_by_role("button", name="Close").click()
+    draft.fill("/notifications")
+    draft.press("Enter")
+    expect(panel.get_by_role("status")).to_contain_text("Loading")
+    pending.pop().continue_()
+    expect(master).not_to_be_checked()
+    rows = panel.locator(".settings-row")
+    times = page.evaluate(
+        "['09','17'].map(h => new Date('2099-01-01T' + h + ':00').toLocaleString())"
+    )
+    for i, timestamp in enumerate(times):
+        expect(rows.nth(i)).to_contain_text(timestamp)
+    rows.last.locator("summary").click()
+    rows.last.get_by_role("button", name="Remove").click()
+    expect(page.locator(".message-popup")).to_contain_text(times[1])
+    page.keyboard.press("Escape")
+    assert len(call("read")["jobs"]) == 2
 
 
 @pytest.mark.browser

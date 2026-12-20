@@ -996,6 +996,23 @@
       } finally { checkingDevices = false; }
     }
     const canManageAlerts = local && features.alert_host;
+    // A dialog can close mid-save. Both surfaces must read after that write settles.
+    let alertWrites = Promise.resolve();
+    function requestAlerts(request) {
+      const result = alertWrites.then(() => post("/notifications", request));
+      if (request.action !== "read") alertWrites = result.then(() => {}, () => {});
+      return result;
+    }
+    function alertFailure(error, writing = false) {
+      const expired = error.status === 403;
+      const reconnect = expired && desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
+      const message = expired
+        ? reconnect ? "Reconnect to the local agent to load notification settings."
+          : "Open the latest local link from the service terminal to reconnect."
+        : writing ? "Couldn’t save. Try again."
+          : "Could not load notification settings. Check that the service is running.";
+      return {reconnect, message: localize(message)};
+    }
     function renderSchedules(list, {prefs, jobs}, changeAlerts) {
       list.replaceChildren();
       const blocked = !prefs.enabled ? localize("Allow notifications") :
@@ -1004,17 +1021,20 @@
       for (const job of jobs) {
         const row = node("div"), info = node("div");
         row.className = "settings-row";
+        const time = new Date(job.next).toLocaleString();
         const details = [localize(job.repeat || "hourly")];
+        if (!job.repo) details.push(time);
         if (!job.enabled) details.push(localize("Paused"));
         if (blocked) details.push(blocked, localize("Off"));
-        else if (job.enabled) details.push(job.failed ? localize("Check failed") : new Date(job.next).toLocaleString());
+        else if (job.enabled && job.repo) details.push(job.failed ? localize("Check failed") : time);
         info.append(node("strong", job.repo || job.message), node("p", details.join(" · ")));
         const toggle = node("button", localize(job.enabled ? "Pause" : "Enable"));
         toggle.disabled = !job.enabled && Boolean(blocked);
         toggle.onclick = () => changeAlerts({action: "toggle", id: job.id, active: !job.enabled});
         const remove = node("button", localize("Remove"));
         remove.onclick = async () => {
-          if (await showMessagePopup(localize("Remove this schedule?") + "\n" + (job.repo || job.message), localize("Remove"))) await changeAlerts({action: "remove", id: job.id});
+          const target = job.repo || job.message + "\n" + time;
+          if (await showMessagePopup(localize("Remove this schedule?") + "\n" + target, localize("Remove"))) await changeAlerts({action: "remove", id: job.id});
         };
         const manage = node("details");
         manage.className = "settings-disclosure";
@@ -1037,7 +1057,7 @@
         status.textContent = localize(request.action === "read" ? "Loading…" : "Saving preference…");
         for (const control of panel.querySelectorAll("button,input")) control.disabled = true;
         try {
-          const {prefs, jobs} = await post("/notifications", request);
+          const {prefs, jobs} = await requestAlerts(request);
           if (closed) return;
           for (const input of panel.querySelectorAll("input")) {
             input.disabled = false;
@@ -1048,16 +1068,17 @@
           renderSchedules(panel.querySelector("[data-jobs]"), {prefs, jobs}, change);
           status.textContent = "";
           panel.hidden = false;
-        } catch {
+        } catch (error) {
           if (closed) return;
+          const {message, reconnect} = alertFailure(error, request.action !== "read");
+          status.textContent = message;
+          retry.textContent = localize(reconnect ? "Reconnect" : "Refresh");
+          retry.onclick = reconnect ? () => el("#switchAgent").click() : () => change();
           retry.hidden = false;
           panel.hidden = true;
-          status.textContent = localize(request.action === "read" ?
-            "Could not load notification settings. Check that the service is running." : "Couldn’t save. Try again.");
         }
       }
       panel.hidden = true;
-      retry.onclick = () => change();
       dialog.showModal();
       void change();
     }
@@ -2682,12 +2703,12 @@
     if (local) void savedPages().catch(() => {});
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
+      const command = draft.value.trim();
+      if (canManageAlerts && command === "/notifications") return submitChatAlerts();
       if (el("#chat button[type=submit]").disabled) return;
       if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
-      const command = el("#chat form textarea").value.trim();
-      if (canManageAlerts && command === "/notifications") return submitChatAlerts();
       if (local && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
       if (models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
@@ -3089,7 +3110,7 @@
     const dashboardView = window.mountDashboard?.({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
     const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ renderSchedules, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;
