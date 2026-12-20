@@ -98,8 +98,6 @@
 #flowBody label input[type=checkbox] { width: 16px; flex-shrink: 0; }
 #flowBody details, #flowBody section { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; }
 #flowBody summary { cursor: pointer; }
-#topicBar { display: contents; }
-#topicBar button { overflow-wrap: anywhere; max-width: 100%; }
 #flowBody p, #noteConnections, #noteHint { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 #flowBody small, #flowState, #noteHint, #noteConnections { color: var(--subtle); font-size: .82rem; }
 #flowState:not(:empty) { margin-top: 12px; }

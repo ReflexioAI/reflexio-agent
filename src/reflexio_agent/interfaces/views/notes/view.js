@@ -981,47 +981,5 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     if (page.hidden || !session.workspace || session.view !== view || (expectedScope && scope !== expectedScope)) return;
     await edit(name);
   }
-  const topicBar = node("span","");
-  topicBar.id = "topicBar";
-  el("#sessionLinks").append(topicBar);
-  let lastTopics;
-  function topics(data) {
-    const id = session.id;
-    const key = JSON.stringify([id,data]);
-    if (key === lastTopics) return;
-    lastTopics = key;
-    topicBar.replaceChildren();
-    if (!data) return;
-    const pending = data.pending;
-    function decide(op, item, content) {
-      return post("/notes",{op,session:id,scope:data.scope,revision:item.id,content}).then(() => {
-        if (id === session.id) flow.close();
-      });
-    }
-    if (pending) {
-      topicBar.append(button(localize("Review note") + " · " + pending.title, () => {
-        start(pending.revision ? "Update note" : "Create note");
-        const input = node("textarea","");
-        input.value = pending.content;
-        input.rows = 10;
-        body.append(field(pending.destination,input));
-        for (const name of pending.names) body.append(node("small",name));
-        body.append(row(button("Dismiss",() => decide("topic_dismiss",pending)),
-          button(pending.revision ? "Append to note" : "Create note",() => decide("topic_save",pending,input.value),true)));
-      }));
-    }
-    for (const name of data.links) {
-      topicBar.append(button(name.split("/").pop().replace(/\.md$/i,""),() => openLinked(name,data.scope)));
-    }
-    if (data.history.length) {
-      topicBar.append(button(data.history.at(-1).action === "automatic" ? "Note updated · Undo" : "Note history",() => {
-        start("Note history");
-        for (const item of data.history.slice().reverse()) {
-          body.append(row(node("span",item.date + " · " + item.path + " · " + localize(item.action)),
-            button("Undo",() => decide("topic_undo",item))));
-        }
-      }));
-    }
-  }
-  return {access, addCapture, search: searchNotes, openLinked, topics};
+  return {access, addCapture, search: searchNotes, openLinked};
 };

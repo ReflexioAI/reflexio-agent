@@ -199,6 +199,27 @@ def preserve(session, ids):
     return "".join("\n\n" + link for link in dict.fromkeys(links)), files
 
 
+def publish(session, root, state, path, result, previous):
+    """Roll back only our revision if the session journal cannot be published."""
+    try:
+        write(session, root, state)
+    except OSError:
+        vault.operate(
+            root,
+            {
+                "op": "create"
+                if "trashed" in result
+                else "delete"
+                if previous is None
+                else "update",
+                "path": path,
+                "content": previous,
+                "revision": result.get("revision"),
+            },
+        )
+        raise
+
+
 def apply(session, root, state, action, content):
     item = state["pending"]
     path = item["path"]
@@ -244,6 +265,7 @@ def apply(session, root, state, action, content):
     if path not in state["links"]:
         state["links"].append(path)
     del state["pending"]
+    publish(session, root, state, path, result, previous if item["revision"] else None)
 
 
 def decide(root, args):
@@ -274,7 +296,7 @@ def decide(root, args):
                 raise ValueError("Update unavailable.")
             before = event["before"]
             current = vault.operate(root, {"op": "read", "path": event["path"]})
-            vault.operate(
+            result = vault.operate(
                 root,
                 {
                     "op": "update" if before is not None else "delete",
@@ -288,6 +310,7 @@ def decide(root, args):
                 e.get("path") == event["path"] and not e.get("undone") for e in state["history"]
             ):
                 state["links"].remove(event["path"])
+            publish(session, root, state, event["path"], result, current["content"])
         else:
             item = state.get("pending")
             if not item or item["id"] != args["revision"]:
@@ -302,6 +325,7 @@ def decide(root, args):
                     }
                 )
                 del state["pending"]
+                write(session, root, state)
             else:
                 content = args["content"]
                 apply(
@@ -311,7 +335,6 @@ def decide(root, args):
                     "accepted" if content == item["content"] else "corrected",
                     content,
                 )
-        write(session, root, state)
     return {}
 
 
@@ -452,6 +475,7 @@ def review(session, root, after, secret, check):
                     and not signals.get(category, {}).get("corrected")
                 ):
                     apply(session, root, state, "automatic", content)
+                    return
         elif result.get("save") is not False:
             raise ValueError("Invalid note verdict.")
         write(session, root, state)

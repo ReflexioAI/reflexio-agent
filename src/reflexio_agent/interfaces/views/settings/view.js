@@ -1325,7 +1325,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         try {
           const result = await post("/vault", {action: setting, enabled});
           toggle.checked = result[setting] === true;
-          if (setting === "topics") renderVaultAutomation(result);
+          if (setting === "topics") el("#vaultCapture").closest(".settings-row").hidden = toggle.checked;
         } catch (error) {
           toggle.checked = !enabled;
           status.textContent = error.message;

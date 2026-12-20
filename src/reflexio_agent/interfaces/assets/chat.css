@@ -362,6 +362,14 @@ article > section[data-kind=activity] { margin-block: 10px; }
 section small { font-size: .8rem; font-weight: 600; color: var(--subtle); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; margin: 4px 0 0; }
 article img { max-width: 100%; }
+#topicBar { display: contents; }
+#topicBar button { overflow-wrap: anywhere; max-width: 100%; }
+#topicFlow { box-sizing: border-box; width: min(580px, 95vw); padding: 18px; overflow-wrap: anywhere; }
+#topicFlow header, #topicBody > div { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+#topicFlow header button { font-size: 1.2rem; border: none; background: transparent; }
+#topicBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+#topicBody textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; font: inherit; color: inherit; background: var(--surface-page); border: 1px solid var(--line); border-radius: 10px; }
+#topicError:not(:empty) { margin-top: 10px; }
 #sessionLinks:has(button:not([hidden])) { display: flex; flex-wrap: wrap; align-self: center; gap: 12px; margin: -8px 0 10px; }
 #sessionLinks button { border: none; background: transparent; padding: 2px 4px; color: var(--subtle); font-size: .8125rem; }
 #sessionLinks button:hover { color: var(--ink); text-decoration: underline; }

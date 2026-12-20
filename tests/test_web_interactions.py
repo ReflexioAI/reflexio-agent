@@ -3352,6 +3352,19 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(current).to_have_text(str(default))
     expect(manage).to_be_focused()
     assert default.is_dir()
+    topics = page.locator("#vaultTopics")
+    updates = page.locator("#vaultUpdate")
+    delayed = []
+    chat_page.route("**/vault", lambda route: delayed.append(route), times=1)
+    with chat_page.expect_request("**/vault"):
+        topics.check()
+    with chat_page.expect_response("**/vault"):
+        updates.check()
+    delayed[0].fulfill(json={"topics": True, "auto_update": False})
+    expect(topics).to_be_enabled()
+    expect(updates).to_be_checked()
+    updates.uncheck()
+    topics.uncheck()
     auto_capture = page.get_by_role("switch", name="Save notes for useful attachments")
     expect(auto_capture).not_to_be_checked()
     expect(page.locator("#vaultCaptureStatus")).to_have_css("display", "block")

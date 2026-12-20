@@ -180,7 +180,13 @@
       </footer>
     </form>
     <div id="modelNotice" role="status" hidden><span></span> <button class="text-button" id="undoModel">Undo</button></div>
+    <dialog id="topicFlow" class="popup" aria-labelledby="topicHeading">
+      <header><strong id="topicHeading"></strong><button type="button" aria-label="Close">×</button></header>
+      <div id="topicBody"></div>
+      <div id="topicError" role="alert"></div>
+    </dialog>
     <div id="sessionLinks">
+      <span id="topicBar"></span>
       <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
   <!-- tasks.link -->
     </div>
@@ -1026,7 +1032,7 @@
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
       else {
         commands.splice(commands.findIndex(([name]) => name === "/summarize"), 1);
-        notesView?.topics(null);
+        renderTopics(null);
         sessionNoteLink.hidden = true;
         el("#sessionNoteBody").replaceChildren();
         if (!sessionNotePage.hidden) showChat();
@@ -1445,7 +1451,7 @@
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
         if (!sent || id) companion?.end();
-        notesView?.topics(null);
+        renderTopics(null);
         sessionNoteLink.hidden = true;
         taskView?.clear();
         followLatest = true;
@@ -1961,7 +1967,7 @@
       if (live) rows.splice(rows.indexOf(live), 1);
       const topicIndex = rows.findIndex(e => e.kind === "topic_notes");
       const topics = topicIndex < 0 ? null : rows.splice(topicIndex,1)[0].data;
-      notesView?.topics(topics);
+      renderTopics(topics);
       const jobs = rows.find(e => e.kind === "terminal_jobs");
       renderJobs(active, jobs?.data || []);
       if (jobs) rows.splice(rows.indexOf(jobs), 1);
@@ -3167,6 +3173,81 @@
     };
     const dashboardView = window.mountDashboard?.({ openNote: window.mountNotes && ((name, scope) => notesView.openLinked(name,scope)), restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
+    // Review belongs to chat so removing the optional editor cannot strand a proposal.
+    let topicKey;
+    function renderTopics(data) {
+      const active = session.id;
+      const key = JSON.stringify([active,data]);
+      if (key === topicKey) return;
+      topicKey = key;
+      const bar = el("#topicBar"), flow = el("#topicFlow"), body = el("#topicBody");
+      if (flow.open) flow.close();
+      bar.replaceChildren();
+      body.replaceChildren();
+      if (!data) return;
+      const error = el("#topicError");
+      const button = (label, action) => {
+        const control = node("button",label);
+        control.type = "button";
+        control.onclick = action;
+        return control;
+      };
+      let generation = 0;
+      function open(title) {
+        generation++;
+        el("#topicHeading").textContent = localize(title);
+        el("#topicFlow header button").onclick = () => flow.close();
+        body.replaceChildren();
+        error.textContent = "";
+        flow.showModal();
+      }
+      async function decide(op, item, content) {
+        const version = generation;
+        const controls = body.querySelectorAll("button, textarea");
+        controls.forEach(control => control.disabled = true);
+        try {
+          await post("/notes",{op,session:active,scope:data.scope,revision:item.id,content});
+          if (topicKey === key && generation === version) flow.close();
+        } catch (err) {
+          if (topicKey === key && generation === version) error.textContent = localize(err.message);
+        } finally { controls.forEach(control => control.disabled = false); }
+      }
+      const pending = data.pending;
+      if (pending) {
+        let edited = pending.content;
+        bar.append(button(localize("Review note") + " · " + pending.title, () => {
+          open(pending.revision ? "Update note" : "Create note");
+          const label = node("label",pending.destination);
+          const input = node("textarea","");
+          input.value = edited;
+          input.oninput = () => { edited = input.value; };
+          input.rows = 10;
+          label.append(input);
+          body.append(label);
+          for (const name of pending.names) body.append(node("small",name));
+          const actions = node("div","");
+          const save = button(localize(pending.revision ? "Append to note" : "Create note"),
+            () => decide("topic_save",pending,input.value));
+          save.className = "primary";
+          actions.append(button(localize("Dismiss"),() => decide("topic_dismiss",pending)),save);
+          body.append(actions);
+        }));
+      }
+      if (notesView) for (const name of data.links) {
+        bar.append(button(name.split("/").pop().replace(/\.md$/i,""),() => notesView.openLinked(name,data.scope)));
+      }
+      if (data.history.length) {
+        bar.append(button(localize(data.history.at(-1).action === "automatic" ? "Note updated · Undo" : "Note history"),() => {
+          open("Note history");
+          for (const item of data.history.slice().reverse()) {
+            const row = node("div","");
+            row.append(node("span",item.date + " · " + item.path + " · " + localize(item.action)),
+              button(localize("Undo"),() => decide("topic_undo",item)));
+            body.append(row);
+          }
+        }));
+      }
+    }
     const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
     const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {

@@ -1043,7 +1043,8 @@ def test_rejected_documents_do_not_create_chats_or_save_originals(host, tmp_path
         assert response.status_code == 400
         assert message in response.json()["error"]
     assert host.get("/sessions").json() == before
-    assert not list(tmp_path.rglob("report.*"))
+    assert not list(tmp_path.rglob("*.pdf"))
+    assert not list(tmp_path.rglob("*.exe"))
 
 
 def test_document_upload_preserves_original_message_limit(host):

@@ -117,7 +117,10 @@ counts to your provider. Leave it off to keep using manual saves.
 Choose **Review note** below the message box. Check the destination and
 files, edit the proposal, then create, append or dismiss. Each chat holds
 one pending proposal at a time. Related chats can contribute to the same
-document. New documents live in `Topics/`. The reviewer skips one-time
+document. Review, dismissal and Undo stay available in chat if you remove
+the optional Notes page. Proposals, history and saved documents survive
+removal. Restore the page with `/interface restore notes` to reopen the editor.
+New documents live in `Topics/`. The reviewer skips one-time
 questions when it finds no future value. Use **Save to Notes** to keep
 a reply yourself.
 

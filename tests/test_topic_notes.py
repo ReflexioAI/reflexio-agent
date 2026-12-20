@@ -158,7 +158,7 @@ def test_topic_review_editor_and_undo(chat_page, library, monkeypatch, sample_re
     damaged.write_text("Missing session front matter")
     propose(session, root, monkeypatch, file=sample_report)
     page.locator("#topicBar button").first.click(timeout=5000)
-    flow = page.locator("#noteFlow")
+    flow = page.locator("#topicFlow")
     expect(flow).to_contain_text("Booking.pdf")
     flow.get_by_role("button", name="Create note").click()
     page.locator("#topicBar").get_by_text("Japan", exact=True).click(timeout=5000)
@@ -251,6 +251,25 @@ def test_optional_notes_never_leaks_proposal_into_chat(chat_page, library, monke
     expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
     expect(page.locator("#openNotes")).to_have_count(0)
     expect(page.locator("article")).not_to_contain_text("topic_notes", timeout=1500)
+    bar = page.locator("#topicBar")
+    flow = page.locator("#topicFlow")
+    bar.get_by_text("Review note", exact=False).click(timeout=5000)
+    expect(flow.locator("textarea")).to_have_value("## Trip\nTokyo")
+    flow.get_by_text("Dismiss", exact=True).click()
+    expect(bar.locator("button")).to_have_count(0)
+    assert topic.status(session, root)["pending"] is None
+    propose(session, root, monkeypatch, title="Kyoto")
+    bar.get_by_text("Review note", exact=False).click(timeout=5000)
+    flow.locator("textarea").fill("Kyoto plans")
+    page.keyboard.press("Escape")
+    bar.get_by_text("Review note", exact=False).click()
+    expect(flow.locator("textarea")).to_have_value("Kyoto plans")
+    flow.get_by_role("button", name="Create note").click()
+    bar.get_by_text("Note history").click(timeout=5000)
+    assert "Kyoto plans" in (root / "Topics/Kyoto.md").read_text()
+    flow.get_by_role("button", name="Undo").click()
+    expect(bar.locator("button")).to_have_count(0)
+    assert not (root / "Topics/Kyoto.md").exists()
 
 
 @pytest.mark.integration
@@ -408,3 +427,39 @@ def test_archive_hidden_for_linked_projects(library, monkeypatch):
     action(session, root, propose(session, root, monkeypatch, target=1))
     issues = notes.handle({"op": "review", "scope": topic.scope(root)})["items"]
     assert not any(i["kind"] == "Ready to archive" for i in issues)
+
+
+@pytest.mark.integration
+def test_failed_state_publication_keeps_decisions_retryable(library, monkeypatch):
+    session, root = library
+    item = propose(session, root, monkeypatch)
+    path = root / item["path"]
+
+    def fail(*args):
+        raise OSError("full disk")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(topic, "write", fail)
+        with pytest.raises(OSError):
+            action(session, root, item)
+        assert not path.exists()
+    action(session, root, item)
+    original = path.read_bytes()
+    update = propose(session, root, monkeypatch, target=1, content="Hotel")
+    with monkeypatch.context() as patch:
+        patch.setattr(topic, "write", fail)
+        with pytest.raises(OSError):
+            action(session, root, update)
+        assert path.read_bytes() == original
+        with pytest.raises(OSError):
+            action(session, root, item, "topic_undo")
+        assert path.read_bytes() == original
+    action(session, root, update)
+    changed = path.read_bytes()
+    with monkeypatch.context() as patch:
+        patch.setattr(topic, "write", fail)
+        with pytest.raises(OSError):
+            action(session, root, update, "topic_undo")
+        assert path.read_bytes() == changed
+    action(session, root, update, "topic_undo")
+    assert path.read_bytes() == original
