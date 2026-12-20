@@ -17,13 +17,15 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def host(tmp_path, request):
+def host(tmp_path, request, web_setup):
     if getattr(request, "param", None) in {"workers", "prompts", "privacy"}:
         (tmp_path / f"test-{request.param}").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
-    program = """
+    program = (
+        web_setup
+        + """
 import time
-from reflexio_agent.interfaces import web, dictation, speech as audio
+from reflexio_agent.interfaces import dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
 def prepare(*, live=False):
@@ -131,6 +133,7 @@ if (home() / "test-privacy").exists():
     mac_privacy.open_settings = privacy_settings
 web.serve(0, True, "")
 """
+    )
     with subprocess.Popen(
         [sys.executable, "-c", program],
         stdout=subprocess.PIPE,

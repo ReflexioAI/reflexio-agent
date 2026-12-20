@@ -15,7 +15,17 @@ def isolated_provider_environment(monkeypatch):
 
 
 @pytest.fixture
-def launch_link(tmp_path, request):
+def web_setup():
+    # UI and API tests need a predictable app list. Real discovery inspects the
+    # developer's running apps and a cold AppKit import can outlast an HTTP request.
+    return """
+from reflexio_agent.interfaces import web
+web.installed_apps = lambda: web.SUPPORTED_APPS
+"""
+
+
+@pytest.fixture
+def launch_link(tmp_path, request, web_setup):
     # Model the public-release desktop invitation with a week-old installation.
     marker = tmp_path / "first-desktop-launch"
     marker.touch()
@@ -162,9 +172,7 @@ desktop_wait.desktop_locked = lambda: False
         [
             sys.executable,
             "-c",
-            "from reflexio_agent.interfaces import web; web.STAR_INVITATION_ENABLED = True; "
-            + setup
-            + "\nweb.serve(0, True, '')",
+            web_setup + "web.STAR_INVITATION_ENABLED = True\n" + setup + "\nweb.serve(0, True, '')",
         ],
         env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
         stdout=subprocess.PIPE,
