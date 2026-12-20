@@ -127,3 +127,36 @@
 #noteOptions .note-opt { display: flex; align-items: center; gap: 6px; }
 #noteOptions small { display: block; line-height: 1.4; color: var(--subtle); }
 .palette-icon-notes { --palette-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5'/%3E%3C/svg%3E"); }
+
+#fileHeading { justify-content:space-between; gap:10px; }
+#fileViews { display:flex; flex-wrap:wrap; background:var(--accent); border-radius:10px; padding:3px; gap:2px; }
+#fileViews button { min-height:32px; padding:6px 10px; border:none; background:transparent; color:var(--subtle); font-size:.835rem; }
+#fileViews [aria-pressed=true] { background:var(--card); color:var(--ink); box-shadow:0 1px 4px #0002; font-weight:550; }
+#notesPage.file-overview { --layout-width:var(--overview-width); }
+#notesPage.file-overview :is(#noteEditor,#noteLibrary) { display:none; }
+#fileShelf :is(input,select,button) { font-size:.9rem; padding:8px; max-width:100%; min-width:0; }
+#fileQuery { flex:1 1 140px; }
+#fileShelf select { width:auto; max-width:25%; }
+#fileShelf #fileAdd { background:var(--ink); color:var(--page); }
+#fileRows button small { font-weight:400; }
+#fileRows button[aria-pressed=true] { color:var(--ring); }
+#fileStatus, #fileRows small { color:var(--subtle); font-size:.875rem; }
+#fileRows { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+#fileRows > div { display:flex; min-width:0; align-items:center; border-bottom:1px solid var(--divider); }
+#fileRows button { background:none; border:0; overflow-wrap:anywhere; }
+#fileRows button:hover { background:var(--accent); }
+#fileRows button:first-child { flex:1; display:grid; text-align:start; gap:4px; }
+#fileRows button:last-child { font-size:1.25rem; width:44px; min-height:44px; }
+#fileRows strong { font-weight:550; }
+#notesPage:has([data-files=gallery][aria-pressed=true]) #fileRows {
+  grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr)); gap:16px;
+}
+#fileRows img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:var(--radius-control); }
+@media(max-width:700px) {
+  #fileViews { width:100%; }
+  #fileViews button { flex:1 0 auto; padding:6px; }
+  #fileViews button, #fileShelf :is(button,input,select) { min-height:44px; }
+  #fileShelf input { font-size:1rem; }
+  #fileShelf select { flex:1; max-width:45%; }
+  #fileQuery { flex-basis:calc(100% - 110px); }
+}

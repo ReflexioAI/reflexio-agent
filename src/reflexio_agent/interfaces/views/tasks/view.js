@@ -172,10 +172,42 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (t.after) top.append(node("p", localize("After") + " · " + (byId(t.after)?.title || localize("Missing task"))));
       if (t.source || t.note) top.append(node("p", [...new Set([t.source, t.note].filter(Boolean))].join(" · ")));
       const bar = actions(top);
+      if (inline) {
+        const facts = node("div", "");
+        facts.className = "task-facts";
+        if (t.repeat) facts.append(node("span", repeatLabel(t.repeat)));
+        progressFacts(t, facts);
+        if (personal(t) && t.due) {
+          facts.append(button(t.reminder ? "Reschedule reminder" : "Add reminder", () => {
+            showPanel(t.title);
+            const alarm = field(content, "Reminder on due date", t.reminder || t.time || "", "time");
+            alarm.required = true;
+            content.append(node("small", localize("Host time. Requires desktop reminders and the desktop app running.")));
+            const set = button("Save reminder", () => {
+              if (alarm.reportValidity()) amend(t, {reminder: alarm.value});
+            }, true);
+            actions(content, set);
+            if (t.reminder) content.append(button("Remove reminder", () => amend(t, {reminder: ""})));
+          }));
+        }
+        bar.before(facts);
+      }
+      const goal = t.target && !t.repeat && (t.progress || 0) < t.target;
+      if (inline && personal(t) && t.target) {
+        const amount = draftField(top, "Progress", "number");
+        amount.min = 0;
+        amount.max = 1000000000;
+        amount.required = true;
+        amount.value = t.progress || 0;
+        bar.before(amount.parentElement);
+        bar.append(button("Update progress", () => {
+          if (amount.reportValidity()) amend(t, {progress: amount.valueAsNumber});
+        }, goal));
+      }
       if (inline && personal(t))
-        bar.append(button("Complete", () => loadTasks("complete", {
+        bar.append(button(t.repeat ? "Complete occurrence" : "Complete", () => loadTasks("complete", {
           item_id: t.id, fields: { expected: t.due, revision: t.revision }
-        }), true));
+        }), !goal));
       if (personal(t) && session.workspace) {
         if (outlook.targets?.length && !t.done) bar.append(button("Add to calendar", () => calendarEvent({},t)));
         const active = taskItems.find(x => x.timer);
@@ -295,6 +327,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           for (const task of children(t))
             child.append(button((task.done ? "✓ " : "○ ") + task.title, () => reviewTask(task)));
         }
+      }
+      if (inline && personal(t)) {
+        const secondary = [...bar.children].filter(b => !b.classList.contains("primary") &&
+          !(t.timer && b.textContent === localize("Stop timer")));
+        const more = node("details", "");
+        more.className = "task-more";
+        more.append(node("summary", localize("More")));
+        actions(more, ...secondary);
+        bar.append(more);
       }
       function saveDraft() {
         const values = new Map();
@@ -731,7 +772,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         button("Capture follow-ups", () => capturePanel({ source: event.title || summary, text: notes.value }))
       );
     }
-    function briefing(body, items) {
+    function briefing(body) {
       const now = at(hostTime.slice(11));
       const events = (outlook.events || []).filter(e => e.day === taskToday);
       const upcoming = events.find(e => e.end > now);
@@ -764,6 +805,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         .filter(h => h.event === "Completed" && h.at.startsWith(taskToday));
       if (logged.length) summary.append(node("small", localize("Completed") + " · " + logged.length));
       body.append(summary);
+    }
+    // Membership is independent of layout, sorting and grouping.
+    function todaySections(items) {
+      const now = at(hostTime.slice(11));
       const risk = [],
         next = [],
         waiting = [];
@@ -785,10 +830,14 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         )
           next.push(t);
       }
+      const shown = new Set([...waiting, ...risk, ...next]);
+      const today = items.filter(t => !shown.has(t) && (t.due === taskToday ||
+        t.planned?.startsWith(taskToday) || (t.review_on && t.review_on <= taskToday)));
       return new Map([
         ["Waiting for you", waiting],
         ["At risk", risk],
         ["Recommended now", next],
+        ["Today", today],
       ]);
     }
     function timeGrid(items, start) {
@@ -1008,7 +1057,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         : Date.parse(hostTime + "Z") - Date.parse(t.timer + "Z");
       return (t.spent || 0) + Math.max(0, Math.floor(elapsed / 60000));
     }
-    function progress(t, row, info) {
+    function progressFacts(t, info) {
+      if (t.reminder) info.append(node("span", localize("Reminder") + " · " + t.reminder));
       if (t.timer || t.spent)
         info.append(node("span", (t.timer ? "▶ " : "") + worked(t) + " min · " + localize("Minutes spent")));
       if (t.locked) info.append(node("span", localize("Locked")));
@@ -1017,6 +1067,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         info.append(node("span", group.filter(c => c.done).length + "/" + group.length + " " + localize("Subtasks")));
       if (t.target) {
         const meter = document.createElement("progress");
+        meter.setAttribute("aria-label", localize("Progress"));
         meter.max = t.target;
         meter.value = t.progress || 0;
         info.append(meter, node("span", (t.progress || 0) + " / " + t.target + " " + (t.unit || "")));
@@ -1040,6 +1091,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         info.append(node("span", (t.owner === "reflexio" ? "Reflexio · " : "") + localize(label)));
       if (t.condition) info.append(node("span", t.interval + " min ↻"));
       if (t.parent) info.append(node("span", byId(t.parent)?.title || ""));
+    }
+    function progress(t, row, info) {
+      progressFacts(t, info);
+      const label = stateLabel(t);
       if (
         !t.done &&
         !t.archived &&
@@ -1540,7 +1595,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         const alert = action("Set iPhone alert", () => {});
         alert.dataset.phoneAlert = JSON.stringify({
           kind: "reminder", title: Array.from(item.title).slice(0,120).join(""),
-          at: item.due ? item.due + "T" + (item.time || "08:00") : "",
+          at: item.due ? item.due + "T" + (item.reminder || item.time || "08:00") : "",
         });
       }
       action("Copy", async () => {
@@ -1601,6 +1656,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     const levels = ["High", "Medium", "Low", "None"];
     const dateRanges = ["Today", "This week", "Next 7 days", "This month", "Next 30 days", "No date"];
     const optionsForTasks = {
+      Show: ["Goals", "Routines", "With reminders"],
       Date: dateRanges, Priority: levels, Tags: [], Owner: ["Me", "Reflexio"],
       Status: ["Active", "Completed", "Archived"],
       get "Group by"() {
@@ -1638,6 +1694,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     let showCompleted = false;
     const filterIcons = {
+      Show: taskIcons.Complete,
       Date: "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4",
       Priority: "M5 21V4l14 1v10L5 14",
       Tags: "M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",
@@ -1719,6 +1776,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         return element;
       }
       for (const key of Object.keys(optionsForTasks)) {
+        if (key === "Show" && !session.workspace) continue;
         if (layout === "calendar" && key === "Group by") continue;
         const button = row(key);
         button.dataset.filter = key;
@@ -2038,6 +2096,17 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         taskSidebar.append(title);
       }
       if (layout !== "details") {
+        heading("Show");
+        for (const kind of ["All tasks", ...optionsForTasks.Show]) {
+          const choice = button(kind, () => {
+            if (kind === "All tasks") filters.delete("Show");
+            else filters.set("Show", kind);
+            renderTasks();
+            if (compact.matches) el("#dismissSidebar").click();
+          });
+          choice.setAttribute("aria-pressed", String(kind === (filters.get("Show") || "All tasks")));
+          taskSidebar.append(choice);
+        }
         heading("Owner");
         for (const owner of ["All", "Me", "Reflexio"]) {
           const choice = button(owner, () => {
@@ -2116,14 +2185,18 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         if (!suggestions.length) body.append(node("p",localize("No suggestions")));
         return;
       }
+      const sections = taskView === "today" && session.workspace ? todaySections(taskItems) : null;
+      const today = sections && new Set([...sections.values()].flat());
       const items = taskItems.filter(item => {
         if (!state && item.archived) return false;
         if (item.done && !showCompleted && state !== "Completed" && state !== "Archived") return false;
-        if (taskView === "today" && !(session.workspace && layout==="list" && !state && !filters.size) && item.due !== taskToday && !item.planned?.startsWith(taskToday) && !(item.review_on<=taskToday && item.review_on)) return false;
+        if (taskView === "today" && (today ? !today.has(item) : item.due !== taskToday)) return false;
         if (taskView === "upcoming" && !(item.due > taskToday)) return false;
         for (const [key, value] of filters) {
           if (key === "Group by" || key === "Sort by") continue;
-          if (key === "Date") {
+          if (key === "Show") {
+            if (!(value === "Goals" ? item.target || children(item).length : value === "Routines" ? item.repeat : item.reminder)) return false;
+          } else if (key === "Date") {
             if (!matchesDate(item.due, value)) return false;
           } else if (key === "Tags") {
             if (!item.tags?.includes(value)) return false;
@@ -2156,15 +2229,24 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         return;
       }
       if (layout === "calendar") {
+        if (sections) {
+          const outside = items.filter(t => t.due !== taskToday);
+          if (outside.length) {
+            const attentionList = node("ul", "");
+            attentionList.append(...outside.map(taskRow));
+            body.append(node("h3",localize("Also needs attention today")),attentionList);
+          }
+        }
         if (!sort) items.sort((a,b) => compare(a.time || "", b.time || ""));
         if (taskToday) calendar(body,items);
         return;
       }
-      if(taskView==="today" && session.workspace && layout==="list" && !filters.size) {
-        const sections=briefing(body,items);
-        const shown=new Set([...sections.values()].flat());
-        sections.set("Today",items.filter(t=>!shown.has(t) && (t.due===taskToday || t.planned?.startsWith(taskToday) || (t.review_on && t.review_on<=taskToday))));
-        for(const [label,rows] of sections) if(rows.length) {
+      if (sections && layout === "list" && !filters.size) {
+        briefing(body);
+        const visible = new Set(items);
+        for (const [label, sectionItems] of sections) {
+          const rows = sectionItems.filter(t => visible.has(t));
+          if (!rows.length) continue;
           body.append(node("h3",localize(label)));
           const list=node("ul","");
           for(const t of rows) {
@@ -2320,6 +2402,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         content.replaceChildren();
         suggestions=[];
         outlook={}; hours={}; batch="";
+        filters.delete("Show");
         if (["Goal","Execution"].includes(filters.get("Group by"))) filters.delete("Group by");
         suggested.hidden=planning.hidden=el("#taskActions").hidden=selectionButton.hidden=true;
         if (taskView==="suggested") setTaskView("all");
@@ -2367,17 +2450,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       access, update, open: openTaskPage, hide: hideTasks,
       reset() { linkedRevision = ""; },
       clear() { sessionTasks.hidden = true; taskLinks.hidePopover(); },
-      items: () => openTasks.hidden ? [] : [
-        ...taskItems.map(item => ({
+      items: (records = taskItems) => openTasks.hidden ? [] : records.map(item => ({
           id: "task:" + item.id, section: "tasks", title: item.title, detail: item.content || item.due || "",
           keywords: [item.location, item.due, ...(item.tags || [])],
           run: async () => {
-            if (tasks.hidden) await openTaskPage();
+            if (tasks.hidden || records !== taskItems) await openTaskPage();
             const current = taskItems.find(task => task.id === item.id);
             if (current && !tasks.hidden && (!session.workspace || current.state !== "Running")) editTask(current);
             else if (current?.run) select(current.run);
           },
         })),
-      ],
     };
 };

@@ -60,6 +60,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
+            config.pop("notes_files", None)
             write_config(config)
             return None
         if action == "create":
@@ -96,13 +97,14 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
+            config.pop("notes_files", None)
         config["vault_path"] = str(root)
         write_config(config)
         return root
 
 
 @contextmanager
-def directory(root: Path, parts: tuple[str, ...] = (), *, create=False):
+def directory(root: Path, parts: tuple[str, ...] = (), *, create=False, expected=None):
     """Open each directory relative to its parent, without following links."""
     fd = os.open(root.anchor, DIRECTORY)
     try:
@@ -113,6 +115,9 @@ def directory(root: Path, parts: tuple[str, ...] = (), *, create=False):
             child = os.open(part, DIRECTORY, dir_fd=fd)
             os.close(fd)
             fd = child
+            if expected is not None and index == len(root.parts) - 2:
+                if not os.path.samestat(expected, os.fstat(fd)):
+                    raise ValueError("The notes folder changed. Reopen Files.")
         yield fd
     finally:
         os.close(fd)

@@ -15,7 +15,7 @@ from markdown_it.renderer import RendererHTML
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.interfaces import note_answers
+from reflexio_agent.interfaces import note_answers, workspace_files
 from reflexio_agent.tools import note_links, note_search, vault
 
 LINK = re.compile(
@@ -265,9 +265,11 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
             return {"items": []}
         raise ValueError("Choose a notes folder first.")
     info = root.stat()
-    scope = vault.revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
+    scope = workspace_files.identity(root, info)
     if op not in {"list", "find"} and args.get("scope") != scope:
         raise ValueError("The notes folder changed. Reopen Notes.")
+    if op in {"files", "file", "file_star", "import"}:
+        return workspace_files.handle(root, info, args, lambda path: favorite(scope, path), check)
     if op in {"list", "find", "review", "suggest", "ask", "topic", "audit"}:
         result = note_search.inspect_notes(
             root, lambda index, embed: knowledge(args, scope, index, embed)
@@ -275,6 +277,8 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         if op in {"ask", "topic", "audit"}:
             return note_answers.generate(root, args, result, secret, check)
         assert isinstance(result, dict)
+        if op == "list" and workspace_files.enabled(scope):
+            return {**result, "files": True}
         return result
     path = args.get("path", "")
     if op == "create":

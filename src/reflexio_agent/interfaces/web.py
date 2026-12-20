@@ -61,7 +61,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places
+from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places, workspace_files
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.desktop_wait import DesktopWait
@@ -161,7 +161,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/calendars": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
-    "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
+    "/vault": {"action": str, "scope?": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
     "/settings": {
@@ -1062,7 +1062,11 @@ def serve(
 
         def change_vault(self, args):
             try:
-                if args["action"] in {"auto_capture", "auto_update", "semantic"}:
+                if args["action"] == "files":
+                    folder = workspace_files.configure(
+                        args.get("scope"), args.get("enabled") is True
+                    )
+                elif args["action"] in {"auto_capture", "auto_update", "semantic"}:
                     vault.set_automation(args["action"], args["enabled"])
                     folder = vault.selected()
                 else:
@@ -1081,11 +1085,14 @@ def serve(
             return self.reply_vault(folder)
 
         def reply_vault(self, folder):
+            scope = workspace_files.grant(folder)
             return self.reply(
                 200,
                 {
                     "path": str(folder or ""),
                     "is_default": folder == home() / "notes",
+                    "scope": scope,
+                    "files": workspace_files.enabled(scope),
                     "auto_capture": vault.auto_capture(folder),
                     "semantic": vault.automation_enabled("semantic", folder),
                     "auto_update": vault.automation_enabled("auto_update", folder),
@@ -1110,7 +1117,11 @@ def serve(
             return len(section)
 
         def read_post_body(self, size: int) -> tuple[dict, int]:
-            limit = (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000) if self.path == "/send" else 1_500_000
+            limit = (
+                (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000)
+                if self.path in {"/send", "/notes"}
+                else 1_500_000
+            )
             if not 0 < size < limit:
                 raise RequestTooLarge()
             if self.path == "/device-presence" and size > 64:
@@ -1953,6 +1964,10 @@ def serve(
                     connection=self.headers.get("X-Reflexio-Connection", ""),
                     bearer="" if self.local() else self.bearer(),
                 )
+                if self.access().workspace:
+                    scope = workspace_files.grant(vault.selected())
+                    if workspace_files.enabled(scope):
+                        state["file_scope"] = scope
                 if self.remote:
                     state.pop("code", None)
                     state["owner"] = self.owner_label
@@ -2065,7 +2080,15 @@ def serve(
                         return self.reply(403, {"error": "Full workspace access required."})
                     try:
                         result = notes.handle(
-                            args, secret=secret, check=lambda: self.access().workspace and not demo
+                            args,
+                            secret=secret,
+                            check=lambda: (
+                                self.access().workspace
+                                and (
+                                    not demo
+                                    or args["op"] in {"files", "file", "file_star", "import"}
+                                )
+                            ),
                         )
                     except (OSError, KeyError, ValueError) as exc:
                         return self.reply(

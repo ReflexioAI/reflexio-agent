@@ -72,6 +72,10 @@
   <!-- settings.page -->
   <!-- tasks.page -->
   <!-- notes.page -->
+  <dialog id="workspacePreview" aria-labelledby="workspaceName">
+    <div><h2 id="workspaceName"></h2><button id="workspaceClose">Close</button></div>
+    <section id="workspaceContent"></section>
+  </dialog>
   <!-- settings.options -->
     <dialog id="livePicker" aria-label="Share one window">
       <form method="dialog">
@@ -292,7 +296,7 @@
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
-      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="apps" hidden>Apps</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
     <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
@@ -1020,6 +1024,12 @@
       previous = "";
       taskView?.access();
       notesView?.access();
+      if (!workspace) {
+        filePreview.close();
+        document.dispatchEvent(new CustomEvent("folder-access", {detail:{}}));
+      }
+      if (!notesView) el("[data-scope=notes]").hidden = !workspace;
+      if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
       if (!workspace && searchDialog.open) searchDialog.close();
       settingsView?.access();
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
@@ -1040,6 +1050,9 @@
         if (!local) {
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
           if (version === accessVersion) applyAccess(state.workspace === true);
+        }
+        if (workspace && version === accessVersion && fileScope !== (state.file_scope || "")) {
+          document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
         }
         await settingsView?.presence(state);
       } catch {
@@ -2656,13 +2669,122 @@
     const searchDialog = el("#chatSearch");
     // Settings replaces the sidebar and main view, so actions that navigate either leave it first.
     const leaveSettings = () => { if (el("#settingsSidebar:not([hidden]), #dashboardSidebar:not([hidden])")) showChat(); };
+    const filePreview = el("#workspacePreview");
+    const fileContent = el("#workspaceContent");
+    let fileScope = "", fileURL, fileRequest = 0;
+    function clearPreview() {
+      fileRequest++;
+      if (fileURL) URL.revokeObjectURL(fileURL);
+      fileURL = "";
+      fileContent.replaceChildren();
+    }
+    filePreview.onclose = clearPreview;
+    el("#workspaceClose").onclick = () => filePreview.close();
+    document.addEventListener("folder-access", ({detail}) => {
+      const next = detail.files ? detail.scope : "";
+      if (next !== fileScope) {
+        filePreview.close();
+        if (fileScope && searchDialog.open) searchDialog.close();
+      }
+      fileScope = next;
+      const control = el("[data-scope=notes]");
+      control.textContent = localize(fileScope ? "Files" : "Notes");
+      control.dataset.files = fileScope ? "true" : "";
+    });
+    document.addEventListener("interface-language-change", () => {
+      if (fileScope) el("[data-scope=notes]").textContent = localize("Files");
+    });
+    async function openWorkspaceFile(file, scope) {
+      clearPreview();
+      const version = fileRequest;
+      el("#workspaceName").textContent = file.title;
+      fileContent.textContent = localize("Loading…");
+      filePreview.showModal();
+      try {
+        const result = await post("/notes", {op:"file", path:file.path, revision:file.revision, scope});
+        if (!filePreview.open || version !== fileRequest || !workspace) return;
+        const bytes = Uint8Array.from(atob(result.content), c => c.charCodeAt(0));
+        const copy = new File([bytes], file.title, {type:file.mime || "application/octet-stream"});
+        fileURL = URL.createObjectURL(copy);
+        const download = node("a",localize("Download"));
+        download.href = fileURL;
+        download.download = file.title;
+        if (navigator.canShare?.({files:[copy]}) && matchMedia("(pointer: coarse)").matches) {
+          download.textContent = localize("Share");
+          download.onclick = async event => {
+            event.preventDefault();
+            try { await navigator.share({files:[copy]}); }
+            catch (e) { if (e.name !== "AbortError") download.onclick = null; }
+          };
+        }
+        fileContent.replaceChildren(node("small", file.path), download);
+        if (file.mime) {
+          const media = node(file.mime.startsWith("image/") ? "img" : file.mime.split("/")[0], "");
+          media.alt = file.title;
+          media.controls = true;
+          media.src = fileURL;
+          fileContent.append(media);
+        } else fileContent.append(node("pre",result.text || localize("Download to open this file.")));
+      } catch (error) {
+        if (version === fileRequest) fileContent.textContent = localize(error.message);
+      }
+    }
+    async function searchNotes(query) {
+      if (!workspace) return [];
+      const data = await post("/notes", {op:"list", query});
+      const hits = data.items.map(item => ({
+        id: "note:" + item.path, section:"notes", title:item.title, detail:item.path,
+        matched:true, updated:item.modified * 1000,
+        run: async () => {
+          if (notesView) return notesView.open(item.path, data.scope);
+          try {
+            const note = await post("/notes", {op:"read", path:item.path, scope:data.scope});
+            if (workspace) void showMessagePopup(note.content);
+          } catch (error) { void showMessagePopup(error.message); }
+        },
+      }));
+      if (data.files && workspace) {
+        const files = await post("/notes", {op:"files", scope:data.scope, query});
+        for (const file of files.items) hits.push({
+          id:"file:"+file.path, section:"notes", title:file.title, detail:file.path,
+          matched:true, updated:file.modified * 1000, run:() => openWorkspaceFile(file,data.scope),
+        });
+      }
+      return hits;
+    }
+    async function searchTasks() {
+      if (!features.task_host || !workspace) return [];
+      const data = await post("/tasks", {action:"read"});
+      if (!workspace || !data.items) return [];
+      if (taskView) return taskView.items(data.items);
+      return data.items.map(item => ({
+        id:"task:"+item.id, section:"tasks", title:item.title, detail:item.content || item.due,
+        run:() => showMessagePopup([item.title, item.content, item.due].filter(Boolean).join("\n")),
+      }));
+    }
+    let appCatalog;
+    searchDialog.addEventListener("close", () => { appCatalog = undefined; });
+    async function searchApps() {
+      appCatalog ??= post("/access-rules", {group:"apps"});
+      const {apps, rules} = await appCatalog;
+      return apps.filter(name => rules[name] !== "block").map(name => ({
+        section:"apps", id:"app:"+name, title:name, detail:localize("Draft a request"),
+        run:() => {
+          showChat();
+          draft.setRangeText(localize("Open app") + " " + JSON.stringify(name), draft.selectionEnd, draft.selectionEnd, "end");
+          draft.dispatchEvent(new Event("input",{bubbles:true}));
+          draft.focus();
+        },
+      }));
+    }
+    el("[data-scope=apps]").hidden = !features.computer_use;
     const palette = createSearchPalette({
       dialog: searchDialog,
       input: el("#searchQuery"),
       list: el("#searchResults"),
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
-      searchNotes: query => notesView.search(query),
+      searchNotes, searchTasks, searchApps: features.computer_use ? searchApps : null,
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
         const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
@@ -2676,7 +2798,7 @@
         el("#chat form textarea").focus();
       },
       localItems: () => [
-        ...(taskView?.items() || []),
+        ...(!workspace && taskView ? taskView.items() : []),
         ...(settingsView?.items() || []),
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         ...(!el("#chat").hidden && el("#chat article").childElementCount ? [{
@@ -3199,8 +3321,10 @@
     };
     const dashboardView = window.mountDashboard?.({ restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
-    const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
+    const notesView = window.mountNotes?.({ openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
     const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    if (!notesView) el("[data-scope=notes]").hidden = !workspace;
+    if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;

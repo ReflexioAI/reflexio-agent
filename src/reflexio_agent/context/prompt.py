@@ -137,6 +137,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "Optional create/edit fields: minutes (estimated), weekly (routine target 1-7), "
             "parent (goal task ID), after (prerequisite ID), target/progress (integers), unit, "
             "note (path), review_on (date), paused (bool), until (resume date), review (bool). "
+            "Use reminder (HH:MM, empty to clear) for an explicit due-day desktop reminder. "
+            "Requires the host app and notifications. It does not schedule a phone alarm. "
             "Use review_days to repeat goal reviews, actual for minutes spent, context for "
             "user-provided preferences. Only for explicitly delegated monitoring "
             "use condition and interval (minutes >=15)."

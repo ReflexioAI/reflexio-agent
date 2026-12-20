@@ -1,0 +1,264 @@
+import base64
+import os
+import re
+from datetime import date, datetime, timedelta
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.interfaces import notes, pages, workspace_files
+from reflexio_agent.tools import notifications, tasks, vault
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    return root
+
+
+@pytest.mark.integration
+def test_library_scope_and_revisions(folder, sample_report, monkeypatch, tmp_path_factory):
+    scope = workspace_files.grant(folder)
+
+    def call(op, **args):
+        return notes.handle(dict(op=op, scope=scope, **args))
+
+    with pytest.raises(ValueError):
+        call("files")
+    with pytest.raises(ValueError):
+        workspace_files.configure("wrong", True)
+    workspace_files.configure(scope, True)
+    (folder / ".hidden.txt").write_text("private")
+    (folder / "private.txt").symlink_to(folder / ".hidden.txt")
+    (folder / "alias.txt").hardlink_to(folder / ".hidden.txt")
+    (folder / "nested").mkdir()
+    os.mkfifo(folder / "pipe.csv")
+    (folder / "nested" / "sheet.csv").write_text("a,b")
+    (folder / "other.pdf").write_bytes(b"Broken PDF")
+    call("import", path="Report.pdf", content=base64.b64encode(sample_report).decode())
+    for path in (
+        "../x.txt",
+        "alias.txt",
+        "../nested/sheet.csv",
+        "private.txt",
+        ".hidden.txt",
+        "missing.sh",
+        "pipe.csv",
+    ):
+        with pytest.raises((ValueError, OSError)):
+            call("file", path=path)
+    rows = {i["path"]: i["revision"] for i in call("files")["items"]}
+    assert set(rows) == {"nested/sheet.csv", "Report.pdf", "other.pdf"}
+    for path, revision in rows.items():
+        data = call("file", path=path, revision=revision)
+        if path == "Report.pdf":
+            assert "Workshop" in data["text"]
+        if path == "other.pdf":
+            assert data["text"] == ""
+        call("file_star", path=path, revision=revision, starred=True)
+        call("file_star", path=path, revision=revision, starred=False)
+    for path, content in (("Report.pdf", "YQ=="), ("x.txt", ""), ("x.txt", "-")):
+        with pytest.raises(ValueError):
+            call("import", path=path, content=content)
+    with pytest.raises(ValueError):
+        call("file", path="Report.pdf", revision="stale")
+    monkeypatch.setattr(workspace_files, "LIMIT", 2)
+    with pytest.raises(ValueError):
+        call("file", path="Report.pdf", revision=rows["Report.pdf"])
+    assert len(call("files", query="sheet nested")["items"]) == 1
+    checks = iter([True, False])
+    with pytest.raises(ValueError):
+        notes.handle({"op": "files", "scope": scope}, check=lambda: next(checks))
+    with pytest.raises(ValueError), vault.directory(folder, expected=folder.parent.stat()):
+        pass
+    monkeypatch.setattr(workspace_files, "MAX_ENTRIES", 1)
+    assert call("files")["truncated"]
+    workspace_files.configure(scope, False)
+    with pytest.raises(ValueError):
+        call("file", path="Report.pdf", revision=rows["Report.pdf"])
+    workspace_files.configure(scope, True)
+    other = tmp_path_factory.mktemp("another")
+    vault.configure("connect", str(other))
+    assert not workspace_files.enabled(scope)
+    vault.configure("disconnect")
+    assert not workspace_files.grant(None)
+    assert not workspace_files.grant(other / "unknown")
+    vault.configure("create")
+    with pytest.raises(ValueError):
+        call("files")
+
+
+@pytest.mark.integration
+def test_reminder_delivery_and_limits(folder):
+    now = datetime(2031, 3, 2, 7, 30)
+    with pytest.raises(ValueError):
+        tasks.sidebar("create", "Missing date", fields={"reminder": "07:25"})
+    uid = tasks.sidebar(
+        "create", "Tea", fields={"due": "2031-03-02", "time": "08:40", "reminder": "07:25"}
+    )["created"]
+    tasks.sharing(True)
+    assert "reminder" not in tasks.sidebar("read", paired=True)["items"][0]
+    with pytest.raises(tasks.SharingDenied):
+        tasks.sidebar("edit", item_id=uid, fields={"reminder": "08:10"}, paired=True)
+    notifications.handle({"action": "save", "changes": {"checks": False, "brief": False}}, True)
+    notifications.tick(now, True)
+    assert not notifications.handle({"action": "read"}, True)["recent"]
+    notifications.tick(now + timedelta(hours=1), True)
+    notifications.tick(now + timedelta(hours=1, minutes=1), True)
+    assert [
+        alert["body"] for alert in notifications.handle({"action": "read"}, True)["recent"]
+    ] == ["Tea"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_today_across_layouts(chat_page, folder):
+    q = chat_page.locator
+    today = date.today()
+
+    def add(title, **fields):
+        tasks.sidebar("create", title, fields=fields)
+
+    add("Kyoto hotel", due=str(today - timedelta(days=1)))
+    add("Phrases", target=100, progress=38, review_on=str(today), due=str(today))
+    add("Study", repeat="daily", due=str(today))
+    add("Later", due=str(today + timedelta(days=1)))
+    q("#openTasks").click()
+    q("[data-view=today]").click()
+    for layout in ["list", "calendar", "board"]:
+        q(f"[data-layout={layout}]").first.click()
+        expect(q("#taskGroups")).to_contain_text("Kyoto hotel")
+        expect(q("#taskGroups")).not_to_contain_text("Later")
+    chat_page.get_by_role("button", name="Goals", exact=True).click()
+    expect(q("#taskGroups")).not_to_contain_text("Study")
+    q("#taskLayouts [data-layout=details]").click()
+    expect(q("#taskGroups progress")).to_have_attribute("value", "38")
+    q("#taskGroups input[type=number]").first.fill("39")
+    chat_page.get_by_role("button", name="Update progress").click()
+    expect(q("#taskGroups progress")).to_have_attribute("value", "39")
+    chat_page.get_by_role("button", name="Add reminder").click()
+    q("#taskPanel input[type=time]").fill("12:00")
+    chat_page.get_by_role("button", name="Save reminder").click()
+    chat_page.get_by_role("button", name="Reschedule reminder").click()
+    chat_page.get_by_role("button", name="Remove reminder").click()
+    expect(chat_page.get_by_role("button", name="Add reminder")).to_be_visible()
+    q("#taskLayouts [data-layout=list]").click()
+    q("#taskSidebar").get_by_text("Routines", exact=True).click()
+    q("#taskLayouts [data-layout=details]").click()
+    expect(q("#taskGroups")).to_contain_text("Daily")
+    chat_page.get_by_role("button", name="Complete occurrence").click()
+    expect(q("#taskGroups")).to_have_text("No tasks")
+    records = {item["title"]: item for item in tasks.sidebar("read")["items"]}
+    assert records["Study"]["due"] == str(today + timedelta(days=1))
+    assert records["Phrases"]["progress"] == 39
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_workspace_files(chat_page, folder):
+    page = chat_page
+    q = page.locator
+    (folder / "Trip.md").write_text("Trip")
+    (folder / "Photos").mkdir()
+    (folder / "Photos" / "Kyoto.gif").write_bytes(
+        base64.b64decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")
+    )
+    (folder / "Voice.m4a").write_bytes(b"audio")
+    q("#openNotes").click()
+    expect(q("#fileViews")).to_be_hidden()
+    q("#sidebarSettings").click()
+    q("#vaultNav").click()
+    q("#vaultFiles").check()
+    expect(q("#openNotes")).to_have_text("Files")
+    q("#back").click()
+    q("#newNote").click()
+    q("#notePath").fill("My draft")
+    q("#noteText").fill("Do not lose")
+    q("[data-files=gallery]").click()
+    expect(q("#fileRows img")).to_have_attribute("src", re.compile("^data:image/gif"))
+    q("#fileRows strong").click()
+    expect(q("#workspaceContent img")).to_be_visible()
+    page.keyboard.press("Escape")
+    q("#fileRows button[aria-pressed]").click()
+    q("#fileSort").select_option(index=2)
+    q("#fileFolder").select_option("Photos")
+    q("#fileQuery").fill("absent")
+    expect(q("#fileStatus")).to_have_text("No matching files")
+    q("#fileFolder").select_option("")
+    q("#fileQuery").clear()
+    q("[data-files=documents]").click()
+    sample = {"name": "Ticket.txt", "mimeType": "text/plain", "buffer": b"Kyoto 2027"}
+    q("#fileInput").set_input_files(sample)
+    expect(q("#fileRows")).to_contain_text("Ticket.txt")
+    assert (folder / "Ticket.txt").read_bytes() == sample["buffer"]
+    q("#fileInput").set_input_files(sample)
+    expect(q("#fileStatus")).to_contain_text("already exists")
+    q("#refreshFiles").click()
+    q("#fileRows strong").filter(has_text="Voice").click()
+    expect(q("#workspaceContent audio")).to_be_visible()
+    q("#workspaceClose").click()
+    q("[data-files=notes]").click()
+    expect(q("#noteText")).to_have_value("Do not lose")
+    q("#openSearch").click()
+    q("#searchQuery").fill("Ticket")
+    q("#searchResults").get_by_text("Ticket.txt", exact=True).first.click()
+    expect(q("#workspaceContent")).to_contain_text("Kyoto 2027")
+    q("#workspaceClose").click()
+    page.set_viewport_size({"width": 390, "height": 844})
+    q("[data-files=documents]").click()
+    expect(q("#fileRows")).to_contain_text("Ticket.txt")
+    expect(q("#fileRows strong")).to_have_count(1)
+    assert page.evaluate("document.body.scrollWidth<=innerWidth")
+    q("#fileRows strong").click()
+    expect(q("#workspaceContent")).to_contain_text("Kyoto 2027")
+    q("#workspaceClose").click()
+    page.set_viewport_size({"width": 1280, "height": 840})
+    q("#sidebarSettings").click()
+    q("#vaultNav").click()
+    q("#vaultFiles").uncheck()
+    expect(q("#openNotes")).to_have_text("Notes")
+    expect(q("#fileRows")).to_be_empty()
+    assert (folder / "Ticket.txt").exists()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_search_without_workspace_pages(chat_page, folder):
+    tasks.sidebar("create", "Check boarding")
+    (folder / "Ticket.md").write_text("Airport lounge")
+    for name in ["tasks", "notes"]:
+        pages.change("remove", name)
+    chat_page.reload()
+    q = chat_page.locator
+    expect(q("#openNotes")).to_have_count(0)
+    for query, result in (("Check boarding", "Check boarding"), ("Ticket", "Airport lounge")):
+        q("#openSearch").click()
+        q("#searchQuery").fill(query)
+        q("#searchResults [role=option]").filter(has_text=query).first.click()
+        expect(q(".message-popup")).to_contain_text(result)
+        q(".message-popup [value=accept]").click()
+    for name in ["tasks", "notes"]:
+        pages.change("restore", name)
+    chat_page.reload()
+    q("#openNotes").click()
+    expect(q("#noteList")).to_contain_text("Ticket")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_search_apps_stages_a_draft(chat_page, folder, launch_link):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    PermissionRules(folder.parent).set("apps", "Notes", "block")
+    q = chat_page.locator
+    q("#openSearch").click()
+    q("[data-scope=apps]").click()
+    expect(q("#searchResults")).to_contain_text("Calculator")
+    expect(q("#searchResults")).not_to_contain_text("Notes")
+    q("#searchQuery").fill("Calculator")
+    q("#searchResults [role=option]").first.click()
+    expect(q("#chat textarea")).to_have_value('Open app "Calculator"')
+    expect(q("#chat article [data-kind=user]")).to_have_count(0)

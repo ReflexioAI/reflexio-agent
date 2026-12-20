@@ -54,7 +54,7 @@ def check_computer(browser, local_link, phone):
     expect(phone.locator("#connectionRole")).to_have_text("Full workspace access")
 
 
-def check_workspace(browser, local_link, page, client, lan, headers):
+def check_workspace(browser, local_link, page, client, lan, headers, local, host_key):
     host = browser.new_page()
     host.goto(local_link)
     host.locator("#sidebarSettings").click()
@@ -82,6 +82,19 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     assert client.get(lan + "/vault", headers=headers).status_code == 403
     for route in ("/device-access", "/settings", "/vault", "/access-rules"):
         assert client.post(lan + route, headers=trusted, json={}).status_code == 403
+    admin = {"Origin": local, "Authorization": "Bearer " + host_key}
+    scope = client.post(local + "/vault", headers=admin, json={"action": "create"}).json()["scope"]
+    grant = {"action": "files", "scope": scope, "enabled": True}
+    listing = {"op": "files", "scope": scope}
+    assert client.post(lan + "/vault", headers=trusted, json=grant).status_code == 403
+    assert not client.post(lan + "/notes", headers=trusted, json=listing).is_success
+    assert client.post(local + "/vault", headers=admin, json=grant).json()["files"]
+    assert client.post(lan + "/notes", headers=headers, json=listing).status_code == 403
+    upload = {"op": "import", "scope": scope, "path": "Trip.txt", "content": "YQ=="}
+    assert client.post(lan + "/notes", headers=trusted, json=upload).is_success
+    (item,) = client.post(lan + "/notes", headers=trusted, json=listing).json()["items"]
+    read = dict(op="file", scope=scope, path="Trip.txt", revision=item["revision"])
+    assert client.post(lan + "/notes", headers=trusted, json=read).json()["content"] == "YQ=="
     for action in ("sharing", "folder"):
         assert (
             client.post(lan + "/tasks", headers=trusted, json={"action": action}).status_code == 403
@@ -109,6 +122,7 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     row.get_by_text("Revoke access").click()
     expect(row).to_contain_text("Grant access")
     assert client.get(lan + "/vault", headers=trusted).status_code == 403
+    assert client.post(lan + "/notes", headers=trusted, json=read).status_code == 403
     assert client.post(lan + "/tasks", headers=trusted, json=work).status_code == 403
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect(page.locator("#taskName")).to_have_value("Keep my draft")
@@ -395,7 +409,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                     page.reload()
                     page.locator("#sidebarToggle").click()
                     page.get_by_role("button", name="Open settings").click()
-                    check_workspace(browser, local_link, page, client, lan, headers)
+                    check_workspace(
+                        browser, local_link, page, client, lan, headers, local, host_key
+                    )
                 browser.close()
             if with_https:
                 line = proc.stdout.readline()

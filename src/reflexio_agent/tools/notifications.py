@@ -199,32 +199,61 @@ def deadline(item):
     return item["due"] + "T" + (item.get("time") or "00:00")
 
 
+def task_reminders(state, now, items):
+    """Recheck live occurrences before delivery. Never queue a stale future copy."""
+    today = now.date().isoformat()
+    due = {
+        item["id"]: (item["due"] + "T" + item["reminder"], item["title"])
+        for item in items
+        if item.get("reminder")
+        and item.get("due") == today
+        and not item.get("done")
+        and not item.get("archived")
+        and not item.get("paused")
+        and item.get("until", "") <= today
+    }
+    delivered = state.get("task_reminders", {})
+    for uid, (when, title) in due.items():
+        if when <= now.isoformat() and delivered.get(uid) != when:
+            record(state, "reminder", title, now)
+            delivered[uid] = when
+    state["task_reminders"] = {k: v for k, v in delivered.items() if v.startswith(today)}
+
+
 def daily(state, now, task_access):
     prefs = state["prefs"]
     today = now.date().isoformat()
     if state.get("date") != today:
         state.update(date=today, briefed=False, retry="")
         state["meetings"] = state.get("meetings", [])[-100:]
-    if quiet(prefs, now) or not task_access or now.isoformat() < state["retry"]:
+    if quiet(prefs, now) or not task_access:
         return
+    minute = now.isoformat(timespec="minutes")
+    reminders = prefs["reminders"] and state.get("reminder_scan") != minute
     brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
-    if not (brief or prefs["checks"]):
+    scan = now.isoformat() >= state["retry"] and (brief or prefs["checks"])
+    if not (reminders or scan):
         return
-
-    # Batch new items on the regular scan, but wake sooner for known deadlines.
-    state["retry"] = (now + timedelta(minutes=30)).isoformat()
-    if prefs["brief"] and not state["briefed"] and not brief:
-        state["retry"] = min(state["retry"], today + "T" + prefs["end"])
     try:
         items = task_store.sidebar("read").get("items", [])
     except (ValueError, OSError):
         return
+    if reminders:
+        task_reminders(state, now, items)
+        state["reminder_scan"] = minute
+    if not scan:
+        return
+    # Batch new items on the regular scan, but wake sooner for known deadlines.
+    state["retry"] = (now + timedelta(minutes=30)).isoformat()
+    if prefs["brief"] and not state["briefed"] and not brief:
+        state["retry"] = min(state["retry"], today + "T" + prefs["end"])
     reviews = [
         dict(
             item,
             id="review:" + item["id"],
             due=item["review_on"],
             time="",
+            reminder="",
             title="Review · " + item["title"],
         )
         for item in items
@@ -257,7 +286,16 @@ def daily(state, now, task_access):
         state["briefed"] = True
         group = tasks
     else:
-        group = [item for item in due if previous.get(item["id"], "") not in (None, deadline(item))]
+        group = [
+            item
+            for item in due
+            if not (
+                prefs["reminders"]
+                and item.get("reminder") == item.get("time")
+                and item.get("reminder")
+            )
+            and previous.get(item["id"], "") not in (None, deadline(item))
+        ]
     from reflexio_agent.tools.task_calendar import mirror
 
     try:

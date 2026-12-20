@@ -21,7 +21,7 @@ in a row below it.
 ## Navigation and focus
 
 - Use one sidebar. Keep search, collapse and the footer in stable positions.
-  Sessions, Tasks and Notes share a tab row. Put creation and selection
+  Sessions, Tasks and Notes (Files when enabled) share a tab row. Put creation and selection
   near the top and keep creation available when navigation collapses.
 - On iPhone keep the menu beside the workspace title and give navigation
   controls 44-point touch targets. Offer a left-edge swipe as a shortcut
@@ -31,8 +31,13 @@ in a row below it.
 - In Settings and Dashboard replace the tab row with the section name and
   a back arrow. Return to the last workspace even after switching between
   utilities. Preserve the selected item, view, filters and draft.
-- Use the same record across views. Opening a task or changing its layout
-  must never delegate work or accept a result.
+- A filter chooses records. A layout changes how those records appear.
+  Keep membership consistent across layouts, including overdue and undated
+  work. Label any subset a view requires, such as images in a gallery.
+- Keep one record across views. Choose its primary action from its current
+  state. Opening a task or changing its layout must never delegate work or
+  accept a result. Keep commands and authorized search usable independently
+  of optional pages.
 - Give a page one title and a short explanation. Use sentence case, muted
   text and the item font size for sidebar section headings. Reserve icons
   for destinations and actions.
