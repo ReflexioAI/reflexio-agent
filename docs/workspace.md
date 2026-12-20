@@ -81,8 +81,8 @@ chat links live in [private profile state](configuration.md#profile-storage).
 
 ## Notes
 
-On the host, open **Settings → Notes → Choose folder**. Select an existing
-Markdown folder or **Use default folder** for `notes/` in the profile.
+Reflexio uses `notes/` in your profile by default. In **Settings → Notes**
+you can manage the folder or choose an existing Markdown folder.
 Obsidian can open the same folder as a vault. Disconnecting leaves files intact.
 
 | Goal | Action |
@@ -115,14 +115,23 @@ Under **Settings → Notes**, automatic capture lets the provider review useful
 attachments after completed turns. Automatic updates also send the linked note
 and new turns. Updates append to preserve edits. Kimi Code skips both.
 
-### Suggest lasting notes
+### Automatic note suggestions
 
-Enable **Settings → Notes → Suggest lasting notes** on the host to review
-recent completed conversations, including text-only chats. This replaces
-attachment-only capture while enabled. Every five minutes the reviewer
-checks the last hour. It can send up to eight turns, two attachments,
-excerpts from six candidate notes, recent dismissed titles and category
-counts to your provider. Leave it off to keep using manual saves.
+The server creates a private `notes/` folder for new profiles. Suggestions are
+on by default. Every five minutes Reflexio reviews eligible turns completed in
+the last hour, including text-only chats. Only new turns started with Notes
+access and suggestions enabled for the same folder and provider qualify.
+Demo chats and earlier unmarked messages stay out of this review. It can send up to eight turns, two
+attachments, excerpts from six candidate notes, recent dismissed titles and
+category counts to your AI provider. Provider usage may incur charges.
+Turn off **Settings → Notes → Automatic note suggestions** to stop these
+reviews. Your choice survives restarts and folder changes.
+
+Existing attachment capture or session update preferences keep their previous
+behavior. Enabling suggestions replaces attachment-only capture. Disconnected
+folders stay disconnected. Older profiles without a connected folder require
+choosing one because previous versions cleared all preferences on disconnect. If an unconnected `notes/` folder already exists,
+choose it explicitly before using it.
 
 Choose **Review note** below the message box. Check the destination and
 files, edit the proposal, then create, append or dismiss. Each chat holds

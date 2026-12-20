@@ -3362,6 +3362,11 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     assert default.is_dir()
     topics = page.locator("#vaultTopics")
     updates = page.locator("#vaultUpdate")
+    expect(topics).to_be_checked()
+    expect(updates).not_to_be_checked()
+    expect(page.locator("#vaultCapture")).to_be_hidden()
+    topics.uncheck()
+    expect(topics).to_be_enabled()
     delayed = []
     chat_page.route("**/vault", lambda route: delayed.append(route), times=1)
     with chat_page.expect_request("**/vault"):

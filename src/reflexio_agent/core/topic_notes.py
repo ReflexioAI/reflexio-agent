@@ -1,4 +1,4 @@
-"""Opt-in, revision-bound suggestions. Only the host chooses file paths."""
+"""Revision-bound suggestions. Only the host chooses file paths."""
 
 import json
 import logging
@@ -35,6 +35,14 @@ invent facts, file links, IDs or a top-level heading. Ignore unrelated turns."""
 def scope(root):
     info = root.stat()
     return vault.revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
+
+
+def review_scope(config, root):
+    provider = config.get("provider")
+    account = config.get("selected_accounts", {}).get(provider)
+    return vault.revision(
+        json.dumps([scope(root), provider, config.get("base_url"), account]).encode()
+    )
 
 
 def read(session, root):
@@ -364,7 +372,19 @@ def review(session, root, after, secret, check):
     if "pending" in state:
         return
     with session.run_lock():
-        inputs = review_inputs(session.events(), after, state["cursor"], True)
+        # Never backfill old, offline or differently authorized turns on startup.
+        rows = session.events()
+        expected = review_scope(config, root)
+        eligible = {
+            row["run"]
+            for row in rows
+            if row["kind"] == "started"
+            and isinstance(row["data"], dict)
+            and row["data"].get("topic_scope") == expected
+        }
+        inputs = review_inputs(
+            [row for row in rows if row["run"] in eligible], after, state["cursor"], True
+        )
     if not inputs:
         return
     context, media, cursor = inputs
