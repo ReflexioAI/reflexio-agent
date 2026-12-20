@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import notifications as alerts
 
 
@@ -54,6 +55,7 @@ def test_alert_policy(clock):
             call(action, kind="bad", id=sid)
     cap = Capabilities(notifications=True)
     assert 'tool":"notify' in build_system_prompt([], cap)
+    assert "/notifications" in build_system_prompt([], cap)
     assert 'tool":"notify' not in build_system_prompt([], cap.delegated())
 
 
@@ -183,6 +185,126 @@ def test_watch_changes_only_after_activation(clock, monkeypatch):
         clock.current += timedelta(hours=1)
     assert call("read")["jobs"][0]["failed"]
     assert not call("remove", id=job["id"])["jobs"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    session = Session(str(uuid4()))
+    job = alerts.execute(session.id, dict(op="watch", repo="org/test"))
+    draft = page.locator("#chat textarea")
+    draft.fill("/interface remove settings")
+    draft.press("Enter")
+    with page.expect_navigation():
+        page.get_by_role("button", name="Apply", exact=True).click()
+    expect(page.locator("#alertsNav")).to_have_count(0)
+    # A real watch receipt should offer the controls even if the reply omits the command.
+    run = str(uuid4())
+    session.add(run, "user", "Watch org/test")
+    session.add(run, "tool_result", {"tool": "notify", "result": job})
+    session.add(run, "assistant", "Review your paused watch.\n\n/interface quiet 19:00-06:00")
+    session.add(run, "finished", "complete")
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    expect(page.locator("article").get_by_role("button", name="quiet 19:00-06:00")).to_be_visible()
+    page.locator("article").get_by_role("button", name="Notifications").click()
+    expect(page.locator("#chatAlerts")).to_contain_text("org/test")
+    page.keyboard.press("Escape")
+    expect(page.locator("#chatAlerts")).to_be_hidden()
+    page.set_viewport_size({"width": 375, "height": 680})
+    draft.fill("/noti")
+    page.get_by_role("option", name="/notifications").click()
+    panel = page.locator("#chatAlerts")
+    master = panel.get_by_role("switch", name="Allow notifications")
+    reminders = panel.get_by_role("switch", name="Reminders and watches")
+    expect(master).to_be_checked()
+    master.uncheck()
+    expect(reminders).to_be_hidden()
+    expect(panel).to_contain_text("org/test")
+    expect(panel).to_contain_text("Allow notifications · Off")
+    expect(panel.get_by_role("button", name="Enable")).to_be_disabled()
+    master.check()
+    reminders.uncheck()
+    expect(master).to_be_enabled()
+    assert not call("read")["prefs"]["reminders"]
+    reminders.check()
+    expect(master).to_be_enabled()
+    # Another tab activated the watch while the dialog was open.
+    call("toggle", id=job["id"])
+    panel.get_by_role("button", name="Enable", exact=True).click()
+    pause = panel.get_by_role("button", name="Pause", exact=True)
+    expect(pause).to_be_visible()
+    assert call("read")["jobs"][0]["enabled"]
+    reminders.uncheck()
+    expect(panel).to_contain_text("Reminders and watches · Off")
+    pause.click()
+    expect(panel.get_by_role("button", name="Enable")).to_be_visible()
+    assert not call("read")["jobs"][0]["enabled"]
+    panel.locator("summary").click()
+    remove = panel.get_by_role("button", name="Remove")
+    remove.click()
+    page.keyboard.press("Escape")
+    expect(remove).to_be_visible()
+    remove.click()
+    page.locator(".message-popup [value=accept]").click()
+    expect(panel).to_contain_text("Nothing here yet")
+    assert call("read")["jobs"] == []
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    page.route("**/notifications", lambda r: r.abort(), times=1)
+    draft.fill("/notifications")
+    page.locator("#chat button[type=submit]").click()
+    expect(panel.get_by_role("status")).to_contain_text("Could not load")
+    panel.get_by_role("button", name="Refresh").click()
+    expect(master).to_be_checked()
+    panel.get_by_role("button", name="Close").click()
+    expect(draft).to_have_value("")
+    page.route("**/notifications", lambda r: r.fulfill(status=403, json={}), times=1)
+    draft.fill("/notifications")
+    draft.press("Enter")
+    expect(panel.get_by_role("status")).to_contain_text("latest local link")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
+def test_reopen_notifications_during_save(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    for hour in ("09", "17"):
+        alerts.execute(
+            str(uuid4()), dict(op="schedule", message="Review", at=f"2099-01-01T{hour}:00")
+        )
+    draft = page.locator("#chat textarea")
+    panel = page.locator("#chatAlerts")
+    draft.fill("/notifications")
+    draft.press("Enter")
+    master = panel.get_by_role("switch", name="Allow notifications")
+    expect(master).to_be_checked()
+    pending = []
+    page.route("**/notifications", lambda r: pending.append(r), times=1)
+    with page.expect_request("**/notifications"):
+        master.uncheck()
+    panel.get_by_role("button", name="Close").click()
+    draft.fill("/notifications")
+    draft.press("Enter")
+    expect(panel.get_by_role("status")).to_contain_text("Loading")
+    pending.pop().continue_()
+    expect(master).not_to_be_checked()
+    rows = panel.locator(".settings-row")
+    times = page.evaluate(
+        "['09','17'].map(h => new Date('2099-01-01T' + h + ':00').toLocaleString())"
+    )
+    for i, timestamp in enumerate(times):
+        expect(rows.nth(i)).to_contain_text(timestamp)
+    rows.last.locator("summary").click()
+    rows.last.get_by_role("button", name="Remove").click()
+    expect(page.locator(".message-popup")).to_contain_text(times[1])
+    page.keyboard.press("Escape")
+    assert len(call("read")["jobs"]) == 2
 
 
 @pytest.mark.browser
@@ -337,6 +459,19 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     expect(page.locator("#alertRecover")).to_be_hidden()
     expect(master).to_be_enabled()
     expect(master).to_be_checked()
+    # Reopening while a save is pending must keep the panel hidden until
+    # the new read completes. The old save cannot re-enable stale controls.
+    page.unroute("**/notifications")
+    page.route("**/notifications", lambda r: pending.append(r))
+    with page.expect_request("**/notifications"):
+        master.uncheck()
+    page.locator("#alertsNav").click()
+    with page.expect_request("**/notifications"):
+        pending.pop().continue_()
+    expect(master).to_be_hidden()
+    pending.pop().continue_()
+    expect(master).to_be_visible()
+    expect(master).not_to_be_checked()
 
 
 @pytest.mark.unit

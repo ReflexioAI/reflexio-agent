@@ -2,7 +2,6 @@ import base64
 import hashlib
 import json
 import logging
-import re
 import time
 from contextlib import nullcontext, suppress
 from dataclasses import replace
@@ -19,7 +18,7 @@ from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
-from reflexio_agent.context.builder import Background, Builder
+from reflexio_agent.context.builder import RESOURCE, Background, Builder
 from reflexio_agent.context.compact import History, encode
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
@@ -784,9 +783,7 @@ def resources(catalog, temporary, query, matches):
     if not lines:
         return ""
     names = named(query)
-    lines.sort(
-        key=lambda line: re.split(r"[:( ]", line.partition("/")[2], maxsplit=1)[0] not in names
-    )
+    lines.sort(key=lambda line: not ((match := RESOURCE.match(line)) and match[2] in names))
     return "\n".join(
         [
             "Available resources (skills via read, tools via run_tool, workflows via workflow):",

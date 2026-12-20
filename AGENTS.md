@@ -24,7 +24,10 @@ owns each record, what the model interprets and what code must enforce.
 For each required guarantee, identify the check and
 what happens if it fails.
 
-Follow the [capability selection guide](docs/design.md#extend-an-existing-capability-first) when proposing a new page, tool or integration.
+Use the [engineering questions](docs/design.md#engineering-decisions) and
+[capability guide](docs/design.md#extend-an-existing-capability-first) before
+adding a mechanism. Look for work the change can eliminate and check whether
+it shifts effort to the user or another part of the system.
 
 - Give the model factual runtime context, such as the formats the active client
   can display. A user's preferred card design belongs in their local instructions

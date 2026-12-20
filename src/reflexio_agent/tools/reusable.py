@@ -329,7 +329,7 @@ def context(entries, temporary, query, budget=3000):
         params = ", ".join(row["parameters"])
         label = " (tested in chat)" if row["source"] == "temporary" else ""
         description = " ".join(row["description"].split())
-        lines[key] = f"{kind}/{row['name']}({params}){label} {description}".strip()
+        lines[key] = f"{kind}: {row['name']}({params}){label} {description}".strip()
     return Catalog.listing(lines, {key: index[key] for key in lines}, query, budget)
 
 

@@ -107,10 +107,8 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
         session.add("fixture", "assistant", "Approved " + str(target))
 web.send = scripted_turn
 """
-    elif getattr(request, "param", None) == "linux":
-        setup = """
-web.operating_system = lambda: "Linux"
-"""
+    elif getattr(request, "param", None) in ("linux", "windows"):
+        setup = f'web.operating_system = lambda: "{request.param.capitalize()}"'
     elif getattr(request, "param", None) == "computer_privacy":
         setup = """
 web.operating_system = lambda: "macOS"

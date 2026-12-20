@@ -1673,12 +1673,14 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
     assert len(claims) == 2
 
 
+@pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
 def test_chat_command_menu_and_background_review(chat_page: Page):
     page = chat_page
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(9)
+    expect(menu.get_by_role("option")).to_have_count(10)
+    expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
     expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
     draft.press("ArrowDown")
@@ -1881,8 +1883,9 @@ def test_conversation_options(chat_page: Page):
     expect(page.locator("article")).to_contain_text("Dinner plans")
 
 
+@pytest.mark.parametrize("launch_link", ["windows"], indirect=True)
 def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
-    for name in ("weekly-review", "tune"):
+    for name in ("weekly-review", "tune", "notifications"):
         folder = tmp_path / "skills" / name
         folder.mkdir(parents=True)
         (folder / "SKILL.md").write_text(
@@ -1906,6 +1909,11 @@ def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
     draft.fill("/weekly-r")
     draft.press("Tab")
     expect(draft).to_have_value("/weekly-review")
+    # Without host notifications this name belongs to the installed skill.
+    draft.fill("/noti")
+    menu.get_by_role("option", name="/notifications", exact=True).click()
+    expect(draft).to_have_value("/notifications")
+    expect(chat_page.locator("#chatAlerts")).to_be_hidden()
 
 
 @pytest.mark.parametrize(
@@ -4104,6 +4112,10 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
     guide.click()
     expect(guide).to_have_attribute("aria-expanded", "true")
+    draft.fill("/notifications")
+    draft.press("Enter")
+    expect(page.locator("#chatAlerts")).to_be_visible()
+    page.locator("#chatAlerts").get_by_role("button", name="Close").click()
     draft.fill("Use the other window")
     page.locator("#redirect").click()
     popup = page.get_by_role("dialog", name="Message")

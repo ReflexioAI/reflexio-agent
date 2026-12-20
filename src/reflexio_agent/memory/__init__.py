@@ -22,6 +22,39 @@ def canonical_name(name):
     return re.sub(r"[ _-]+", "-", name.strip().lower())
 
 
+def _unsupported_answer(body, sources, evidence, previous):
+    """Filter verbatim replies with no support or a value supplied only by a tool."""
+    replies = {
+        e.get("run")
+        for e in evidence.values()
+        if e["kind"] == "assistant" and isinstance(e["data"], str) and e["data"].strip() == body
+    }
+    if not replies:
+        return False
+    from reflexio_agent.context.related import terms
+
+    cited = [evidence[source]["data"] for source in sources]
+    if previous:
+        cited.append(previous)
+    # Reuse the same topic match as cross-chat feedback. A user can state
+    # the fact in different words, or withdraw just part of a saved note.
+    topic = terms(body)
+    if topic and all(topic.isdisjoint(terms(text)) for text in cited):
+        return True
+    for event in evidence.values():
+        if event["kind"] != "tool_result" or event.get("run") not in replies:
+            continue
+        match event["data"]:
+            case {"result": {"output": str(raw)}} | {"result": str(raw)}:
+                output = raw.strip()
+                if not output or len(output) > len(body):
+                    continue
+                value = re.compile(rf"(?<!\w){re.escape(output)}(?!\w)", re.IGNORECASE)
+                if value.search(body) and not any(value.search(text) for text in cited):
+                    return True
+    return False
+
+
 def save_change(name, body, sources, evidence, existing):
     if not all(evidence[source]["kind"] == "user" for source in sources):
         raise ValueError("Memory requires user evidence")
@@ -30,9 +63,10 @@ def save_change(name, body, sources, evidence, existing):
     ):
         raise ValueError("Behavior instructions belong in skills")
     name = canonical_name(name)
-    key = ("memory", name)
-    previous = existing.get(key)
+    previous = existing.get(("memory", name))
     if previous == body:
+        return None
+    if isinstance(body, str) and _unsupported_answer(body.strip(), sources, evidence, previous):
         return None
     if body is None:
         # A model can quote "forget my pets" from "do not forget my pets".

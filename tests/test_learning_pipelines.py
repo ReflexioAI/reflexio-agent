@@ -47,6 +47,85 @@ def local(tmp_path, monkeypatch):
 
 
 @pytest.mark.evaluation
+def test_extraction_cannot_copy_an_answer_as_a_user_fact(local):
+    question = {"id": "u", "kind": "user", "data": "Count files. My garden inventory uses CSV."}
+    result = {
+        "id": "r",
+        "run": "count",
+        "kind": "tool_result",
+        "data": {"tool": "run_tool", "result": {"output": "0\n"}},
+    }
+    reply = {"id": "a", "run": "count", "kind": "assistant", "data": "There are 0 files."}
+    requests = Mock()
+    requests.ask.return_value = {
+        "changes": [
+            change("memory", "count", reply["data"] + "\n\n", "u"),
+            change("memory", "garden", "My garden inventory uses CSV.", "u"),
+        ]
+    }
+    assert extract([question, result, reply], requests, Catalog.load()) == [
+        {"memory": "garden", "removed": False}
+    ]
+    assert not target("memory", "count").exists()
+    # An output of 5 is not user evidence just because 50 appeared in the question.
+    question["data"] = "How many of the 50 files belong to the garden?"
+    result["data"] = {"result": "5"}
+    reply["data"] = "5."
+    requests.ask.return_value = {"changes": [change("memory", "garden", reply["data"], "u")]}
+    assert not extract([question, result, reply], requests, Catalog.load())
+    assert target("memory", "garden").read_text().strip() == "My garden inventory uses CSV."
+    # The assistant can echo a real correction in different words.
+    reply["data"] = "My garden inventory uses TSV."
+    question["data"] = "Actually, I use TSV for my garden inventory."
+    requests.ask.return_value = {"changes": [change("memory", "garden", reply["data"], "u")]}
+    assert extract([question, result, reply], requests, Catalog.load())
+    assert target("memory", "garden").read_text().strip() == reply["data"]
+
+
+@pytest.mark.evaluation
+def test_unsupported_guess_cannot_become_a_memory(local):
+    events = [
+        {"id": "u", "kind": "user", "data": "Guess my home city."},
+        {"id": "a", "kind": "assistant", "data": "You live in Berlin."},
+    ]
+    requests = Mock()
+    requests.ask.return_value = {"changes": [change("memory", "home", events[1]["data"], "u")]}
+    assert not extract(events, requests, Catalog.load())
+    assert not target("memory", "home").exists()
+
+
+@pytest.mark.evaluation
+@pytest.mark.parametrize("output", ["0", "TSV", "", None])
+def test_new_memory_can_paraphrase_user_during_tool_use(local, output):
+    events = [
+        {
+            "id": "u",
+            "kind": "user",
+            "data": "Count files. Remember I use TSV for my garden inventory.",
+        },
+        {"id": "r", "kind": "tool_result", "data": {"result": {"output": output}}},
+        {"id": "a", "kind": "assistant", "data": "My garden inventory uses TSV."},
+    ]
+    requests = Mock()
+    fact = events[-1]["data"]
+    requests.ask.return_value = {"changes": [change("memory", "garden", fact, "u")]}
+    assert extract(events, requests, Catalog.load())
+    assert target("memory", "garden").read_text().strip() == fact
+
+
+@pytest.mark.evaluation
+def test_partial_forgetting_preserves_facts_echoed_in_reply(local):
+    kept = "My cat is named Peach."
+    save_memory("pets", "My dog is Rex and my cat is Peach.", None)
+    question = {"id": "u", "kind": "user", "data": "Forget my dog's name in pets."}
+    reply = {"id": "a", "kind": "assistant", "data": kept}
+    requests = Mock()
+    requests.ask.return_value = {"changes": [change("memory", "pets", kept, "u")]}
+    assert extract([question, reply], requests, Catalog.load())
+    assert target("memory", "pets").read_text().strip() == kept
+
+
+@pytest.mark.evaluation
 def test_learning_filters_unsupported_changes_and_skips_replays(local):
     events = [
         {"id": "u", "kind": "user", "data": "Use CSV, metric units, and count twice every time."},

@@ -130,7 +130,7 @@ def execute(session, args):
             return {"cancelled": job["id"]}
         prefs = state["prefs"]
         if not prefs["enabled"] or not prefs["tasks" if op == "send" else "reminders"]:
-            raise ValueError("Disabled in Settings → Notifications")
+            raise ValueError("Notifications disabled. Open /notifications in host chat.")
         if op == "watch":
             repo = args.get("repo", "")
             if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}", repo) or repo.split(
@@ -353,7 +353,9 @@ def handle(args, task_access, pending_decision=None):
             if action == "remove":
                 state["jobs"].remove(job)
             else:
-                job["enabled"] = not job["enabled"]
+                # Older clients send only the ID. New clients specify their intended state
+                # so an outdated tab or repeated click cannot undo another owner's action.
+                job["enabled"] = args.get("active", not job["enabled"])
         elif action == "task":
             kind = args["kind"]
             if kind not in ("finished", "attention", "stopped", "notice"):
