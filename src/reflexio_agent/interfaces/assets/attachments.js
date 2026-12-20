@@ -87,7 +87,7 @@ function createAttachments() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
   }
-  async function stage(files) {
+  async function stage(files, interfaceSource = false) {
     const chosen = Array.from(files);
     clear();
     chip.hidden = false;
@@ -109,7 +109,7 @@ function createAttachments() {
       status.textContent = localize("Choose a PDF or Word document up to 10 MB.");
       return;
     }
-    if (!isDocument && file.size > (isImage ? 20000000 : 16000)) {
+    if (!isDocument && file.size > (isImage ? 20000000 : interfaceSource ? 500000 : 16000)) {
       status.textContent = isImage ? localize("Choose an image up to 20 MB.") : localize("Choose text up to 16 KB.");
       return;
     }

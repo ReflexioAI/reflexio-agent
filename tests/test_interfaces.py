@@ -231,3 +231,197 @@ def test_damaged_page_does_not_block_recovery(tmp_path, monkeypatch, capsys):
     assert personal.read_text() == "mine"
     broken.rename(tmp_path / "recovered")
     assert "dashboard" in pages.change("restore", "dashboard")
+
+
+@pytest.mark.integration
+def test_personal_sharing_tracks_exact_reviewed_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    pages.change("save", "legacy", "static")
+    legacy = pages.personal("legacy", host=True)
+    assert not legacy["interactive"]
+    with pytest.raises(ValueError):
+        pages.change("share", "legacy", revision=legacy["revision"], shared=True)
+    with pytest.raises(ValueError):
+        pages.change("keep", "empty", "")
+    pages.change("keep", "trip", "estimate")
+    first = pages.personal("trip", host=True)["revision"]
+    assert pages.personal_names(host=False) == []
+    pages.change("share", "trip", revision=first, shared=True)
+    assert pages.personal_names(host=False) == ["trip"]
+    assert pages.personal("trip", host=False)["document"] == "estimate"
+    pages.change("update", "trip", "summary", revision=first)
+    with pytest.raises(ValueError):
+        pages.personal("trip", host=False)
+    for action in ["update", "share", "remove"]:
+        with pytest.raises(ValueError, match="changed"):
+            pages.change(action, "trip", "late edit", revision=first)
+    second = pages.personal("trip", host=True)
+    pages.change("share", "trip", revision=second["revision"], shared=True)
+    (pages.directory() / "trip.html").write_text("manual edit")
+    assert pages.personal_names(host=False) == []
+    assert not pages.personal("trip", host=True)["interactive"]
+    assert pages.custom("trip") == "manual edit"
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_personal_interface(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error.message))
+    page.set_default_timeout(5000)
+    tasks.execute({"op": "create", "title": "Read chapter"})
+    session = Session(str(uuid4()))
+    source = """<!DOCTYPE html><button id="step">+1</button><output></output>
+<button id="read">Refresh</button><button id="finish">Done</button>
+<button id="notes">Notes</button><button id="files">Files</button>
+<button id="request">Request</button>
+<script>
+let n = reflexio.state.count || 0, items;
+const out = document.querySelector("output");
+out.textContent = n;
+step.onclick = async () => { await reflexio.remember({count: ++n}); out.textContent = n; };
+async function call(op, args) {
+ try {
+  const data = await reflexio.invoke(op, args);
+  if(op === "tasks.list") items=data;
+  out.textContent = JSON.stringify(data);
+ } catch {out.textContent="Denied"}
+}
+read.onclick = () => call("tasks.list");
+finish.onclick = () => call("tasks.complete",{id:items[0].id});
+notes.onclick = () => call("notes.list");
+files.onclick = () => call("files.list");
+request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
+</script>"""
+    session.add(str(uuid4()), "assistant", f"```html\n{source}\n```")
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    page.locator("article [data-code=preview]").click()
+    preview = page.frame_locator("article iframe")
+    preview.locator("#step").click()
+    expect(preview.locator("output")).to_have_text("1")
+    page.locator(".keep-interface").click()
+    page.locator("#keepInterface input").fill("counter")
+    page.locator("#keepInterface [type=submit]").click()
+    saved = page.frame_locator("#savedPage iframe")
+    expect(saved.locator("output")).to_have_text("1")
+    saved.locator("#step").click()
+    expect(saved.locator("output")).to_have_text("2")
+    page.reload()
+    page.locator("#openSearch").click()
+    page.locator("#searchQuery").fill("counter")
+    page.locator("#searchResults .palette-row").filter(has_text="counter").first.click()
+    result = saved.locator("output")
+    expect(result).to_have_text("2")
+    assert (
+        saved.locator("body").evaluate("""() => {
+        try { return !!parent.document } catch { return false }
+    }""")
+        is False
+    )
+    accept = page.locator(".message-popup [value=accept]")
+    saved.locator("#read").click()
+    page.locator(".message-popup [value=cancel]").click()
+    expect(result).to_have_text("Denied")
+    saved.locator("#read").click()
+    accept.click()
+    expect(result).to_contain_text("Read chapter")
+    saved.locator("#finish").click()
+    expect(page.locator(".message-popup")).to_contain_text("Read chapter")
+    accept.click()
+    expect(result).to_contain_text("completed")
+    assert tasks.sidebar("read")["items"][0]["done"]
+    saved.locator("#notes").click()
+    accept.click()
+    expect(result).to_have_text("[]")
+    saved.locator("#files").click()
+    accept.click()
+    expect(result).to_have_text("Denied")
+    saved.locator("#request").click()
+    accept.click()
+    draft = page.locator("#chat textarea")
+    expect(page.locator("#savedPage")).to_have_count(0)
+    expect(page.locator("#attachmentStatus")).to_have_text("request.json")
+    assert "tool request" in draft.input_value()
+    page.locator("#removeAttachment").click()
+    draft.fill("/interface open counter")
+    draft.press("Enter")
+    menu = page.locator("#savedPage summary")
+    menu.click()
+    page.get_by_text("Share with workspace", exact=True).click()
+    accept.click()
+    page.locator("#savedPage").get_by_text("Stop sharing", exact=True).click()
+    expect(page.get_by_text("Share with workspace", exact=True)).to_be_visible()
+    page.get_by_text("Improve", exact=True).click()
+    expect(page.locator("#attachmentStatus")).to_have_text("counter.html")
+    assert "Improve" in draft.input_value() and source not in draft.input_value()
+    page.locator("#removeAttachment").click()
+    draft.fill("")
+    page.locator("article [data-code=preview]").click()
+    page.locator(".keep-interface").click()
+    expect(page.locator("#keepInterface input")).to_have_value("counter")
+    page.locator("#keepInterface [type=submit]").click()
+    accept.click()
+    menu.click()
+    page.locator("#savedPage details").get_by_text("Remove", exact=True).click()
+    accept.click()
+    expect(page.locator(".personal-link")).to_have_count(0)
+    assert not (pages.directory() / "counter.html").exists()
+    assert tasks.sidebar("read")["items"][0]["done"]
+    assert not errors
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_legacy_review_and_stale_completion(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    page.set_default_timeout(7000)
+    tasks.sidebar("create", "Original")
+    pages.change(
+        "save",
+        "planner",
+        """<!DOCTYPE html><output>Static</output>
+<button id="list">List</button><button id="complete">Complete</button>
+<script>
+const out = document.querySelector("output");
+let target;
+out.textContent="Active";
+list.onclick=async () => {
+  [target] = await reflexio.invoke("tasks.list");
+  out.textContent=target.title;
+};
+complete.onclick=async () => {
+  try { await reflexio.invoke("tasks.complete",target); out.textContent="Changed" }
+  catch { out.textContent="Rejected" }
+}
+</script>""",
+    )
+    page.reload()
+    page.locator(".personal-link").click()
+    panel = page.locator("#savedPage")
+    frame = panel.frame_locator("iframe")
+    expect(frame.locator("output")).to_have_text("Static")
+    panel.locator("summary").click()
+    panel.get_by_text("Preview", exact=True).click()
+    expect(frame.locator("output")).to_have_text("Active")
+    panel.get_by_text("Keep", exact=True).click()
+    page.locator("#keepInterface [type=submit]").click()
+    accept = page.locator(".message-popup [value=accept]")
+    accept.click()
+    expect(frame.locator("output")).to_have_text("Active")
+    frame.locator("#list").click()
+    accept.click()
+    expect(frame.locator("output")).to_have_text("Original")
+    frame.locator("#complete").click()
+    expect(accept).to_be_visible()
+    item = tasks.sidebar("read")["items"][0]
+    tasks.sidebar("edit", "Revised", item["id"], {"revision": item["revision"]})
+    accept.click()
+    expect(frame.locator("output")).to_have_text("Rejected")
+    assert not tasks.sidebar("read")["items"][0]["done"]
+    assert frame.locator("body").evaluate("""async () => {
+        try { await reflexio.invoke('host_command'); return false; } catch { return true; }
+    }""")
