@@ -1,39 +1,30 @@
-import LocalAuthentication
 import SwiftUI
 import WebKit
 
-/// Keep WebKit and drafts alive across a lock. Never expose them in the app switcher.
+/// Keep WebKit and drafts alive across app switches. Never expose them in the app switcher.
 struct OwnerHome: View {
     @Environment(\.scenePhase) private var phase
     @State private var session: Connection?
-    @State private var verification: LAContext?
-    @State private var unlocked = false
-    @State private var message = ""
     @State private var clearing = false
     @State private var disconnectFailed = false
-    @AppStorage("ownerOpened") private var opened = false
 
     var body: some View {
         ZStack {
-            if let session, unlocked, phase != .background {
+            if let session, !clearing, phase != .background {
                 NavigationStack { Session(connection: session, disconnect: disconnect) }
-                    .opacity(unlocked && phase == .active ? 1 : 0)
-                    .allowsHitTesting(unlocked && phase == .active)
-                    .accessibilityHidden(!unlocked || phase != .active)
+                    .opacity(phase == .active ? 1 : 0)
+                    .allowsHitTesting(phase == .active)
+                    .accessibilityHidden(phase != .active)
             }
-            if phase != .active || !unlocked {
-                VStack(spacing: 20) {
-                    Text("Reflexio").font(.largeTitle.bold())
-                    if phase == .active && verification == nil && !clearing {
-                        Button("Unlock Reflexio", action: unlock).buttonStyle(.borderedProminent)
-                        if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
-                    }
-                }
+            if clearing && phase == .active {
+                ProgressView("Disconnecting…")
+            } else if phase != .active || session == nil {
+                Text("Reflexio").font(.largeTitle.bold())
             }
         }
         .alert("Couldn’t confirm disconnection", isPresented: $disconnectFailed) {
             Button("Clear on this iPhone", role: .destructive) {
-                if unlocked && phase == .active { clearLocalData() }
+                if phase == .active { clearLocalData() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -47,39 +38,18 @@ struct OwnerHome: View {
                 session?.permissions = false
                 session?.confirmDisconnect = false
                 session?.notice = nil
-                verification?.invalidate()
-                verification = nil
-                unlocked = false
-            } else if current == .active && !unlocked && message.isEmpty {
-                unlock()
+            } else if current == .active {
+                showSession()
             }
         }
     }
 
-    private func unlock() {
-        guard verification == nil, !clearing else { return }
-        // The first connection requires a user-verified WebAuthn assertion.
-        guard opened else { showSession(); return }
-        let context = LAContext()
-        verification = context
-        Task { @MainActor in
-            let success = (try? await context.evaluatePolicy(.deviceOwnerAuthentication,
-                localizedReason: "Unlock your Reflexio agent.")) == true
-            guard verification === context else { return }
-            verification = nil
-            if success { showSession() }
-            else { message = String(localized: "Authentication required.") }
-        }
-    }
-
     private func showSession() {
-        message = ""
-        if session == nil {
-            let connection = Connection(.owner)
-            session = connection
-            connection.resumeOwner()
-        }
-        unlocked = true
+        // Only a cold start or completed disconnect needs a new WebKit session.
+        guard !clearing, session == nil else { return }
+        let connection = Connection(.owner)
+        session = connection
+        connection.resumeOwner()
     }
 
     private func disconnect() {
@@ -93,7 +63,7 @@ struct OwnerHome: View {
                 clearLocalData()
             } catch {
                 clearing = false
-                disconnectFailed = unlocked && phase == .active
+                disconnectFailed = phase == .active
             }
         }
     }
@@ -102,10 +72,8 @@ struct OwnerHome: View {
         clearing = true
         session?.browser.stopLoading()
         session = nil
-        unlocked = false
         let store = WKWebsiteDataStore.default()
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
-            opened = false
             clearing = false
             if phase == .active { showSession() }
         }
