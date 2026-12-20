@@ -12,6 +12,7 @@ from reflexio_agent.interfaces.web import lan_interfaces
 HOST = """
 from ipaddress import IPv4Network
 from threading import Event
+from playwright.sync_api import TimeoutError as FrameTimeout
 from reflexio_agent.interfaces import web
 from reflexio_agent.tools import browser
 requested = Event()
@@ -45,6 +46,14 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
             capabilities.browser_offer("https://example.org")
             assert requested.wait(15)
             assert capabilities.browser_offer("")
+            # The viewer should recover from a slow initial capture without
+            # a second control request or replaying any input.
+            command = tab.target.command
+            def slow_frame(action, *args):
+                assert action == "frame"
+                tab.target.command = command
+                raise FrameTimeout("Capture timed out")
+            tab.target.command = slow_frame
         result, _ = tab.act({"op":"verify"})
         session.add("fixture", "assistant", "Resumed " + result)
     except ValueError as exc:
@@ -148,12 +157,20 @@ def test_phone_handoff(tmp_path):
                 page.get_by_text("Take control", exact=True).tap()
                 expect(img).to_have_attribute("alt", "https://example.org")
                 img.tap()
+                expect(dialog.get_by_role("button", name="Resume")).to_be_enabled()
                 box = img.bounding_box()
                 assert box
                 x, y = box["x"] + 60, box["y"] + 60
                 page.mouse.move(x, y)
-                page.mouse.down()
+                with page.expect_response(
+                    lambda r: (
+                        r.url.endswith("/browser-handoff")
+                        and r.request.post_data_json["action"] == "down"
+                    )
+                ):
+                    page.mouse.down()
                 page.wait_for_timeout(700)
+                assert post(key, "resume") == 409
                 page.mouse.move(x + 80, y)
                 page.mouse.up()
                 page.get_by_text("Resume", exact=True).click()

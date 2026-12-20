@@ -208,7 +208,9 @@ class Browser:
             else:
                 result = self.managed(args, review)
         except (PlaywrightError, TimeoutError, UncertainAction):
-            if op in {"click", "fill", "scroll", "open"}:
+            # A blocked navigation may leave no document to inspect. Only
+            # latch actions on an existing page whose effect could be repeated.
+            if op in {"click", "fill", "scroll"}:
                 self.uncertain = True
             raise
         self.uncertain = False
