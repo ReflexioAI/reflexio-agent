@@ -115,7 +115,7 @@ struct PhonePermissions: View {
                         LabeledContent("Camera", value: "Unavailable")
                     }
                     LabeledContent("Photos", value: "Choose each time")
-                    Text("For iPhone dictation, enable Settings → General → Keyboard → Enable Dictation. Tap the microphone on the keyboard in chat. The chat microphone uses your computer over HTTPS or on-device speech recognition when web recording is unavailable.")
+                    Text("For iPhone dictation, enable Settings → General → Keyboard → Enable Dictation. Tap the microphone on the keyboard in chat. The chat microphone sends the finished recording to your computer over HTTPS. On HTTP, it uses on-device speech recognition.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Personal data") {

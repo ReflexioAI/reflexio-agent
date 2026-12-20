@@ -15,7 +15,8 @@ extension Connection {
         microphone.addAction(UIAction { [weak self] _ in
             guard let self, ready, !dictating else { return }
             Task {
-                guard await Self.updateDraft(in: self.browser), self.ready else { return }
+                guard await Self.updateDraft(in: self.browser), self.ready,
+                      UIApplication.shared.applicationState == .active else { return }
                 self.browser.endEditing(true)
                 self.dictating = true
             }
@@ -61,10 +62,33 @@ extension Connection {
     }
 }
 
-// Count captured audio, not wall time. Never end on silence before words arrive.
+// Measure captured audio time. The Mac receives one clip, so it cannot
+// supply partial words to arm the pause detector like local recognition can.
 struct DictationPause {
     private var quiet: TimeInterval?
     private var floor: Float = 0.002
+    private var voiced: TimeInterval = 0
+    private var peak: Float = 0
+    private var room: Float?
+
+    mutating func consumeSpeech(rms: Float, duration: TimeInterval) -> Bool {
+        // During a pause hold the speech peak steady and learn the quieter
+        // room level. A rise above that level can be a softer follow-up word.
+        let threshold = max(0.003, min(peak * 0.35, room.map { $0 * 2 } ?? 0.015))
+        if rms > threshold {
+            room = nil
+            peak = max(rms, peak * Float(pow(0.8, duration)))
+            voiced += duration
+            if voiced >= 0.15 { quiet = 0 }
+        } else if let elapsed = quiet {
+            room = room.map { $0 + (rms - $0) * 0.2 } ?? rms
+            quiet = elapsed + duration
+        } else {
+            voiced = 0
+            peak = 0
+        }
+        return (quiet ?? 0) >= 1.5
+    }
 
     mutating func wordsChanged() { quiet = 0 }
 
@@ -75,6 +99,77 @@ struct DictationPause {
         quiet = rms > max(0.002, floor * 2.5) ? 0 : elapsed + duration
         return (quiet ?? 0) >= 1.5
     }
+}
+
+// Same signed mono PCM as the web recorder. Keep audio in memory only.
+struct PhoneClip {
+    var samples: [Float] = []
+    var rate: Double = 0
+
+    func pcm16() throws -> Data {
+        guard rate > 0, !samples.isEmpty,
+              let source = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
+                                         channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: source, to: target),
+              let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: AVAudioFrameCount(samples.count)),
+              let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: 120 * 16000)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        input.frameLength = input.frameCapacity
+        samples.withUnsafeBufferPointer { input.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count) }
+        var supplied = false
+        var error: NSError?
+        let status = converter.convert(to: output, error: &error) { _, state in
+            if supplied { state.pointee = .endOfStream; return nil }
+            supplied = true
+            state.pointee = .haveData
+            return input
+        }
+        if let error { throw error }
+        guard status != .error, output.frameLength > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        return Data(bytes: output.int16ChannelData![0], count: Int(output.frameLength) * 2)
+    }
+}
+
+extension Connection {
+    func transcribe(_ clip: PhoneClip) async throws -> String {
+        guard ready, dictating, UIApplication.shared.applicationState == .active, server.secure, let url = browser.url, server.permits(url),
+              url.path == "/" || url.path.isEmpty else { throw CancellationError() }
+        let encoded = try await Task.detached(priority: .userInitiated) {
+            try clip.pcm16().base64EncodedString()
+        }.value
+        try Task.checkCancellation()
+        guard ready, dictating, browser.url == url, UIApplication.shared.applicationState == .active else {
+            throw CancellationError()
+        }
+        let request = UUID().uuidString
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let result = try await browser.callAsyncJavaScript(Self.transcribeClip,
+                arguments: ["encoded": encoded, "origin": server.url.absoluteString, "request": request],
+                in: nil, contentWorld: .page)
+            try Task.checkCancellation()
+            return result as? String ?? ""
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                _ = try? await self?.browser.callAsyncJavaScript("window[request]?.abort()",
+                    arguments: ["request": request], in: nil, contentWorld: .page)
+            }
+        }
+    }
+
+    // Use the chat's authenticated final transcription (including vocabulary
+    // and correction). The page receives no mic permission or recording API.
+    static let transcribeClip = """
+        if (location.origin !== new URL(origin).origin || location.pathname !== '/') throw Error();
+        const pcm = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+        const controller = window[request] = new AbortController();
+        try {
+            return await voiceService.transcribe(pcm, controller.signal, "");
+        } finally {
+            delete window[request];
+        }
+        """
 }
 
 @MainActor
@@ -93,15 +188,25 @@ private final class PhoneSpeech: ObservableObject {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var timer: Task<Void, Never>?
 
-    func start() async {
+    private weak var host: Connection?
+    private var clip = PhoneClip()
+    private var tapped = false
+    private var audioActive = false
+
+    func start(connection: Connection) async {
         guard !Task.isCancelled else { return }
-        guard let recognizer = SFSpeechRecognizer(), recognizer.supportsOnDeviceRecognition else {
-            fail("On-device dictation isn’t available for this language. Try the keyboard microphone or connect with HTTPS.")
-            return
+        if connection.server.secure {
+            host = connection
+        } else {
+            guard let recognizer = SFSpeechRecognizer(), recognizer.supportsOnDeviceRecognition else {
+                fail("On-device dictation isn’t available for this language. Try the keyboard microphone or connect with HTTPS.")
+                return
+            }
+            guard await PhoneDictation.authorization() == .authorized else { phase = .denied; return }
+            self.recognizer = recognizer
         }
-        let permission = await PhoneDictation.authorization()
         guard !Task.isCancelled, phase == .preparing else { return }
-        guard permission == .authorized, await AVCaptureDevice.requestAccess(for: .audio) else {
+        guard await AVCaptureDevice.requestAccess(for: .audio) else {
             phase = .denied
             return
         }
@@ -113,11 +218,11 @@ private final class PhoneSpeech: ObservableObject {
         }
         guard !Task.isCancelled, phase == .preparing,
               UIApplication.shared.applicationState == .active else { return }
-        self.recognizer = recognizer
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement)
             try session.setActive(true)
+            audioActive = true
             let audio = AVAudioEngine()
             engine = audio
             let input = audio.inputNode
@@ -126,15 +231,17 @@ private final class PhoneSpeech: ObservableObject {
                 fail("No microphone available.")
                 return
             }
-            let buffer = SFSpeechAudioBufferRecognitionRequest()
-            buffer.requiresOnDeviceRecognition = true
-            buffer.shouldReportPartialResults = true
-            buffer.addsPunctuation = true
+            let buffer = recognizer.map { _ in SFSpeechAudioBufferRecognitionRequest() }
+            clip.rate = format.sampleRate
+            buffer?.requiresOnDeviceRecognition = true
+            buffer?.shouldReportPartialResults = true
+            buffer?.addsPunctuation = true
             request = buffer
             // Append on the audio callback thread. Remove this tap before endAudio().
             input.installTap(onBus: 0, bufferSize: 2048, format: format) { @Sendable [weak self] sample, _ in
-                buffer.append(sample)
+                buffer?.append(sample)
                 guard let samples = sample.floatChannelData?[0], sample.frameLength > 0 else { return }
+                let block = buffer == nil ? Array(UnsafeBufferPointer(start: samples, count: Int(sample.frameLength))) : []
                 var energy: Float = 0
                 for i in 0..<Int(sample.frameLength) { energy += samples[i] * samples[i] }
                 let amplitude = sqrt(energy / Float(sample.frameLength))
@@ -145,20 +252,26 @@ private final class PhoneSpeech: ObservableObject {
                     self.heardSound = self.heardSound || amplitude > 0.001
                     self.levels.append(min(1, sqrt(amplitude) * 5))
                     if self.levels.count > 160 { self.levels.removeFirst() }
-                    if self.pause.consume(rms: amplitude, duration: duration) { self.finish() }
+                    if buffer == nil {
+                        self.clip.samples.append(contentsOf: block)
+                        if self.pause.consumeSpeech(rms: amplitude, duration: duration) { self.finish() }
+                    } else if self.pause.consume(rms: amplitude, duration: duration) { self.finish() }
                 }
             }
-            task = recognizer.recognitionTask(with: buffer) { @Sendable [weak self] result, error in
-                let transcript = result?.bestTranscription.formattedString
-                let done = result?.isFinal == true || error != nil
-                let problem = error?.localizedDescription
-                Task { @MainActor in
-                    guard let self, self.phase == .listening || self.phase == .finishing else { return }
-                    if let transcript, !transcript.isEmpty, transcript != self.text {
-                        self.text = transcript
-                        self.pause.wordsChanged()
+            tapped = true
+            if let recognizer, let buffer {
+                task = recognizer.recognitionTask(with: buffer) { @Sendable [weak self] result, error in
+                    let transcript = result?.bestTranscription.formattedString
+                    let done = result?.isFinal == true || error != nil
+                    let problem = error?.localizedDescription
+                    Task { @MainActor in
+                        guard let self, self.phase == .listening || self.phase == .finishing else { return }
+                        if let transcript, !transcript.isEmpty, transcript != self.text {
+                            self.text = transcript
+                            self.pause.wordsChanged()
+                        }
+                        if done { self.complete(problem) }
                     }
-                    if done { self.complete(problem) }
                 }
             }
             audio.prepare()
@@ -171,7 +284,7 @@ private final class PhoneSpeech: ObservableObject {
                     self?.fail("The microphone didn’t start. Check your audio input and try again.")
                     return
                 }
-                try? await Task.sleep(for: .seconds(55))
+                try? await Task.sleep(for: .seconds(self?.host == nil ? 55 : 115))
                 if !Task.isCancelled { self?.finish() }
             }
         } catch {
@@ -184,6 +297,23 @@ private final class PhoneSpeech: ObservableObject {
         phase = .finishing
         stopAudio()
         timer?.cancel()
+        if let host {
+            deactivateAudio()
+            let recording = clip
+            clip = PhoneClip()
+            timer = Task { [weak self] in
+                do {
+                    try Task.checkCancellation()
+                    let text = try await host.transcribe(recording)
+                    guard !Task.isCancelled, let self, self.phase == .finishing else { return }
+                    self.text = text
+                    self.complete("No speech detected. Try again.")
+                } catch {
+                    if !Task.isCancelled { self?.fail("Couldn’t transcribe. Check your connection and try again.") }
+                }
+            }
+            return
+        }
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled { self?.complete("Transcription timed out. Try again.") }
@@ -212,9 +342,15 @@ private final class PhoneSpeech: ObservableObject {
     private func stopAudio() {
         guard let engine else { return }
         engine.stop()
-        if request != nil { engine.inputNode.removeTap(onBus: 0) }
+        if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
         request?.endAudio()
         self.engine = nil
+    }
+
+    private func deactivateAudio() {
+        guard audioActive else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        audioActive = false
     }
 
     func cancel() {
@@ -223,10 +359,10 @@ private final class PhoneSpeech: ObservableObject {
         task?.cancel()
         task = nil
         request = nil
-        if recognizer != nil {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            recognizer = nil
-        }
+        clip = PhoneClip()
+        deactivateAudio()
+        host = nil
+        recognizer = nil
         phase = .failed
     }
 }
@@ -302,7 +438,7 @@ struct PhoneDictation: View {
                     case .finishing, .inserting:
                         ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Transcribing")
                     case .denied:
-                        Text("Allow Microphone and Speech Recognition.")
+                        Text(connection.server.secure ? "Allow Microphone." : "Allow Microphone and Speech Recognition.")
                         Button("Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                         }
@@ -322,11 +458,12 @@ struct PhoneDictation: View {
         }
         .environment(\.colorScheme, dark ? .dark : .light)
         .accessibilityAddTraits(.isModal)
-        .task { await speech.start() }
+        .task { await speech.start(connection: connection) }
         .onChange(of: speech.phase) { _, phase in
             guard phase == .inserting else { return }
             Task { @MainActor in
-                guard connection.dictating, speech.phase == .inserting else { return }
+                guard connection.dictating, speech.phase == .inserting, scene == .active,
+                      UIApplication.shared.applicationState == .active else { close(); return }
                 if connection.ready, await Connection.updateDraft(in: connection.browser, text: speech.text) {
                     close()
                 } else {
@@ -335,13 +472,18 @@ struct PhoneDictation: View {
                 }
             }
         }
-        .onDisappear { speech.cancel() }
+        .onDisappear { close() }
         .onChange(of: scene) { _, value in
-            if value == .background { close() }
+            if value == .background || (value == .inactive && speech.phase != .preparing) { close() }
+        }
+        // SwiftUI can remove the owner session before delivering a phase
+        // change. Cancel at resignation, except during the iOS permission sheet.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            if speech.phase != .preparing { close() }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                speech.finish()
+                close()
             }
         }
     }

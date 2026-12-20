@@ -33,6 +33,7 @@ struct OwnerHome: View {
         .onChange(of: phase, initial: true) { _, current in
             if current != .active { disconnectFailed = false }
             if current == .background {
+                session?.dictating = false
                 session?.importing = false
                 session?.phoneAlert = nil
                 session?.permissions = false

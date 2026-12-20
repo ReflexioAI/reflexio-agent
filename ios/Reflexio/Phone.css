@@ -9,7 +9,8 @@ body { font-family: system-ui, sans-serif; }
 #phoneMicSlot { flex: none; width: 44px; height: 44px; }
 #chat form:has(#stop:not([hidden]), #voiceBar:not([hidden])) #phoneMicSlot,
 #chat:has(#liveCaption:not([hidden])) #phoneMicSlot,
-#chat form:has(#dictate:not([hidden])) #phoneMicSlot { display: none; }
+#chat form:has(#phoneMicSlot) #dictate,
+.settings-row:has(#showDictation) { display: none; }
 .phone-action:disabled { opacity: .4; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }

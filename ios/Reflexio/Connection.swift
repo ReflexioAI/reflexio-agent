@@ -118,6 +118,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             menu.querySelector('rect')?.remove();
             menu.querySelector('path')?.setAttribute('d', 'M3 7h18M3 16h12');
         }
+        // A delayed transcription must not outlive a trip to the app switcher.
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) delete window.phoneDraft;
+        });
         const draft = document.querySelector('#chat textarea');
         if (draft?.placeholder === 'Message reflexio agent') draft.placeholder = 'Message';
         // WebKit blurs the field before activating a tapped footer control.
@@ -135,9 +139,12 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         // Keep the web recorder hidden. Only a native tap can start dictation.
         draft?.form?.querySelector('button[type=submit] svg path')?.setAttribute('d', 'M12 21V3m-8 8 8-8 8 8');
         const mic = draft?.form?.querySelector('#dictate');
-        if (mic && !(location.protocol === 'https:' && window.isSecureContext &&
-            typeof navigator.mediaDevices?.getUserMedia === 'function' &&
-            typeof window.MediaRecorder === 'function' && typeof window.OfflineAudioContext === 'function')) {
+        if (mic) {
+            // Search and keyboard actions check the DOM flag, not the CSS.
+            // Web recorder initialization may finish after the user script.
+            const hideWebMic = () => { if (!mic.hidden) mic.hidden = true; };
+            hideWebMic();
+            new MutationObserver(hideWebMic).observe(mic, {attributeFilter: ['hidden']});
             const slot = document.createElement('span');
             slot.id = 'phoneMicSlot';
             slot.setAttribute('aria-hidden', 'true');

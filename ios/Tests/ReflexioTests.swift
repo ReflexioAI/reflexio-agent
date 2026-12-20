@@ -3,6 +3,78 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testHostDictationWaitsForSpeechThenAPause() {
+        for noise: Float in [0, 0.001, 0.006] {
+            var pause = DictationPause()
+            XCTAssertFalse(pause.consumeSpeech(rms: 0, duration: 4))
+            XCTAssertFalse(pause.consumeSpeech(rms: 0.1, duration: 0.05))
+            XCTAssertFalse(pause.consumeSpeech(rms: noise, duration: 2))
+            for _ in 0..<8 { XCTAssertFalse(pause.consumeSpeech(rms: 0.07, duration: 0.05)) }
+            XCTAssertFalse(pause.consumeSpeech(rms: noise, duration: 1.2))
+            XCTAssertFalse(pause.consumeSpeech(rms: 0.07, duration: 0.05))
+            XCTAssertFalse(pause.consumeSpeech(rms: noise, duration: 1.4))
+            XCTAssertTrue(pause.consumeSpeech(rms: noise, duration: 0.11))
+        }
+    }
+
+    func testHostPauseThresholdStaysAboveRoomNoise() {
+        for rate in [16000, 44100, 48000] {
+            var pause = DictationPause()
+            let step = 2048 / Double(rate)
+            for _ in 0..<Int(1 / step) {
+                XCTAssertFalse(pause.consumeSpeech(rms: 0.07, duration: step))
+            }
+            let blocks = Int(ceil(1.5 / step))
+            for _ in 1..<blocks {
+                XCTAssertFalse(pause.consumeSpeech(rms: 0.009, duration: step))
+            }
+            XCTAssertTrue(pause.consumeSpeech(rms: 0.009, duration: step))
+        }
+    }
+
+    func testQuietSpeechAndSoftFollowUp() {
+        var pause = DictationPause()
+        let step = 2048.0 / 48000
+        for _ in 0..<20 { XCTAssertFalse(pause.consumeSpeech(rms: 0.02, duration: step)) }
+        for _ in 0..<30 { XCTAssertFalse(pause.consumeSpeech(rms: 0.006, duration: step)) }
+        var steady = pause
+        for _ in 0..<5 { XCTAssertFalse(steady.consumeSpeech(rms: 0.006, duration: step)) }
+        XCTAssertTrue(steady.consumeSpeech(rms: 0.006, duration: step))
+        for _ in 0..<5 { XCTAssertFalse(pause.consumeSpeech(rms: 0.001, duration: step)) }
+        XCTAssertFalse(pause.consumeSpeech(rms: 0.006, duration: step))
+        XCTAssertFalse(pause.consumeSpeech(rms: 0.001, duration: 1.4))
+        XCTAssertTrue(pause.consumeSpeech(rms: 0.001, duration: 0.11))
+    }
+
+    func testHostDictationPCM() throws {
+        XCTAssertThrowsError(try PhoneClip().pcm16())
+        for rate in [16000, 44100, 48000] {
+            let samples = (0..<rate).map { Float(sin(440 * Double($0) * 2 * .pi / Double(rate))) * 0.5 }
+            let pcm = try PhoneClip(samples: samples, rate: Double(rate)).pcm16()
+            XCTAssertEqual(pcm.count, 32000, accuracy: 4)
+            XCTAssertTrue(pcm.contains { $0 != 0 })
+        }
+    }
+
+    @MainActor func testSecureChatReservesOnlyNativeMicrophone() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.body.innerHTML = `<main id="chat"><form><textarea></textarea><footer>
+                <div class="compose-actions" style="display:flex"><button id="dictate"></button>
+                <button id="stop" hidden></button></div></footer></form></main>`;
+            const location = {protocol: 'https:'};
+            \(Connection.phoneLayout)
+            const width = id => document.querySelector(id).getBoundingClientRect().width;
+            const remoteMic = document.querySelector('#dictate');
+            remoteMic.hidden = false;
+            await Promise.resolve();
+            const idle = [Number(remoteMic.hidden), width('#dictate'), width('#phoneMicSlot')];
+            document.querySelector('#stop').hidden = false;
+            return [...idle, width('#phoneMicSlot')];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Int], [1, 0, 44, 0])
+    }
+
     func testPauseNeedsWordsAndContinuousQuiet() {
         var pause = DictationPause()
         XCTAssertFalse(pause.consume(rms: 0, duration: 5))
@@ -137,6 +209,25 @@ final class ReflexioTests: XCTestCase {
         connection.webView(browser, didFinish: replacement)
         XCTAssertFalse(connection.loading)
         XCTAssertNil(connection.failure)
+    }
+
+    @MainActor func testHiddenPageDiscardsPendingDictation() async throws {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        _ = try await web.callAsyncJavaScript("""
+            document.body.innerHTML = '<main id="chat"><textarea>Keep me</textarea></main>';
+            \(Connection.phoneLayout)
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let started = await Connection.updateDraft(in: web)
+        XCTAssertTrue(started)
+        _ = try await web.callAsyncJavaScript("""
+            Object.defineProperty(document, 'hidden', {value:true, configurable:true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let inserted = await Connection.updateDraft(in: web, text: "late result")
+        XCTAssertFalse(inserted)
+        let draft = try await web.evaluateJavaScript("document.querySelector('textarea').value")
+        XCTAssertEqual(draft as? String, "Keep me")
     }
 
     @MainActor func testNativeDictationRequiresSameEditableDraft() async throws {
