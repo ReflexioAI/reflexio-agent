@@ -32,7 +32,12 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     function desktopSwitch(bridge, preference, id, input) {
       if (!bridge) return;
       const control = el(input), status = el("#" + id + "Status");
-      let sequence = 0;
+      let sequence = 0, message = "";
+      const describe = text => {
+        message = text;
+        status.textContent = text ? localize(text) : "";
+      };
+      document.addEventListener("interface-language-change", () => describe(message));
       async function refresh(save = false) {
         const request = ++sequence;
         const focused = document.activeElement === control;
@@ -43,16 +48,16 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           if (request !== sequence) return;
           control.checked = value === true;
           control.disabled = value === "requires-approval";
-          status.textContent = value === "requires-approval"
-            ? localize("Allow Reflexio Agent in System Settings → General → Login Items.")
-            : save && value !== desired ? localize("Couldn’t save. Try again.") : "";
+          describe(value === "requires-approval"
+            ? "Allow Reflexio Agent in System Settings → General → Login Items."
+            : save && value !== desired ? "Couldn’t save. Try again." : "");
         } catch {
           if (request !== sequence) return;
           if (save) {
             control.checked = !desired;
             control.disabled = false;
           }
-          status.textContent = localize(save ? "Couldn’t save. Try again."
+          describe(save ? "Couldn’t save. Try again."
             : "Couldn’t load this preference. Reopen General to retry.");
         }
         if (focused && document.activeElement === document.body) control.focus();
@@ -1865,7 +1870,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           : focus === "#startAtLogin" ? loginPending : null;
         if (pending) {
           pending.then(() => {
-            if (document.activeElement === el(nav)) el(focus).focus();
+            if (document.activeElement !== el(nav)) return;
+            const target = el(focus);
+            if (focus === "#startAtLogin" && target.disabled) el("#loginStatus").focus();
+            else target.focus();
           });
         } else if (focus) requestAnimationFrame(() => el(focus)?.focus());
       },

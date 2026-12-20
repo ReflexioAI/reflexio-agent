@@ -18,13 +18,9 @@ test("Mac startup follows system changes without registering on launch", () => {
     },
   };
   const {checkbox, bind} = loginItem({app, dialog:{showErrorBox(){errors++;}}}, () => changes++);
-  const tray = new EventEmitter(), opened = [];
+  const tray = new EventEmitter();
   const menu = {getMenuItemById:id => id === "login" ? checkbox : null};
-  tray.setIgnoreDoubleClickEvents = value => assert.equal(value,true);
-  tray.popUpContextMenu = current => {
-    assert.equal(current,menu);
-    opened.push([checkbox.checked,checkbox.enabled]);
-  };
+  tray.setContextMenu = current => assert.equal(current,menu);
   const preference = bind(tray,menu);
   assert.equal(checkbox.checked,true);
   assert.deepEqual(writes,[]);
@@ -35,12 +31,14 @@ test("Mac startup follows system changes without registering on launch", () => {
   assert.deepEqual(writes,[{openAtLogin:false},{openAtLogin:true}]);
   assert.equal(changes,1);
   state = {openAtLogin:false};
-  tray.emit("right-click");
-  assert.deepEqual(opened,[[false,true]]);
-  state = {openAtLogin:false, status:"requires-approval"};
-  tray.emit("click");
+  tray.emit("mouse-down");
   assert.equal(checkbox.checked,false);
-  assert.deepEqual(opened.at(-1),[false,false]);
+  assert.equal(checkbox.enabled,true);
+  state = {openAtLogin:false, status:"requires-approval"};
+  tray.emit("mouse-down");
+  assert.equal(checkbox.checked,false);
+  assert.equal(checkbox.enabled,false);
+  assert.match(checkbox.label,/System Settings/);
   assert.equal(preference(true),"requires-approval");
   checkbox.checked = true;
   checkbox.click(checkbox);
@@ -50,10 +48,12 @@ test("Mac startup follows system changes without registering on launch", () => {
   assert.throws(() => preference(false));
   assert.equal(checkbox.checked,true);
   state = null;
-  tray.emit("click");
+  tray.emit("mouse-down");
   assert.equal(checkbox.enabled,false);
+  assert.match(checkbox.label,/Unable to Read/);
   state = {openAtLogin:false};
-  tray.emit("click");
+  tray.emit("mouse-down");
   assert.equal(checkbox.enabled,true);
+  assert.equal(checkbox.label,"Start at Login");
   assert.equal(checkbox.checked,false);
 });

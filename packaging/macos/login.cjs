@@ -1,5 +1,6 @@
 // macOS owns the login item. Never register it just because the app started.
 function loginItem({app, dialog}, changed) {
+  const title = "Start at Login";
   function read() {
     const {openAtLogin, status} = app.getLoginItemSettings();
     return status === "requires-approval" ? status : openAtLogin;
@@ -9,9 +10,11 @@ function loginItem({app, dialog}, changed) {
       const value = read();
       item.checked = value === true;
       item.enabled = value !== "requires-approval";
+      item.label = item.enabled ? title : title + " — Allow in System Settings → Login Items";
       return value;
     } catch (error) {
       item.enabled = false;
+      item.label = title + " — Unable to Read Setting";
       throw error;
     }
   }
@@ -29,7 +32,7 @@ function loginItem({app, dialog}, changed) {
     return refresh(item);
   }
   const checkbox = {
-    id:"login", label:"Start at Login", type:"checkbox",
+    id:"login", label:title, type:"checkbox",
     click(item) {
       const desired = item.checked;
       try {
@@ -44,15 +47,10 @@ function loginItem({app, dialog}, changed) {
   sync(checkbox);
   function bind(tray, menu) {
     const item = menu.getMenuItemById("login");
-    // Electron copies the model into the native menu before menu-will-show.
-    // Refresh before opening, including secondary clicks and VoiceOver.
-    const show = () => {
-      sync(item);
-      tray.popUpContextMenu(menu);
-    };
-    tray.setIgnoreDoubleClickEvents(true);
-    tray.on("click", show);
-    tray.on("right-click", show);
+    // The native menu copies checkmarks before menu-will-show. Refresh on
+    // mouse-down and keep the attached menu for press-and-drag selection.
+    tray.on("mouse-down", () => sync(item));
+    tray.setContextMenu(menu);
     return enabled => preference(item, enabled);
   }
   return {checkbox, bind};
