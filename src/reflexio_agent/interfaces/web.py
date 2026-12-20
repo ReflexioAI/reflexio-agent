@@ -1,4 +1,5 @@
 import base64
+import gzip
 import html
 import json
 import logging
@@ -447,9 +448,34 @@ def serve(
         "/assets/ibm-plex-sans-latin-wght-normal.woff2": "font/woff2",
     }
 
+    def bundle_owner_page(body):
+        # The cold iPhone WebView has a single load deadline. Serve the factory
+        # scripts in document order, without a relay round trip for each one.
+        def inline(match):
+            path = match[1].decode()
+            if path == "/assets/locales.js":
+                script = locale_script()
+            elif path == "/owner.js" or assets.get(path) == "text/javascript":
+                script = (ui / path[1:]).read_bytes()
+            else:
+                return match[0]
+            return b"<script>" + script.replace(b"</script", b"<\\/script") + b"</script>"
+
+        body = re.sub(rb'<script src="(/[^"]+\.js)"></script>', inline, body)
+        stylesheet = b'<link rel="stylesheet" href="/assets/chat.css" />'
+        if stylesheet in body:
+            css = (
+                (ui / "assets/chat.css")
+                .read_bytes()
+                .replace(b'@import url("popup.css");', (ui / "assets/popup.css").read_bytes())
+            )
+            css = re.sub(rb'url\("([a-z0-9.-]+)"\)', rb'url("/assets/\1")', css)
+            body = body.replace(stylesheet, b"<style>" + css + b"</style>")
+        return body
+
     class Handler(BaseHTTPRequestHandler):
         remote = False
-        frame_keepalive = False
+        allow_reuse = False
 
         @property
         def registry(self):
@@ -472,6 +498,11 @@ def serve(
             linked_note=False,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
+            if self.remote and self.command == "GET" and content == "text/html; charset=utf-8":
+                body = bundle_owner_page(body)
+                if "gzip" in self.headers.get("Accept-Encoding", "").replace(" ", "").split(","):
+                    body = gzip.compress(body, compresslevel=3)
+                    encoding = "gzip"
             self.send_response(code)
             if self.remote and (
                 self.close_connection
@@ -1965,19 +1996,26 @@ def serve(
                 )
             return self.reply(200, {"text": transcript})
 
-        def private_control(self, size):
-            if not owner or not mac_apps or not 0 < size <= 8192:
-                self.close_connection = True
-                return self.reply(403, {})
+        def read_owner_body(self, size):
+            # Reuse the client tunnel only when the exact body has been consumed.
+            # Authentication is repeated on every request, even on this connection.
             if self.headers.get_all("Content-Length") != [str(size)] or (
                 "Transfer-Encoding" in self.headers
             ):
                 self.close_connection = True
-                return self.reply(400, {})
+                raise BadRequest("Invalid content length.")
             body = self.rfile.read(size)
             if len(body) != size:
-                return self.reply(400, {})
-            args = decode_body(self.path, body)
+                raise BadRequest("Incomplete request.")
+            if self.allow_reuse:
+                self.close_connection = False
+            return decode_body(self.path, body)
+
+        def private_control(self, size):
+            if not owner or not mac_apps or not 0 < size <= 8192:
+                self.close_connection = True
+                return self.reply(403, {})
+            args = self.read_owner_body(size)
             action = args["action"]
             if self.local():
                 if action == "end":
@@ -2009,8 +2047,6 @@ def serve(
                                 result = desktop_control.begin(owner, access, verified)
                 elif action in {"end", "frame"}:
                     result = desktop_control.update(owner, access, args)
-                    if result["state"] == "connected" and self.frame_keepalive:
-                        self.close_connection = False
                 else:
                     return self.reply(403, {})
             except Exception:
@@ -2021,7 +2057,7 @@ def serve(
             assert owner is not None
             if not 0 < size <= 32768:
                 return self.reply(400, {})
-            args = json.loads(self.rfile.read(size))
+            args = self.read_owner_body(size)
             if self.remote and self.path == "/owner/disconnect":
                 return self.reply(200 if owner.disconnect(self.bearer()) else 401, {})
             if self.remote and self.path in {"/owner/begin", "/owner/finish"}:
@@ -2510,9 +2546,9 @@ def serve(
                         return super().parse_request()
 
                     def do_POST(self):
-                        # On early rejection the body may be unread. Only an authenticated,
-                        # fully consumed frame request may reuse this tunnel.
-                        self.frame_keepalive = not self.close_connection
+                        # Early rejections may have unread bytes. A fully consumed
+                        # owner request can opt back in to keep-alive.
+                        self.allow_reuse = not self.close_connection
                         self.close_connection = True
                         return super().do_POST()
 

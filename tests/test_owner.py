@@ -683,10 +683,14 @@ desk.MacDisplay=Display
             user_agent="Mobile (iPhone)",
         )
         authenticate(phone)
-        phone.goto(enroll)
+        requests = []
+        phone.on("request", lambda request: requests.append(request.resource_type))
+        sign_in = phone.goto(enroll)
+        assert sign_in and sign_in.headers["content-encoding"] == "gzip"
         phone.locator("#unlock").click()
         expect(phone).to_have_url(origin + "/")
         phone.wait_for_function("() => typeof workspace !== 'undefined' && workspace")
+        assert "script" not in requests and "stylesheet" not in requests
         async_status = """async args => (await api('/private-desktop',{
             method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)
         })).status"""
@@ -696,6 +700,11 @@ desk.MacDisplay=Display
         phone.locator("#chat textarea").press("Enter")
         expect(phone.locator("#desktopCode")).to_be_visible()
         expect(phone.locator("#connectDesktop")).to_be_hidden()
+        assert "requires a Mac" in phone.evaluate("""() => {
+            privateDesktop.presence({owner:'other'});
+            return document.querySelector("#desktopNotice").textContent;
+        }""")
+        phone.evaluate("refreshDevices()")
         (tmp_path / "missing").touch()
         host.locator("#devicesNav").click()
         toggle = host.locator("#ownerDevices [role=switch]")
@@ -714,6 +723,9 @@ desk.MacDisplay=Display
         expect(phone.locator("#desktopCode")).to_be_hidden()
         frame = phone.locator("#desktopFrame")
         connect = phone.locator("#connectDesktop")
+        phone.route("**/private-desktop", lambda r: r.fulfill(status=403), times=1)
+        connect.click()
+        expect(phone.locator("#desktopNotice")).to_contain_text("Couldn’t connect")
         connect.click()
         expect(frame).to_be_visible()
         assert not phone.evaluate("document.documentElement.scrollWidth>innerWidth")
@@ -721,6 +733,11 @@ desk.MacDisplay=Display
         assert phone.evaluate(async_status, {"action": "start"}) == 403
         assert phone.evaluate(async_status, {"action": "status"}) == 403
         phone.locator("#desktopZoom").tap()
+        phone.mouse.move(100, 300)
+        phone.mouse.down()
+        phone.mouse.move(100, 332)
+        phone.mouse.up()
+        frame.dispatch_event("pointercancel")
         phone.locator("#desktopZoom").tap()
         frame.tap()
         phone.locator("#desktopDouble").tap()
@@ -739,6 +756,18 @@ desk.MacDisplay=Display
             "left",
             "backspace",
         ]
+        host.route(
+            "**/private-desktop",
+            lambda r: (
+                r.fulfill(status=503)
+                if (r.request.post_data_json or {}).get("action") == "end"
+                else r.continue_()
+            ),
+        )
+        host.locator("#remoteActive button").click()
+        expect(host.locator(".message-popup")).to_contain_text("Couldn’t disconnect")
+        host.locator(".message-popup button").last.click()
+        host.unroute("**/private-desktop")
         host.locator("#remoteActive button").click()
         expect(frame).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("ended")
@@ -747,6 +776,53 @@ desk.MacDisplay=Display
         (tmp_path / "interrupt").touch()
         expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
         (tmp_path / "interrupt").unlink()
+        connect.click()
+        expect(frame).to_be_visible()
+        phone.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+        assert frame.get_attribute("src") is None
+        expect(host.locator("#remoteActive")).to_be_hidden()
+        # A failed provider turn offers recovery without re-entering the prompt.
+        phone.evaluate("privateDesktop.recover(true)")
+        phone.locator("#controlRecovery").click()
+        connect.click()
+        expect(frame).to_be_visible()
+        phone.route("**/private-desktop", lambda r: r.abort(), times=1)
+        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        expect(host.locator("#remoteActive")).to_be_hidden()
+
+        # Leaving the app during start must release a late lease without showing a frame.
+        delayed = []
+        phone.route(
+            "**/private-desktop",
+            lambda r: (
+                delayed.append(r)
+                if (r.request.post_data_json or {}).get("action") == "start"
+                else r.continue_()
+            ),
+        )
+        with phone.expect_request(
+            lambda req: (
+                req.url.endswith("/private-desktop")
+                and (req.post_data_json or {}).get("action") == "start"
+            )
+        ):
+            connect.click()
+        phone.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        for _ in range(30):
+            if delayed:
+                break
+            phone.wait_for_timeout(100)
+        with phone.expect_response(
+            lambda resp: (
+                resp.url.endswith("/private-desktop")
+                and (resp.request.post_data_json or {}).get("action") == "end"
+            )
+        ):
+            delayed[0].continue_()
+        phone.unroute("**/private-desktop")
+        assert frame.get_attribute("src") is None
+        phone.evaluate("privateDesktop.open()")
         connect.click()
         expect(frame).to_be_visible()
         toggle.click()
