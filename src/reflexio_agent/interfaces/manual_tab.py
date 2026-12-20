@@ -4,24 +4,31 @@ import time
 from concurrent.futures import Future
 from queue import Empty, Full, Queue
 
-from reflexio_agent.tools.browser import origin
+from playwright.sync_api import TimeoutError as FrameTimeout
+
+from reflexio_agent.tools.browser import ManagedPage, UncertainAction
+from reflexio_agent.tools.paired_chrome import ConnectedPage
 
 
 class ManualTab:
-    def __init__(self, viewer, site, page):
+    def __init__(self, viewer, site, page, check=None):
+        self.check = check
+        self.connection = ""
         self.viewer = viewer
         self.site = site
-        self.page = page
+        self.target = (
+            page if isinstance(page, (ManagedPage, ConnectedPage)) else ManagedPage(page, site)
+        )
+        self.active = False
         self.commands = Queue(maxsize=2)
         self.held = False
-        self.position = None
         self.last_seen = time.monotonic()
 
     def submit(self, args):
         action = args["action"]
         x, y = args.get("x", -1), args.get("y", -1)
         if action in {"down", "move", "up"}:
-            if not (0 <= x <= 1 and 0 <= y <= 1):
+            if not all(type(v) in (float, int) and 0 <= v <= 1 for v in (x, y)):
                 raise ValueError
         elif action not in {"frame", "release", "scroll-up", "scroll-down"}:
             raise ValueError
@@ -36,25 +43,40 @@ class ManualTab:
     def release(self):
         if self.held:
             self.held = False
-            self.page.mouse.up()
+            self.target.release()
 
     def check_site(self):
-        if origin(self.page.url) != self.site:
-            raise ValueError("Browser site changed. Request a new handoff.")
+        if self.check:
+            self.check()
+        self.target.check()
 
     def pump(self):
         self.check_site()
-        if self.held and time.monotonic() - self.last_seen > 3:
+        elapsed = time.monotonic() - self.last_seen
+        if self.held and elapsed > 3:
             self.release()
+        if self.active and elapsed > 12:
+            raise ValueError("Browser device disconnected. Request control again.")
         try:
             action, x, y, result = self.commands.get_nowait()
         except Empty:
-            self.page.wait_for_timeout(20)
+            self.target.idle()
             return
         if not result.set_running_or_notify_cancel():
             return
         try:
-            value = self.execute(action, x, y)
+            if action not in {"frame", "release"} and not self.active:
+                raise ValueError("Open the current browser view before interacting.")
+            try:
+                value = self.execute(action, x, y)
+            except (FrameTimeout, UncertainAction):
+                if action != "frame":
+                    raise
+                self.release()
+                self.active = False
+                result.set_result(None)
+                return
+            self.active = action != "release"
             self.check_site()
             self.last_seen = time.monotonic()
             result.set_result(value)
@@ -63,20 +85,16 @@ class ManualTab:
             raise
 
     def execute(self, action, x, y):
-        if action == "frame":
-            return self.page.screenshot(type="jpeg", quality=75, scale="css", timeout=2500)
         if action == "release":
             self.release()
-        elif action.startswith("scroll-"):
-            self.page.mouse.wheel(0, 350 if action == "scroll-down" else -350)
-        else:
-            size = self.page.viewport_size
-            if action != "up" or self.position != (x, y):
-                self.page.mouse.move(x * (size["width"] - 1), y * (size["height"] - 1))
-                self.position = (x, y)
-            if action == "down" and not self.held:
-                self.held = True
-                self.page.mouse.down()
-            elif action == "up":
-                self.release()
-        return {}
+            return {}
+        if action == "down":
+            if self.held:
+                raise ValueError("Pointer already held.")
+            self.held = True
+        elif action in {"up", "move"} and not self.held:
+            return {}
+        result = self.target.command(action, x, y, self.check)
+        if action == "up":
+            self.held = False
+        return result

@@ -79,6 +79,12 @@ the point of decision, with a single-use approval and a decline action.
 Reserve persistent grants for explicit resource choices. Follow the
 [Permission Judge contract](permission-judge.md).
 
+For remote control, show the target before the first gesture and keep it
+visible during interaction. Separate **Request control** while the agent is
+working from **Take control** once it pauses. Enable **Resume** after a live
+view arrives and all gestures finish. Closing the view must release held
+input without resuming the agent.
+
 ## Verification
 
 Follow the [live testing guide](development.md#live-testing). Check the same

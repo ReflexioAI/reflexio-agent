@@ -61,8 +61,11 @@ class Capabilities:
     manage_tools: bool = False
     # Asks the user to approve browser origins, private handoffs and apps.
     remote_browser: bool = False
+    control_signed_in: bool = False
+    browser_offer: Callable[[str], bool] | None = None
+    browser_engine: str = "chromium"
     browser_prompt: Callable[..., Any] | None = None
-    # The host's paired Chrome profile; used only while pairing is enabled.
+    # Host-owned task tabs. The engine resolves the active browser once per turn.
     paired_chrome: "Chrome | None" = None
     # Asks the user to approve command batches on the service computer.
     host_prompt: Callable[..., Any] | None = None
@@ -87,6 +90,10 @@ class Capabilities:
     chat_recall: bool = False
     steering: Steering | None = None
     live: "LiveTurn | None" = None
+
+    @property
+    def can_take_over(self):
+        return self.remote_browser and (not self.paired_chrome or self.control_signed_in)
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.

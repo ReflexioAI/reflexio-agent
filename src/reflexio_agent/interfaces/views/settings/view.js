@@ -366,6 +366,36 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }
       }
     }
+    const browserMode = el("#browserMode");
+    let selectedMode = "auto";
+    function showBrowserMode() {
+      const automatic = selectedMode === "auto";
+      const personal = selectedMode.startsWith("personal-");
+      el("#browserModeHint").textContent = localize(automatic
+        ? "Automatic uses connected Chrome when available. Otherwise it uses isolated Chromium. Changing browsers closes connected task tabs."
+        : personal
+        ? "Uses normal networking and website permissions. Changing browsers closes connected task tabs."
+        : "Uses restricted networking. Cookies stay in this chat and browser.");
+      el("#personalBrowserHint").hidden = !personal;
+      const unsaved = el("#chromeToken").value || el("#chromeProfile").value !== chromeProfile;
+      el("#chromeHeading").closest("section").hidden = !automatic && !chromePaired && !unsaved;
+      el("#sitePermissionsCard").hidden = !local || (!automatic && !personal);
+    }
+    browserMode.onchange = async () => {
+      browserMode.disabled = true;
+      const status = el("#browserModeStatus");
+      status.textContent = localize("Saving…");
+      try {
+        const {mode} = await post("/chrome", {action: "select", mode: browserMode.value});
+        selectedMode = mode;
+        showBrowserMode();
+        status.textContent = localize("Saved");
+        el("#chromeStatus").textContent = "";
+      } catch (error) {
+        browserMode.value = selectedMode;
+        status.textContent = error.message;
+      } finally { browserMode.disabled = false; }
+    };
     async function chromeSetting(action) {
       const token = el("#chromeToken").value;
       el("#chromeToken").value = "";
@@ -374,6 +404,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         buttons.forEach(button => { button.disabled = true; });
         if (action === "connect" || action === "test") el("#chromeStatus").textContent = localize("Checking Chrome…");
         const result = await post("/chrome", {action, token, profile: el("#chromeProfile").value.trim()});
+        browserMode.value = selectedMode = result.mode || "auto";
+        browserMode.disabled = false;
         chromePaired = Boolean(result.paired);
         chromeProfile = el("#chromeProfile").value = result.profile || "";
         el("#chromeSummary").textContent = [
@@ -382,8 +414,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           localize("Profile: ") + (result.profile || localize("Automatic"))
         ].join(" · ");
         showChromeSetup(!chromePaired);
+        showBrowserMode();
         el("#chromeStatus").textContent = action === "connect" || action === "test"
-          ? localize("Chrome connection verified.") : result.paired ? "" : localize("Using the isolated browser.");
+          ? localize("Chrome connection verified.") : result.paired || selectedMode !== "auto" ? "" : localize("Using the isolated browser.");
       } catch (err) { el("#chromeStatus").textContent = err.message; }
       finally { buttons.forEach(button => { button.disabled = false; }); chromeAction(); }
     }
@@ -1114,18 +1147,20 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     shareNetwork.onchange = () => loadSharing(shareNetwork.checked ? "enable" : "disable");
     el("#rotateCode").onclick = () => loadSharing("rotate");
-    async function changeAccess(device, button, computer = false) {
-      const enabled = computer ? !device.computer : !device.workspace;
+    async function changeAccess(device, button, scope = "workspace") {
+      const computer = scope === "computer", browser = scope === "browser";
+      const enabled = !device[scope];
       button.disabled = true;
       try {
         if (enabled) {
           const warning = device.scheme === "http" ? localize("This HTTP connection is unencrypted. Use HTTPS for privacy.") : "";
           const message = [localize("Match this code on the other device."), device.code,
+            browser ? localize("This device can view and interact with approved task tabs in signed-in browsers during a handoff.") :
             computer ? localize("This device can control Mac apps and share their contents with your AI provider. Existing app permissions apply.") : accessSummary(),
             localize("Access ends when revoked or when the server restarts."), warning];
           if (!await showMessagePopup(message.filter(Boolean).join("\n\n"), localize("Grant access"))) return;
         }
-        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled});
+        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled, ...(browser ? {browser: true} : {})});
         await refreshDevices();
       } catch {
         devicesStatus.textContent = localize("Could not change access. Refresh Devices and try again.");
@@ -1155,9 +1190,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           const button = node("button", localize(device.workspace ? "Revoke access" : "Grant access"));
           button.onclick = () => changeAccess(device, button);
           line.append(label, button);
+          if (device.workspace && device.scheme === "https") {
+            const browser = node("button", localize(device.browser ? "Revoke browser control" : "Allow browser control"));
+            browser.onclick = () => changeAccess(device, browser, "browser");
+            line.append(browser);
+          }
           if (features.computer_use && device.workspace && device.scheme === "https") {
             const control = node("button", localize(device.computer ? "Revoke Computer Use" : "Allow Computer Use"));
-            control.onclick = () => changeAccess(device, control, true);
+            control.onclick = () => changeAccess(device, control, "computer");
             line.append(control);
           }
           if (!el("#networkSharing").hidden) {
@@ -1189,6 +1229,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           }
           el("#connectionCode").textContent = state.code || "";
           el("#connectionRole").textContent = localize(session.workspace ? "Full workspace access" : "Paired access")
+            + (state.browser ? " · " + localize("Browser control") : "")
             + (state.computer ? " · " + localize("Computer Use") : "");
           devicesStatus.textContent = "";
           return;

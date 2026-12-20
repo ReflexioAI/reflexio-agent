@@ -188,25 +188,47 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
         else "Browsing is disabled."
     )
     if paired_chrome:
+        profile = {
+            "chromium": "host's signed-in Chrome profile",
+            "firefox": "dedicated Firefox window",
+            "webkit": "dedicated WebKit window",
+        }[capabilities.browser_engine]
         browser = (
             "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) controls this chat's "
-            "task tab in the host's signed-in Chrome profile. Use refs from the latest "
+            f"task tab in the {profile}. Use refs from the latest "
             "page snapshot. New sites may need approval. Inspect results before reporting success."
         )
+        if display_available():
+            browser += " Use op=handoff for private interaction on the host after opening the page."
     elif interactive_browser:
+        browser += f" This chat uses isolated {capabilities.browser_engine}."
         browser += " Open a URL to request host permission for a new origin. " + (
             "Use op=handoff when the user needs to interact privately on the agent host."
             if display_available()
             else "The agent host has no graphical display, so the user cannot take over "
             "the browser for sign-in or other private steps."
         )
-        if capabilities.remote_browser:
-            browser += (
-                " For human verification (CAPTCHA, checkbox, press and hold), pause immediately "
-                "with browser(op=verify) so the requesting device can control this tab. "
-                "Only use verify for pointer-based verification, never sign-in or secrets. "
-                "After Resume inspect the returned page and continue if the check passed."
-            )
+    if paired_chrome and capabilities.remote_browser and not capabilities.can_take_over:
+        browser += (
+            " Remote control is unavailable for this device. For manual steps, explain that "
+            "the host can enable Allow browser control in Settings → Devices for an HTTPS "
+            "workspace connection, or complete the step on the host."
+        )
+    if interactive_browser and capabilities.can_take_over:
+        browser += (
+            " For human verification (CAPTCHA, checkbox, press and hold), pause immediately "
+            "with browser(op=verify) so the requesting device can control this tab. "
+            "Also use verify on a persistent obstruction or when asked to take control. "
+            "Inspect first if resuming a connected tab from a previous turn. "
+            "Never use remote control for sign-in or secrets. "
+            "After Resume inspect the returned page and continue only if the check passed."
+        )
+    if interactive_browser or paired_chrome or browser_origins:
+        browser += (
+            " A timeout or unchanged page alone does not establish a human check. "
+            "Inspect the page and check the intended effect before retrying. Never repeat "
+            "a completed action. If blocked, explain what you can see and pause."
+        )
     browser += " Never solve or bypass human verification yourself."
     connectors = "JSON connectors allow configured HTTPS origins and public endpoints: " + (
         ", ".join(sorted(PUBLIC_ENDPOINTS))
