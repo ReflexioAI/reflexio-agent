@@ -200,6 +200,38 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testDraftSpansPhoneAboveControls() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = `<meta name="viewport" content="width=device-width">
+                <style>* { box-sizing:border-box } footer,.compose-actions { display:flex }
+                .compose-actions { margin-left:auto } #composerStatus { grid-column:1 / -1 }</style>`;
+            document.body.innerHTML = `<main id="chat"><form>
+                <label class="attach-tool phone-file"></label>
+                <textarea placeholder="Message" rows="1"></textarea>
+                <p id="composerStatus"></p>
+                <footer><button class="phone-action" type="button"></button>
+                <div class="compose-actions"><button id="dictate"></button>
+                <button type="submit" hidden></button></div></footer></form></main>`;
+            const style = document.createElement('style');
+            style.textContent = `\(Connection.phoneStyles)`;
+            document.head.append(style);
+            const box = s => document.querySelector(s).getBoundingClientRect();
+            const compact = box('textarea').top === box('footer').top;
+            document.querySelector('textarea').value = 'Can you open the target website and add this product to the cart?';
+            document.querySelector('[type=submit]').hidden = false;
+            document.querySelector('#composerStatus').textContent = 'Status';
+            const fits = plus => box('textarea').width === box('form').width - 14 &&
+                box('textarea').bottom <= box(plus).top && box(plus).top === box('#dictate').top &&
+                box(plus).left === box('textarea').left && box('[type=submit]').right === box('textarea').right &&
+                box('#composerStatus').top >= box('footer').bottom;
+            const native = fits('.phone-action');
+            document.querySelector('.phone-action').remove();
+            return [compact, native, fits('.phone-file')];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Bool], [true, true, true])
+    }
+
     @MainActor func testComposerControlsShareOneSize() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let result = try await browser.callAsyncJavaScript("""
