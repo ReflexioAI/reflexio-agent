@@ -260,7 +260,9 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
                 "takes {id} from this frame's list and requires confirmation."
             )
         if vault_access:
-            interface += " 'notes.list' and 'files.list' return [{title,path}] when allowed."
+            interface += " 'notes.list' returns [{title,path}]."
+            if capabilities.file_access:
+                interface += " 'files.list' returns [{title,path}]."
         if capabilities.interface_commands:
             interface += " The user can choose Keep after review to save or replace a page."
     stable = "\n\n".join((system, execution, tools, browser, connectors, interface))

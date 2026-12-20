@@ -679,8 +679,14 @@ def serve(
             if path == "/personal-pages":
                 if not access.workspace:
                     return self.reply(403, {})
-                name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
+                query = parse_qs(urlsplit(self.path).query)
+                name = query.get("name", [""])[0]
                 try:
+                    if "check" in query:
+                        if not name:
+                            return self.reply(200, {})
+                        page = pages.personal(name, host=access.administer)
+                        return self.reply(200, {"revision": page["revision"]})
                     if not name:
                         return self.reply(200, pages.personal_names(host=access.administer))
                     return self.reply(200, pages.personal(name, host=access.administer))
@@ -1502,6 +1508,8 @@ def serve(
                 before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
                 workspace_interfaces=access.workspace,
+                file_access=access.workspace
+                and workspace_files.enabled(workspace_files.grant(vault.selected())),
                 interface_commands=access.administer,
                 manage_tools=access.administer,
                 notifications=access.administer and alert_host,

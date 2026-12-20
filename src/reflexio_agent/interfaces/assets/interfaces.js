@@ -67,8 +67,11 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     const dialog = frame.closest("dialog");
     const alive = () => frame.isConnected && (!dialog || dialog.open);
     async function check() {
-      if (!alive() || !workspace() || (page.name && (await read(page.name)).revision !== page.revision)
-          || !alive() || !workspace()) throw Error(localize("Interface unavailable."));
+      const {name, revision} = page.original || page;
+      if (!alive() || !workspace()) throw Error("Unavailable");
+      const response = await api("/personal-pages?check=1" + (name ? "&name=" + encodeURIComponent(name) : ""));
+      if (!response.ok || (name && (await response.json()).revision !== revision) ||
+          !alive() || !workspace()) throw Error("Unavailable");
     }
     let busy = false;
     const tasks = new Map();
@@ -262,7 +265,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
           const review = button("Preview", () => {
             menu.open = false;
             review.remove();
-            const candidate = {interactive:true};
+            const candidate = {interactive:true, original:page};
             dialog.querySelector("iframe").replaceWith(frameFor(page.document, true, false, candidate));
             bar.prepend(button("Keep", () => {
               dialog.close();

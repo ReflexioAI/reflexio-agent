@@ -24,13 +24,12 @@ from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
 from reflexio_agent.context.search import match_catalog, search_catalog
 from reflexio_agent.conversation_learning import (
-    ATTACHED,
     InvalidLearningResponse,
     extract,
     prior_context,
 )
 from reflexio_agent.core import session_notes
-from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
+from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge

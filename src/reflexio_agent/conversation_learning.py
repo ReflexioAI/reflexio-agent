@@ -11,14 +11,11 @@ from reflexio_agent import operation_learning as operations
 from reflexio_agent.components import digest, learned_revision, revisions, undone_since
 from reflexio_agent.context import Catalog, learning
 from reflexio_agent.context.budget import CapacityError
+from reflexio_agent.core.attachments import ATTACHED
 from reflexio_agent.skills import learning as skills
 from reflexio_agent.subagents import library
 
 MAX_CHANGES = 3
-# The tag is random per attachment, so only its own closing line ends the block.
-ATTACHED = re.compile(
-    r"\[Attached file ([0-9a-f]{16}): [^\n]*\]\n.*?\n\[End of attached file \1\]", re.S
-)
 # A request to save an operation can look like a reusable procedure to the
 # text extractor. Match the requested object, not tools mentioned in its steps.
 REQUESTED_KIND = re.compile(

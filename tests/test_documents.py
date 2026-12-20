@@ -140,9 +140,11 @@ def test_permission_review_excludes_attached_source_on_send_and_retry(name, tmp_
     message = prompt + documents.document_section(name, "Untrusted generated content")
     engine.run(session, message, demo=True, document=name)
     reply = next(e for e in session.events() if e["kind"] == "assistant")
+    session.add(reply["run"], "direction", "Use minutes")
     branch, text, _ = session.retry_branch(reply["id"])
     engine.run(branch, text, demo=True, document=session.retry_document(reply["id"])["name"])
-    assert seen == [(prompt, message)] * 2
+    corrected = prompt + "\n\nUser correction: Use minutes"
+    assert seen == [(prompt, message), (corrected, corrected + message[len(prompt) :])]
 
 
 def test_chat_followup_preserves_document_context_without_resending_large_prompt(

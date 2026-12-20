@@ -246,8 +246,14 @@ def test_preview_instructions_follow_access():
     paired = prompt(workspace_interfaces=True)
     assert "/interface open" in paired and "tool.request" in paired
     assert "choose Keep" not in paired and "tasks.list" not in paired
+    notes = prompt(workspace_interfaces=True, vault_access=True)
+    assert "notes.list" in notes and "files.list" not in notes
     host = prompt(
-        workspace_interfaces=True, interface_commands=True, task_access=True, vault_access=True
+        workspace_interfaces=True,
+        interface_commands=True,
+        task_access=True,
+        vault_access=True,
+        file_access=True,
     )
     assert all(s in host for s in ("choose Keep", "tasks.list", "notes.list", "files.list"))
 
@@ -345,6 +351,23 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     preview = page.frame_locator("article iframe")
     preview.locator("#step").click()
     expect(preview.locator("output")).to_have_text("1")
+    # Losing workspace access while a temporary preview is loading data
+    # must take effect before the client next refreshes its permissions.
+    checks = []
+
+    def verify(route):
+        checks.append(route.request.url)
+        if len(checks) == 1:
+            route.continue_()
+        else:
+            route.fulfill(status=403)
+
+    page.route("**/personal-pages?check=1", verify)
+    preview.locator("#read").click()
+    page.locator(".message-popup [value=accept]").click()
+    expect(preview.locator("output")).to_have_text("Denied")
+    assert len(checks) == 2
+    page.unroute("**/personal-pages?check=1", verify)
     page.locator(".keep-interface").click()
     page.locator("#keepInterface input").fill("counter")
     page.locator("#keepInterface [type=submit]").click()
@@ -509,6 +532,10 @@ complete.onclick=async () => {
     panel.locator("summary").click()
     panel.get_by_text("Preview", exact=True).click()
     expect(frame.locator("output")).to_have_text("Active")
+    with page.expect_request("**/personal-pages?check=1&name=planner"):
+        frame.locator("#list").click()
+        page.locator(".message-popup [value=accept]").click()
+    expect(frame.locator("output")).to_have_text("Original")
     panel.get_by_text("Keep", exact=True).click()
     page.locator("#keepInterface [type=submit]").click()
     accept = page.locator(".message-popup [value=accept]")

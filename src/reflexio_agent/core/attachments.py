@@ -1,3 +1,10 @@
+import re
+
+# The tag is random per attachment, so only its own closing line ends the block.
+ATTACHED = re.compile(
+    r"\[Attached file ([0-9a-f]{16}): [^\n]*\]\n.*?\n\[End of attached file \1\]", re.S
+)
+
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
 MAX_IMAGE_BYTES = 1_000_000
 
