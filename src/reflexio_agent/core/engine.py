@@ -928,6 +928,13 @@ def run(
             "components": catalog.versions(),
             "model": "fixture" if demo else config["model"],
         }
+        if not demo and capabilities.vault_access and not (tune or extract_only):
+            from reflexio_agent.core.topic_notes import review_scope
+
+            with suppress(OSError):
+                folder = vault.selected()
+                if folder and vault.automation_enabled("topics", folder):
+                    started["topic_scope"] = review_scope(config, folder)
         if capabilities.voice_task or capabilities.companion:
             started["voice_task"] = True
             if capabilities.companion:

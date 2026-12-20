@@ -12,7 +12,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home, read_config
 from reflexio_agent.configuration.setup import write_config
-from reflexio_agent.configuration.storage import internal
+from reflexio_agent.configuration.storage import can_initialize_notes, internal
 
 MAX_NOTE_BYTES = 256_000
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -28,9 +28,13 @@ def selected() -> Path | None:
 
 def automation_enabled(setting: str, root: Path | None = None) -> bool:
     config = read_config()
-    return config.get(f"notes_{setting}") is True and (
-        root is None or config.get("vault_path") == str(root)
-    )
+    path = config.get("vault_path")
+    if not isinstance(path, str) or not path or (root is not None and path != str(root)):
+        return False
+    if setting == "topics" and "notes_topics" not in config:
+        # Older profiles may already use the attachment or session-update workflow.
+        return "notes_auto_capture" not in config and "notes_auto_update" not in config
+    return config.get(f"notes_{setting}") is True
 
 
 def auto_capture(root: Path | None = None) -> bool:
@@ -42,6 +46,8 @@ def set_automation(setting: str, enabled: bool):
         if selected() is None:
             raise ValueError("Choose a notes folder first.")
         config = read_config()
+        if setting == "auto_update":
+            config.setdefault("notes_topics", automation_enabled("topics"))
         config[f"notes_{setting}"] = enabled
         write_config(config)
 
@@ -50,23 +56,35 @@ def set_auto_capture(enabled: bool):
     set_automation("auto_capture", enabled)
 
 
-def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path | None:
+def configure(
+    action: str, path: str = "", *, exact_path: bool = False, initial: bool = False
+) -> Path | None:
     workspace = home()
     default = workspace / "notes"
     with FileLock(internal(workspace, "config.lock")):
         config = read_config()
+        if config.get("vault_path") and not automation_enabled("topics"):
+            config["notes_topics"] = False
         if action == "disconnect":
-            config.pop("vault_path", None)
-            config.pop("notes_topics", None)
+            # An explicit disconnect must survive a server restart.
+            config["vault_path"] = ""
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
             config.pop("notes_files", None)
             write_config(config)
             return None
+        created = None
         if action == "create":
             root = default
-            root.mkdir(mode=0o700, exist_ok=True)
+            if initial and (
+                "vault_path" in config
+                or os.path.lexists(default)
+                or not can_initialize_notes(workspace)
+            ):
+                return selected()
+            root.mkdir(mode=0o700, exist_ok=not initial)
+            created = root.lstat() if initial else None
         elif action == "connect":
             if not isinstance(path, str):
                 path = ""
@@ -95,13 +113,20 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
         with directory(root):
             pass
         if config.get("vault_path") != str(root):
-            config.pop("notes_topics", None)
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
             config.pop("notes_files", None)
         config["vault_path"] = str(root)
-        write_config(config)
+        try:
+            write_config(config)
+        except OSError:
+            if created is not None:
+                # Only remove the empty folder this attempt created.
+                with suppress(OSError):
+                    if os.path.samestat(created, root.lstat()):
+                        root.rmdir()
+            raise
         return root
 
 

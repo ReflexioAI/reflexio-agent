@@ -414,7 +414,7 @@ def review_recent(secret, stop):
 
     while not stop.is_set():
         try:
-            root = vault.selected()
+            root = vault.selected() or vault.configure("create", initial=True)
             if root is not None and enabled(root):
                 after = time.time() - ACTIVE_WINDOW
                 for journal in (home() / "sessions").glob("*/events.jsonl"):

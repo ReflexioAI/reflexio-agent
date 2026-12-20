@@ -204,8 +204,9 @@ def test_capture_handles_settings_changes_and_invalid_verdict(workspace, monkeyp
     assert not (workspace.path / "notes-reviewed").exists()
 
 
-def test_review_is_opt_in_and_continues_past_unavailable_sessions(workspace, monkeypatch):
+def test_review_respects_opt_out_and_continues_past_unavailable_sessions(workspace, monkeypatch):
     vault.configure("create")
+    vault.set_automation("topics", False)
     stop = Event()
     monkeypatch.setattr(stop, "wait", lambda timeout: stop.set())
     turn(workspace, attachment="release.md")
@@ -382,6 +383,7 @@ def test_followups_update_only_existing_notes_and_preserve_manual_edits(workspac
     notes.capture(workspace, root, 0, "", lambda: None)
     assert not reviewed_turns
     vault.set_auto_capture(False)
+    vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
 
     unlinked = Session(str(uuid4()))
@@ -404,6 +406,7 @@ def test_followups_update_only_existing_notes_and_preserve_manual_edits(workspac
 def test_automatic_update_retries_after_note_edited_during_review(workspace, monkeypatch, save):
     root = vault.configure("create")
     assert root is not None
+    vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
     notes.save(workspace, root, "Schedule", "Friday review.")
     turn(workspace)
@@ -433,6 +436,7 @@ def test_automatic_update_retries_after_note_edited_during_review(workspace, mon
 def test_capture_does_not_mark_unreviewed_followups_as_covered(workspace, monkeypatch):
     root = vault.configure("create")
     vault.set_auto_capture(True)
+    vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
     for index in range(6):
         workspace.add(str(index), "user", f"Message {index}.")
@@ -457,6 +461,7 @@ def test_capture_does_not_mark_unreviewed_followups_as_covered(workspace, monkey
 
 def test_update_cursor_retains_attachments_beyond_the_model_batch(workspace, monkeypatch):
     root = vault.configure("create")
+    vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
     notes.save(workspace, root, "Report", "Initial notes.")
     for name in ("one.pdf", "two.docx", "three.pdf"):
@@ -476,6 +481,7 @@ def test_update_cursor_retains_attachments_beyond_the_model_batch(workspace, mon
 def test_initial_note_leaves_unseen_media_for_update(workspace, monkeypatch):
     root = vault.configure("create")
     vault.set_auto_capture(True)
+    vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
     for name in ("first.pdf", "second.docx", "third.pdf"):
         turn(workspace, attachment=name)
