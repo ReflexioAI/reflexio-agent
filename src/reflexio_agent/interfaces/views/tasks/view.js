@@ -1187,7 +1187,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           outlook = data.outlook || {};
           taskItems = data.items;
           taskToday = data.today;
+          const focused = document.activeElement?.closest("#taskGroups .task-body")?.closest("li")?.task;
           renderTasks();
+          if (focused) focusTask(focused.id);
           renderTaskLinks(taskItems);
         }
       } catch (error) {
@@ -1870,10 +1872,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       } catch { /* Keep this session's choice when storage is full. */ }
       renderTasks();
     }
+    function focusTask(id) {
+      const row = [...groupsBody.querySelectorAll("li")].find(li => li.task?.id === id);
+      (row?.querySelector(".task-body:enabled") || layouts.querySelector("[aria-pressed=true]")).focus({preventScroll:true});
+    }
     taskBack.onclick = () => {
       chooseLayout(returnLayout);
-      const row = [...groupsBody.querySelectorAll("li")].find(li => li.task?.id === selectedTask);
-      (row?.querySelector(".task-body:enabled") || layouts.querySelector("[aria-pressed=true]")).focus({preventScroll:true});
+      focusTask(selectedTask);
     };
     try {
       const saved = localStorage.getItem("taskLayout");

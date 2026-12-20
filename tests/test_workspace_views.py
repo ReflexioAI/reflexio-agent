@@ -195,7 +195,9 @@ def test_today_across_layouts(chat_page, folder):
 @pytest.mark.e2e
 def test_phone_workspace_tasks(chat_page, folder):
     today = date.today()
-    tasks.sidebar("create", "Phrases", fields={"target": 100, "progress": 38, "due": str(today)})
+    uid = tasks.sidebar(
+        "create", "Phrases", fields={"target": 100, "progress": 38, "due": str(today)}
+    )["created"]
     tasks.sidebar("create", "Study", fields={"repeat": "daily", "due": str(today)})
     chat_page.set_viewport_size({"width": 390, "height": 844})
     chat_page.evaluate("""() => {
@@ -226,7 +228,10 @@ def test_phone_workspace_tasks(chat_page, folder):
         "title": "Phrases",
         "at": f"{today}T12:00",
     }
+    # The host can refresh the board after Back has already returned focus to the row.
+    tasks.sidebar("edit", "Phrases revised", item_id=uid)
     q("#taskBack").click()
+    expect(q("#taskGroups .task-body")).to_contain_text("Phrases revised")
     expect(q("#taskGroups")).to_have_attribute("data-layout", "board")
     expect(q("#taskKind")).to_have_value("Goals")
     expect(q("#taskGroups .task-body")).to_be_focused()
