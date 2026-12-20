@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1682,14 +1682,21 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       };
     }
     el("#sidebarSettings").onclick = () => {
-      el("#connectionNav").click();
+      const previous = settingsNav.querySelector('button[aria-current="page"]:not([hidden])');
+      // Reloading the profile would replace edits that have not been submitted.
+      if (previous === el("#profileNav") && !el("#profileForm button[type=submit]").hidden) {
+        showSettingsPage(el("#profilePage"));
+      } else {
+        (previous || el("#connectionNav")).click();
+      }
       settingsOpener = el("#sidebarSettings");
     };
     el("#back").onclick = () => {
       const opener = settingsOpener;
       settingsOpener = null;
-      showChat();
-      (opener && !opener.closest("[hidden]") ? opener : visibleAccountToggle()).focus();
+      restoreWorkspace();
+      const target = opener?.checkVisibility() ? opener : visibleAccountToggle();
+      (target || el("#sidebarToggle")).focus({preventScroll: true});
     };
     async function changeConnection(action) {
       if (busy || editor.hidden) return;

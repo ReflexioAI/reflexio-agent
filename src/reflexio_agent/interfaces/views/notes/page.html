@@ -1,60 +1,64 @@
 <main id="notesPage" class="settings-page" aria-labelledby="notesTitle" hidden>
   <section class="settings-content">
-    <div class="notes-row"><h1 id="notesTitle" tabindex="-1">Notes</h1><button id="reviewNotes" hidden>Review</button><button id="askNotes" hidden>Ask Notes</button></div>
-    <div id="noteToolbar" class="library-toolbar">
-      <button id="newNote" class="library-create" aria-label="New note" aria-haspopup="dialog" aria-controls="noteEditor" disabled>
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6v12M6 12h12" stroke="var(--page)" stroke-width="2"/></svg>
-        <span>New note</span>
-      </button>
-      <div id="noteFilters">
-        <button aria-pressed="true">All</button><button aria-pressed="false">Recent</button><button aria-pressed="false">Favorites</button>
+    <h1 id="notesTitle" tabindex="-1">Notes</h1>
+    <div id="noteLibrary">
+      <div id="noteToolbar" class="library-toolbar">
+        <button id="newNote" class="library-create" aria-label="New note" aria-controls="noteEditor" disabled>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6v12M6 12h12" stroke="var(--page)" stroke-width="2"/></svg>
+          <span>New note</span>
+        </button>
+        <div id="noteFilters">
+          <button aria-pressed="true">All</button><button aria-pressed="false">Recent</button><button aria-pressed="false">Favorites</button>
+        </div>
+        <button id="noteFilter" aria-controls="noteOptions" class="library-filter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
+        <button id="noteSearch" aria-expanded="false" aria-controls="findNotes" class="library-search" type="button" title="Search notes" aria-label="Search notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
       </div>
-      <button id="noteFilter" aria-controls="noteOptions" class="library-filter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
-      <button id="noteSearch" aria-expanded="false" aria-controls="findNotes" class="library-search" type="button" title="Search notes" aria-label="Search notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
+      <div id="noteOptions" popover>
+        <label for="noteFolder">Folder</label>
+        <select id="noteFolder"><option value="">All folders</option></select>
+        <label for="noteTag">Tags</label>
+        <select id="noteTag"><option value="">All tags</option></select>
+        <label class="note-opt"><input id="suggestDraft" type="checkbox"> Suggest related notes in chat</label>
+        <small>Search unsent drafts on the agent host from this device.</small>
+        <button id="noteReset">Reset</button>
+      </div>
+      <input hidden id="findNotes" type="search" aria-label="Search notes" placeholder="Search notes">
+      <div id="noteCollections" class="notes-row" hidden><button>Inbox</button><button>Topics</button><button>Archive</button></div>
+      <div class="notes-row"><button id="reviewNotes" hidden>Review</button><button id="askNotes" hidden>Ask Notes</button></div>
+      <div id="notesStatus" role="status"></div>
+      <div id="noteList"></div>
+      <div id="noteActions" popover>
+        <button data-action="read">Read</button>
+        <button data-action="move">Rename or move</button>
+        <button data-action="delete">Delete</button>
+      </div>
     </div>
-    <div id="noteOptions" popover>
-      <label for="noteFolder">Folder</label>
-      <select id="noteFolder"><option value="">All folders</option></select>
-      <label for="noteTag">Tags</label>
-      <select id="noteTag"><option value="">All tags</option></select>
-      <label class="note-opt"><input id="suggestDraft" type="checkbox"> Suggest related notes in chat</label>
-      <small>Search unsent drafts on the agent host from this device.</small>
-      <button id="noteReset">Reset</button>
-    </div>
-    <input hidden id="findNotes" type="search" aria-label="Search notes" placeholder="Search notes">
-    <div id="noteCollections" class="notes-row" hidden><button>Inbox</button><button>Topics</button><button>Archive</button></div>
-    <div id="notesStatus" role="status"></div>
-    <div id="noteList"></div>
-    <div id="noteActions" popover>
-      <button data-action="read">Read</button>
-      <button data-action="move">Rename or move</button>
-      <button data-action="delete">Delete</button>
-    </div>
+    <section id="noteEditor" aria-label="Notes" hidden>
+      <button id="noteMore" aria-label="More options" aria-controls="noteMenu" aria-haspopup="true">⋯</button>
+      <div id="noteMenu" popover>
+        <button id="noteEdit" hidden>Markdown</button>
+        <button id="noteRead" hidden>Read</button>
+        <button id="noteMove" hidden>Rename or move</button>
+        <button id="noteTasks" hidden>Capture tasks</button>
+        <button id="noteSource" hidden>Open source chat</button>
+        <button id="noteDiscard" hidden>Discard changes</button>
+        <button id="noteClose">Close</button>
+        <button id="noteDelete" data-action="delete" hidden>Delete</button>
+      </div>
+      <div class="notes-row" id="noteNaming" hidden>
+        <input id="notePath" placeholder="Folder/Title.md" aria-label="Note path" autocomplete="off">
+        <button id="noteApply" class="primary">Create</button>
+      </div>
+      <div id="noteScroll" hidden>
+        <div id="noteReader" class="markdown" contenteditable="false" tabindex="0" dir="auto"></div>
+        <div id="noteConnections" hidden></div>
+      </div>
+      <textarea id="noteText" aria-label="Markdown" placeholder="Markdown" dir="auto"></textarea>
+      <span role="status" id="noteState"></span>
+    </section>
   </section>
 </main>
-<dialog id="noteEditor" aria-label="Notes">
-  <button id="noteMore" aria-label="More options" aria-controls="noteMenu" aria-haspopup="true">⋯</button>
-  <div id="noteMenu" popover>
-    <button id="noteEdit" hidden>Markdown</button>
-    <button id="noteRead" hidden>Read</button>
-    <button id="noteMove" hidden>Rename or move</button>
-    <button id="noteTasks" hidden>Capture tasks</button>
-    <button id="noteSource" hidden>Open source chat</button>
-    <button id="noteDiscard" hidden>Discard changes</button>
-    <button id="noteClose">Close</button>
-    <button id="noteDelete" data-action="delete" hidden>Delete</button>
-  </div>
-  <div class="notes-row" id="noteNaming" hidden>
-    <input id="notePath" placeholder="Folder/Title.md" aria-label="Note path" autocomplete="off">
-    <button id="noteApply" class="primary">Create</button>
-  </div>
-  <div id="noteScroll" hidden>
-    <div id="noteReader" class="markdown" tabindex="0" dir="auto"></div>
-    <div id="noteConnections" hidden></div>
-  </div>
-  <textarea id="noteText" aria-label="Markdown" placeholder="Markdown" dir="auto"></textarea>
-  <span role="status" id="noteState"></span>
-</dialog>
+<dialog id="notePreview" aria-label="Notes"></dialog>
 <dialog id="noteFlow" aria-labelledby="flowTitle">
   <div class="notes-row"><h2 id="flowTitle"></h2><button id="flowClose" aria-label="Close">×</button></div>
   <div id="flowBody"></div>

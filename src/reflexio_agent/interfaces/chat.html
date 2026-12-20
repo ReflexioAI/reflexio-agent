@@ -15,11 +15,14 @@
   </div>
   <aside id="sidebar">
     <button type="button" id="dismissSidebar" aria-label="Close sidebar" tabindex="-1"></button>
+    <nav id="workspaceTabs" aria-label="Workspace">
+      <button id="openSessions" aria-controls="chat" aria-current="page">Sessions</button>
+  <!-- tasks.button -->
+  <!-- notes.button -->
+    </nav>
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
       <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg> Companion</button>
-  <!-- tasks.button -->
-  <!-- notes.button -->
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
@@ -28,6 +31,8 @@
         <button id="viewRecents" aria-controls="dashboardPage" hidden>View all</button>
       </details>
     </nav>
+    <div id="taskSidebar" class="workspace-list"></div>
+    <div id="noteSidebar" class="workspace-list"></div>
     <div class="sidebar-footer">
       <button class="account-toggle sidebar-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="sidebar"><span class="avatar"></span><span class="account-name">Your profile</span></button>
       <button id="sidebarDevices" hidden aria-label="Devices" title="Devices"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17H3V6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1M1.5 19h10.5"/><rect x="15" y="9.5" width="7.5" height="11" rx="1.6"/><path d="M18.5 18.1h.5"/></svg></button>
@@ -824,11 +829,14 @@
     const navToggle = el("#sidebarToggle");
     const toolbarNewChat = el("#toolbarNewChat");
     const compact = matchMedia("(max-width: 700px)");
-    const sidebarMin = 200, sidebarDefault = 246;
+    const sidebarMin = 232, sidebarDefault = 304;
     let preferredWidth = Number(localStorage.sidebarWidth) || sidebarDefault;
     const sidebarMax = () => Math.max(sidebarMin, Math.min(480, document.documentElement.clientWidth - 420));
     const clampWidth = width => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, width)));
-    const dividers = Array.from(document.querySelectorAll("#sidebar, #settingsSidebar, #dashboardSidebar"), sidebar => {
+    const sidebar = el("#sidebar");
+    const utilityBars = document.querySelectorAll("#settingsSidebar, #dashboardSidebar");
+    for (const bar of utilityBars) sidebar.insertBefore(bar, el(".sidebar-footer"));
+    function resizeHandle() {
       const divider = document.createElement("div");
       divider.className = "sidebar-divider";
       divider.tabIndex = 0;
@@ -868,15 +876,14 @@
         saveWidth(target[event.key]);
       };
       return divider;
-    });
+    }
+    const divider = resizeHandle();
     function applyWidth(width) {
       const value = clampWidth(width);
       document.documentElement.style.setProperty("--sidebar-width", value + "px");
-      for (const divider of dividers) {
-        divider.setAttribute("aria-valuemax", sidebarMax());
-        divider.setAttribute("aria-valuenow", value);
-        divider.setAttribute("aria-valuetext", value + " pixels");
-      }
+      divider.setAttribute("aria-valuemax", sidebarMax());
+      divider.setAttribute("aria-valuenow", value);
+      divider.setAttribute("aria-valuetext", value + " pixels");
     }
     function saveWidth(width) {
       preferredWidth = clampWidth(width);
@@ -896,7 +903,8 @@
       navToggle.setAttribute("aria-expanded", String(open));
     }
     function restoreNavigation() {
-      toggleNavigation(!compact.matches && localStorage.sidebar !== "closed");
+      const utility = el("#settingsSidebar:not([hidden]), #dashboardSidebar:not([hidden])");
+      toggleNavigation(!compact.matches && (Boolean(utility) || localStorage.sidebar !== "closed"));
     }
     restoreNavigation();
     compact.addEventListener("change", restoreNavigation);
@@ -910,7 +918,9 @@
       if (!compact.matches) localStorage.sidebar = open ? "open" : "closed";
     };
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && !el("#settingsSidebar:not([hidden])") && compact.matches && !el("#sidebar").hidden) {
+      if (event.key === "Escape" && compact.matches && !sidebar.hidden &&
+          !event.defaultPrevented && !event.isComposing && !el(":modal, :popover-open")) {
+        event.preventDefault();
         toggleNavigation(false);
         navToggle.focus();
       }
@@ -923,6 +933,47 @@
       for (const page of document.querySelectorAll(".settings-page")) page.hidden = true;
       for (const input of document.querySelectorAll("#chromeToken, #key")) input.value = "";
       el("#chat").hidden = false;
+    }
+    // An excursion through either utility keeps the last workspace mounted.
+    // Observe visibility once per turn so intermediate showChat() calls made
+    // while routing between sections never become the return destination.
+    let lastWorkspace = el("#openSessions");
+    let inUtility = false;
+    function syncWorkspace() {
+      const utility = el("#settingsSidebar:not([hidden]), #dashboardSidebar:not([hidden])");
+      if (utility) {
+        const label = {"openTasks": "Back to Tasks", "openNotes": "Back to Notes"};
+        const section = utility.id === "settingsSidebar" ? "Settings" : "Dashboard";
+        const destination = localize(label[lastWorkspace.id] || "Back to chat");
+        utility.querySelector("button").setAttribute("aria-label", localize(section) + " · " + destination);
+      } else {
+        for (const tab of el("#workspaceTabs").querySelectorAll("button")) {
+          if (el("#" + tab.getAttribute("aria-controls")).hidden) tab.removeAttribute("aria-current");
+          else {
+            lastWorkspace = tab;
+            tab.setAttribute("aria-current", "page");
+          }
+        }
+      }
+      if (Boolean(utility) !== inUtility) {
+        inUtility = Boolean(utility);
+        if (inUtility) toggleNavigation(!compact.matches);
+        else restoreNavigation();
+      }
+    }
+    const workspaceObserver = new MutationObserver(syncWorkspace);
+    for (const pane of document.querySelectorAll("#chat, #tasks, #notesPage, #settingsSidebar, #dashboardSidebar")) {
+      workspaceObserver.observe(pane, {attributes: true, attributeFilter: ["hidden"]});
+    }
+    document.addEventListener("interface-language-change", syncWorkspace);
+    el("#openSessions").onclick = () => {
+      showChat();
+      draft.focus({preventScroll: true});
+    };
+    function restoreWorkspace() {
+      if (lastWorkspace.hidden) showChat();
+      else lastWorkspace.click();
+      syncWorkspace();
     }
     const sessionNoteLink = el("#sessionNoteLink"), sessionNotePage = el("#sessionNotePage");
     sessionNoteLink.onclick = async () => {
@@ -3108,10 +3159,10 @@
       get workspace() { return workspace; },
       get accessVersion() { return accessVersion; },
     };
-    const dashboardView = window.mountDashboard?.({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
+    const dashboardView = window.mountDashboard?.({ restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
     const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;

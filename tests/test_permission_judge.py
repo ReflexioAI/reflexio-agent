@@ -158,7 +158,7 @@ def test_host_action_card(chat_page, tmp_path):
     expect(mode).to_be_enabled()
     mode.select_option("ask")
     expect(page.locator("#reviewStatus")).to_contain_text("saved")
-    button("Back to chat").click()
+    button("Settings · Back to chat").click()
     field = page.get_by_role("textbox", name="Message", exact=True)
     for i, choice in enumerate(("Decline", "Allow once")):
         field.fill("Add a task")

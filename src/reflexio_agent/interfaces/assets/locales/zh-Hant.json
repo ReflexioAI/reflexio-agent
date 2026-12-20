@@ -1,6 +1,12 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Back to Tasks": "返回任務",
+    "Back to Notes": "返回筆記",
+    "Notes folder changed. Review this draft before saving.": "筆記資料夾已變更。儲存前請檢查此草稿。",
+    "Needs you": "需要你處理",
+    "My tasks": "我的任務",
+    "With Reflexio": "已委託給 Reflexio",
     "Action review": "操作審核",
     "Allow this action once?": "僅允許此次操作？",
     "Use existing permissions": "使用現有權限",

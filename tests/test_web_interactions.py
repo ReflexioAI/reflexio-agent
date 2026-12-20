@@ -1351,12 +1351,14 @@ def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
 def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Page):
     page = chat_page
     divider = page.get_by_role("separator", name="Resize sidebar")
+    minimum = int(divider.get_attribute("aria-valuemin") or 0)
+    assert minimum > 0
     divider.press("Home")
-    expect(divider).to_have_attribute("aria-valuenow", "200")
+    expect(divider).to_have_attribute("aria-valuenow", str(minimum))
     divider.press("ArrowRight")
-    expect(divider).to_have_attribute("aria-valuetext", "216 pixels")
+    expect(divider).to_have_attribute("aria-valuetext", f"{minimum + 16} pixels")
     page.reload()
-    expect(divider).to_have_attribute("aria-valuenow", "216")
+    expect(divider).to_have_attribute("aria-valuenow", str(minimum + 16))
     page.set_viewport_size({"width": 390, "height": 844})
     toggle = page.get_by_role("button", name="Show sidebar")
     toggle.click()
@@ -1564,7 +1566,7 @@ def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page)
     page.get_by_role("button", name="Show sidebar").click()
     expect(header_account).to_be_hidden()
 
-    # The dashboard replaces the sidebar; the account button returns with the chat.
+    # The dashboard keeps the shared account footer while replacing the tabs.
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Something to list")
     draft.press("Enter")
@@ -1572,7 +1574,8 @@ def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page)
     page.locator("#recents").get_by_role("button").first.wait_for()
     page.get_by_role("button", name="View all").click()
     expect(page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
-    expect(sidebar_account).to_be_hidden()
+    expect(sidebar_account).to_be_visible()
+    expect(page.locator("#workspaceTabs")).to_be_hidden()
     page.get_by_role("button", name="Back to chat").click()
     sidebar_account.click()
     expect(menu).to_be_visible()
@@ -2859,7 +2862,7 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
             page.locator("#sidebarSettings").click()
             page.get_by_role("button", name="General", exact=True).click()
             page.locator("#interfaceLanguage").select_option("es")
-            page.get_by_role("button", name="Volver al chat", exact=True).click()
+            page.get_by_role("button", name="Configuración · Volver al chat", exact=True).click()
             assert page.get_by_label("Tu mensaje").evaluate(
                 "(node) => node === window.originalPrompt"
             )
@@ -3197,7 +3200,7 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     language.select_option("en")
     expect(page.locator("html")).to_have_attribute("lang", "en")
     expect(page.locator("#terminalHint")).to_contain_text("Review each batch")
-    page.get_by_role("button", name="Back to chat", exact=True).click()
+    page.get_by_role("button", name="Settings · Back to chat", exact=True).click()
     draft = page.get_by_role("textbox", name="Message", exact=True)
     expect(draft).to_have_value("My current draft")
 
@@ -3209,7 +3212,7 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     expect(language).to_have_value("en")
     language.select_option("es")
     expect(page.locator("html")).to_have_attribute("lang", "es")
-    page.get_by_role("button", name="Volver al chat", exact=True).click()
+    page.get_by_role("button", name="Configuración · Volver al chat", exact=True).click()
     page.get_by_role("textbox", name="Mensaje", exact=True).fill("/extract")
     expect(page.locator("#commandDescription")).to_have_text(
         "Extraer recuerdos de esta conversación"

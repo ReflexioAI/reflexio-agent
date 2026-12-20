@@ -123,7 +123,7 @@ def test_tasks_review(chat_page, launch_link):
     page.get_by_role("button", name="Open settings").click()
     page.locator("#tasksNav").click()
     expect(page.locator("#taskFolder")).to_have_text("/test")
-    page.get_by_role("button", name="Back to chat").click()
+    page.get_by_role("button", name="Back to Tasks").click()
     page.locator("#openTasks").click()
     items.extend(
         [

@@ -285,6 +285,13 @@ def test_suggested_tasks(chat_page):
     }""")
     button("Find tasks").click()
     expect(q("#taskGroups .task-section")).to_have_count(3)
+    q("#taskViews [data-view=all]").click()
+    q("#taskLayouts [data-layout=details]").click()
+    q("#taskSidebar .task-suggestions button").first.click()
+    expect(q("#taskGroups .task-section")).to_have_count(3)
+    q("#taskViews [data-view=all]").click()
+    q("#taskLayouts [data-layout=list]").click()
+    q("#taskSuggested").click()
     button("Dismiss", "#taskGroups").first.click()
     expect(q("#taskGroups .task-section")).to_have_count(2)
     button("Edit", "#taskGroups").first.click()
@@ -1069,3 +1076,122 @@ def test_task_review_retains_correction_after_long_prompt(monkeypatch):
     assert rows[0]["text"].startswith("Plan the orchard meeting")
     assert rows[0]["text"].endswith("Actually Tuesday.\nNoted.")
     assert len(rows[0]["text"]) <= 8000
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_workspace_task_details(chat_page):
+    page = chat_page
+    q = page.locator
+    mine = add("Pick dates", content="Choose a weekend", due=date.today().isoformat())
+    delegated = add("Compare stays", owner="reflexio", review=True)
+    tasks.work_once(lambda _, t: task_progress.outcome("Cypress House\nTASK_COMPLETED", True, t))
+    q("#openTasks").click()
+    expect(q("#taskLayouts [data-layout=details]")).to_be_visible()
+    q("#taskSidebar").get_by_text("Me", exact=True).click()
+    expect(q("#taskGroups")).not_to_contain_text("Compare stays")
+    q("#taskSidebar").get_by_text("All", exact=True).click()
+    q("#taskLayouts [data-layout=details]").press("Enter")
+    expect(q("#taskGroups")).to_contain_text("Cypress House")
+    q("#taskGroups textarea").fill("Check fees")
+    q("#taskSidebar").get_by_text("Pick dates", exact=True).click()
+    expect(q("#taskGroups")).to_contain_text("Choose a weekend")
+    q("#taskLayouts [data-layout=board]").click()
+    q("#taskLayouts [data-layout=details]").click()
+    expect(q("#taskGroups")).to_contain_text("Pick dates")
+    q("#taskSidebar").get_by_text("Compare stays", exact=True).click()
+    expect(q("#taskGroups textarea")).to_have_value("Check fees")
+    q("#taskGroups").get_by_text("Accept result", exact=True).click()
+    expect(q("#taskGroups")).to_contain_text("Pick dates")
+    assert item(delegated)["done"]
+    page.set_viewport_size({"width": 390, "height": 800})
+    q("#taskGroups").get_by_text("Complete", exact=True).click()
+    expect(q("#taskGroups")).to_have_text("No tasks")
+    assert item(mine)["done"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_details_keeps_selection_visible_during_review(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 1080, "height": 570})
+    q = page.locator
+    for i in range(14):
+        add(f"Personal task {i}")
+    add("Review trip", owner="reflexio", review=True)
+    tasks.work_once(lambda _, t: task_progress.outcome("Ready\nTASK_COMPLETED", True, t))
+    q("#openTasks").click()
+    q("#taskLayouts [data-layout=details]").click()
+    last = q("#taskSidebar button").last
+    last.click()
+    expect(q("#taskSidebar [aria-current]")).to_be_in_viewport()
+    q("#taskSidebar").get_by_text("Review trip").click()
+    expect(q("#taskSidebar [aria-current]")).to_be_in_viewport()
+    q("#taskGroups textarea").fill("Please adjust")
+    q("#taskGroups summary").first.click()
+    q("#taskGroups").get_by_label("New child task").fill("Read terms")
+    q("#taskGroups").get_by_text("Add task", exact=True).click()
+    expect(q("#taskSidebar")).to_contain_text("Read terms")
+    expect(q("#taskGroups textarea")).to_have_value("Please adjust")
+    q("#taskGroups summary").first.click()
+    q("#taskGroups button").filter(has_text="Read terms").click()
+    q("#taskPanelClose").click()
+    q("#openTasks").click()
+    expect(q("#taskGroups")).to_have_js_property("inert", False)
+    expect(q("#taskGroups h2")).to_have_text("Review trip")
+    q("#taskGroups").get_by_text("Open task", exact=True).click()
+    q("#taskName").fill("Review Carmel trip")
+    q("#taskFields .primary").click()
+    expect(q("#taskGroups h2")).to_have_text("Review Carmel trip")
+    expect(q("#taskGroups textarea")).to_have_value("")
+    q("#taskGroups").get_by_text("Restore original draft").click()
+    expect(q("#taskGroups textarea")).to_have_value("Please adjust")
+    page.route("**/tasks", lambda route: None)
+    q("#taskGroups").get_by_text("Respond", exact=True).click()
+    expect(q("#taskAdd")).to_be_disabled()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_details_draft_tracks_field_when_task_requests_input(chat_page):
+    q = chat_page.locator
+    add("Review trip", owner="reflexio", review=True)
+    q("#openTasks").click()
+    q("#taskLayouts [data-layout=details]").click()
+    q("#taskGroups summary").first.click()
+    q("#taskGroups").get_by_label("New child task").fill("Read terms")
+    q("#openSessions").click()
+    tasks.work_once(lambda _, t: task_progress.outcome("Which hotel?\nTASK_INPUT", True, t))
+    q("#openTasks").click()
+    expect(q("#taskGroups textarea")).to_have_value("")
+    expect(q("#taskGroups").get_by_label("New child task")).to_have_value("Read terms")
+    q("#taskGroups textarea").fill("Check the first one")
+    q("#taskGroups").get_by_text("Respond", exact=True).click()
+    expect(q("#taskGroups")).to_contain_text("Queued")
+
+    def follow_up(run_id, task):
+        Session(run_id).write_draft("Checking availability")
+        q("#openTasks").click()
+        expect(q("#taskGroups")).to_contain_text("Checking availability")
+        return task_progress.outcome("Available\nTASK_COMPLETED", True, task)
+
+    tasks.work_once(follow_up)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_hidden_task_editor_does_not_block_mobile_drawer(chat_page):
+    add("Original")
+    q = chat_page.locator
+    q("#openTasks").click()
+    q(".task-body").click()
+    q("#taskName").fill("Draft")
+    q("#openSessions").click()
+    chat_page.set_viewport_size({"width": 390, "height": 844})
+    expect(q("#sidebar")).to_be_hidden()
+    q("#sidebarToggle").click()
+    chat_page.keyboard.press("Escape")
+    expect(q("#sidebar")).to_be_hidden()
+    q("#sidebarToggle").click()
+    q("#openTasks").click()
+    expect(q("#taskName")).to_have_value("Draft")

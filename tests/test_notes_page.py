@@ -151,6 +151,7 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     expect(q("#notePath")).to_be_focused()
     p.keyboard.press("Escape")
     expect(q("#noteEditor")).to_be_hidden()
+    expect(q("#newNote")).to_be_focused()
     q("#newNote").click()
     q("#notePath").fill("Example")
     q("#noteText").fill("Draft")
@@ -308,5 +309,115 @@ def test_live_markdown(chat_page, tmp_path, monkeypatch):
     assert path.read_text() == original.replace("Draft 🌙", "My draft").replace(
         "review", "edit"
     ).replace("[x] Finished", "[ ] Finished").replace("[ ] Pending", "[x] Ready")
-    page.mouse.click(1, 1)
+    page.keyboard.press("Escape")
     expect(q("#noteEditor")).to_be_hidden()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_notes_workspace(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    (root / "Trip.md").write_text("# Trip\n\nBy train")
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    expect(q("#noteSidebar #noteList")).to_contain_text("Trip", timeout=2500)
+    q("#noteList strong").click()
+    expect(q("#notesPage #noteReader h1")).to_have_text("Trip")
+    expect(q("#noteEditor:modal")).to_have_count(0)
+    q("#noteReader p").fill("By rail")
+    q("#openTasks").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    q("#openNotes").click()
+    expect(q("#noteReader p")).to_have_text("By rail")
+    expect(q("#noteState")).to_have_text("Saved")
+    assert (root / "Trip.md").read_text() == "# Trip\n\nBy rail"
+    q("#newNote").click()
+    q("#notePath").fill("Draft")
+    q("#noteText").fill("Keep this")
+    q("#openTasks").click()
+    q("#openNotes").click()
+    expect(q("#noteText")).to_have_value("Keep this")
+    q("#noteList strong").click()
+    q(".message-popup [value=cancel]").click()
+    expect(q("#noteText")).to_have_value("Keep this")
+    q("#noteApply").click()
+    expect(q("#noteList")).to_contain_text("Draft")
+    assert (root / "Draft.md").read_text() == "Keep this"
+    q("#noteList strong").filter(has_text="Draft").click()
+    expect(q("#noteReader")).to_contain_text("Keep this")
+    # Revocation must also clear the mounted (previously modal) note and sidebar.
+    page.evaluate("workspace = false; notesView.access()")
+    expect(q("#openNotes")).to_be_hidden()
+    expect(q("#chat")).to_be_visible()
+    expect(q("#noteReader")).to_be_empty()
+    expect(q("#noteList")).to_be_empty()
+    expect(q("#noteText")).to_have_value("")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_sidebar_disambiguates_matching_note_titles(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    for folder in ("Train", "Hotels"):
+        (root / folder).mkdir()
+        (root / folder / "Info.md").write_text("# Info\n\nDetails")
+    chat_page.locator("#openNotes").click()
+    for folder in ("Train", "Hotels"):
+        expect(chat_page.locator("#noteList").get_by_text(folder + "/Info.md")).to_be_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_notes_quick_search_and_drawer_escape(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    for name in ("Coffee", "Itinerary"):
+        (root / f"{name}.md").write_text(f"# {name}")
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    expect(q("#noteReader h1")).to_have_text("Coffee")
+    q("#noteSearch").click()
+    q("#findNotes").fill("Coffee")
+    q("#noteList strong").first.click()
+    expect(q("#noteList strong")).to_have_count(1)
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(q("#sidebar")).to_be_hidden()
+    q("#sidebarToggle").click()
+    page.keyboard.press("Escape")
+    expect(q("#sidebar")).to_be_hidden()
+    expect(q("#noteReader h1")).to_be_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_note_draft_survives_vault_switch(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    q = chat_page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q("#notePath").fill("Plan")
+    q("#noteText").fill("Private draft")
+    q("#sidebarSettings").click()
+    vault.configure("disconnect")
+    q("#back").click()
+    expect(q("#noteState")).to_contain_text("Notes folder changed")
+    expect(q("#noteText")).to_have_value("Private draft")
+    expect(q("#noteApply")).to_be_disabled()
+    q("#openSessions").click()
+    vault.configure("create")
+    q("#openNotes").click()
+    expect(q("#noteApply")).to_be_enabled()
+    expect(q("#notePath")).to_have_value("Plan")
+    assert not (root / "Plan.md").exists()
+    q("#noteApply").click()
+    expect(q("#noteList")).to_contain_text("Plan")
+    assert (root / "Plan.md").read_text() == "Private draft"
