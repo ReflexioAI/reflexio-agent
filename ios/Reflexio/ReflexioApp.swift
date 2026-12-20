@@ -173,6 +173,17 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
+        .alert("Open remote desktop?", isPresented: $connection.showRemoteDesktop) {
+            Button("Cancel", role: .cancel) {}
+            Button("Run shortcut") {
+                guard connection.ready else { return }
+                UIApplication.shared.open(Connection.remoteDesktop) { opened in
+                    if !opened { connection.notice = "Couldn’t open Shortcuts on this iPhone." }
+                }
+            }
+        } message: {
+            Text("First set up “Open Reflexio Host” in Shortcuts to open your trusted remote desktop app. Check the prompt on your computer, then return here. Never enter your computer password in chat.")
+        }
         .sheet(isPresented: $connection.permissions) {
             PhonePermissions(secure: connection.server.secure, connection: connection)
                 .opacity(hideSheet ? 0 : 1)

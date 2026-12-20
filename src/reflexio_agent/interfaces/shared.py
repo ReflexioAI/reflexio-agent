@@ -124,5 +124,5 @@ def send(
         )
 
 
-def stop(session: Session):
-    session.cancel_latest_run()
+def stop(session: Session, run: str | None = None):
+    session.cancel_latest_run(run)

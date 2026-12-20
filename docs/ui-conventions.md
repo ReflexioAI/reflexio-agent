@@ -61,6 +61,9 @@ in a row below it.
   its effect. Hide irrelevant actions and explain temporary blocks.
 - Use Settings for preferences and ongoing controls. Keep activity history
   where users act on it. Show Retry only while recovery is needed.
+- Acknowledge Stop immediately and keep it tied to the current turn. Show
+  where to resolve a blocked request. If the service never recorded a message,
+  restore its draft without overwriting newer work or resending automatically.
 - Group infrequent actions in a labeled menu accessible by touch and keyboard.
   Confirm irreversible changes with the precise target and scope. Offer undo
   when recovery is safe. Distinguish removing a view from deleting its data.

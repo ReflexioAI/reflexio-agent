@@ -701,3 +701,56 @@ def test_cards_share_the_page_surface_in_both_themes(chat_page: Page):
         menu = page.locator("#taskFilters")
         expect(menu).not_to_have_css("background-color", canvas)
         expect(menu).not_to_have_css("box-shadow", "none")
+
+
+@pytest.mark.parametrize("newer", [False, True])
+def test_stop_during_credential_wait(chat_page: Page, newer):
+    page = chat_page
+    sid, run = str(uuid4()), str(uuid4())
+    page.route(
+        "**/send", lambda route: route.fulfill(json=sid, headers={"X-Reflexio-Task-After": "0"})
+    )
+    rows = [{"kind": "started", "data": {}, "run": run, "id": "start"}]
+    requests = []
+
+    def transcript(route):
+        headers = (
+            {"X-Reflexio-Working": "0"}
+            if len(rows) > 1
+            else {"X-Reflexio-Working": "1", "X-Reflexio-Waiting": "credentials"}
+        )
+        route.fulfill(json=rows, headers=headers)
+
+    def stop(route):
+        requests.append(route.request.post_data_json)
+        route.fulfill(status=503 if len(requests) == 1 else 200, json={})
+
+    page.route("**/" + sid, transcript)
+    page.route("**/stop", stop)
+    page.locator("#phoneRemoteDesktop").evaluate("button => button.dataset.available = 'true'")
+    draft = page.locator("#chat textarea")
+    draft.fill("Check this call")
+    stage_file(page, "call.png", "image/png", page.screenshot())
+    expect(page.locator("#attachmentPreview")).to_be_visible()
+    draft.press("Enter")
+    expect(page.locator("#runActivity")).to_contain_text("Waiting for provider access")
+    expect(page.locator("#phoneRemoteDesktop")).to_be_visible()
+    button = page.locator("#stop")
+    button.click()
+    popup = page.locator(".message-popup")
+    expect(popup).to_contain_text("Couldn’t confirm Stop")
+    popup.get_by_role("button", name="Close").click()
+    expect(button).to_be_enabled()
+    if newer:
+        draft.fill("A different request")
+    button.click()
+    expect(button).to_be_disabled()
+    expect(page.locator("#runActivity")).to_have_text("Stopping…")
+    expect(page.locator("#phoneRemoteDesktop")).to_be_hidden()
+    rows.append(
+        {"kind": "finished", "data": "InterruptedError: Run cancelled", "run": run, "id": "end"}
+    )
+    expect(button).to_be_hidden()
+    assert requests == [{"id": sid, "run": run}] * 2
+    expect(draft).to_have_value("A different request" if newer else "Check this call")
+    expect(page.locator("#attachmentPreview")).to_be_visible(visible=not newer)

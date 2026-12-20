@@ -144,6 +144,7 @@
       <img alt="Latest task snapshot">
     </dialog>
     <div id="runActivity" role="status" hidden>Working…</div>
+    <button id="phoneRemoteDesktop" type="button" hidden>Remote desktop…</button>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
     <form>
@@ -553,6 +554,7 @@
       const watch = desktopNotifications && (path === "/send" || path === "/retry");
       const r = await api(path, {
         method: "POST",
+        ...(path === "/stop" && {signal: AbortSignal.timeout(10000)}),
         headers: {
           "Content-Type": "application/json",
           ...((watch || onAccepted) && {"X-Reflexio-Watch-Task": "1"}),
@@ -1458,6 +1460,7 @@
     }
     document.addEventListener("visibilitychange", () => { if (document.hidden) clearFrame(); });
     let chatView = 0, retryPrompt = null, pendingPrompt = null, targetBounds = "";
+    let stopping = null;
     async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false, draftText, stay = false} = {}) {
       const article = el("article");
       if (pendingPrompt !== sent) pendingPrompt?.section.remove();
@@ -1487,6 +1490,7 @@
       closeCommands();
       el("#commandPending").hidden = true;
       el("#runActivity").hidden = !pendingPrompt && (!retryPrompt || retryPrompt.failed);
+      el("#phoneRemoteDesktop").hidden = true;
       renderHostApproval();
       composer.discard();
       if (!stay) showChat();
@@ -2022,12 +2026,14 @@
         el("#companionHint").textContent = localize("Esc twice to stop");
       el("#stop").dataset.run = lastRun?.run || "";
       el("#stop").hidden = lastRun?.kind !== "started";
+      if (stopping && (stopping.session !== active || stopping.run !== el("#stop").dataset.run || el("#stop").hidden)) stopping = null;
+      el("#stop").disabled = !!stopping;
       el("#stop").toggleAttribute("data-failed", lastRun?.kind === "finished" && lastRun.data !== "complete");
       el("#redirect").hidden = !!lastRun?.data?.voice_task && !lastRun.data.companion;
       // Until the send returns its journal cursor, a poll could already include the local prompt.
       if (sendingView === view) return;
       if (pendingPrompt) {
-        const {section, after} = pendingPrompt;
+        const {section, after, text, file} = pendingPrompt;
         const events = rows.slice(after ?? rows.length);
         const recorded = events.find(e => e.kind === "user");
         // Confirm the bubble before rendering any attachments or tool output.
@@ -2036,18 +2042,26 @@
           section.querySelector("p").textContent = recorded.data;
           pendingPrompt = null;
         } else if (!working || events.some(e => ["assistant", "finished", "notice"].includes(e.kind))) {
+          // A credential failure or cancellation can finish the run before the
+          // redacted user event exists. Never replace a newer draft or attachment.
+          if (!draft.value && el("#attachment").hidden &&
+              events.some(e => e.kind === "finished" && e.data !== "complete")) {
+            restoreDraft(text);
+            if (file) void attachments.stage([file]);
+          }
           section.remove();
           pendingPrompt = null;
         }
       }
       // The fork can be read before its worker journals the retried prompt.
       if (retryPrompt && !retryPrompt.failed && !newPrompt && working) {
-        const status = localize("Regenerating…");
+        const status = localize(stopping ? "Stopping…" : "Regenerating…");
         if (activity.textContent !== status) activity.textContent = status;
         return;
       }
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
-      const unlocking = response.headers.get("X-Reflexio-Waiting") === "unlock";
+      const waiting = response.headers.get("X-Reflexio-Waiting");
+      const unlocking = waiting === "unlock";
       const key = JSON.stringify([document.documentElement.lang, active, unlocking, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
@@ -2060,9 +2074,13 @@
                 toolActivityLabels[current.tool][0] : "Working…");
       }
       activity.hidden = !working;
-      if (working && activity.textContent !== activity.dataset.progress) {
-        activity.textContent = activity.dataset.progress;
-      }
+      const waitingForAccess = working && waiting === "credentials";
+      const accessFailed = lastRun?.kind === "finished" && /^(NoKeychain:|KeyringLocked$)/.test(lastRun.data);
+      const remoteDesktop = el("#phoneRemoteDesktop");
+      remoteDesktop.hidden = !remoteDesktop.dataset.available || !!stopping || !(waitingForAccess || unlocking || accessFailed);
+      const progress = stopping ? localize("Stopping…") : waitingForAccess ?
+        localize("Waiting for provider access. Check the agent host for a keychain prompt.") : activity.dataset.progress;
+      if (working && activity.textContent !== progress) activity.textContent = progress;
       void maybeShowStar(lastRun);
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
@@ -2345,11 +2363,12 @@
           s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));
           for (const candidate of e.data) s.append(node("pre", "/show " + candidate));
         } else if (e.kind === "finished") {
-          const reason = String(e.data).replace(/^(?:RuntimeError|ValueError|InterruptedError):\s*/, "");
+          const reason = e.data === "KeyringLocked" ? "Keychain access was denied. Check the agent host and try again." :
+            String(e.data).replace(/^(?:RuntimeError|ValueError|InterruptedError|NoKeychain):\s*/, "");
           const budgetReached = reason === "LimitsExceeded" || reason === "Request budget exhausted";
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
-            : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : reason));
+            : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : localize(reason)));
           const promptId = retryId(e.run);
           if (e.id && promptId && !repliedRuns.has(e.run)) {
             replyActions.add(s, e, promptId, runStarts.get(e.run));
@@ -2875,7 +2894,23 @@
       draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
-    el("#stop").onclick = () => { companion?.silence(); return post("/stop", { id }); };
+    el("#stop").onclick = async () => {
+      companion?.silence();
+      const button = el("#stop"), run = button.dataset.run;
+      const request = stopping = {session: id, run};
+      button.disabled = true;
+      el("#phoneRemoteDesktop").hidden = true;
+      el("#runActivity").textContent = localize("Stopping…");
+      try {
+        await post("/stop", {id, ...(run && {run})});
+      } catch {
+        if (stopping !== request) return;
+        stopping = null;
+        button.disabled = false;
+        void showMessagePopup(localize("Couldn’t confirm Stop. Check your connection and try again."));
+      }
+      if (id === request.session) void update();
+    };
     let sendingView = null;
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
@@ -2966,7 +3001,7 @@
         section.dataset.kind = "user";
         section.setAttribute("aria-label", localize("Your message"));
         section.append(node("p", preview));
-        pendingPrompt = sent = {section, after: null};
+        pendingPrompt = sent = {section, after: null, text};
         const article = el("article");
         if (article.dataset.sessionId === target) article.append(section);
         else article.replaceChildren(section);
@@ -2975,7 +3010,7 @@
       try {
         const voiceTask = companion?.task();
         const computerOnly = companion?.computerOnly();
-        const message = await attachments.message(text);
+        const message = await attachments.message(text, sent);
         if (computerOnly) message.companion = true;
         if (voiceTask) message.voice_task = voiceTask;
         else if (companion?.listening()) message.spoken_reply = true;

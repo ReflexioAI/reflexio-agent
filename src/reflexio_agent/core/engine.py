@@ -36,7 +36,7 @@ from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import chatgpt, credential
+from reflexio_agent.secrets import chatgpt, credential, wait_for_credentials
 from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
@@ -839,7 +839,9 @@ def run(
 
         def refresh():
             nonlocal secret
-            _, secret = chatgpt.grant(plan_identity, account=plan_account)
+            _, secret = wait_for_credentials(
+                session.id, check, chatgpt.grant, plan_identity, account=plan_account
+            )
             return secret
 
         def clean(value, *, checkpoint=False):
@@ -944,11 +946,12 @@ def run(
                 if secret:
                     raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
                 plan_account = chatgpt.selected_account(config)
-                plan_identity, secret = chatgpt.grant(account=plan_account)
-            elif not demo and not secret:
-                secret = credential(
-                    "get", credential_slot(config, config["provider"], config["base_url"])
+                plan_identity, secret = wait_for_credentials(
+                    session.id, check, chatgpt.grant, account=plan_account
                 )
+            elif not demo and not secret:
+                slot = credential_slot(config, config["provider"], config["base_url"])
+                secret = wait_for_credentials(session.id, check, credential, "get", slot)
                 if not secret:
                     raise ValueError("Set the provider key using reflexio-agent key set.")
             if document_size:
@@ -1144,7 +1147,15 @@ def run(
                             event,
                             check,
                             secret=requests.secret,
-                            refresh=(lambda: chatgpt.grant(plan_identity, account=plan_account)[1])
+                            refresh=(
+                                lambda: wait_for_credentials(
+                                    session.id,
+                                    check,
+                                    chatgpt.grant,
+                                    plan_identity,
+                                    account=plan_account,
+                                )[1]
+                            )
                             if plan_identity
                             else None,
                             plan_identity=plan_identity,

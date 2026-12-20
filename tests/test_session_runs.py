@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 from filelock import Timeout
 
-from reflexio_agent.core.sessions import Session, run_completed, run_failed
+from reflexio_agent.core.sessions import Session, run_completed, run_failed, sidebar_sessions
 
 pytestmark = pytest.mark.unit
 
@@ -44,10 +44,22 @@ def test_cancel_targets_latest_started_run(session):
     assert not list(session.path.glob("cancel-*"))
     session.add("first", "started", {})
     session.add("second", "started", {})
+    session.cancel_latest_run("first")
+    assert not session.cancelled("second")
     session.cancel_latest_run()
     assert session.cancelled("second")
     assert not session.cancelled("first")
     assert (session.path / "cancel-second").exists()
+
+
+def test_cancelled_setup_is_not_a_conversation_title(session):
+    session.add("first", "started", {})
+    session.add("first", "finished", "InterruptedError: Run cancelled")
+    session.cancel_latest_run("first")
+    assert not session.cancelled("first")
+    assert sidebar_sessions()[0]["title"] == "Conversation"
+    session.add("second", "user", "Check this message")
+    assert sidebar_sessions()[0]["title"] == "Check this message"
 
 
 def test_abandoned_runs_are_closed_once(session):

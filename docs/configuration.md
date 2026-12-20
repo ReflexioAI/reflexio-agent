@@ -179,6 +179,32 @@ Confirm the reset and authenticate. This removes the registration and device
 access. Remove obsolete passkeys separately and enroll again from Devices.
 Keep an independent backup of the profile for recovery after loss of the host.
 
+### Keychain access while away
+
+While you are home, start the service as you usually do and send a short
+test message from your phone. Check any Keychain prompt on the Mac. If you
+can verify both the requesting app and the provider credential, macOS may
+offer [Always Allow for that item](https://support.apple.com/guide/mac-help/kychn002/mac).
+Leave unfamiliar requests denied. A locked keychain can still require your
+Mac password. A Reflexio passkey only signs you in to Reflexio.
+
+For optional recovery, set up a trusted, encrypted remote desktop connection
+that works without someone accepting a connection at home. Restrict access
+to your account. Test it over cellular while you can still reach the Mac.
+In iPhone Shortcuts, create **Open Reflexio Host** with an **Open App** action
+for that client. Keep passwords out of the shortcut, URLs and chat.
+
+When chat is waiting for provider access, tap **Remote desktop…** in the
+iPhone app and confirm **Run shortcut**. Connect to the computer in your
+remote desktop app and check the request there. Some system prompts require
+local interaction. Return to chat to see whether the turn continued. If it
+stopped before the message was recorded, review the restored draft and tap
+**Send**. Keep the same chat open while you switch apps. Reloading the page
+can discard a pending attachment.
+
+**Stop** ends the waiting turn. It cannot dismiss a system prompt. Answering
+that prompt later won't send the cancelled message.
+
 ## Calendar availability
 
 ### Connected accounts

@@ -335,6 +335,21 @@ def test_review_refreshes_followups_after_idle_check(workspace, monkeypatch):
     notes.capture(workspace, root, 0, "", lambda: None)
 
 
+def test_summary_explains_keychain_denial(workspace, monkeypatch):
+    from keyring.errors import KeyringLocked
+
+    root = vault.configure("create")
+    turn(workspace)
+
+    def denied(**kwargs):
+        raise KeyringLocked("private")
+
+    monkeypatch.setattr(notes.chatgpt, "grant", denied)
+    notes.summarize(workspace, "", {"provider": "chatgpt"})
+    assert workspace.events()[-1]["data"].startswith("NoKeychain: Keychain access was denied")
+    assert notes.linked_note(workspace, root) is None
+
+
 def test_failed_summary_provider_request_leaves_no_note(workspace, monkeypatch):
     root = vault.configure("create")
     turn(workspace)
