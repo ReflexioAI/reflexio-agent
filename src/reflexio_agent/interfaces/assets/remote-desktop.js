@@ -12,7 +12,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     locked: "Unlock the Mac locally before connecting.",
     accessibility: "Allow Accessibility in Permissions on the Mac.",
     capture: "Allow Screen Recording in Permissions on the Mac.",
-    local: "Control stopped because someone used the Mac or its display changed. Check the Mac before repeating an action.",
+    local: "Someone used the Mac, so remote control stopped. You’re still signed in to chat. Verify your passkey to reconnect.",
+    display: "The Mac display changed, so remote control stopped. Verify your passkey to reconnect.",
     interrupted: "Control interrupted. Check the Mac before repeating an action.",
     offline: "Lost contact with the Mac. Check the connection and try again.",
     ended: "Remote desktop ended. Verify your passkey to reconnect.",
@@ -96,6 +97,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   function reset(message) {
     generation++;
+    if (message === initial) connect.textContent = localize("Start remote desktop");
+    else if (live) connect.textContent = localize("Reconnect");
     if (live) {
       clearTimeout(live.timer);
       release(live.lease);

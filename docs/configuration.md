@@ -214,8 +214,10 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    Tap to click, swipe vertically to scroll, or select **Double-click**
    before tapping. Use **Zoom** to pan around the screen and **Keyboard**
    for short text. Check the focused field before typing.
-4. Choose **Disconnect** to return to chat. Moving the physical mouse or
-   typing on the Mac also ends control. The desktop view and input are
+4. Choose **Disconnect** to return to chat. Moving the pointer, clicking,
+   scrolling or typing on the Mac ends remote control immediately. Changing
+   displays also stops it. Chat stays signed in. Choose **Reconnect** and
+   verify your passkey to start a new desktop session. The desktop view and input are
    separate from chat history and the model. Anyone looking at your Mac
    can still see the display. Avoid capturing sensitive content in chat.
 

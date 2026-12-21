@@ -18,7 +18,7 @@ def readiness():
     return "locked" if mac_control.desktop_locked() else "ready"
 
 
-class LocalControl(InterruptedError):
+class ControlStopped(InterruptedError):
     """Local activity or a change of display invalidated the remote view."""
 
 
@@ -36,8 +36,10 @@ class MacDisplay:
         return display, self.q.CGDisplayBounds(display)
 
     def check(self):
-        if self.display() != self.bounds or inputs(self.mac) != self.last_input:
-            raise LocalControl
+        if self.display() != self.bounds:
+            raise ControlStopped("display")
+        if inputs(self.mac) != self.last_input:
+            raise ControlStopped("local")
 
     def capture(self):
         q = self.q
@@ -101,6 +103,8 @@ class MacDisplay:
 class PrivateDesktop:
     """One short lease, owned by one user-verified device. Never queue input."""
 
+    duration = 300
+
     def __init__(self):
         self.lock = threading.RLock()
         self.close()
@@ -137,7 +141,7 @@ class PrivateDesktop:
             self.screen = MacDisplay()
             self.access, self.grant = access, grant
             self.lease = secrets.token_urlsafe(32)
-            self.deadline = time.monotonic() + 300
+            self.deadline = time.monotonic() + self.duration
             # Slow uplinks can delay the initial response after verification.
             # Input stays disabled until the client has received a frame.
             self.expires = time.monotonic() + 30
@@ -187,9 +191,9 @@ class PrivateDesktop:
                 frame = base64.b64encode(image).decode() if refresh or digest != self.digest else ""
                 self.digest = digest
                 return {"state": "connected", "sequence": self.sequence, "image": frame}
-            except LocalControl:
+            except ControlStopped as stopped:
                 self.close()
-                return {"state": "local"}
+                return {"state": str(stopped)}
             except Exception:
                 # Delivery may be uncertain. End rather than re-issue the gesture.
                 self.close()

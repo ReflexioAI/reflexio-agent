@@ -143,6 +143,11 @@ def test_lease(mac, monkeypatch):
     locked = False
     lease = start()["lease"]
     with monkeypatch.context() as context:
+        context.setattr(mac.CGMainDisplayID, "return_value", 8)
+        assert frame(0)["state"] == "display"
+        assert not control.active(owner)
+    lease = start()["lease"]
+    with monkeypatch.context() as context:
         context.setattr(desktop, "inputs", lambda mac: 2)
         assert frame(0, refresh=True)["state"] == "local"
         assert not control.active(owner)

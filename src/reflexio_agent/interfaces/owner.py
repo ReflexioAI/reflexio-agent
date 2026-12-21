@@ -222,7 +222,7 @@ class Owner:
                 return self.record["devices"][identity].get("desktop")
             return None
 
-    def verify_desktop(self, access, args):
+    def verify_desktop(self, access, args, *, duration):
         """A resumed chat never proves user presence for a new desktop lease."""
         with self.lock:
             grant = self.desktop_grant(access)
@@ -230,10 +230,15 @@ class Owner:
                 raise PermissionError
             credentials = [AttestedCredentialData(decode(self.record["credential"]))]
             if args["action"] == "challenge":
+                deadline = time.monotonic() + 60
+                # Renew a nearly expired chat session before the user verifies
+                # presence. An active lease must stay bound to its original token.
+                if self.sessions[access][1] <= deadline + duration:
+                    return None
                 options, state = self.fido.authenticate_begin(
                     credentials, user_verification=UserVerificationRequirement.REQUIRED
                 )
-                self.desktop_checks[access] = (time.monotonic() + 60, grant, state)
+                self.desktop_checks[access] = (deadline, grant, state)
                 return dict(options)
             deadline, original, state = self.desktop_checks.pop(access)
             if deadline <= time.monotonic() or original != grant:

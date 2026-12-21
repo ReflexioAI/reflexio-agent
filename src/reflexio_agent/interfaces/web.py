@@ -2048,8 +2048,10 @@ def serve(
             access = self.presented_token()
             try:
                 if action in {"challenge", "start"}:
-                    verified = owner.verify_desktop(access, args)
+                    verified = owner.verify_desktop(access, args, duration=desktop_control.duration)
                     if action == "challenge":
+                        if verified is None:
+                            return self.reply(401, {})
                         result = verified
                     else:
                         # Serialize admission with chat, window sharing and scheduled work.

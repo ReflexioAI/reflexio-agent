@@ -696,15 +696,21 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
     certificate(tmp_path)
     icon = Path("src/reflexio_agent/interfaces/assets/app-icon.png")
     fake = f"""
+import time
 from pathlib import Path
-from reflexio_agent.interfaces import private_desktop as desk, web
+from types import SimpleNamespace
+from reflexio_agent.interfaces import owner, private_desktop as desk, web
 web.operating_system = lambda: "macOS"
 desk.mac_control.desktop_locked = lambda: False
 root = Path({str(tmp_path)!r})
+def owner_time():
+    return time.monotonic() + (600 if (root/"aged").exists() else 0)
+owner.time = SimpleNamespace(monotonic=owner_time, time=time.time)
 desk.readiness = lambda: "capture" if (root/"missing").exists() else "ready"
 class Display:
     def check(self):
         if (root/"interrupt").exists(): raise InterruptedError
+        if (root/"takeover").exists(): raise desk.ControlStopped("local")
     def capture(self): return Path({str(icon.resolve())!r}).read_bytes()
     def perform(self,command):
         with (root/"input").open("a") as log: log.write(command["kind"]+"\\n")
@@ -775,6 +781,27 @@ desk.MacDisplay=Display
         phone.route("**/private-desktop", lambda r: r.fulfill(status=403), times=1)
         connect.click()
         expect(phone.locator("#desktopNotice")).to_contain_text("Access denied")
+        # With less than a full lease left on the chat token, refresh the
+        # remembered device first, then request a single desktop passkey check.
+        (tmp_path / "aged").touch()
+        phone.evaluate("""() => {
+            const get = navigator.credentials.get.bind(navigator.credentials);
+            window.desktopChecks = 0;
+            navigator.credentials.get = args => { window.desktopChecks++; return get(args); };
+        }""")
+        with phone.expect_response("**/owner/finish") as renewed:
+            connect.click()
+            expect(frame).to_be_visible()
+        assert renewed.value.ok
+        assert phone.evaluate("window.desktopChecks") == 1
+        phone.locator("#exitDesktop").click()
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+        expect(phone).to_have_url(origin + "/")
+        assert phone.evaluate("async () => (await api('/models')).status") == 200
+        assert phone.evaluate("window.desktopChecks") == 1
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        expect(connect).to_be_visible()
         # Lose a successful start reply, then reconnect immediately. No frame
         # or user input reached the abandoned connection.
         phone.evaluate("""() => {
@@ -858,6 +885,15 @@ desk.MacDisplay=Display
         host.locator("#remoteActive button").click()
         expect(frame).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("ended")
+        expect(connect).to_have_text("Reconnect")
+        connect.click()
+        expect(frame).to_be_visible()
+        (tmp_path / "takeover").touch()
+        expect(phone.locator("#desktopNotice")).to_contain_text("still signed in to chat")
+        expect(frame).to_be_hidden()
+        expect(connect).to_have_text("Reconnect")
+        assert phone.evaluate("async () => (await api('/models')).status") == 200
+        (tmp_path / "takeover").unlink()
         connect.click()
         expect(frame).to_be_visible()
         (tmp_path / "interrupt").touch()

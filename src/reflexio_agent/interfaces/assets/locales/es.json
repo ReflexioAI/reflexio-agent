@@ -85,6 +85,8 @@
     "Connect with passkey": "Conectar con clave de acceso",
     "Try again": "Reintentar",
     "Start remote desktop": "Iniciar escritorio remoto",
+    "Someone used the Mac, so remote control stopped. You’re still signed in to chat. Verify your passkey to reconnect.": "Alguien usó la Mac y se detuvo el control remoto. Tu sesión de chat sigue abierta. Verifica tu clave de acceso para volver a conectarte.",
+    "The Mac display changed, so remote control stopped. Verify your passkey to reconnect.": "La pantalla de la Mac cambió y se detuvo el control remoto. Verifica tu clave de acceso para volver a conectarte.",
     "Open Devices on the host to start setup again.": "Abre Dispositivos en el equipo anfitrión para reiniciar la configuración.",
     "Couldn’t sign in. Try your Reflexio passkey again.": "No se pudo iniciar sesión. Vuelve a intentarlo con tu clave de acceso de Reflexio.",
     "Check your connection and try again.": "Comprueba tu conexión y vuelve a intentarlo.",
