@@ -87,6 +87,8 @@
     "Connecting…": "Connexion…",
     "Create passkey": "Créer une clé d’accès",
     "Connect with passkey": "Se connecter avec une clé d’accès",
+    "Try again": "Réessayer",
+    "Start remote desktop": "Démarrer le bureau à distance",
     "Open Devices on the host to start setup again.": "Ouvrez Appareils sur l’hôte pour relancer la configuration.",
     "Couldn’t sign in. Try your Reflexio passkey again.": "Connexion impossible. Réessayez avec votre clé d’accès Reflexio.",
     "Check your connection and try again.": "Vérifiez votre connexion et réessayez.",

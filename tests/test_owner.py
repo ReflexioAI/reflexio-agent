@@ -395,13 +395,37 @@ def test_owner_access(tmp_path, endpoint, route):
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
         with service(tmp_path, origin, "--no-host-commands") as link:
+            page.route("**/owner/begin", lambda r: r.abort(), times=1)
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             assert page.evaluate("!hostCommandsEnabled && !features.task_host")
             expect(page.locator("#openTasks")).to_be_hidden()
             expect(page.locator("#terminalMode")).to_be_disabled()
             page.close()
             page = client.new_page()
+            # A dropped request or reply during resume must not make a
+            # remembered device sign in interactively or lose its draft.
+            page.add_init_script("""
+                if (location.pathname === "/owner" && !sessionStorage.lostReply) {
+                    const send = window.fetch;
+                    window.fetch = async (...args) => {
+                        const response = await send(...args);
+                        if (args[0] === "/owner/finish" && response.ok) {
+                            window.fetch = send;
+                            await response.arrayBuffer();
+                            sessionStorage.lostReply = "yes";
+                            throw new TypeError("Lost sign-in response");
+                        }
+                        return response;
+                    };
+                }
+            """)
             page.goto(origin + "/owner")
+            expect(page).to_have_url(origin + "/")
+            assert page.evaluate("sessionStorage.lostReply") == "yes"
+            page.route("**/owner/begin", lambda r: r.abort(), times=2)
+            page.goto(origin + "/owner")
+            expect(page.locator("#unlock")).to_have_text("Try again")
+            page.locator("#unlock").click()
             expect(page).to_have_url(origin + "/")
             expect(page.get_by_label("Message", exact=True)).to_have_value("Keep this unsent")
             expect(page.get_by_text("Offline demo: Hello from my phone", exact=True)).to_have_count(
@@ -513,6 +537,9 @@ def test_owner_access(tmp_path, endpoint, route):
             """)
             retry.goto(origin + "/owner")
             expect(retry.get_by_role("status")).to_contain_text("Check your connection")
+            expect(retry.locator("#unlock")).to_have_text("Try again")
+            retry.locator("#unlock").click()
+            expect(retry.locator("#unlock")).to_have_text("Connect with passkey")
             retry.locator("#unlock").click()
             expect(retry.get_by_role("status")).to_contain_text("Couldn’t sign in")
             assert retry.evaluate("window.opens") == 2
@@ -521,7 +548,7 @@ def test_owner_access(tmp_path, endpoint, route):
             busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
             busy.goto(origin + "/owner")
             expect(busy.get_by_role("status")).to_contain_text("Comprueba tu conexión")
-            expect(busy.locator("#unlock")).to_have_text("Conectar con clave de acceso")
+            expect(busy.locator("#unlock")).to_have_text("Reintentar")
             busy.close()
             expired = client.new_page()
             expired.goto(origin + "/owner#expired")
@@ -744,6 +771,7 @@ desk.MacDisplay=Display
         expect(phone.locator("#desktopCode")).to_be_hidden()
         frame = phone.locator("#desktopFrame")
         connect = phone.locator("#connectDesktop")
+        expect(connect).to_have_text("Start remote desktop")
         phone.route("**/private-desktop", lambda r: r.fulfill(status=403), times=1)
         connect.click()
         expect(phone.locator("#desktopNotice")).to_contain_text("Access denied")
@@ -846,8 +874,38 @@ desk.MacDisplay=Display
         phone.locator("#controlRecovery").click()
         connect.click()
         expect(frame).to_be_visible()
+        # A failed read gets a fresh frame. A lost input reply must stop
+        # control, even if the Mac applied the click successfully.
         phone.route("**/private-desktop", lambda r: r.abort(), times=1)
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("refresh") is True
+            )
+        ) as refreshed:
+            expect(phone.locator("#desktopNotice")).to_contain_text("Reconnecting")
+        assert refreshed.value.json()["image"]
+        expect(frame).to_be_visible()
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await send(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                    window.fetch = send;
+                    await response.arrayBuffer();
+                    throw new TypeError("Lost click response");
+                }
+                return response;
+            };
+        }""")
+        frame.tap()
         expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        expect(host.locator("#remoteActive")).to_be_hidden()
+        assert (tmp_path / "input").read_text().splitlines().count("tap") == 2
+        connect.click()
+        expect(frame).to_be_visible()
+        phone.route("**/private-desktop", lambda r: r.abort(), times=2)
+        expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact")
         expect(host.locator("#remoteActive")).to_be_hidden()
 
         # Leaving the app during start must release a late lease without showing a frame.

@@ -18,6 +18,10 @@ def readiness():
     return "locked" if mac_control.desktop_locked() else "ready"
 
 
+class LocalControl(InterruptedError):
+    """Local activity or a change of display invalidated the remote view."""
+
+
 class MacDisplay:
     """Use the same responsible process and privacy grants as Computer Use."""
 
@@ -33,7 +37,7 @@ class MacDisplay:
 
     def check(self):
         if self.display() != self.bounds or inputs(self.mac) != self.last_input:
-            raise InterruptedError
+            raise LocalControl
 
     def capture(self):
         q = self.q
@@ -109,6 +113,7 @@ class PrivateDesktop:
             self.grant = ""
             self.digest = b""
             self.sequence = 0
+            self.last_poll = False
 
     def active(self, owner):
         with self.lock:
@@ -147,10 +152,24 @@ class PrivateDesktop:
                 return {"state": "ended"}
             try:
                 screen = self.screen
-                if not screen or readiness() != "ready":
+                if not screen:
                     raise InterruptedError
+                state = readiness()
+                if state != "ready":
+                    self.close()
+                    return {"state": state}
                 screen.check()
-                if args["action"] != "frame" or args.get("sequence") != self.sequence:
+                # A lost read may have reached the Mac. Allow one missing reply
+                # only for a fresh, input-free capture after another read.
+                sequence = args.get("sequence")
+                refresh = args.get("refresh") is True
+                if args["action"] != "frame" or type(sequence) is not int:
+                    raise ValueError
+                if refresh and "input" in args:
+                    raise ValueError
+                if sequence != self.sequence and not (
+                    refresh and self.last_poll and sequence == self.sequence - 1
+                ):
                     raise ValueError
                 if command := args.get("input"):
                     if not self.sequence or time.monotonic() - self.last_frame > 3:
@@ -161,12 +180,16 @@ class PrivateDesktop:
                 if not image or not self.active(owner) or mac_control.desktop_locked():
                     raise InterruptedError
                 self.sequence += 1
+                self.last_poll = "input" not in args
                 self.last_frame = time.monotonic()
                 self.expires = min(self.deadline, self.last_frame + 12)
                 digest = hashlib.sha256(image).digest()
-                frame = base64.b64encode(image).decode() if digest != self.digest else ""
+                frame = base64.b64encode(image).decode() if refresh or digest != self.digest else ""
                 self.digest = digest
                 return {"state": "connected", "sequence": self.sequence, "image": frame}
+            except LocalControl:
+                self.close()
+                return {"state": "local"}
             except Exception:
                 # Delivery may be uncertain. End rather than re-issue the gesture.
                 self.close()

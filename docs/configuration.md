@@ -182,6 +182,10 @@ Confirm the reset and authenticate. This removes the registration and device
 access. Remove obsolete passkeys separately and enroll again from Devices.
 Keep an independent backup of the profile for recovery after loss of the host.
 
+A remembered phone retries sign-in once if the connection drops. If the
+Mac is still unreachable, choose **Try again** when the connection returns.
+**Connect with passkey** signs in a new or no longer remembered device.
+
 ### Keychain access while away
 
 While you are home, start the service as you usually do and send a short
@@ -206,7 +210,7 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    with the iPhone row on the Mac. Switch on **Remote desktop** for that
    device. Access is effective immediately. Switch it off to revoke access.
 3. On the phone, open **Remote desktop** in the sidebar or type `/remote`
-   in chat. Choose **Connect with passkey** and verify your identity again.
+   in chat. Choose **Start remote desktop** and verify your passkey again.
    Tap to click, swipe vertically to scroll, or select **Double-click**
    before tapping. Use **Zoom** to pan around the screen and **Keyboard**
    for short text. Check the focused field before typing.
@@ -214,6 +218,10 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    typing on the Mac also ends control. The desktop view and input are
    separate from chat history and the model. Anyone looking at your Mac
    can still see the display. Avoid capturing sensitive content in chat.
+
+If a screen update fails while you are watching, the viewer pauses input
+and requests a fresh image once. A lost reply to a tap or keystroke stops
+control. Reconnect and check what happened before repeating the action.
 
 If chat is waiting for provider access, **Stop and take control** cancels
 the turn. It does not dismiss a system prompt. Verify the Mac app and the

@@ -82,6 +82,9 @@ in a row below it.
   approval. If setup stops, leave retry available and offer the browser as
   an explicit alternative. After setup, show the sign-in address and place
   Disconnect under **Manage connection**.
+- Keep connection recovery distinct from permission requests. Offer **Try
+  again** for a network error. When an action requires a fresh passkey check,
+  name the action on its button and explain the check beside it.
 
 ## Permissions
 

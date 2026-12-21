@@ -87,6 +87,8 @@
     "Connecting…": "正在连接…",
     "Create passkey": "创建通行密钥",
     "Connect with passkey": "使用通行密钥连接",
+    "Try again": "重试",
+    "Start remote desktop": "启动远程桌面",
     "Open Devices on the host to start setup again.": "在主机上打开“设备”，重新开始设置。",
     "Couldn’t sign in. Try your Reflexio passkey again.": "无法登录。请使用 Reflexio 通行密钥重试。",
     "Check your connection and try again.": "请检查网络连接后重试。",

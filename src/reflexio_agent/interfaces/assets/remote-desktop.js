@@ -12,8 +12,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     locked: "Unlock the Mac locally before connecting.",
     accessibility: "Allow Accessibility in Permissions on the Mac.",
     capture: "Allow Screen Recording in Permissions on the Mac.",
+    local: "Control stopped because someone used the Mac or its display changed. Check the Mac before repeating an action.",
     interrupted: "Control interrupted. Check the Mac before repeating an action.",
-    ended: "Remote desktop ended. Check device access on the Mac.",
+    offline: "Lost contact with the Mac. Check the connection and try again.",
+    ended: "Remote desktop ended. Verify your passkey to reconnect.",
   };
   const code = el("#desktopCode");
   let live, generation = 0, point, monitor, waiting, approved = false;
@@ -85,7 +87,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       signal: AbortSignal.timeout(["challenge", "start"].includes(action) ? 20000 : 8000),
       keepalive: action === "end",
     });
-    if (!response.ok) throw Error(response.status === 403 ? "denied" : "unavailable");
+    if (response.status === 403) throw Error("denied");
+    if (!response.ok) throw Error(response.status >= 500 ? "unavailable" : "rejected");
     return response.json();
   }
   function release(lease) {
@@ -108,6 +111,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     zoom.setAttribute("aria-pressed", "false");
     controls.hidden = viewport.hidden = true;
     intro.hidden = connect.disabled = false;
+    connect.hidden = !approved;
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
   }
@@ -142,14 +146,30 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   document.addEventListener("visibilitychange", () => { if (live && document.hidden) leave(); });
   window.addEventListener("pagehide", leave);
 
+  async function readFrame(session) {
+    const {lease, sequence} = session;
+    const input = session.queue.shift();
+    try {
+      return await request("frame", {lease, sequence, input});
+    } catch (error) {
+      // Only a passive screen read can be retried. Never repeat input or
+      // send queued gestures against a screen that the phone hasn't seen.
+      if (input || point || session.queue.length || session !== live ||
+          error.message === "denied" || error.message === "rejected") throw error;
+      controls.hidden = viewport.hidden = connect.hidden = true;
+      intro.hidden = false;
+      notice.textContent = localize("Reconnecting…");
+      await new Promise(resolve => setTimeout(resolve, 250));
+      if (session !== live || document.hidden) throw error;
+      return request("frame", {lease, sequence, refresh:true}).catch(() => ({state:"offline"}));
+    }
+  }
   async function pump(session) {
     if (session.busy || point) return;
     session.busy = true;
     clearTimeout(session.timer);
     try {
-      const packet = await request("frame", {
-        lease: session.lease, sequence: session.sequence, input: session.queue.shift(),
-      });
+      const packet = await readFrame(session);
       if (session !== live) return;
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
@@ -158,6 +178,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         await image.decode();
         if (session !== live) return;
         intro.hidden = true;
+        connect.hidden = false;
         controls.hidden = viewport.hidden = false;
         exit.textContent = localize("Disconnect");
       }
@@ -195,7 +216,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (generation !== attempt) return;
       if (verifying) reset("Passkey verification didn’t finish. Try again.");
       else if (error.message === "denied") reset("Access denied. Check Remote desktop in Devices on the Mac.");
-      else reset("Lost contact with the Mac. Check the connection and try again.");
+      else reset(errors.offline);
     }
   };
   function send(command) {

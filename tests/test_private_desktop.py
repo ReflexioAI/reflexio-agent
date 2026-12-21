@@ -139,8 +139,13 @@ def test_lease(mac, monkeypatch):
     assert frame(1)["state"] == "ended"
     lease = start()["lease"]
     locked = True
-    assert frame(0)["state"] == "interrupted"
+    assert frame(0)["state"] == "locked"
     locked = False
+    lease = start()["lease"]
+    with monkeypatch.context() as context:
+        context.setattr(desktop, "inputs", lambda mac: 2)
+        assert frame(0, refresh=True)["state"] == "local"
+        assert not control.active(owner)
     lease = start()["lease"]
     assert control.update(owner, "device", dict(lease=lease, action="end"))["state"] == "ended"
     assert not control.active(owner)
@@ -153,6 +158,36 @@ def test_lease(mac, monkeypatch):
     owner.desktop_grant.return_value = None
     assert frame(0)["state"] == "ended"
     assert not control.screen
+
+
+def test_refresh_recovers_only_an_unacknowledged_read(mac):
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+
+    def frame(sequence, **fields):
+        return control.update(
+            owner, "phone", dict(lease=lease, action="frame", sequence=sequence, **fields)
+        )
+
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    first = frame(0)
+    assert first["image"]
+    # The first image never reached the phone. The digest is unchanged.
+    assert frame(0, refresh=True)["image"] == first["image"]
+    assert not frame(2)["image"]
+    assert frame(3, refresh=True)["image"] == first["image"]
+    assert frame(2, refresh=True)["state"] == "interrupted"
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    assert frame(0)["image"]
+    tap = dict(kind="tap", x=0.5, y=0.5)
+    assert frame(1, refresh=True, input=tap)["state"] == "interrupted"
+    mac.CGEventPost.assert_not_called()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    assert frame(0)["image"]
+    assert frame(1, input=tap)["state"] == "connected"
+    assert frame(1, refresh=True)["state"] == "interrupted"
+    assert mac.CGEventPost.call_count == 2
 
 
 def test_capture_aborted_on_lock(mac, monkeypatch):
