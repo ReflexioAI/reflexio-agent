@@ -48,6 +48,8 @@ def scripted(self, messages, purpose, **kw):
         return {"changes": []}
     if "Tool observation:" in str(messages[-1]):
         return {"reply": "Plan complete"}
+    if "Pack my bags" in str(messages[-1]):
+        return {"reply": "Ready to go"}
     if "Check dates" in str(messages[-1]):
         wait_for("finish")
         return {"reply": "Dates checked"}

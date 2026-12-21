@@ -2785,6 +2785,11 @@
       if (description) link.setAttribute("aria-description", description);
       else link.removeAttribute("aria-description");
     }
+    function updateActivity({link, s}, state) {
+      if (s.activity === state) return;
+      s.activity = state;
+      showActivity(link, s);
+    }
     let listRequest = 0, titleRevision = "", sidebarLinks = new Map();
     async function list(focusId, pollTitles = false) {
       const request = pollTitles ? listRequest : ++listRequest;
@@ -2799,12 +2804,7 @@
       if (sessions.activity) {
         // Leave the menu anchor, keyboard focus, scroll position and unchanged icons alone.
         if (watched !== sidebarLinks) return;
-        for (const {link, s} of watched.values()) {
-          const state = sessions.activity[s.id];
-          if (s.activity === state) continue;
-          s.activity = state;
-          showActivity(link, s);
-        }
+        for (const [sid, row] of watched) updateActivity(row, sessions.activity[sid]);
         return;
       }
       titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
@@ -2818,6 +2818,16 @@
         ...sessions.filter(s => !s.pinned).slice(0, recentLimit),
       ];
       el("#viewRecents").hidden = !sessions.length;
+      if (pollTitles) {
+        const current = [...sidebarLinks.values()];
+        if (current.length === preview.length && preview.every((s, i) => {
+          const old = current[i].s;
+          return old.id === s.id && old.title === s.title && old.pinned === s.pinned && old.pending === s.pending;
+        })) {
+          preview.forEach((s, i) => updateActivity(current[i], s.activity));
+          return;
+        }
+      }
       const container = el("#recents");
       const focused = document.activeElement;
       const focusedRow = pollTitles && container.contains(focused) && focused.closest(".session-row");

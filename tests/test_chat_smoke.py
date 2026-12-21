@@ -91,10 +91,34 @@ def test_activity_follows_a_pinned_chat_while_reading_another(chat_page: Page, t
     assert page.evaluate(poll, path + str(sid)) == {"activity": {sid: "delegating"}}
     assert page.evaluate(poll, path + str(uuid4())) == {"activity": {}}
     expect(link).to_be_focused()
+    original = link.element_handle()
     (tmp_path / "finish").touch()
     expect(link).to_have_attribute("aria-description", "Pinned")
+    assert original and original.evaluate("button => button.isConnected")
+    expect(link).to_be_focused()
     expect(link.locator("svg")).to_have_count(0)
     expect(page.get_by_role("button", name="Unpin Plan a trip")).to_be_visible()
     expect(draft).to_have_value("Keep this draft")
     link.click()
     expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Plan complete")
+
+
+@pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
+def test_background_completion_reorders_recents(chat_page: Page, tmp_path):
+    page = chat_page
+    (tmp_path / "delegate").touch()
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan a trip")
+    draft.press("Enter")
+    expect(page.locator("#recents [data-state=delegating]")).to_be_visible()
+    page.locator("#newChat").click()
+    draft.fill("Pack my bags")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Ready to go")
+    page.locator("#newChat").click()
+    links = page.locator("#recents .session-link")
+    expect(links).to_have_text(["Pack my bags", "Plan a trip"])
+    draft.fill("Keep this draft")
+    (tmp_path / "finish").touch()
+    expect(links).to_have_text(["Plan a trip", "Pack my bags"])
+    expect(draft).to_have_value("Keep this draft")

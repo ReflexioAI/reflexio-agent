@@ -415,6 +415,15 @@ def serve(
                 active.setdefault(sid, "background")
         return generation, active
 
+    def finish_chat(sid):
+        nonlocal sidebar_generation
+        with activity_lock:
+            active_chats.pop(sid, None)
+            steering.pop(sid, None)
+            frames.pop(sid, None)
+            # The final journal write can move this chat ahead of a newer one.
+            sidebar_generation += 1
+
     checking_tasks = False
     shutdown_action = ""
 
@@ -1726,10 +1735,7 @@ def serve(
                 except Exception as exc:
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
-                    with activity_lock:
-                        active_chats.pop(s.id, None)
-                        steering.pop(s.id, None)
-                        frames.pop(s.id, None)
+                    finish_chat(s.id)
                     reservation.release()
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
@@ -1760,9 +1766,7 @@ def serve(
                     task_after = len(s.events())
                 threading.Thread(target=work, daemon=True).start()
             except (RuntimeError, OSError):
-                with activity_lock:
-                    active_chats.pop(s.id, None)
-                    steering.pop(s.id, None)
+                finish_chat(s.id)
                 reservation.release()
                 return self.reply(503, {"error": "Could not start the chat worker."})
             return self.reply(200, s.id, task_after=task_after)
@@ -2910,8 +2914,7 @@ def serve(
                         awake.refresh()
                     return perform_task(identity, item, secret)
                 finally:
-                    with activity_lock:
-                        active_chats.pop(identity, None)
+                    finish_chat(identity)
 
             def track_tasks():
                 nonlocal checking_tasks
