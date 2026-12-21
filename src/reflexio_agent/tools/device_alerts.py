@@ -260,7 +260,15 @@ class Endpoint:
                     (r for r in rows if r["id"] == args.get("id") and self.can_read(r, shared)),
                     None,
                 )
-                if not row or row["revision"] != args.get("revision"):
+                if not row:
+                    raise ValueError("Alert changed. Review the current schedule.")
+                # A declined change gets a new proposal revision, but iOS still
+                # holds the last accepted version. Never remove a newer schedule.
+                revision = args.get("revision")
+                expected = row["revision"]
+                if action == "removed":
+                    expected = row.get("installed", expected)
+                if expected != revision:
                     raise ValueError("Alert changed. Review the current schedule.")
                 if (
                     action in ("confirm", "removed")
@@ -313,7 +321,7 @@ class Endpoint:
                 elif action == "confirm" and row["action"] and row.get("busy"):
                     if row["action"] == "set":
                         row["confirmed"] = {k: row[k] for k in ("title", "at", "time")}
-                        row.update(action="", status="Scheduled")
+                        row.update(action="", status="Scheduled", installed=revision)
                     else:
                         row.pop("confirmed", None)
                         row.update(action="", status="Cancelled")
@@ -330,7 +338,10 @@ class Endpoint:
                     )
                 elif action == "removed" and row.get("confirmed"):
                     row.pop("confirmed")
-                    row.update(action="", status="Cancelled")
+                    if row["action"] == "set":
+                        row["status"] = "Pending"
+                    else:
+                        row.update(action="", status="Cancelled")
                 else:
                     raise ValueError("This alert is no longer pending.")
                 if row["status"] in ("Cancelled", "Declined"):

@@ -326,4 +326,62 @@ def test_phone_and_desktop_confirmations(chat_page):
     expect(dialog).to_contain_text("Last confirmed")
     dialog.get_by_text("Decline").click()
     expect(second).to_contain_text("Scheduled")
+    page.evaluate("p=>window.phoneAlertDecision('removed',p.id,p.revision)", payload)
+    expect(second).to_contain_text("Cancelled")
     assert len(sync(phone)) == 2
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_alert_receipt_survives_reload(chat_page):
+    page = chat_page
+    tab = parse(page.evaluate("deviceAlerts.header()"))
+    run(tab, "reminder")
+    page.evaluate("deviceAlerts.sync()")
+    page.locator("#pendingAlerts").click()
+    dialog = page.locator("#deviceAlerts")
+
+    def lose_receipt(route):
+        if route.request.post_data_json["action"] == "confirm":
+            route.abort()
+        else:
+            route.continue_()
+
+    page.route("**/device-alerts", lose_receipt)
+    dialog.get_by_text("Set reminder").click()
+    page.wait_for_function("!!sessionStorage.pendingAlertReceipts")
+    assert "Wake" not in page.evaluate("sessionStorage.pendingAlertReceipts")
+    assert sync(tab)[0]["status"] == "Awaiting confirmation"
+    page.unroute("**/device-alerts", lose_receipt)
+    page.reload()
+    page.wait_for_function("!sessionStorage.pendingAlertReceipts")
+    page.locator("#agentHost").click()
+    page.locator("#showDeviceAlerts").click()
+    expect(dialog).to_contain_text("Scheduled")
+    assert len(sync(tab)) == 1
+    dialog.get_by_text("Edit", exact=True).click()
+    dialog.get_by_text("Back", exact=True).click()
+    page.context.set_offline(True)
+    page.evaluate("deviceAlerts.sync()")
+    expect(dialog).to_contain_text("Waiting for a connection")
+    page.context.set_offline(False)
+    page.evaluate("deviceAlerts.sync()")
+    expect(page.locator("#alertFeedback")).to_be_empty()
+
+
+@pytest.mark.unit
+def test_native_removal_cannot_cancel_newer_installation():
+    phone = parse(PHONE)
+    (first,) = run(phone)
+    sync(phone, "begin", first)
+    sync(phone, "confirm", first)
+    (edit,) = sync(phone, "edit", first, message="Later")
+    sync(phone, "begin", edit)
+    sync(phone, "confirm", edit)
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "removed", first)
+    assert sync(phone)[0]["confirmed"]["title"] == "Later"
+    (pending,) = sync(phone, "edit", edit, message="Another")
+    (remaining,) = sync(phone, "removed", edit)
+    assert remaining["revision"] == pending["revision"]
+    assert "confirmed" not in remaining and remaining["status"] == "Awaiting confirmation"

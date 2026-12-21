@@ -269,7 +269,8 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
 
   // The native sheet calls this immediately before the OS action and on completion.
   window.phoneAlertDecision = async (action,id,revision) => {
-    if (action==="begin") await request(action,{id,revision});
+    // iOS keeps removal receipts until the server accepts the installed version.
+    if (action==="begin" || action==="removed") await request(action,{id,revision});
     else {
       try { await acknowledge(action,{id,revision}); }
       catch (error) { if (error.status !== 409) throw error; }
