@@ -58,7 +58,8 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     group.append(...children);
     return group;
   }
-  function wiki(name) { return "[[" + name.replace(/\.md$/i,"") + "]]"; }
+  function noteTitle(name) { return name.replace(/\.md$/i,""); }
+  function wiki(name) { return "[[" + noteTitle(name) + "]]"; }
   async function showPassage(hit) {
     await edit(hit.path,"read",hit.scope || scope);
     if (current?.path !== hit.path || scroll.hidden) return;
@@ -77,19 +78,56 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
       const info = await request("suggest",{scope:entry.scope,path:entry.path});
       if (entry !== current || scroll.hidden) return;
       connections.replaceChildren();
-      for (const [title,names] of [["Backlinks",info.backlinks],["Related notes",info.related]]) {
+      function insert(value) {
+        showEditor();
+        text.value += "\n\n" + value;
+        text.dispatchEvent(new Event("input"));
+      }
+      const linked = new Set(Array.from(reader.querySelectorAll("[data-wiki]"), link => noteTitle(link.dataset.wiki)));
+      const titles = new Map(items.map(item => [item.path,item.title]));
+      const labels = new Map(), counts = new Map();
+      for (const name of new Set([...info.backlinks,...info.related])) {
+        const display = name.endsWith(".md") ? titles.get(name) || noteTitle(name) : name;
+        labels.set(name,display);
+        counts.set(display,(counts.get(display) || 0) + 1);
+      }
+      const reserved = new Set(counts.keys());
+      for (const [name,display] of labels) {
+        if (counts.get(display) === 1) continue;
+        const path = noteTitle(name);
+        const base = path.endsWith("/" + display) ? path : display + " · " + path;
+        let label = base;
+        for (let i = 2; reserved.has(label); i++) label = base + " (" + i + ")";
+        labels.set(name,label);
+        reserved.add(label);
+      }
+      function reference(name, related) {
+        const title = noteTitle(name);
+        const open = button("",() => edit(name,"read",entry.scope));
+        const label = labels.get(name);
+        open.textContent = label;
+        open.title = name;
+        open.className = "note-reference";
+        // A wiki delimiter would silently redirect the inserted link.
+        if (!related || linked.has(title) || !name.endsWith(".md") || /[#|[\]]/.test(title) ||
+            /\.md$/i.test(title)) return open;
+        const add = button("+",() => insert(wiki(name)));
+        add.title = localize("Add link") + " · " + label;
+        add.setAttribute("aria-label",add.title);
+        const pair = node("span","");
+        pair.className = "note-reference-pair";
+        pair.append(open,add);
+        return pair;
+      }
+      for (const [title,names,related] of [["Backlinks",info.backlinks,false],["Related notes",info.related,true]]) {
         if (names.length) connections.append(row(node("strong",localize(title)),
-          ...names.map(name => button(name,() => edit(name,"read",entry.scope)))));
+          ...names.map(name => reference(name,related))));
       }
       const inferred = items.find(item => item.path === entry.path)?.inferred || [];
-      const additions = [...new Set([...info.tags,...inferred])].map(t => "#" + t).concat(info.related.map(wiki))
+      const additions = [...new Set([...info.tags,...inferred])].map(t => "#" + t)
         .filter(value => !entry.content.includes(value));
       if (additions.length) connections.append(row(node("strong",localize("Add")),
-        ...additions.map(value => button(value,() => {
-          showEditor();
-          text.value += "\n\n" + value;
-          text.dispatchEvent(new Event("input"));
-        }))));
+        ...additions.map(value => button(value,() => insert(value)))));
       connections.hidden = !connections.childElementCount;
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
   }
@@ -953,6 +991,113 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     if (event.key === "Enter" && event.target.matches("[data-wiki],[data-document]")) event.target.click();
   };
 
+  // Keep automatic sizing until the first adjustment. Widths belong to
+  // this preview only, never to the Markdown or its editable source ranges.
+  function prepareTable(table) {
+    const frame = node("div","");
+    frame.className = "note-table";
+    table.replaceWith(frame);
+    frame.append(table);
+    // Allow emergency wrapping only inside long URLs and identifiers.
+    for (const cell of table.querySelectorAll("th,td")) {
+      // Match across emphasis and link boundaries, then wrap just the
+      // matching slices of each leaf without replacing formatted elements.
+      if (!/\S{32}/u.test(cell.textContent)) continue;
+      const walker = document.createTreeWalker(cell,NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      const leaves = [];
+      let content = "";
+      while (walker.nextNode()) {
+        const leaf = walker.currentNode;
+        if (leaf.nodeType === Node.TEXT_NODE) {
+          leaves.push([leaf,content.length]);
+          content += leaf.data;
+        } else if (leaf.matches("img,br")) content += " ";
+      }
+      const runs = content.matchAll(/\S{32,}/gu);
+      let run = runs.next().value;
+      for (const [leaf,offset] of leaves) {
+        const end = offset + leaf.length;
+        const parts = [];
+        let cursor = 0;
+        while (run && run.index < end) {
+          const start = Math.max(0,run.index - offset);
+          const stop = run.index + run[0].length - offset;
+          const span = node("span",leaf.data.slice(start,stop));
+          span.className = "note-long-token";
+          parts.push(leaf.data.slice(cursor,start),span);
+          cursor = stop;
+          if (stop > leaf.length) break;
+          run = runs.next().value;
+        }
+        if (parts.length) leaf.replaceWith(...parts,leaf.data.slice(cursor));
+      }
+    }
+    const headers = Array.from(table.tHead.rows[0].cells);
+    const direction = () => getComputedStyle(table).direction === "rtl" ? -1 : 1;
+    let minima;
+    const maximum = 1600;
+    function widths() { return headers.map(cell => cell.getBoundingClientRect().width); }
+    function resize(initial,index,delta) {
+      // Measure intrinsic widths once, before switching to fixed layout.
+      // This includes cell padding, inline formatting and header handles.
+      if (!minima) {
+        table.style.width = "min-content";
+        minima = widths().map(Math.ceil);
+        headers.forEach((cell,i) => cell.lastElementChild.setAttribute("aria-valuemin",minima[i]));
+      }
+      const sizes = initial.slice();
+      sizes[index] = Math.max(minima[index],Math.min(maximum,initial[index] + delta));
+      if (index + 1 < sizes.length) {
+        sizes[index+1] = Math.max(minima[index+1],Math.min(maximum,initial[index+1] - (sizes[index] - initial[index])));
+      }
+      table.style.width = sizes.reduce((sum,size) => sum + size,0) + "px";
+      table.style.tableLayout = "fixed";
+      headers.forEach((cell,i) => { cell.style.width = sizes[i] + "px"; });
+    }
+    function reset() {
+      minima = undefined;
+      table.style.width = table.style.tableLayout = "";
+      for (const cell of headers) cell.style.width = "";
+    }
+    headers.forEach((cell,index) => {
+      const handle = node("span","");
+      handle.className = "note-resize";
+      handle.tabIndex = 0;
+      handle.title = localize("Drag to resize, double-click to reset");
+      handle.setAttribute("role","separator");
+      handle.setAttribute("aria-orientation","vertical");
+      handle.setAttribute("aria-label",localize("Resize column") + " " + (cell.textContent || index+1));
+      handle.setAttribute("aria-valuemin",0);
+      handle.setAttribute("aria-valuemax",maximum);
+      handle.onpointerdown = event => {
+        if (event.button !== 0) return;
+        const initial = widths();
+        const scrollStart = frame.scrollLeft;
+        handle.setPointerCapture(event.pointerId);
+        handle.onpointermove = move => {
+          resize(initial,index,direction() * (move.clientX - event.clientX));
+          frame.scrollLeft = scrollStart;
+          handle.scrollIntoView({block:"nearest",inline:"nearest"});
+        };
+      };
+      handle.onlostpointercapture = () => { handle.onpointermove = null; };
+      handle.ondblclick = reset;
+      handle.onkeydown = event => {
+        if (event.key === "Enter") reset();
+        else if (event.key === "ArrowLeft" || event.key === "ArrowRight")
+          resize(widths(),index,direction() * (event.key === "ArrowLeft" ? -16 : 16));
+        else return;
+        event.preventDefault();
+        handle.scrollIntoView({block:"nearest",inline:"nearest"});
+      };
+      cell.append(handle);
+    });
+    const observer = new ResizeObserver(entries => {
+      for (const {target} of entries)
+        target.lastElementChild.setAttribute("aria-valuenow",target.offsetWidth);
+    });
+    for (const cell of headers) observer.observe(cell);
+  }
   function showReader(data) {
     void connect(current);
     reader.innerHTML = data.html;
@@ -960,6 +1105,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     text.hidden = readButton.hidden = true;
     scroll.hidden = editButton.hidden = false;
     liveBlocks();
+    reader.querySelectorAll("table").forEach(prepareTable);
     move.hidden = current.linked;
     remove.hidden = false;
     scroll.scrollTop = 0;

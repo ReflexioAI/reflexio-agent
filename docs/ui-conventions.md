@@ -131,3 +131,9 @@ Open the same Notes editor from chat and Dashboard. Keep source chat and
 history accessible without replacing the draft. Show suggestions quietly
 near the composer. Let people inspect the destination, files and editable
 text before saving, dismiss a suggestion, and undo a safe update.
+
+In note previews, keep words intact and scroll wide tables locally. Drag a
+header divider or use its arrow keys to adjust column widths. Double-click
+or press Enter to restore automatic sizing. Keep these adjustments out of
+the Markdown. Show related notes as readable titles that open the note.
+Use a separate plus control to insert a link into the draft.
