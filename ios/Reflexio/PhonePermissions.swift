@@ -97,7 +97,7 @@ struct PhonePermissions: View {
                     if secure != true {
                         Text("Dictation on this iPhone keeps audio on the device. Connect over trusted HTTPS for computer transcription and From iPhone attachments.")
                     } else {
-                        Text("Use + in chat to review a copy before sharing it. Granting access does not attach anything.")
+                        Text("Use + in chat to attach a photo or file, or review a phone record. Granting access does not attach anything.")
                     }
                 }
                 Section("Voice and photos") {

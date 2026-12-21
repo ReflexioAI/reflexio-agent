@@ -7,7 +7,9 @@ struct ImportSheet: View {
     @ObservedObject var connection: Connection
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
-    @State private var photo: Data?
+    @State private var capture: UIImage?
+    @State private var pendingCapture: DraftAttachment?
+    @State private var attaching = false
     @State private var reviewing = false
     @State private var working = false
     @State private var operation: Task<Void, Never>?
@@ -16,45 +18,37 @@ struct ImportSheet: View {
     @StateObject private var location = PhoneLocation()
     @State private var files = false
     @State private var finance = false
-    @State private var document: Data?
-    @State private var filename: String?
     @State private var more = false
     private static let formats = ["pdf", "docx", "png", "jpg", "jpeg", "webp", "txt", "csv", "md", "json", "yaml", "yml", "py", "js"]
     @State private var failure: String?
 
-    private var data: Data { document ?? photo ?? Data(text.utf8) }
+    private var data: Data { Data(text.utf8) }
 
     var body: some View {
         NavigationStack {
             Form {
-                if reviewing {
+                if let pendingCapture {
+                    if !working {
+                        Button("Retry photo attachment") {
+                            run { try await attach(pendingCapture) }
+                        }
+                    }
+                } else if reviewing {
                     Section {
-                        if let document {
-                            Label(filename ?? "Document", systemImage: "doc")
-                            Text(Int64(document.count), format: .byteCount(style: .file))
-                        } else if let photo, let image = UIImage(data: photo) {
-                            Image(uiImage: image).resizable().scaledToFit()
-                        } else {
-                            if let filename { Label(filename, systemImage: "doc.text") }
-                            TextEditor(text: $text)
-                                .accessibilityLabel("Attachment text")
-                                .autocorrectionDisabled()
-                                .frame(minHeight: 220)
-                            if data.count > Records.limit {
-                                Text("Shorten the text to 16 KB.").foregroundStyle(.red)
-                            }
+                        TextEditor(text: $text)
+                            .accessibilityLabel("Attachment text")
+                            .autocorrectionDisabled()
+                            .frame(minHeight: 220)
+                        if data.count > Records.limit {
+                            Text("Shorten the text to 16 KB.").foregroundStyle(.red)
                         }
                     } footer: {
                         Text("Attaching shares this copy with the chat page at \(connection.server.url.absoluteString). Sending saves it on the server and may share it with your AI provider.")
                     }
                     Button("Attach to draft") {
-                        run {
-                            try await connection.prepareAttachment(data, photo: photo != nil, filename: filename)
-                            dismiss()
-                        }
+                        run { try await attach(DraftAttachment(data: data)) }
                     }
-                    .disabled(document == nil && photo == nil && (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                                               data.count > Records.limit))
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || data.count > Records.limit)
                 } else {
                     Section {
                         if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -97,7 +91,7 @@ struct ImportSheet: View {
                             Label("More from iPhone", systemImage: "ellipsis.circle")
                         }
                     } footer: {
-                        Text("Review a copy on this iPhone first. Calendar and Reminders show up to 30 items. You can remove private details before attaching.")
+                        Text("Selected photos and files go straight to your draft at \(connection.server.url.absoluteString). You can remove them before sending.")
                     }
                 }
                 if working { ProgressView("Preparing…") }
@@ -111,13 +105,13 @@ struct ImportSheet: View {
                     Button("Cancel") {
                         operation?.cancel()
                         dismiss()
-                    }.disabled(working && reviewing)
+                    }.disabled(attaching)
                 }
             }
         }
         .presentationDetents(reviewing || more || failure != nil ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(working && reviewing)
+        .interactiveDismissDisabled(attaching)
         .onDisappear { operation?.cancel() }
         .onChange(of: selection) { _, item in
             guard let item else { return }
@@ -125,17 +119,28 @@ struct ImportSheet: View {
             run {
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let image = Camera.thumbnail(data) else { throw ImportError.unavailable }
-                try Task.checkCancellation()
-                review(image)
+                try await attach(DraftAttachment.image(image))
             }
         }
         .fileImporter(isPresented: $files, allowedContentTypes: contentTypes, onCompletion: selectedFile)
-        .fullScreenCover(isPresented: $camera) {
+        .fullScreenCover(isPresented: $camera, onDismiss: attachCapture) {
             Camera { image in
+                capture = image
                 camera = false
-                guard let image else { return }
-                review(image)
             }.ignoresSafeArea()
+        }
+    }
+
+    // Finish dismissing the camera before closing its parent sheet.
+    private func attachCapture() {
+        guard let image = capture else { return }
+        capture = nil
+        run {
+            // The camera does not save this shot to Photos. Keep the bounded
+            // JPEG in the sheet if the chat becomes busy during capture.
+            let attachment = try DraftAttachment.image(image)
+            pendingCapture = attachment
+            try await attach(attachment)
         }
     }
 
@@ -145,36 +150,20 @@ struct ImportSheet: View {
 
     private func selectedFile(_ result: Result<URL, Error>) {
         run {
-            let url = try result.get()
-            let ext = url.pathExtension.lowercased()
-            let image = ["png", "jpg", "jpeg", "webp"].contains(ext)
-            let binary = ["pdf", "docx"].contains(ext)
-            if finance || (!image && !binary) {
-                text = try await Task.detached(priority: .userInitiated) { try Records.readText(url) }.value
-                try Task.checkCancellation()
-                filename = finance ? nil : url.lastPathComponent
-                reviewing = true
-                return
-            }
-            let bytes = try await Task.detached(priority: .userInitiated) {
-                try Records.read(url, maximum: image ? 20_000_000 : 10_000_000)
-            }.value
-            try Task.checkCancellation()
-            if image {
-                guard let photo = Camera.thumbnail(bytes) else { throw ImportError.unavailable }
-                review(photo)
-            } else {
-                filename = url.lastPathComponent
-                document = bytes
-                reviewing = true
-            }
+            let file = try await DraftAttachment.file(result.get(), finance: finance)
+            try await attach(file)
         }
     }
 
-    private func review(_ image: UIImage) {
-        photo = Camera.jpeg(image)
-        reviewing = photo != nil
-        if !reviewing { failure = String(localized: "Could not prepare this photo.") }
+    @MainActor
+    private func attach(_ attachment: DraftAttachment) async throws {
+        try Task.checkCancellation()
+        guard connection.importing else { return }
+        attaching = true
+        defer { attaching = false }
+        try await connection.prepareAttachment(attachment.data, photo: attachment.photo, filename: attachment.filename)
+        pendingCapture = nil
+        dismiss()
     }
 
     private func preview(_ load: @escaping () async throws -> String) {
@@ -187,6 +176,7 @@ struct ImportSheet: View {
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !working else { return }
         working = true
         failure = nil
         operation = Task { @MainActor in
@@ -194,5 +184,40 @@ struct ImportSheet: View {
             do { try await action() }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
+    }
+}
+
+struct DraftAttachment: Sendable {
+    let data: Data
+    var photo = false
+    var filename: String?
+
+    @MainActor
+    static func image(_ image: UIImage) throws -> Self {
+        guard let data = Camera.jpeg(image) else { throw ImportError.unavailable }
+        return Self(data: data, photo: true)
+    }
+
+    @MainActor
+    static func file(_ url: URL, finance: Bool = false) async throws -> Self {
+        let ext = url.pathExtension.lowercased()
+        let image = ["png", "jpg", "jpeg", "webp"].contains(ext)
+        let binary = ["pdf", "docx"].contains(ext)
+        let bytes = try await Task.detached(priority: .userInitiated) {
+            if finance || (!image && !binary) {
+                let text = try Records.readText(url)
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw ImportError.invalidFile
+                }
+                return Data(text.utf8)
+            }
+            return try Records.read(url, maximum: image ? 20_000_000 : 10_000_000)
+        }.value
+        try Task.checkCancellation()
+        if image && !finance {
+            guard let preview = Camera.thumbnail(bytes) else { throw ImportError.unavailable }
+            return try Self.image(preview)
+        }
+        return Self(data: bytes, filename: finance ? nil : url.lastPathComponent)
     }
 }
