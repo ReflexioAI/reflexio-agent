@@ -85,13 +85,26 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       }
       const linked = new Set(Array.from(reader.querySelectorAll("[data-wiki]"), link => noteTitle(link.dataset.wiki)));
       const titles = new Map(items.map(item => [item.path,item.title]));
-      const references = [...new Set([...info.backlinks,...info.related])];
+      const labels = new Map(), counts = new Map();
+      for (const name of new Set([...info.backlinks,...info.related])) {
+        const display = name.endsWith(".md") ? titles.get(name) || noteTitle(name) : name;
+        labels.set(name,display);
+        counts.set(display,(counts.get(display) || 0) + 1);
+      }
+      const reserved = new Set(counts.keys());
+      for (const [name,display] of labels) {
+        if (counts.get(display) === 1) continue;
+        const path = noteTitle(name);
+        const base = path.endsWith("/" + display) ? path : display + " · " + path;
+        let label = base;
+        for (let i = 2; reserved.has(label); i++) label = base + " (" + i + ")";
+        labels.set(name,label);
+        reserved.add(label);
+      }
       function reference(name, related) {
         const title = noteTitle(name);
         const open = button("",() => edit(name,"read",entry.scope));
-        const display = titles.get(name) || title;
-        const duplicate = references.some(other => other !== name && (titles.get(other) || noteTitle(other)) === display);
-        const label = name.endsWith(".md") ? (duplicate ? title : display) : name;
+        const label = labels.get(name);
         open.textContent = label;
         open.title = name;
         open.className = "note-reference";
@@ -957,14 +970,20 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     for (const cell of table.querySelectorAll("th,td")) {
       // Match across emphasis and link boundaries, then wrap just the
       // matching slices of each leaf without replacing formatted elements.
-      const runs = cell.textContent.matchAll(/\S{32,}/gu);
-      let run = runs.next().value;
-      if (!run) continue;
-      const walker = document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);
+      if (!/\S{32}/u.test(cell.textContent)) continue;
+      const walker = document.createTreeWalker(cell,NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       const leaves = [];
-      while (walker.nextNode()) leaves.push(walker.currentNode);
-      let offset = 0;
-      for (const leaf of leaves) {
+      let content = "";
+      while (walker.nextNode()) {
+        const leaf = walker.currentNode;
+        if (leaf.nodeType === Node.TEXT_NODE) {
+          leaves.push([leaf,content.length]);
+          content += leaf.data;
+        } else if (leaf.matches("img,br")) content += " ";
+      }
+      const runs = content.matchAll(/\S{32,}/gu);
+      let run = runs.next().value;
+      for (const [leaf,offset] of leaves) {
         const end = offset + leaf.length;
         const parts = [];
         let cursor = 0;
@@ -979,7 +998,6 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
           run = runs.next().value;
         }
         if (parts.length) leaf.replaceWith(...parts,leaf.data.slice(cursor));
-        offset = end;
       }
     }
     const headers = Array.from(table.tHead.rows[0].cells);

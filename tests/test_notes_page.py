@@ -463,14 +463,23 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     grip.press("Enter")
     assert cell.bounding_box()["width"] == width
     last = q(".note-resize").last
-    last.hover()
-    box = last.bounding_box()
+    # Start partway across a table that still overflows after reversing.
+    for _ in range(10):
+        last.press("ArrowRight")
+    frame = q(".note-table")
+    frame.evaluate("el => el.scrollLeft = 20")
+    middle = q(".note-resize").nth(1)
+    middle.hover()
+    box = middle.bounding_box()
+    start = frame.evaluate("el => el.scrollLeft")
     p.mouse.down()
-    p.mouse.move(box["x"] + 75, box["y"] + 10)
-    assert q(".note-table").evaluate("el => el.scrollLeft") > 0
+    p.mouse.move(box["x"] + 250, box["y"] + 10)
+    assert frame.evaluate("el => el.scrollLeft") > start
     p.mouse.move(box["x"] + 9, box["y"] + 10)
     p.mouse.up()
-    assert abs(last.bounding_box()["x"] - box["x"]) <= 1
+    assert frame.evaluate("el => el.scrollLeft") == start
+    assert abs(middle.bounding_box()["x"] - box["x"]) <= 1
+    last.press("Enter")
     for _ in range(6):
         last.press("ArrowRight")
     assert last.evaluate("""el => el.getBoundingClientRect().right <=
