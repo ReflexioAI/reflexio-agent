@@ -2933,6 +2933,12 @@
         }] : []),
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: viewHistory},
         {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
+        ...(workspace && taskView && features.task_host && !session.capturing && !el("#taskEditor").open ? [{
+          section: "actions", id: "action:new-task", title: localize("Add task"), keywords: ["new task"], run: taskView.newTask,
+        }] : []),
+        ...(workspace && notesView && !session.capturing ? [{
+          section: "actions", id: "action:new-note", title: localize("New note"), keywords: ["add note"], run: notesView.newNote,
+        }] : []),
         ...["dark", "light", "system"].map(theme => ({
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
@@ -2942,11 +2948,17 @@
         ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
-        ...[...commands, ...skillCommands].map(([command, description, type]) => ({
+        ...[...commands, ...skillCommands]
+          .filter(([name,, type]) => name !== "/remote" || type === "skill" || !session.capturing)
+          .map(([command, description, type]) => ({
           section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();
             if (canManageAlerts && command === "/notifications") { openChatAlerts(); return; }
+            if (command === "/remote" && type !== "skill") {
+              if (!session.capturing) privateDesktop.open();
+              return;
+            }
             if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
@@ -3271,6 +3283,8 @@
         sidebar: () => { leaveSettings(); navToggle.click(); },
         sessions: viewHistory,
         settings: window.mountSettings ? () => el("#connectionNav").click() : null,
+        newTask: window.mountTasks && features.task_host && local ? () => taskView.newTask() : null,
+        newNote: window.mountNotes && local ? () => notesView.newNote() : null,
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
       dictation: local && !el("#dictate").hidden ? target => {
@@ -3353,7 +3367,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
-      if (option.dataset.command === "/remote") return openPrivateDesktop();
+      if (option.dataset.command === "/remote" && (window.resumeOwner || features.computer_use)) return openPrivateDesktop();
       if (canManageAlerts && option.dataset.command === "/notifications") return submitChatAlerts();
       if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
@@ -3456,6 +3470,21 @@
       get view() { return chatView; },
       get workspace() { return workspace; },
       get accessVersion() { return accessVersion; },
+      get capturing() { return !el("#voiceBar").hidden || !el("#liveStrip").hidden || !!companion?.listening(); },
+      captureBlocked() {
+        if (!this.capturing) return false;
+        if (!composer.recordingTask()) {
+          showChat();
+          el("#captureNotice")?.remove();
+          const notice = node("p", localize("Finish recording or sharing before switching views."));
+          notice.id = "captureNotice";
+          notice.setAttribute("role", "status");
+          el("#runActivity").after(notice);
+          setTimeout(() => notice.remove(), 4000);
+          el("#voiceBar:not([hidden]) #discardRecording, #liveStrip:not([hidden]) #liveEnd, #voiceStage:not([hidden]) #endVoice")?.focus();
+        }
+        return true;
+      },
     };
     const dashboardView = window.mountDashboard?.({ openNote: window.mountNotes && ((name, scope) => notesView.openLinked(name,scope)), restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });

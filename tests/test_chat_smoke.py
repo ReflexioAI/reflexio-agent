@@ -12,7 +12,7 @@ def test_composer_focus_and_send(chat_page: Page):
     composer = chat_page.locator("#chat form")
     chat_page.get_by_role("button", name="New chat", exact=True).focus()
     idle_border = composer.evaluate("form => getComputedStyle(form).borderColor")
-    composer.click(position={"x": 12, "y": 12})
+    composer.click(position={"x": 70, "y": 4})
     expect(draft).to_be_focused()
     expect(composer).to_have_css("border-color", idle_border)
     expect(draft).to_have_css("outline-style", "none")

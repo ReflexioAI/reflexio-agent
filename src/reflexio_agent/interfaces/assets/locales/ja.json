@@ -23,6 +23,7 @@
     "Share file names and paths with this interface?": "ファイル名とパスをこの画面と共有しますか？",
     "Replace": "置き換える",
     "Replace this interface and turn off sharing?": "この画面を置き換えて共有を停止しますか？",
+    "Finish recording or sharing before switching views.": "表示を切り替える前に、録音または共有を終了してください。",
     "Finish your draft first.": "先に下書きを完了してください。",
     "Complete task": "タスクを完了",
     "Files": "ファイル",

@@ -18,7 +18,6 @@ struct ImportSheet: View {
     @StateObject private var location = PhoneLocation()
     @State private var files = false
     @State private var finance = false
-    @State private var more = false
     private static let formats = ["pdf", "docx", "png", "jpg", "jpeg", "webp", "txt", "csv", "md", "json", "yaml", "yml", "py", "js"]
     @State private var failure: String?
 
@@ -68,30 +67,28 @@ struct ImportSheet: View {
                         Button { finance = false; files = true } label: {
                             Label("Files", systemImage: "paperclip")
                         }
-                        DisclosureGroup(isExpanded: $more) {
-                            Button { preview { try await location.preview() } } label: {
-                                Label("Approximate location", systemImage: "location")
-                            }
-                            Button { preview { try await Records.events() } } label: {
-                                Label("Today’s events", systemImage: "calendar")
-                            }
-                            Button { preview { try await Records.reminders() } } label: {
-                                Label("Open reminders", systemImage: "checklist")
-                            }
-                            Button { preview { try await Records.steps() } } label: {
-                                Label("Today’s steps", systemImage: "figure.walk")
-                            }
-                            Button { finance = true; files = true } label: {
-                                Label("Finance CSV from Files", systemImage: "doc.text")
-                            }
-                            Button { preview { Records.device() } } label: {
-                                Label("Device, language and time zone", systemImage: "iphone")
-                            }
-                        } label: {
-                            Label("More from iPhone", systemImage: "ellipsis.circle")
+                        Button { finance = true; files = true } label: {
+                            Label("Finance CSV from Files", systemImage: "doc.text")
                         }
                     } footer: {
                         Text("Selected photos and files go straight to your draft at \(connection.server.url.absoluteString). You can remove them before sending.")
+                    }
+                    Section("Review before attaching") {
+                        Button { preview { try await location.preview() } } label: {
+                            Label("Approximate location", systemImage: "location")
+                        }
+                        Button { preview { try await Records.events() } } label: {
+                            Label("Today’s events", systemImage: "calendar")
+                        }
+                        Button { preview { try await Records.reminders() } } label: {
+                            Label("Open reminders", systemImage: "checklist")
+                        }
+                        Button { preview { try await Records.steps() } } label: {
+                            Label("Today’s steps", systemImage: "figure.walk")
+                        }
+                        Button { preview { Records.device() } } label: {
+                            Label("Device, language and time zone", systemImage: "iphone")
+                        }
                     }
                 }
                 if working { ProgressView("Preparing…") }
@@ -109,7 +106,7 @@ struct ImportSheet: View {
                 }
             }
         }
-        .presentationDetents(reviewing || more || failure != nil ? [.large] : [.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(attaching)
         .onDisappear { operation?.cancel() }

@@ -442,8 +442,10 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
   const fileStatus = el("#fileStatus"), fileInput = el("#fileInput"), fileFolder = el("#fileFolder");
   const fileQuery = el("#fileQuery"), fileSort = el("#fileSort");
   let fileMode = "notes", files = [], shelfNotes = [], fileVersion = 0, truncated = false;
+  let navigation = 0;
   const fileViews = [...views.children];
   function displayMode(mode) {
+    navigation++;
     fileMode = mode;
     const writing = mode === "notes";
     page.classList.toggle("file-overview", !writing);
@@ -660,6 +662,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
   })
     .observe(page, {attributes: true, attributeFilter: ["hidden"]});
   open.onclick = async event => {
+    navigation++;
     showChat();
     chatFind.close();
     el("#chat").hidden = true;
@@ -1170,6 +1173,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     return entry;
   }
   async function edit(name, mode = "read", activeScope = scope) {
+    const visit = navigation;
     const prior=current;
     const overlay = flow.open || page.hidden;
     if (prior?.busy) return;
@@ -1178,6 +1182,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
       if (!await showMessagePopup(localize("Discard changes") + "?",localize("Discard changes"))) return;
     }
     if (current !== prior || !session.workspace || (overlay && !flow.open && !page.hidden)) return;
+    if (!name && (visit !== navigation || page.hidden || document.querySelector(":modal") || session.captureBlocked())) return;
     const entry = prepareEditor(name, activeScope, overlay);
     if (!name) return path.focus();
     try {
@@ -1322,7 +1327,22 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     if (page.hidden || !session.workspace || session.view !== view || (expectedScope && scope !== expectedScope)) return;
     await edit(name);
   }
-  return {openLinked, access, addCapture, async open(path, scope) {
+  async function newNote() {
+    if (!session.workspace || session.captureBlocked()) return;
+    const previous = current;
+    if (fileMode !== "notes") await showFiles("notes");
+    const opening = page.hidden && open.onclick();
+    const visit = navigation;
+    if (opening) await opening;
+    if (visit !== navigation || page.hidden || fileMode !== "notes" || !session.workspace || session.capturing || document.querySelector(":modal") ||
+        add.disabled || current !== previous) return;
+    if (current && !current.path) {
+      if (matchMedia("(max-width: 700px)").matches && !sidebar.hidden) el("#dismissSidebar").click();
+      return path.focus();
+    }
+    await edit("");
+  }
+  return {openLinked, access, addCapture, newNote, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};
