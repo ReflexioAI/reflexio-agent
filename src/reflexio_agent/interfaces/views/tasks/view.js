@@ -1214,7 +1214,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     let taskItems = [];
     openTasks.onclick = () => openTaskPage();
-    async function openTaskPage() {
+    async function openTaskPage(targeted = false) {
       if (openTasks.hidden) return;
       showChat();
       chatFind.close();
@@ -1223,11 +1223,18 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       openTasks.setAttribute("aria-current", "page");
       el("#tasksTitle").focus();
       if (taskEditor.open) el("#taskName").focus();
-      else return readyForTask(loadTasks());
+      else return readyForTask(targeted);
     }
-    async function readyForTask(load) {
-      const currentVisit = visit;
-      return await load && visit === currentVisit && !tasks.hidden;
+    async function readyForTask(targeted = false) {
+      const request = ++visit;
+      const current = () => visit === request && !tasks.hidden && !document.querySelector(":modal") && !session.capturing;
+      // An earlier read can populate the list, but it predates a selection
+      // made in chat or search. Revalidate that target after the read settles.
+      if (tasksLoading) {
+        const loaded = await tasksLoading;
+        if (!current() || !targeted) return loaded && current();
+      }
+      return await loadTasks() && current();
     }
     function blockedByEdit(id) {
       if (!taskEditor.open || (id && editingTask?.id === id)) return false;
@@ -1235,10 +1242,12 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       return true;
     }
     async function newTask() {
-      if (!session.workspace || openTasks.hidden || session.capturing || blockedByEdit()) return;
+      if (!session.workspace || openTasks.hidden || session.captureBlocked() || blockedByEdit()) return;
       if (tasks.hidden) {
         if (!await openTaskPage()) return;
-      } else if (tasksLoading && !await readyForTask(tasksLoading)) return;
+      } else if (tasksLoading) {
+        if (!await readyForTask()) return;
+      } else visit++;
       if (session.workspace && !session.capturing && !taskAdd.disabled && !el("#taskViews").hidden) editTask(null);
     }
     document.addEventListener("keydown", event => {
@@ -1535,11 +1544,12 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     async function openLinkedTask(id, direct = false) {
       taskLinks.hidePopover();
       const source = session.id;
-      if (!session.workspace || session.capturing || blockedByEdit(id) || !await openTaskPage()) return;
+      if (!session.workspace || session.captureBlocked() || blockedByEdit(id) || !await openTaskPage(true)) return;
       if (!session.workspace || session.capturing || session.id !== source) return;
       const linked = linkedTasks(taskItems);
       if (direct && linked.length > 1) {
         showChat();
+        sessionTasks.focus();
         taskLinks.showPopover();
         taskLinks.firstElementChild.focus();
         return;
@@ -2559,8 +2569,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           id: "task:" + item.id, section: "tasks", title: item.title, detail: item.content || item.due || "",
           keywords: [item.location, item.due, ...(item.tags || [])],
           run: async () => {
-            if (session.capturing || blockedByEdit(item.id)) return;
-            if ((tasks.hidden || records !== taskItems) && !await openTaskPage()) return;
+            if (session.captureBlocked() || blockedByEdit(item.id)) return;
+            if (!await openTaskPage(true)) return;
             const current = taskItems.find(task => task.id === item.id);
             if (current && !tasks.hidden && (!session.workspace || current.state !== "Running")) editTask(current);
             else if (current?.run) select(current.run);

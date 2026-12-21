@@ -538,7 +538,9 @@ def test_direct_workspace_drafts(chat_page, tmp_path, monkeypatch):
     for key in ("Control+Shift+a", "Control+Shift+n"):
         page.keyboard.press(key)
         expect(q("#discardRecording")).to_be_visible()
+        expect(q("#captureNotice")).to_be_visible()
     q("#discardRecording").click()
+    expect(q("#captureNotice")).to_be_hidden()
 
     tasks.execute({"op": "create", "title": "Existing"})
     choose("Add task")
@@ -624,3 +626,22 @@ def test_add_task_joins_active_refresh(chat_page):
     pending[0].continue_()
     expect(q("#taskName")).to_be_focused()
     expect(q("#taskName")).to_have_value("")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_pending_creation_does_not_cover_search(chat_page):
+    p = chat_page
+    q = p.locator
+    q("#openSearch").click()
+    q("[data-scope=actions]").click()
+    pending = []
+    p.route("**/tasks", pending.append, times=1)
+    with p.expect_request("**/tasks"):
+        p.get_by_role("option").filter(has_text="Add task").first.click()
+    q("#openSearch").click()
+    q("#searchQuery").fill("something else")
+    pending[0].continue_()
+    expect(q("#taskStatus")).not_to_contain_text("Loading")
+    expect(q("#searchQuery")).to_be_focused()
+    expect(q("#taskEditor")).to_be_hidden()

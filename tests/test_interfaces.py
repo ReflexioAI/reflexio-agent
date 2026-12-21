@@ -796,5 +796,8 @@ def test_linked_task_rechecks_count_and_preserves_other_edits(chat_page, tmp_pat
     tasks.execute({"op": "create", "title": "Return"}, session=session.id)
     q("#sessionTasks").click()
     expect(q("#taskLinks button")).to_have_count(2)
+    page.keyboard.press("Escape")
+    expect(q("#sessionTasks")).to_be_focused()
+    q("#sessionTasks").click()
     q("#taskLinks button").filter(has_text="Return").click()
     expect(q("#taskName")).to_have_value("Return")

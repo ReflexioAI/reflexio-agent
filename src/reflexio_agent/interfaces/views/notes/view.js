@@ -1182,7 +1182,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
       if (!await showMessagePopup(localize("Discard changes") + "?",localize("Discard changes"))) return;
     }
     if (current !== prior || !session.workspace || (overlay && !flow.open && !page.hidden)) return;
-    if (!name && (visit !== navigation || page.hidden || session.capturing)) return;
+    if (!name && (visit !== navigation || page.hidden || document.querySelector(":modal") || session.captureBlocked())) return;
     const entry = prepareEditor(name, activeScope, overlay);
     if (!name) return path.focus();
     try {
@@ -1328,13 +1328,13 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     await edit(name);
   }
   async function newNote() {
-    if (!session.workspace || session.capturing) return;
+    if (!session.workspace || session.captureBlocked()) return;
     const previous = current;
     if (fileMode !== "notes") await showFiles("notes");
     const opening = page.hidden && open.onclick();
     const visit = navigation;
     if (opening) await opening;
-    if (visit !== navigation || page.hidden || fileMode !== "notes" || !session.workspace || session.capturing ||
+    if (visit !== navigation || page.hidden || fileMode !== "notes" || !session.workspace || session.capturing || document.querySelector(":modal") ||
         add.disabled || current !== previous) return;
     if (current && !current.path) {
       if (matchMedia("(max-width: 700px)").matches && !sidebar.hidden) el("#dismissSidebar").click();

@@ -3471,6 +3471,20 @@
       get workspace() { return workspace; },
       get accessVersion() { return accessVersion; },
       get capturing() { return !el("#voiceBar").hidden || !el("#liveStrip").hidden || !!companion?.listening(); },
+      captureBlocked() {
+        if (!this.capturing) return false;
+        if (!composer.recordingTask()) {
+          showChat();
+          el("#captureNotice")?.remove();
+          const notice = node("p", localize("Finish recording or sharing before switching views."));
+          notice.id = "captureNotice";
+          notice.setAttribute("role", "status");
+          el("#runActivity").after(notice);
+          setTimeout(() => notice.remove(), 4000);
+          el("#voiceBar:not([hidden]) #discardRecording, #liveStrip:not([hidden]) #liveEnd, #voiceStage:not([hidden]) #endVoice")?.focus();
+        }
+        return true;
+      },
     };
     const dashboardView = window.mountDashboard?.({ openNote: window.mountNotes && ((name, scope) => notesView.openLinked(name,scope)), restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
