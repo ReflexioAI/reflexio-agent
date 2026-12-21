@@ -8,6 +8,7 @@ struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var capture: UIImage?
+    @State private var pendingCapture: DraftAttachment?
     @State private var attaching = false
     @State private var reviewing = false
     @State private var working = false
@@ -26,7 +27,13 @@ struct ImportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if reviewing {
+                if let pendingCapture {
+                    if !working {
+                        Button("Retry photo attachment") {
+                            run { try await attach(pendingCapture) }
+                        }
+                    }
+                } else if reviewing {
                     Section {
                         TextEditor(text: $text)
                             .accessibilityLabel("Attachment text")
@@ -128,7 +135,13 @@ struct ImportSheet: View {
     private func attachCapture() {
         guard let image = capture else { return }
         capture = nil
-        run { try await attach(DraftAttachment.image(image)) }
+        run {
+            // The camera does not save this shot to Photos. Keep the bounded
+            // JPEG in the sheet if the chat becomes busy during capture.
+            let attachment = try DraftAttachment.image(image)
+            pendingCapture = attachment
+            try await attach(attachment)
+        }
     }
 
     private var contentTypes: [UTType] {
@@ -149,6 +162,7 @@ struct ImportSheet: View {
         attaching = true
         defer { attaching = false }
         try await connection.prepareAttachment(attachment.data, photo: attachment.photo, filename: attachment.filename)
+        pendingCapture = nil
         dismiss()
     }
 
