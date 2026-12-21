@@ -1504,7 +1504,7 @@ def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Pa
     page.set_viewport_size({"width": 390, "height": 844})
     toggle = page.get_by_role("button", name="Show sidebar")
     toggle.click()
-    page.locator("#sidebar summary").first.click()
+    page.locator("#recents").click()
     expect(page.locator("#sidebar")).to_be_visible()
     # Tapping outside the drawer closes it without triggering what lies underneath.
     page.mouse.click(380, 30)
