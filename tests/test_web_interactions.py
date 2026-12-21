@@ -196,6 +196,9 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     expect(page.locator("#agentHost")).to_be_visible()
     page.locator("#agentHost").click()
     expect(page.locator("#devicesPage #machineStatus")).to_have_text("Connected")
+    page.get_by_role("button", name="Account menu").click()
+    expect(page.locator("#chatModel")).to_be_hidden()
+    page.keyboard.press("Escape")
     page.locator("#back").click()
     expect(page.locator("#agentHost")).to_be_focused()
     page.keyboard.press("Control+k")
@@ -228,6 +231,20 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     message = request.value.post_data_json
     assert isinstance(message, dict) and message["text"] == "/dev"
     expect(page.locator("#devicesPage")).to_be_hidden()
+
+
+def test_exact_skill_before_discovery_finishes(chat_page: Page):
+    pending = []
+    chat_page.route("**/skills", lambda route: pending.append(route))
+    draft = chat_page.locator("#chat textarea")
+    with chat_page.expect_request("**/skills"):
+        draft.fill("/dev")
+    draft.press("Enter")
+    expect(chat_page.locator("#devicesPage")).to_be_hidden()
+    with chat_page.expect_request("**/send") as request:
+        pending.pop().fulfill(json=[{"name": "dev", "description": "Development"}])
+    message = request.value.post_data_json
+    assert isinstance(message, dict) and message["text"] == "/dev"
 
 
 def test_browser_agent_details_and_switch(chat_page: Page):

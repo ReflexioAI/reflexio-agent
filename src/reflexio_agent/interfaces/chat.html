@@ -3353,9 +3353,10 @@
       "/undo": "m9 4-6 6 6 6m-5-6h10a6 6 0 0 1 6 6v3",
       skill: "M5 3h12v13H8a3 3 0 0 0 0 5h10a3 3 0 0 0 3-3v-2h-4M5 3v15M8 7h6m-6 4h4",
     };
-    let skillCommands = [], menuSession = 0, searching = false;
+    let skillCommands = [], menuSession = 0, searching = false, skillLookup, commandEdit = 0;
     function closeCommands() {
       searching = false;
+      skillLookup = null;
       menuSession++;
       commandMenu.hidden = commandDescription.hidden = true;
       draft.removeAttribute("aria-activedescendant");
@@ -3427,12 +3428,17 @@
         options.find(row => row.dataset.command === selected) || options[0]);
     }
     async function filterCommands() {
+      commandEdit++;
       if (!/^\/[^\s/]*$/.test(draft.value)) { closeCommands(); return; }
       renderCommands();
       if (searching) return;
       searching = true;
       const session = ++menuSession;
-      if (await loadSkillCommands() && session === menuSession) renderCommands();
+      skillLookup = loadSkillCommands();
+      const loaded = await skillLookup;
+      if (session !== menuSession) return;
+      skillLookup = null;
+      if (loaded) renderCommands();
     }
     let skillRequest = 0;
     async function loadSkillCommands(signal) {
@@ -3470,7 +3476,8 @@
       draft.focus({preventScroll: true});
       draft.setSelectionRange(draft.value.length, draft.value.length);
     });
-    draft.onkeydown = (e) => {
+    draft.onkeydown = async (e) => {
+      const edit = ++commandEdit;
       if (e.isComposing) return;
       if (searching && e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
       if (!commandMenu.hidden && !e.shiftKey) {
@@ -3483,7 +3490,22 @@
         }
         if (e.key === "Tab" || (e.key === "Enter" && draft.value !== options[active].dataset.command)) {
           e.preventDefault();
-          chooseCommand(options[active]);
+          const choice = options[active];
+          const text = draft.value;
+          if (e.key === "Enter" && skillLookup && choice.dataset.command.startsWith(text)) {
+            // An exact skill can still displace an implicit prefix. Never
+            // act on a late result after editing, navigating or dismissing.
+            const menu = menuSession;
+            await skillLookup;
+            if (menu !== menuSession || edit !== commandEdit || draft.value !== text || commandMenu.hidden) return;
+            if (skillCommands.some(([name]) => name === text)) {
+              closeCommands();
+              draft.form.requestSubmit();
+              return;
+            }
+            if (commandMenu.querySelector('[aria-selected="true"]')?.dataset.command !== choice.dataset.command) return;
+          }
+          chooseCommand(choice);
           return;
         }
       }

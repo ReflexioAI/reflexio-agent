@@ -1206,3 +1206,4 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 
 body:has(#sidebar:not([hidden]) #sidebarDevices:not([hidden])) #agentHost { display: none; }
 #chatModel { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; padding: 8px; }
+body:has(#chat[hidden]) #chatModel { display: none; }
