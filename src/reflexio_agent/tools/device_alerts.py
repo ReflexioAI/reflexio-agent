@@ -52,6 +52,25 @@ def change(item, args):
     return dict(item, title=text.strip(), at=at, time=when, action="set", revision=str(uuid4()))
 
 
+def remove_installation(row, revision, key):
+    # A device can install and remove an alert offline after begin, before the
+    # confirmation reaches us. Its final receipt supersedes both operations.
+    installing = row["action"] == "set" and row.get("busy") and row["revision"] == revision
+    if (
+        row["target"] != key
+        or not revision
+        or (not installing and row.get("installed") != revision)
+    ):
+        raise ValueError("Alert changed. Review the current schedule.")
+    row.pop("confirmed", None)
+    if row["action"] == "set" and not installing:
+        # The original was removed while a separate proposal awaited review.
+        row["status"] = "Pending"
+    else:
+        row.pop("busy", None)
+        row.update(installed=revision, action="", status="Cancelled")
+
+
 def journal(value):
     # Another connection can open the same conversation. Render cards from the
     # caller's current access, never from a stale copy of a private schedule.
@@ -265,22 +284,15 @@ class Endpoint:
                 # A declined change gets a new proposal revision, but iOS still
                 # holds the last accepted version. Never remove a newer schedule.
                 revision = args.get("revision")
-                expected = row["revision"]
                 if action == "removed":
-                    expected = row.get("installed", expected)
-                if expected != revision:
+                    remove_installation(row, revision, self.key)
+                elif row["revision"] != revision:
                     raise ValueError("Alert changed. Review the current schedule.")
-                if (
-                    action in ("confirm", "removed")
+                elif (
+                    action == "confirm"
                     and row["target"] == self.key
-                    and (
-                        row["status"] == "Cancelled"
-                        or (
-                            action == "confirm"
-                            and row["status"] == "Scheduled"
-                            and not row["action"]
-                        )
-                    )
+                    and row["status"] in ("Scheduled", "Cancelled")
+                    and not row["action"]
                 ):
                     pass  # Receipt already committed before a lost HTTP response.
                 elif row.get("closed"):
@@ -336,12 +348,6 @@ class Endpoint:
                         status="Scheduled" if previous else "Declined",
                         revision=str(uuid4()),
                     )
-                elif action == "removed" and row.get("confirmed"):
-                    row.pop("confirmed")
-                    if row["action"] == "set":
-                        row["status"] = "Pending"
-                    else:
-                        row.update(action="", status="Cancelled")
                 else:
                     raise ValueError("This alert is no longer pending.")
                 if row["status"] in ("Cancelled", "Declined"):

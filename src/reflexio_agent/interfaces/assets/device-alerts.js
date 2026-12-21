@@ -46,10 +46,20 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
     el("#alertFeedback").textContent = "";
     for (const kind of result.signals || []) {
       if (desktop) desktop.show("",kind);
-      else void showMessagePopup(localize({
-        finished:"Task finished", attention:"A task needs your attention", brief:"Morning brief",
-        check:"Check-in", reminder:"Reminder", stopped:"Task stopped",
-      }[kind] || "Reflexio Agent update"));
+      else {
+        // Background updates must never steal focus from a confirmation or chat.
+        el("#deviceUpdate")?.remove();
+        const notice = node("div",localize({
+          finished:"Task finished", attention:"A task needs your attention", brief:"Morning brief",
+          check:"Check-in", reminder:"Reminder", stopped:"Task stopped",
+        }[kind] || "Reflexio Agent update"));
+        notice.id = "deviceUpdate";
+        notice.setAttribute("role","status");
+        notice.popover = "manual";
+        document.body.append(notice);
+        notice.showPopover();
+        setTimeout(() => notice.remove(),6000);
+      }
     }
     if (result.devices[result.me]?.kind === "Browser") {
       for (const item of result.alerts) {

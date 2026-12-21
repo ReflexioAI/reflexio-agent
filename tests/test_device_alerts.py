@@ -311,6 +311,17 @@ def test_phone_and_desktop_confirmations(chat_page):
     page.wait_for_function("typeof deviceAlerts.header==='function'")
     page.evaluate("deviceAlerts.sync()")
     page.locator("#pendingAlerts").click()
+
+    # An incidental phone update must leave the current confirmation usable.
+    def signal(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "signals": ["finished"]})
+
+    page.route("**/device-alerts", signal)
+    page.evaluate("deviceAlerts.sync()")
+    expect(page.locator("#deviceUpdate")).to_be_visible()
+    expect(page.locator("dialog.message-popup")).to_have_count(0)
+    page.unroute("**/device-alerts", signal)
     second = dialog.locator(".device-alert").filter(has_text="Review on phone")
     expect(second.get_by_text("Review alarm")).to_be_visible()
     payload = second.locator("button[data-phone-alert]").evaluate(
@@ -385,3 +396,24 @@ def test_native_removal_cannot_cancel_newer_installation():
     (remaining,) = sync(phone, "removed", edit)
     assert remaining["revision"] == pending["revision"]
     assert "confirmed" not in remaining and remaining["status"] == "Awaiting confirmation"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("replace", [True, False])
+def test_remove_before_confirmation_sync(replace):
+    phone = parse(PHONE)
+    mac = parse(MAC)
+    (row,) = run(phone)
+    with pytest.raises(ValueError):
+        sync(phone, "removed", row)
+    sync(phone, "begin", row)
+    if replace:
+        sync(phone, "confirm", row)
+        (row,) = sync(mac, "edit", row, message="Updated")
+        sync(phone, "begin", row)
+    with pytest.raises(ValueError):
+        sync(mac, "removed", row)
+    (cancelled,) = sync(phone, "removed", row)
+    assert cancelled["status"] == "Cancelled" and "confirmed" not in cancelled
+    assert sync(phone, "removed", row) == [cancelled]
+    assert sync(phone, "confirm", row) == [cancelled]

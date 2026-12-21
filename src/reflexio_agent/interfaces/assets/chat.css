@@ -1208,6 +1208,12 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 /* A pending schedule can belong to another device even in this conversation. */
 #pendingAlerts { padding: 6px 10px; border: 0; border-radius: 18px; background: var(--accent); white-space: nowrap; }
 #deviceAlerts { width: min(440px, calc(100vw - 24px)); max-height: 85dvh; padding: 16px; border-radius: 18px; color: var(--ink); background: var(--surface-page); border: 1px solid var(--line); }
+#deviceUpdate {
+  inset: calc(env(safe-area-inset-top) + 60px) auto auto 50%; transform: translateX(-50%);
+  margin: 0; padding: 10px 16px; max-width: calc(100vw - 32px); width: max-content;
+  border-radius: 14px; background: var(--surface-elevated); color: var(--ink);
+  box-shadow: var(--shadow-overlay); border: 1px solid var(--line); pointer-events: none;
+}
 #deviceAlerts > header { display: flex; justify-content: space-between; align-items: center; }
 #alertFeedback:empty { display: none; }
 #deviceAlertList { display: grid; gap: 10px; margin-top: 14px; }
