@@ -421,3 +421,50 @@ def test_note_draft_survives_vault_switch(chat_page, tmp_path, monkeypatch):
     q("#noteApply").click()
     expect(q("#noteList")).to_contain_text("Plan")
     assert (root / "Plan.md").read_text() == "Private draft"
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    title = "Reflexio Tasks — Adaptive planning roadmap"
+    (root / f"{title}.md").write_text("# Linked\n\nDevice authorization verification")
+    source = root / "Verification.md"
+    original = (
+        "# Verification\n\nCase | Evidence | Result\n---|---|---\nDevice authorization | "
+        + "Device authorization verification using a disposable profile. " * 8
+        + "| Passed with simulated lock\n"
+    )
+    source.write_text(original)
+    p = chat_page
+    q = p.locator
+    q("#openNotes").click()
+    item = q("#noteList strong").filter(has_text="Verification")
+    item.click()
+    cell = q("#noteReader th").first
+    grip = cell.get_by_role("separator")
+    expect(grip).to_be_visible()
+    width = cell.bounding_box()["width"]
+    assert width >= 120
+    grip.hover()
+    p.mouse.down()
+    p.mouse.move(grip.bounding_box()["x"] + 50, grip.bounding_box()["y"] + 10)
+    p.mouse.up()
+    assert cell.bounding_box()["width"] > width + 30
+    grip.press("ArrowLeft")
+    assert width < cell.bounding_box()["width"] < width + 30
+    grip.press("Enter")
+    assert cell.bounding_box()["width"] == width
+    assert source.read_text() == original
+    links = q("#noteConnections")
+    links.get_by_role("button", name=title, exact=True).click()
+    expect(q("#noteReader h1")).to_have_text("Linked")
+    item.click()
+    links.get_by_role("button", name=f"Add link · {title}").click()
+    expect(q("#noteText")).to_have_value(original + f"\n\n[[{title}]]")
+    q("#noteMore").click()
+    q("#noteRead").click()
+    q("#noteReader a").filter(has_text=title).click()
+    expect(q("#noteReader h1")).to_have_text("Linked")

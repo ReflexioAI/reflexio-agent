@@ -162,3 +162,17 @@
   #fileShelf select { flex:1; max-width:45%; }
   #fileQuery { flex-basis:calc(100% - 110px); }
 }
+
+#noteReader .note-table { overflow-x: auto; margin-block: 1em; }
+#noteReader table { margin: 0; overflow-wrap: break-word; word-break: normal; }
+#noteReader :is(th,td) { min-width: 9em; box-sizing: border-box; }
+#noteReader th { position: relative; padding-inline-end: 20px; }
+.note-resize {
+  position: absolute; inset-block: 0; inset-inline-end: 0; width: 18px;
+  display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none;
+}
+.note-resize::before { content: ""; width: 2px; height: 1em; border-radius: 2px; background: var(--input); }
+.note-resize:is(:hover,:focus-visible,:active)::before { background: var(--primary); height: 80%; }
+#noteConnections .note-reference-pair { display: inline-flex; align-items: center; max-width: 100%; }
+#noteConnections .note-reference { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
+#noteConnections .note-reference-pair button:last-child { font-size: 1.1rem; min-width: 32px; }
