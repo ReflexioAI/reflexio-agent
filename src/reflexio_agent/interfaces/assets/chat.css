@@ -269,6 +269,13 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
   display: flex; align-items: center; justify-content: center; gap: .18em;
   margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
 }
+#chat .empty:has(#firstChat:not([hidden])) { flex-direction: column; gap: 10px; }
+#preferences.first-setup :is(#modelSettings, .settings-row:has(#showUsageBar)) { display: none; }
+#setupProvider { width: auto; max-width: 100%; min-height: 44px; font-size: 1rem; }
+#firstChat { width: 100%; text-align: center; color: var(--subtle); font-size: .9rem; }
+#firstChat p { max-width: 46ch; margin: 10px auto 16px; line-height: 1.5; text-wrap: balance; }
+#firstChat button { max-width: min(100%, 45ch); min-height: 44px; padding: 9px 16px; white-space: normal; text-wrap: balance; }
+#chat:has(textarea:not(:placeholder-shown)) #starter { display: none; }
 .empty .logo { width: 1.4em; height: 1.4em; flex: none; }
 .empty h2 {
   margin: 0; font: 400 1em/1.2 Georgia, "Times New Roman", serif;

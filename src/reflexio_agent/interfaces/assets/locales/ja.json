@@ -1,6 +1,11 @@
 {
   "label": "日本語",
   "messages": {
+    "Connect an AI account to start chatting.": "AI アカウントを接続してチャットを始めましょう。",
+    "On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.": "Reflexio を実行しているパソコンの「設定」→「AIプロバイダー」でアカウントを接続してください。ここで自動的にチャットが開きます。",
+    "Tell me what you’d like to do, or ask me how to get started.": "やりたいことを教えてください。使い方も質問できます。",
+    "What can you help me with?": "どんなことを手伝えますか？",
+    "First time? On your Mac, open Settings → Devices in Reflexio and create a passkey. Then connect here.": "初めての方は、Mac の Reflexio で「設定」→「デバイス」を開き、パスキーを作成してから、ここで接続してください。",
     "The preview had a script error. Ask for a correction before saving.": "プレビューでスクリプトエラーが発生しました。保存前に修正を依頼してください。",
     "This interface changed. Reopen it before trying again.": "このインターフェースは変更されました。開き直してから再試行してください。",
     "Keep": "保存",

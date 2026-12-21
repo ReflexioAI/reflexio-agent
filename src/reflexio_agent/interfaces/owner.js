@@ -91,6 +91,7 @@
       if (retry) notice.textContent = localize("Check your connection and try again.");
       else if (mode==="create") notice.textContent = localize("Open Devices on the host to start setup again.");
       else if (mode==="sign") notice.textContent = localize("Couldn’t sign in. Try your Reflexio passkey again.");
+      else notice.textContent = localize("First time? On your Mac, open Settings → Devices in Reflexio and create a passkey. Then connect here.");
       button.disabled = false;
       button.textContent = localize(retry ? "Try again" : "Connect with passkey");
       button.onclick = () => start(retry ? "resume" : "sign");

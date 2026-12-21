@@ -152,7 +152,21 @@
       <button type="button" data-find="1" aria-label="Next match" title="Next match">↓</button>
       <button type="button" data-close aria-label="Close chat find" title="Close chat find">×</button>
     </div>
-    <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2></div>
+    <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2>
+      <div id="firstChat" hidden>
+        <div id="setupChat" hidden>
+          <p>Connect an AI account to start chatting.</p>
+          <select id="setupProvider" aria-label="Choose provider"></select>
+        </div>
+        <div id="hostSetup" hidden>
+          <p>On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.</p>
+        </div>
+        <div id="starter" hidden>
+          <p>Tell me what you’d like to do, or ask me how to get started.</p>
+          <button type="button" id="examplePrompt">What can you help me with?</button>
+        </div>
+      </div>
+    </div>
     <article aria-live="polite" tabindex="0"></article>
     <div class="transcript-jump"><button type="button" id="jumpToLatest" hidden>Jump to latest</button></div>
     <div id="previewDock" hidden>
@@ -833,6 +847,24 @@
       }
       if (!usageProviders.some(entry => entry.provider === detailProvider)) el("#providerDetail").hidePopover();
     }
+    // Use the active provider and the real session list. A device can be new
+    // to an established agent, and setup may finish on another device.
+    let noChats = false, providerStatus = "";
+    function firstChat() {
+      const ready = providerStatus === "ready";
+      el("#firstChat").hidden = !noChats || Boolean(id) || !providerStatus;
+      el("#starter").hidden = !ready;
+      const manage = local && Boolean(window.mountSettings);
+      el("#setupChat").hidden = ready || !manage;
+      el("#hostSetup").hidden = ready || manage;
+    }
+    el("#examplePrompt").onclick = event => {
+      if (!draft.value) {
+        draft.value = event.currentTarget.textContent;
+        draft.dispatchEvent(new Event("input", {bubbles: true}));
+      }
+      draft.focus();
+    };
     const usageSwitch = el("#showUsageBar") || {};
     usageSwitch.checked = localStorage.showUsageBar !== "false";
     el("#providerUsage").hidden = !usageSwitch.checked;
@@ -846,7 +878,8 @@
       if (!document.hidden && !el("#refreshUsage").disabled) refreshUsage(true);
     }, 15000);
     async function refreshUsage(poll = false, manual = false) {
-      if (!usageSwitch.checked || refreshingManually) return;
+      const waitingForHost = noChats && !local && providerStatus !== "ready";
+      if (refreshingManually || (!usageSwitch.checked && !waitingForHost && (poll || !noChats))) return;
       refreshingManually = manual;
       const request = ++usageRequest;
       const values = el("#usageValues");
@@ -857,6 +890,10 @@
         const data = await response.json();
         if (request !== usageRequest) return;
         if (data.providers || data.provider) {
+          const wasWaiting = waitingForHost && providerStatus;
+          providerStatus = data.demo ? "ready" : data.status;
+          if (wasWaiting && providerStatus === "ready") void models.loadModels();
+          firstChat();
           const connected = (data.providers || [data]).filter(entry => entry.status === "ready");
           const hostMeter = connected.some(entry => entry.provider === "codex");
           usageProviders = connected.filter(entry => !(hostMeter && entry.provider === "chatgpt"
@@ -1588,6 +1625,7 @@
       composer.discard();
       if (!stay) showChat();
       id = s;
+      firstChat();
       models.sync();
       if (!preserveDraft) restoreDraft(draftText);
       localStorage.session = s;
@@ -2762,6 +2800,9 @@
       if (!response.ok || request !== listRequest) return;
       const sessions = await response.json();
       if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
+      noChats = sessions.length === 0;
+      firstChat();
+      if (noChats && !usageSwitch.checked && !providerStatus && !pollTitles) refreshUsage();
       titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
       for (const s of sessions) {
         if (s.pending) s.title = localize("Waiting for provider access on the Mac.");
