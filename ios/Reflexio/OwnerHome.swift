@@ -28,7 +28,7 @@ struct OwnerHome: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Clearing removes local sign-in data and drafts. If this iPhone is still listed on your Mac, disconnect it in Settings → Devices.")
+            Text("Clearing removes local sign-in data and drafts. To revoke access, disconnect this iPhone in Settings → Devices on the computer running Reflexio.")
         }
         .onChange(of: phase, initial: true) { _, current in
             if current != .active { disconnectFailed = false }

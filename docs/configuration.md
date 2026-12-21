@@ -170,8 +170,9 @@ single trusted host. Protect DNS and TLS as well as the physical host. A synced
 passkey may enroll another device after you disconnect one. If its provider is
 compromised, reset the owner credential. Keep the host keys private.
 
-On a passkey host, open **Devices** from the sidebar and choose **Create
-passkey**. On a provisioned Mac, approve the system sheet. If setup is
+On the computer running Reflexio, open the desktop app or the authenticated
+local web app. Choose **Settings → Devices → Create passkey**. A paired
+device cannot start setup. On a provisioned Mac, approve the system sheet. If setup is
 interrupted, retry or choose **Use browser**. Other desktop builds use the
 browser. Sign in on another device using the address shown after setup.
 To disconnect a device, open **Manage connection** on its row.
@@ -183,7 +184,7 @@ access. Remove obsolete passkeys separately and enroll again from Devices.
 Keep an independent backup of the profile for recovery after loss of the host.
 
 A remembered phone retries sign-in once if the connection drops. If the
-Mac is still unreachable, choose **Try again** when the connection returns.
+computer running Reflexio is still unreachable, choose **Try again** when the connection returns.
 **Connect with passkey** signs in a new or no longer remembered device.
 
 ### Keychain access while away
@@ -238,7 +239,7 @@ iPhone task alerts, you can get an attention alert without chat contents.
 2. Wait for the lookup to finish. **Resume** returns control to the agent
    and checks the original result. A denial or failure ends the turn.
 3. **Disconnect** leaves the turn paused. On that phone, find the chat in
-   **Sessions**. A new chat appears as **Waiting for provider access on the Mac.**
+   **Sessions**. A new chat appears as **Waiting for provider access**.
    Return before it times out or use **Stop** to cancel it. Stopping a turn
    cannot dismiss a system dialog.
 

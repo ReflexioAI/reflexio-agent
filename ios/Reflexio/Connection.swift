@@ -470,7 +470,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         webView.evaluateJavaScript(check) { [weak self] found, _ in
             guard let self, navigation === self.activeNavigation else { return }
             if pairing && found as? Bool != true {
-                self.fail("Scan a fresh QR code from Devices on your Mac.")
+                self.fail("On the computer running Reflexio, open Settings → Devices and scan a new QR code.")
                 return
             }
             // Keep the native exit available on pairing and unfamiliar pages.

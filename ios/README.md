@@ -27,7 +27,7 @@ Run `xcodegen generate` from `ios` on the signing Mac for **each build you share
 and after changing commits. The generated project and Version.xcconfig are local.
 An ordinary rebuild in Xcode reuses that identity. In the app, see **About Reflexio
 for iPhone** on the connection screen or under **Settings → General** when paired.
-The build identifies the phone app. The connected Mac serves chat separately.
+The build identifies the phone app. The connected computer serves chat separately.
 
 Before installation or distribution, compare the compiled plist against the prior
 build number for this bundle ID. From the repository root run
@@ -41,7 +41,9 @@ For the personal server build, generate the project with `xcodegen generate --sp
 On launch, **Connecting…** stays under Reflexio while sign-in resumes. If it
 takes more than three seconds, you can cancel. Successful sign-in opens chat
 directly. If you need to retry or use a passkey, the action appears in place.
-Sign in once with your passkey. Returning to the app on an unlocked iPhone restores
+For first use, open the desktop app or local web app on the computer running
+Reflexio and choose **Settings → Devices → Create passkey**.
+Sign in once on your phone with that passkey. Returning to the app on an unlocked iPhone restores
 the chat without another Face ID check. The app hides chat in the app switcher.
 Anyone using the unlocked phone can open your signed-in chat and use its tools.
 Disconnect to remove access. A new or revoked device needs a passkey to sign in.
@@ -49,7 +51,7 @@ Disconnect to remove access. A new or revoked device needs a passkey to sign in.
 ## Pair and import
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
-Click the QR icon beside Dashboard on the Mac. Enable local network sharing
+On the computer running Reflexio, open **Settings → Devices**. Enable local network sharing
 on trusted Wi-Fi. In Reflexio for iPhone, tap **Scan QR code**, check that
 the numbers match, then confirm. The system camera opens the browser.
 Manual pairing is available in a browser for hosts without a QR code.
@@ -59,7 +61,7 @@ When a chat offers **Take control**, you can [resolve a provider prompt
 and resume the same chat](../docs/configuration.md#resume-a-chat-waiting-for-provider-access).
 For help with a host password prompt, see
 [Keychain access while away](../docs/configuration.md#keychain-access-while-away).
-For private records, camera capture or transcription on the Mac, connect to the
+For private records, camera capture or transcription on the computer running Reflexio, connect to the
 [trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
 with its separate code.
 
@@ -75,8 +77,7 @@ with its separate code.
 4. **Settings → General → Disconnect from server** returns to QR setup.
    Scan a fresh invitation after disconnecting or relaunching.
 
-If the connection times out, check that your Mac is awake and running
-Reflexio. Tap **Open iPhone Settings** and check Local Network access.
+If the connection times out, check that the computer running Reflexio is awake. Tap **Open iPhone Settings** and check Local Network access.
 Return to QR setup and scan a fresh code from Devices. On the setup screen,
 the More menu contains permissions, alarms and the app version.
 

@@ -226,7 +226,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket;
         if (ticket) {
-          hint.textContent = localize(packet.ready ? "Return control to Reflexio." : "Waiting for provider access on the Mac.");
+          hint.textContent = localize(packet.ready ? "Return control to Reflexio." : "Waiting for provider access");
           resume.hidden = !packet.ready;
           resume.disabled = !!session.queue.length || !!session.finishing;
         }

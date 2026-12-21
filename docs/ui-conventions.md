@@ -90,6 +90,11 @@ the original draft after setup. Leave optional settings at their defaults and
 let the next conversation guide personalization. Never send a sample message
 on the user's behalf.
 
+**Name the device by its role.** For local setup, say “on the computer
+running Reflexio.” Give the shortest path using the actual control labels.
+Mention a platform or client only when the action depends on it. Distinguish
+a local browser from a paired device when explaining who can start setup.
+
 **One decision per intent.** Trace the path from the user's starting
 screen to their outcome. Count selections, confirmations and dismissals.
 For each extra step, write down what new information it shows or what

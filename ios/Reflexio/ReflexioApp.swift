@@ -48,7 +48,7 @@ struct Home: View {
                 Session(connection: connection) { self.connection = nil }
             } else {
                 LaunchSurface {
-                    Text("On your Mac, open Settings → Devices to find the QR code.")
+                    Text("On the computer running Reflexio, open Settings → Devices to find the QR code.")
                         .foregroundStyle(.secondary)
                     Button("Scan QR code") { scanning = true }
                         .buttonStyle(.borderedProminent).controlSize(.large)

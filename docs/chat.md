@@ -135,7 +135,7 @@ check the host firewall, Wi-Fi address and guest network isolation.
 
 ![Host address and manual pairing code](images/pair-device.webp)
 
-A separately started service controls its own sharing, even when the Mac
+A separately started service controls its own sharing, even when the desktop
 app connects to it. Stop that service and reopen the app to use the app’s
 switch. After a restart, use the new links and codes.
 
