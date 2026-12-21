@@ -242,6 +242,7 @@ def test_preview_instructions_follow_access():
 
     guest = prompt()
     assert "reflexio.remember" in guest
+    assert "runs automatically inline" in guest
     assert "reflexio.invoke" not in guest and "/interface open" not in guest
     paired = prompt(workspace_interfaces=True)
     assert "/interface open" in paired and "tool.request" in paired
@@ -314,6 +315,195 @@ def test_personal_sharing_tracks_exact_reviewed_source(tmp_path, monkeypatch):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+@pytest.mark.parametrize(
+    "width,height,panel", [(390, 850, 720), (1120, 780, 802), (1440, 850, 720)]
+)
+def test_inline_planner_fits_chat_and_resizes_with_controls(
+    chat_page, tmp_path, monkeypatch, width, height, panel
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Build an interactive planner with a duration slider.")
+    source = """```html
+<!doctype html><style>body{margin:0}main{height:720px}</style>
+<main><input aria-label="Duration" type="range"><output></output></main>
+<script>
+const slider = document.querySelector("input"), panel = document.querySelector("main");
+slider.oninput = () => {
+  document.querySelector("output").textContent = slider.value;
+  panel.style.height = slider.value === "100" ? "1250px" : "225px";
+};
+</script>
+```"""
+    source = source.replace("720px", f"{panel}px")
+    session.write_draft(source)
+    page = chat_page
+    page.set_viewport_size({"width": width, "height": height})
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    expect(page.locator("article .code-card")).to_contain_text("Loading…")
+    expect(page.locator("article iframe,article pre")).to_have_count(0)
+    draft = page.locator("#chat textarea")
+    draft.fill("Don't lose this")
+    session.clear_draft()
+    session.add(run, "assistant", source)
+    frame = page.locator("article iframe")
+    expect(frame).to_be_visible()
+
+    def fits(height):
+        page.wait_for_function(
+            """height => {
+                const f = document.querySelector('article iframe');
+                return Math.abs(parseFloat(getComputedStyle(f).height) - height) < 2;
+            }""",
+            arg=height,
+        )
+        assert (
+            page.frame_locator("article iframe")
+            .locator("body")
+            .evaluate("() => document.documentElement.scrollHeight <= innerHeight + 1")
+        )
+
+    fits(panel)
+    expect(page.locator("#jumpToLatest")).to_be_hidden()
+    expect(draft).to_be_focused()
+    assert frame.evaluate("""f => {
+        const r=f.getBoundingClientRect(), a=f.closest('article').getBoundingClientRect();
+        return r.top >= a.top && r.bottom <= a.bottom && r.left >= a.left && r.right <= a.right;
+    }""")
+    planner = page.frame_locator("article iframe")
+    slider = planner.get_by_role("slider")
+    slider.press("End")
+    expect(planner.locator("output")).to_have_text("100")
+    fits(1250)
+    expect(slider).to_be_in_viewport()
+    slider.press("Home")
+    fits(225)
+    expect(draft).to_have_value("Don't lose this")
+    session.add(str(uuid4()), "assistant", "Next reply")
+    expect(page.get_by_text("Next reply", exact=True)).to_be_visible()
+    expect(planner.locator("output")).to_have_text("0")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "position:absolute;height:720px",
+        "height:80vh",
+        "height:100vh;padding:8px",
+        "height:calc(1000px - 100vh)",
+    ],
+)
+def test_inline_layout_settles_above_later_reply(chat_page, tmp_path, monkeypatch, layout):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<!doctype html><style>body{margin:0}</style>"
+        f'<main style="{layout}"><button>Resize</button></main>'
+        """<script>
+const panel = document.querySelector("main");
+panel.onclick = () => setTimeout(() => {
+  panel.style.height = panel.style.height === "950px" ? "260px" : "950px";
+}, 0);
+</script>
+```""",
+    )
+    session.add(str(uuid4()), "assistant", "Latest answer")
+    page = chat_page
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    frame = page.locator('article iframe[style*="height"]')
+    expect(frame).to_be_visible()
+    heights = frame.evaluate("""async frame => {
+        const sizes = new Set();
+        for (let i = 0; i < 12; i++) {
+            await new Promise(requestAnimationFrame);
+            if (i >= 4) sizes.add(parseFloat(frame.style.height));
+        }
+        return [...sizes];
+    }""")
+    assert len(heights) == 1
+    expect(page.get_by_text("Latest answer", exact=True)).to_be_in_viewport()
+    if "absolute" in layout:
+        assert abs(heights[0] - 720) <= 1  # Fractional CSS zoom rounds the viewport.
+        button = frame.content_frame.get_by_role("button", name="Resize")
+        for height in (950, 260):
+            button.press("Enter")
+            page.wait_for_function(
+                """h => Math.abs(parseFloat(document.querySelector("article iframe").style.height)
+                     - h) <= 1""",
+                arg=height,
+            )
+    else:
+        assert 200 < heights[0] < 1000
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_inline_reply_preserves_reader_position_and_interaction(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(str(uuid4()), "user", "Instructions\n\n" * 20)
+    session.add(
+        str(uuid4()),
+        "assistant",
+        """```html
+<!doctype html><main style="height:1450px">
+<input type="checkbox" style="width:48px;height:48px"></main>
+<script>window.ready=true</script>
+```""",
+    )
+    page = chat_page
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    frame = page.locator("article iframe")
+    expect(frame).to_have_css("height", "1466px")
+    article = page.locator("article")
+    before = article.evaluate("a => a.scrollTop -= 150")
+    check = frame.content_frame.get_by_role("checkbox")
+    # Click in screen coordinates so the driver doesn't scroll the zoomed frame.
+    bounds = frame.bounding_box()
+    assert bounds
+    page.mouse.click(bounds["x"] + 24, bounds["y"] + 24)
+    expect(check).to_be_checked()
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+    assert abs(article.evaluate("a => a.scrollTop") - before) < 2
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    page.get_by_role("combobox", name="Language", exact=True).select_option("es")
+    page.get_by_role("button", name="Configuración · Volver al chat", exact=True).click()
+    expect(check).to_be_checked()
+    page.locator("#jumpToLatest").click()
+    back = page.locator("article [data-code=back]")
+    expect(back).to_be_in_viewport()
+    page.locator("#chat textarea").fill("Line\n" * 5)
+    expect(page.locator("#jumpToLatest")).to_be_hidden()
+    expect(back).to_be_in_viewport()
+    back.click()
+    expect(page.locator("article pre")).to_be_in_viewport()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_incomplete_html_does_not_run(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    source = "```html\n<!doctype html><script>document.title='Partial'</script>"
+    session.add(str(uuid4()), "assistant", source)
+    chat_page.evaluate("id => localStorage.session = id", session.id)
+    chat_page.reload()
+    expect(chat_page.locator("article iframe")).to_have_attribute("sandbox", "")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_personal_interface(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
@@ -347,7 +537,6 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     session.add(str(uuid4()), "assistant", f"```html\n{source}\n```")
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()
-    page.locator("article [data-code=preview]").click()
     preview = page.frame_locator("article iframe")
     preview.locator("#step").click()
     expect(preview.locator("output")).to_have_text("1")
@@ -446,7 +635,6 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     assert "Improve" in draft.input_value() and source not in draft.input_value()
     page.locator("#removeAttachment").click()
     draft.fill("")
-    page.locator("article [data-code=preview]").click()
     page.locator(".keep-interface").click()
     expect(page.locator("#keepInterface input")).to_have_value("")
     page.locator("#keepInterface button").first.click()
@@ -463,7 +651,6 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     session.add(run, "assistant", f"```html\n{source}<h1>Improved</h1>\n```")
     page.reload()
     expect(page.locator("article summary").filter(has_text="counter.html")).to_be_visible()
-    page.locator("article [data-code=preview]").last.click()
     page.locator(".keep-interface").last.click()
     expect(page.locator("#keepInterface input")).to_have_value("counter")
     page.locator("#keepInterface [type=submit]").click()
@@ -499,7 +686,6 @@ def test_failed_preview_cannot_be_kept(chat_page, tmp_path, monkeypatch, script)
     )
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()
-    page.locator("article [data-code=preview]").click()
     page.frame_locator("article iframe").locator("body").wait_for(state="attached")
     page.locator(".keep-interface").click()
     page.locator("#keepInterface input").fill("broken")

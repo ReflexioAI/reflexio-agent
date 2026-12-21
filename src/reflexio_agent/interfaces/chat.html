@@ -1237,6 +1237,16 @@
     el("#keepInterface button").onclick = () => el("#keepInterface").close();
     const personal = window.personalInterfaces({
       api, post, local, workspace: () => workspace, node,
+      resizePreview(frame, height, committed) {
+        const first = !frame.style.height;
+        const refit = committed && document.activeElement === frame &&
+          frame.getBoundingClientRect().top >= transcriptView.getBoundingClientRect().top;
+        frame.style.height = height + "px";
+        if (first || refit) fitInterface(frame);
+        // The observer may already have applied the final height during a drag.
+        if (followLatest && (first || (refit && !atLatest()) || frame !== latestInterface())) scrollToLatest();
+        else updateJumpToLatest();
+      },
       editDraft(text, file) {
         if (draft.value || !el("#attachment").hidden || !el("#voiceBar").hidden)
           throw Error(localize("Finish your draft first."));
@@ -1257,7 +1267,7 @@
       body.className = "code-preview-body";
       if (rendered?.classList.contains("document-preview")) {
         const frame = personal.preview(card, card.querySelector(":scope > pre").textContent,
-          rendered.classList.contains("interactive") && !automatic, automatic);
+          rendered.classList.contains("interactive"), automatic);
         body.replaceChildren(frame);
       } else {
         body.replaceChildren(rendered ? rendered.content.cloneNode(true) : card.querySelector(":scope > pre").cloneNode(true));
@@ -1266,8 +1276,10 @@
         link.target = "_blank";
         link.rel = "noopener noreferrer";
       }
-      card.append(body);
-      card.querySelector(".code-language").textContent = localize("Preview");
+      const interactive = rendered?.classList.contains("interactive");
+      if (interactive) card.prepend(body);
+      else card.append(body);
+      card.querySelector(".code-language").textContent = localize(interactive ? "Interface" : "Preview");
       card.classList.add("previewing");
       card.classList.toggle("automatic-preview", automatic);
     }
@@ -1294,11 +1306,11 @@
       } else if (button.dataset.code === "back") {
         card.querySelector(".code-preview-body")?.remove();
         card.querySelector(".keep-interface")?.remove();
-        card.classList.remove("previewing", "automatic-preview", "awaiting-preview");
+        card.classList.remove("previewing", "automatic-preview");
         card.querySelector(".code-language").textContent = card.dataset.language;
         card.querySelector('[data-code="preview"]').focus({preventScroll: true});
+        card.scrollIntoView({block: "nearest"});
       } else {
-        card.classList.remove("awaiting-preview");
         openCodePreview(card, false);
         card.querySelector('[data-code="back"]').focus({preventScroll: true});
       }
@@ -1364,15 +1376,39 @@
       chatFind.open();
     }
     let followLatest = true, viewportHeight = transcriptView.clientHeight;
+    function fitInterface(frame) {
+      // Fit on open, commit and window resize, never during a drag.
+      // Very tall pages flow with the chat at a readable scale.
+      const height = parseFloat(frame.style.height);
+      const available = transcriptView.clientHeight - 12;
+      if (height && available > 0) {
+        frame.style.zoom = Math.min(1, Math.max(compact.matches ? .84 : .76, available / height));
+      }
+    }
+    function latestInterface() {
+      const frames = transcriptView.lastElementChild?.querySelectorAll(".automatic-preview:has(> .interactive) iframe");
+      return frames?.[frames.length - 1];
+    }
     function atLatest() {
-      return transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24;
+      if (transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24) return true;
+      // Don't cover the last controls just because the action row is below the fold.
+      const frame = latestInterface();
+      return !!frame?.closest(".code-card").nextElementSibling?.matches(".reply-actions") &&
+        frame.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
     }
     function updateJumpToLatest() {
       jumpToLatest.hidden = atLatest();
     }
+    const pinnedToBottom = new WeakSet();
     function scrollToLatest() {
       followLatest = true;
-      transcriptView.scrollTop = transcriptView.scrollHeight;
+      const frame = latestInterface();
+      if (frame && !pinnedToBottom.has(frame)) {
+        const rect = frame.getBoundingClientRect();
+        // At the minimum readable scale there may be less than 6px to spare.
+        const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
+        transcriptView.scrollTop += rect.top - transcriptView.getBoundingClientRect().top - inset;
+      } else transcriptView.scrollTop = transcriptView.scrollHeight;
       updateJumpToLatest();
     }
     transcriptView.addEventListener("scroll", () => {
@@ -1399,11 +1435,14 @@
     }, true);
     new ResizeObserver(() => {
       viewportHeight = transcriptView.clientHeight;
+      for (const frame of transcriptView.querySelectorAll(".code-card:has(> .interactive) iframe")) fitInterface(frame);
       if (followLatest && !transcriptView.querySelector(".previewing:not(.automatic-preview)")) scrollToLatest();
       else updateJumpToLatest();
     }).observe(transcriptView);
     jumpToLatest.onclick = () => {
       transcriptView.focus({preventScroll: true});
+      const frame = latestInterface();
+      if (frame) pinnedToBottom.add(frame);
       scrollToLatest();
     };
     const pendingDrafts = new Map();
@@ -2337,10 +2376,6 @@
             if (e.kind === "draft") {
               // Never mount partial markup or flash a growing block of source.
               card.replaceChildren(node("small", localize("Loading…")));
-            } else if (rendered.classList.contains("interactive")) {
-              card.classList.add("awaiting-preview");
-              const play = card.querySelector('[data-code="preview"]');
-              play.append(localize("Preview"));
             } else if (rendered.classList.contains("document-preview") || rendered.content.textContent.trim() ||
                        rendered.content.querySelector("progress, meter, [style]")) {
               openCodePreview(card, true);
@@ -2517,7 +2552,8 @@
         for (const section of a.children) {
           if (section.dataset.eventId &&
               (section.dataset.kind === "user" || (sameSession &&
-                (section.dataset.replyLanguage === document.documentElement.lang || section.querySelector(".previewing:not(.automatic-preview)"))))) {
+                (section.dataset.replyLanguage === document.documentElement.lang ||
+                  section.querySelector(".previewing:not(.automatic-preview), .previewing:has(> .interactive)"))))) {
             connected.set(section.dataset.eventId, section);
           }
         }

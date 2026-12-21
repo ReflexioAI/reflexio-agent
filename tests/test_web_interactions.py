@@ -2653,7 +2653,8 @@ def test_styled_fragment_and_svg_preview_preserve_the_chat(chat_page, tmp_path, 
     expect(chat_page.locator(".preview-caption")).to_have_count(0)
 
 
-def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monkeypatch):
+@pytest.mark.parametrize("end", ["\n```", ""])
+def test_full_html_document_runs_inline_in_isolated_frame(chat_page, tmp_path, monkeypatch, end):
     from uuid import uuid4
 
     from reflexio_agent.core.sessions import Session
@@ -2669,16 +2670,14 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
         "</style></head><body><button>Calculate</button><output id='total'></output>"
         "<script>document.querySelector('button').onclick = () => {"
         "document.querySelector('output').textContent = (90 + 90 + 30) + ' min';"
-        "};</script></body></html>\n```",
+        "};</script></body></html>" + end,
     )
     chat_page.evaluate("(id) => localStorage.session = id", session.id)
     chat_page.reload()
     # Let Chromium resolve embedded color schemes instead of forcing light in every frame.
     chat_page.emulate_media(color_scheme="null")
     button = chat_page.get_by_role("button", name="Preview", exact=True)
-    expect(button).to_be_visible()
-    expect(chat_page.locator("iframe")).to_have_count(0)
-    button.click()
+    expect(chat_page.locator(".code-card iframe")).to_be_visible()
     expect(button).to_be_hidden()
     frame = chat_page.frame_locator(".code-card iframe")
     chat_page.evaluate("document.documentElement.dataset.theme = 'light'")
