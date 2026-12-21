@@ -616,6 +616,44 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(document as? [String], ["My notes.pdf", "application/pdf", "2", "draft"])
     }
 
+    @MainActor func testDirectDraftImports() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 24)).image {
+            UIColor.red.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        }
+        let photo = try DraftAttachment.image(image)
+        XCTAssertTrue(photo.photo)
+        XCTAssertNil(photo.filename)
+        XCTAssertTrue(photo.data.starts(with: [0xff, 0xd8]))
+        let png = folder.appendingPathComponent("photo.PNG")
+        try XCTUnwrap(image.pngData()).write(to: png)
+        let converted = try await DraftAttachment.file(png)
+        XCTAssertTrue(converted.photo)
+        XCTAssertTrue(converted.data.starts(with: [0xff, 0xd8]))
+        for name in ["Notes.txt", "Table.csv", "Trip.pdf", "Trip.docx"] {
+            let url = folder.appendingPathComponent(name)
+            let bytes = Data("Hello, world".utf8)
+            try bytes.write(to: url)
+            let file = try await DraftAttachment.file(url)
+            XCTAssertEqual(file.filename, name)
+            XCTAssertEqual(file.data, bytes)
+            XCTAssertFalse(file.photo)
+        }
+        let csv = try await DraftAttachment.file(folder.appendingPathComponent("Table.csv"), finance: true)
+        XCTAssertNil(csv.filename)
+        for name in ["blank.txt", "broken.jpg"] {
+            let url = folder.appendingPathComponent(name)
+            try Data("   ".utf8).write(to: url)
+            do {
+                _ = try await DraftAttachment.file(url)
+                XCTFail("Refuse empty text or invalid images")
+            } catch is ImportError {}
+        }
+    }
+
     func testBoundedImport() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

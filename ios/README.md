@@ -58,10 +58,12 @@ For private records, camera capture or transcription on the Mac, connect to the
 [trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
 with its separate code.
 
-1. Open **+ → From iPhone**. Pick a file, photo or record. Review the copy
-   and remove private details. **Cancel** keeps the copy on the phone.
-2. **Attach to draft** shares the copy with the server-provided page.
-   **Send** adds it to history and can share it with the provider.
+1. Open **+ → From iPhone**. Taking a photo and choosing **Use Photo**,
+   picking a photo or selecting a file shares the copy with the chat page
+   immediately. You can remove it from the draft before sending.
+2. For phone records such as calendar events, edit the preview and tap
+   **Attach to draft**. **Send** adds attachments to history and can share
+   them with the AI provider.
 3. Tap the chat microphone or use keyboard dictation. Choose
    **Settings → Voice → Device voice** for iOS playback.
 4. **Settings → General → Disconnect from server** returns to QR setup.
@@ -116,7 +118,7 @@ On HTTP the page can read inserted text and sent messages are unencrypted.
 If on-device recognition is unavailable, use keyboard dictation or HTTPS.
 On HTTP, **+** opens the ordinary WebKit upload picker. Selecting a file
 shares it immediately with the page over an unencrypted connection. Use HTTPS
-for the native review step and access to personal records.
+for the native picker and access to personal records.
 
 The notification test schedules a local alert ten seconds later. Return to
 the Home Screen to see it.
@@ -165,7 +167,7 @@ Chat text is excluded. This does not relay every desktop notification.
   CSV up to 16,000 bytes. Direct Wallet queries require a separate
   [FinanceKit entitlement](https://developer.apple.com/financekit/).
 - Device info includes model family, OS version, locale and time zone.
-  Use **Camera** or **Photos** to review a resized JPEG.
+  Use **Camera** or **Photos** to attach a resized JPEG.
   The system picker shares only the selected photo. **Approximate location**
   requests one location and rounds it to two decimal places for preview. **Files** accepts
   PDF and DOCX up to 10 MB, text up to 16 KB, and PNG, JPEG or WebP up to
