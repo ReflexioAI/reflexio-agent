@@ -84,11 +84,16 @@ denial, revocation, cancellation and recovery. Distinguish device recordings
 from synthetic input. Check the result at its destination, especially for
 pointer automation, dictation and notifications.
 
-When testing [changes in intent](design.md#follow-the-users-evolving-intent),
-interrupt a pending action, then repeat with the action accepted but its
-confirmation delayed. Check the destination in both cases. Verify that
-obsolete work stops, completed effects are reported accurately and a late
-reply cannot trigger a duplicate action.
+Test [changes in intent](design.md#follow-the-users-evolving-intent) at
+each stage the operation supports. Compare the destination with what the
+agent tells the user.
+
+| When the stop or correction arrives | Expected outcome |
+| --- | --- |
+| While the agent is deciding | It discards the obsolete decision. |
+| After the tool starts, while the change can still be prevented | The obsolete change never happens, even if an earlier approval arrives late. |
+| After the destination accepts the action but before confirmation returns | The agent accounts for the effect once. A delayed reply cannot trigger a duplicate or overwrite newer work. |
+| When the outcome cannot be determined | The agent explains the uncertainty and withholds retries and conflicting changes. |
 
 For a simplification, compare the same task before and after. Choose measures
 that reflect the intended benefit, such as user decisions, successful reuse,
