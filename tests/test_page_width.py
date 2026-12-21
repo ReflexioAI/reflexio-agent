@@ -4,6 +4,24 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 
+def test_mac_scrollable_pages_stay_below_the_drag_strip(chat_page: Page):
+    page = chat_page
+    assert page.evaluate('getComputedStyle(document.body, "::before").webkitAppRegion !== "drag"')
+    page.evaluate("document.documentElement.classList.add('mac-window')")
+    for opener in ("openTasks", "openNotes", "sidebarSettings", "sidebarDashboard"):
+        page.locator(f"#{opener}").click()
+        pane = page.locator("main.settings-page:visible")
+        expect(pane).to_be_visible()
+        for width in (640, 1120):
+            page.set_viewport_size({"width": width, "height": 560})
+            assert pane.evaluate("""async pane => {
+                await new Promise(requestAnimationFrame);
+                const strip = getComputedStyle(document.body, "::before");
+                return strip.webkitAppRegion === "drag" &&
+                    pane.getBoundingClientRect().top >= parseFloat(strip.height);
+            }"""), (opener, width)
+
+
 def test_shared_page_width(chat_page: Page):
     page = chat_page
 

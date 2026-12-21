@@ -6,7 +6,6 @@ body:has(#tasks[hidden]) #sidebar > #taskViews { display: none; }
 #sidebar #taskViews::after { content: ""; flex-basis: 100%; }
 #tasks { overflow-wrap: anywhere; }
 #tasks .settings-content { grid-template-columns: minmax(0, 1fr); }
-body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 .tasks-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tasks-heading #tasksTitle { margin: 0; }
 #taskStatus, #tasks details { color: var(--subtle); }
@@ -96,7 +95,6 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskEditor.quick #taskTools button:hover { color: var(--primary); }
 #taskTools svg, #taskEntry svg { width: 17px; height: 17px; }
 @media (max-width: 700px) {
-  body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 68px; }
   #tasks #taskFields button, #checkTaskAccess, #taskOptions button { min-height: 44px; min-width: 44px; }
   #tasks #taskFields :is(input, textarea, select), #taskGroups .task-body { font-size: 16px; }
   #taskGroups li { grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
