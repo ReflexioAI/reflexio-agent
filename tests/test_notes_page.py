@@ -436,7 +436,7 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     original = (
         "# Verification\n\nCase | Evidence | Result\n---|---|---\nDevice authorization | "
         + "Device authorization verification using a disposable profile. " * 8
-        + "| Passed with simulated lock\nLong | "
+        + "| Donaudampfschifffahrtskapitän\nLong | "
         + "x" * 480
         + " com.**company.platform**.configuration.SettingsManager | Passed\n"
     )
@@ -473,8 +473,13 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     box = middle.bounding_box()
     start = frame.evaluate("el => el.scrollLeft")
     p.mouse.down()
-    p.mouse.move(box["x"] + 250, box["y"] + 10)
+    p.mouse.move(box["x"] + 350, box["y"] + 10)
     assert frame.evaluate("el => el.scrollLeft") > start
+    assert q("#noteReader tbody tr").first.locator("td").last.evaluate("""cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getClientRects().length === 1 && cell.scrollWidth <= cell.clientWidth;
+    }""")
     p.mouse.move(box["x"] + 9, box["y"] + 10)
     p.mouse.up()
     assert frame.evaluate("el => el.scrollLeft") == start

@@ -1034,20 +1034,28 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     }
     const headers = Array.from(table.tHead.rows[0].cells);
     const direction = () => getComputedStyle(table).direction === "rtl" ? -1 : 1;
-    const minimum = 96;
+    let minima;
     const maximum = 1600;
     function widths() { return headers.map(cell => cell.getBoundingClientRect().width); }
     function resize(initial,index,delta) {
+      // Measure intrinsic widths once, before switching to fixed layout.
+      // This includes cell padding, inline formatting and header handles.
+      if (!minima) {
+        table.style.width = "min-content";
+        minima = widths().map(Math.ceil);
+        headers.forEach((cell,i) => cell.lastElementChild.setAttribute("aria-valuemin",minima[i]));
+      }
       const sizes = initial.slice();
-      sizes[index] = Math.max(minimum,Math.min(maximum,initial[index] + delta));
+      sizes[index] = Math.max(minima[index],Math.min(maximum,initial[index] + delta));
       if (index + 1 < sizes.length) {
-        sizes[index+1] = Math.min(maximum,Math.max(minimum,initial[index+1] - (sizes[index] - initial[index])));
+        sizes[index+1] = Math.max(minima[index+1],Math.min(maximum,initial[index+1] - (sizes[index] - initial[index])));
       }
       table.style.width = sizes.reduce((sum,size) => sum + size,0) + "px";
       table.style.tableLayout = "fixed";
       headers.forEach((cell,i) => { cell.style.width = sizes[i] + "px"; });
     }
     function reset() {
+      minima = undefined;
       table.style.width = table.style.tableLayout = "";
       for (const cell of headers) cell.style.width = "";
     }
@@ -1059,7 +1067,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
       handle.setAttribute("role","separator");
       handle.setAttribute("aria-orientation","vertical");
       handle.setAttribute("aria-label",localize("Resize column") + " " + (cell.textContent || index+1));
-      handle.setAttribute("aria-valuemin",minimum);
+      handle.setAttribute("aria-valuemin",0);
       handle.setAttribute("aria-valuemax",maximum);
       handle.onpointerdown = event => {
         if (event.button !== 0) return;
