@@ -289,6 +289,8 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
     response = host.get("/" + session, headers=headers)
     assert response.headers["X-Reflexio-Working"] == "1"
     assert response.headers["X-Reflexio-Waiting"] == "credentials"
+    # An unpublished prompt has no row even though its worker is running.
+    assert host.get("/sidebar").json() == []
     assert host.post("/stop", json={"id": session, "run": "old"}).status_code == 200
     correction = {"id": session, "text": "Consider this", "run": "fixture"}
     assert host.post("/steer", json={**correction, "run": "old"}).status_code == 409

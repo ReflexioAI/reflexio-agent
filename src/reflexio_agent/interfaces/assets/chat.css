@@ -147,7 +147,7 @@ body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
 .sidebar-toolbar span { order: -2; }
 .chat-actions { display: grid; gap: 2px; }
 .chat-actions button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--ink); background: transparent; border: 0; text-align: left; }
-.chat-actions button:is(:hover,:focus-visible), .history summary:hover { background: var(--accent); }
+.chat-actions button:is(:hover,:focus-visible) { background: var(--accent); }
 #chatSearch { width: min(680px, calc(100vw - 32px)); padding: 0; display: none; overflow: hidden; border-color: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: var(--shadow-overlay); }
 #chatSearch[open] { display: flex; margin-top: min(12vh, 6rem); flex-direction: column; max-height: min(620px, calc(100vh - 64px)); animation: palette-in .1s ease-out; }
 @keyframes palette-in { from { opacity: 0; } }
@@ -237,17 +237,15 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
   margin: 0; padding: 5px 10px; font-weight: 500;
   color: color-mix(in srgb, var(--ink) 65%, var(--sidebar));
 }
-.history summary { list-style: none; border-radius: 8px; }
-.history summary::-webkit-details-marker { display: none; }
 .history small { display: block; margin: 5px 8px; font-size: .8125rem; color: var(--subtle); }
 .session-row { display: flex; align-items: center; border-radius: 8px; }
 .session-row:is(:hover, :focus-within, :has([aria-current=true])) { background: var(--accent); }
 .session-row button { background: transparent; border: 0; }
 .session-link { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .pin-action { display: grid; place-items: center; padding: 4px; width: 28px; height: 28px; font-size: 1rem; color: var(--subtle); }
-/* The unpin button occupies the same leading slot as a chat bubble. */
-.session-row:has([aria-pressed=true]) .session-link { padding-inline-start: 0; }
-.pin-action[aria-pressed=true] { order: -1; width: 33px; padding-inline: 10px 8px; }
+/* Only the idle pin is an action in the leading slot. Live icons open the chat. */
+.session-link:not(:has(svg)) { padding-inline-start: 0; }
+.session-row:not(:has(.session-link svg)) .pin-action[aria-pressed=true] { order: -1; width: 33px; padding-inline: 10px 8px; }
 .pin-action[aria-pressed=true] svg { fill: currentColor; width: 15px; height: 15px; }
 :is(#sessionOptions, #noteOptions, #noteActions, #noteMenu, #taskOptions, #taskFilters, #taskChoices) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-elevated); box-shadow: var(--shadow-overlay); }
 .pin-action svg, :is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
@@ -258,7 +256,12 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
 :is(#renameChat, #webSwitch) form > div { display: flex; justify-content: flex-end; gap: 8px; }
 @media (hover: hover) {
   #taskGroups li:not(:hover, :has(:focus-visible)) > .task-more { opacity: 0; }
-  .session-row:not(:hover, :has(:focus-visible)) .pin-action:not([aria-pressed=true]) { width: 0; opacity: 0; padding: 0; overflow: hidden; }
+  .session-row:not(:hover, :has(:focus-visible)) .pin-action:not([aria-pressed=true]),
+  .session-row:has(.session-link svg):not(:hover, :has(:focus-visible)) .pin-action { width: 0; opacity: 0; padding: 0; overflow: hidden; }
+}
+@media (hover: none) {
+  /* Touch users can pin and unpin from the row menu. Keep one leading symbol. */
+  .session-row:has(.session-link svg) .pin-action[aria-pressed] { display: none; }
 }
 main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
 :where(main > header) { min-height: var(--toolbar-height); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
@@ -561,7 +564,16 @@ footer { position: relative; }
 
 
 
-.session-link .icon { width: 15px; height: 15px; margin-right: 8px; vertical-align: -2px; }
+.activity-icon {
+  width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.session-link .activity-icon { margin-inline-end: 8px; vertical-align: -2px; }
+.activity-icon:is([data-state=attention],[data-state=credentials]) { color: light-dark(#925010, #f0ba6c); stroke-width: 2.2; }
+.activity-icon:is([data-state=working],[data-state=tool],[data-state=delegating],[data-state=background]) { color: light-dark(#23645f, #89cbc3); }
+@media (prefers-reduced-motion: no-preference) {
+  .activity-icon[data-state=working] { animation: refresh-spin 1.2s linear infinite; }
+}
 body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #providerUsage {
   position: fixed; inset: auto 0 0; z-index: 3; height: var(--usage-height);
@@ -872,7 +884,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   footer { row-gap: 8px; }
 }
 @media (pointer: coarse) {
-  button, select, .attach-tool, .history summary, .compose-actions button { min-height: 44px; }
+  button, select, .attach-tool, .compose-actions button { min-height: 44px; }
   .attach-tool, #chat button[type=submit] { width: 44px; }
 }
 textarea::placeholder { color: var(--subtle); opacity: 1; }

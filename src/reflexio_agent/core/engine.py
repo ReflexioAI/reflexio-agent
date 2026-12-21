@@ -752,7 +752,14 @@ def _invoke(env, task, context):
                     {"page_characters": len(result.get("text", "")), "ref": result.get("ref")},
                 )
         else:
-            observation = env.execute(action)
+            report = env.capabilities.turn_activity
+            if report:
+                report("delegating" if action["tool"] == "delegate" else "tool")
+            try:
+                observation = env.execute(action)
+            finally:
+                if report:
+                    report("working")
         observation_index = len(messages)
         builder.indices.append(observation_index)
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
@@ -1246,6 +1253,8 @@ def run(
                     )
                 else:
                     event("user", message)
+                    if capabilities.turn_activity:
+                        capabilities.turn_activity("working")
                     if document:
                         metadata: dict = {"name": document}
                         if document_bytes:

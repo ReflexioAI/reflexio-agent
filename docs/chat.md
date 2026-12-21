@@ -10,6 +10,13 @@ it can also open the browser. Open **Devices** or type `/devices`
 to verify the host or **Switch agent**. Conversations and running work stay
 on the original host.
 
+Under **Sessions**, pinned chats come first, followed by your ten most recent
+unpinned chats. Choose **View all** for the full history. A bell means the
+agent needs your attention. A lock indicates a provider access check. A
+progress ring, wrench, branching lines or terminal symbol shows work in
+progress, a tool call, delegated work or a background terminal job. Hover
+over a chat for details. The pin or chat bubble returns when work ends.
+
 ### One-time alarms and reminders
 
 Ask “Wake me up tomorrow at 8” or “Remind me to water the plants at 9 AM.”

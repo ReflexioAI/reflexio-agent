@@ -258,6 +258,8 @@ body:has(#tasks[hidden]) #sidebar > #taskViews { display: none; }
   background: transparent; border: none; padding: 9px 10px; border-radius: 9px;
   grid-template-columns: minmax(0,1fr); flex: none;
 }
+#taskSidebar button:has(.activity-icon) { grid-template-columns: 15px minmax(0,1fr); column-gap: 8px; }
+#taskSidebar .activity-icon { grid-row: 1 / span 2; align-self: center; }
 #taskSidebar button:hover { background: var(--surface-hover); }
 #taskSidebar :is([aria-pressed=true], [aria-current]) { background: var(--surface-selected); font-weight: 550; }
 #taskSidebar button :is(span,small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

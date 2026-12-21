@@ -514,7 +514,10 @@ final class ReflexioTests: XCTestCase {
                 <nav id="workspaceTabs"><button>Sessions</button><button>Tasks</button>
                     <button aria-current="page">Notes</button></nav>
                 <nav class="chat-actions"><button id="newChat">New chat</button></nav>
-                <nav id="history">Saved conversation</nav>
+                <nav id="history"><div id="recents">
+                    <button class="session-link"><svg class="icon activity-icon" data-state="chat"></svg>Saved</button>
+                    <button class="session-link"><svg class="activity-icon" data-state="attention"></svg>Review</button>
+                </div></nav>
                 <section id="settingsSidebar" hidden></section>
                 <div class="sidebar-footer"><button>Settings</button></div>
                 </aside><main id="notesPage"><header id="fileHeading"><h1 id="notesTitle">Notes</h1></header>
@@ -525,6 +528,8 @@ final class ReflexioTests: XCTestCase {
             const buttons = [...tabs.querySelectorAll('button')];
             const targets = buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
             const chatFirst = document.querySelector('#newChat').offsetTop < document.querySelector('#history').offsetTop;
+            const [idle, active] = document.querySelectorAll('#recents svg');
+            const activity = !idle.getBoundingClientRect().width && active.getBoundingClientRect().width > 0;
             const drawer = document.querySelector('#sidebar');
             const footer = drawer.querySelector('.sidebar-footer');
             drawer.querySelector('#settingsSidebar').hidden = false;
@@ -549,10 +554,10 @@ final class ReflexioTests: XCTestCase {
             link.click();
             document.querySelector('#notesTitle').textContent = 'Notas';
             document.dispatchEvent(new Event('interface-language-change'));
-            return [targets, chatFirst, clear, initiallyHidden, reachable, oneHeading, gallery,
+            return [targets, chatFirst, activity, clear, initiallyHidden, reachable, oneHeading, gallery,
                     requested === 1 && !editor.hidden, link.textContent === 'Notas'];
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 9))
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 10))
     }
 
     @MainActor func testPhoneTaskAndFileControls() async throws {

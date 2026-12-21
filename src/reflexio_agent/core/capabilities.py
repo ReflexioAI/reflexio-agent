@@ -59,6 +59,8 @@ class Capabilities:
     html_preview: bool = False
     # Observations for the running chat only. Never included in model messages.
     show_frame: FramePreview | None = None
+    # Report the outer action only. Child tools must not clear a parent's delegation.
+    turn_activity: Callable[[str], None] | None = None
     workspace_interfaces: bool = False
     file_access: bool = False
     interface_commands: bool = False
@@ -112,6 +114,7 @@ class Capabilities:
         """
         return replace(
             self,
+            turn_activity=None,
             host_prompt=None,
             terminals=None,
             review_host=False,

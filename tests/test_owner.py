@@ -1170,6 +1170,7 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         phone.locator("#sidebarToggle").tap()
         paused = phone.locator(f'.session-link[data-id="{original}"]')
         expect(paused).to_have_text("Waiting for provider access on the Mac.")
+        expect(paused.locator("[data-state=credentials]")).to_be_visible()
         assert original not in str(host.evaluate("async()=>await (await api('/sidebar')).json()"))
         paused.tap()
         expect(take).to_be_visible()

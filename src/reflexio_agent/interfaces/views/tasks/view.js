@@ -1,5 +1,5 @@
 /* global localize, showMessagePopup */
-window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat }) {
+window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat }) {
     const scrollPositions = new Map();
     let positionKey = "";
     function rememberPosition() {
@@ -2232,9 +2232,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
             el("#tasksTitle").focus();
           });
           if (t === current) choice.setAttribute("aria-current", "page");
-          choice.append(node("span", t.title));
           const status = stateLabel(t);
-          if (status || t.due) choice.append(node("small", status ? localize(status) : taskDate(t.due)));
+          const icon = attention.includes(status) ? "attention" : ({
+            Running: "working", Pausing: "paused", Paused: "paused", Completed: "completed",
+            Scheduled: "scheduled", Waiting: "scheduled", Monitoring: "scheduled",
+          })[status] || "task";
+          choice.append(activityIcon(icon), node("span", t.title));
+          // The Completed group already names the state of every row in it.
+          if (status && !t.done) choice.append(node("small", localize(status)));
+          else if (t.due) choice.append(node("small", taskDate(t.due)));
           taskSidebar.append(choice);
         }
       }

@@ -538,7 +538,7 @@ def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
         };
     })()""")
     page.reload()
-    expect(page.locator(".history summary").filter(has_text="Recent chats")).to_be_visible()
+    expect(page.get_by_role("navigation", name="Conversations")).to_be_visible()
     expect(page.locator(".chat-actions #openSearch, #findInChat")).to_have_count(0)
     page.locator(".sidebar-toolbar #sidebarToggle + #openSearch").click()
     expect(page.locator("#searchQuery")).to_be_focused()
@@ -1961,9 +1961,10 @@ def test_skill_notice_preserves_newer_edits(chat_page, tmp_path, monkeypatch):
 
 def test_sidebar_section_labels(chat_page: Page):
     page = chat_page
-    labels = page.locator("#history summary, #settingsSidebar h2, #dashboardSidebar h2")
+    expect(page.locator("#history")).not_to_contain_text("Recent chats")
+    labels = page.locator("#settingsSidebar h2, #dashboardSidebar h2")
     expect(labels).to_have_text(
-        ["Recent chats", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
+        ["Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
     )
     expect(labels.locator("svg")).to_have_count(0)
     styles = labels.evaluate_all("""headings => headings.map(heading => {
@@ -1995,7 +1996,7 @@ def test_conversation_options(chat_page: Page):
     expect(pin.locator("svg")).to_have_css("fill", "none")
     expect(session).to_have_css(
         "font-size",
-        page.locator("#history summary").last.evaluate("el => getComputedStyle(el).fontSize"),
+        page.locator("#newChat").evaluate("el => getComputedStyle(el).fontSize"),
     )
     for action in (pin, more):
         expect(action).to_have_css("opacity", "0")

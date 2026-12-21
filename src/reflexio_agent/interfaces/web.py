@@ -373,7 +373,7 @@ def serve(
     failed_pairs = []
     pairing_lock = threading.Lock()
     invites = Invitations()
-    active_chats: set[str] = set()
+    active_chats: dict[str, str] = {}
     waiting_unlock: set[str] = set()
     steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
@@ -395,6 +395,22 @@ def serve(
         return pending_host(session, local) or browser_requests.current(session)
 
     activity_lock = threading.Lock()
+
+    def sidebar_activity(administer):
+        # Take a snapshot before consulting the independent prompt and job locks.
+        with activity_lock:
+            active = active_chats.copy()
+            locked = waiting_unlock.copy()
+        for sid in active:
+            if pending_decision(sid, administer) or sid in locked:
+                active[sid] = "attention"
+            elif desktop_control.provider_status(sid, None)[0] or waiting_for_credentials(sid):
+                active[sid] = "credentials"
+        if administer:
+            for sid in terminals.running_sessions():
+                active.setdefault(sid, "background")
+        return active
+
     checking_tasks = False
     shutdown_action = ""
 
@@ -924,6 +940,9 @@ def serve(
                 pending = desktop_control.pending_sessions(self.owner_viewer) if self.remote else []
                 if pending:
                     revision += f".{digest(','.join(pending))}"
+                activity = sidebar_activity(access.administer)
+                if activity:
+                    revision += f".{digest(json.dumps(activity, sort_keys=True))}"
                 if query.get("title_revision") == [revision]:
                     return self.reply(200, None)
                 rows = sidebar_sessions(include_updated=True)
@@ -931,6 +950,9 @@ def serve(
                 for sid in pending:
                     if sid not in known:
                         rows.insert(0, {"id": sid, "pending": True})
+                for row in rows:
+                    if state := activity.get(row["id"]):
+                        row["activity"] = "working" if state == "starting" else state
                 return self.reply(200, rows, title_revision=revision)
             if path == "/sessions":
                 return self.reply(200, sessions())
@@ -1616,7 +1638,12 @@ def serve(
                 ):
                     apple_push.send(push, attention=True)
 
+            def report_activity(phase):
+                with activity_lock:
+                    active_chats[s.id] = phase
+
             capabilities = Capabilities(
+                turn_activity=report_activity,
                 endpoint=endpoint,
                 provider_wait=desktop_control.provider_wait(
                     owner, s.id, viewer, desktop_grant, notify_wait if push else None
@@ -1687,7 +1714,7 @@ def serve(
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
                     with activity_lock:
-                        active_chats.discard(s.id)
+                        active_chats.pop(s.id, None)
                         steering.pop(s.id, None)
                         frames.pop(s.id, None)
                     reservation.release()
@@ -1703,7 +1730,9 @@ def serve(
                 private = desktop_control.active(owner)
                 stopping = bool(shutdown_action) or private
                 if not stopping:
-                    active_chats.add(s.id)
+                    # The first sidebar read may precede the user event. Its arrival
+                    # must invalidate this snapshot even if the title stays unchanged.
+                    active_chats[s.id] = "starting"
                     if capabilities.steering:
                         steering[s.id] = capabilities.steering
             if stopping:
@@ -1719,7 +1748,7 @@ def serve(
                 threading.Thread(target=work, daemon=True).start()
             except (RuntimeError, OSError):
                 with activity_lock:
-                    active_chats.discard(s.id)
+                    active_chats.pop(s.id, None)
                     steering.pop(s.id, None)
                 reservation.release()
                 return self.reply(503, {"error": "Could not start the chat worker."})
@@ -2862,14 +2891,14 @@ def serve(
 
             def perform(identity, item):
                 with activity_lock:
-                    active_chats.add(identity)
+                    active_chats[identity] = "working"
                 try:
                     if awake:
                         awake.refresh()
                     return perform_task(identity, item, secret)
                 finally:
                     with activity_lock:
-                        active_chats.discard(identity)
+                        active_chats.pop(identity, None)
 
             def track_tasks():
                 nonlocal checking_tasks

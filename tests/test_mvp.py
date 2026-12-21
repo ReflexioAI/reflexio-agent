@@ -340,7 +340,8 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 text, png = browser.act({"op": "open", "url": url})
                 assert browser.page
                 browser.page.locator("#recents small").wait_for(state="attached")
-                assert browser.page.locator("#history details[open]").count() == 0
+                assert browser.page.locator("#recents small").is_visible()
+                assert browser.page.locator("#viewRecents").is_hidden()
                 assert "Message" in text and png.startswith(b"\x89PNG")
                 browser.act(
                     {"op": "fill", "selector": "#chat textarea", "value": "Hello from the browser"}
