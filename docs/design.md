@@ -40,9 +40,10 @@ the agent when to look again. It cannot grant permission or set a new goal.
 
 For example, a user asks to move a meeting to Friday, then corrects the
 day to Thursday while the calendar is loading. Discard the pending Friday
-change. If the update may already have reached the calendar, read the event
-again before editing it. Confirm the new time from the saved event. A
-correction for this meeting alone is weak evidence of a weekly preference.
+change. If the Friday update is already in flight, confirm it has
+finished or been cancelled before applying the correction. If its status
+remains unknown, pause and explain the uncertainty. Verify Thursday on the
+saved event. Keep this correction specific to the meeting.
 
 ## Local ownership and remote access
 
