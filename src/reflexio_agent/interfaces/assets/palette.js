@@ -85,7 +85,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
         run: () => openChat(chat),
       })),
       ...notes, ...tasks, ...apps,
-      ...localItems(),
+      ...localItems(scope, query),
     ];
     const grouped = PALETTE_SECTIONS.map(([key, label]) => ({ key, label, items: [], best: 4 }));
     for (const item of items) {

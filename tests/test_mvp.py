@@ -386,7 +386,7 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 assert page.get_by_role("button", name="Start recording").is_visible()
                 model = page.locator("#pickModel")
                 effort = page.locator("#pickEffort")
-                page.locator("#agentHost").click()
+                page.get_by_role("button", name="Account menu").click()
                 control = page.locator("#chatModel")
                 assert "GPT-4o mini" in control.inner_text()
                 control.click()
@@ -405,7 +405,7 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 selected = body["selection"]
                 assert selected["model"] == "gpt-5-mini" and selected["effort"] == "high"
                 page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
-                page.locator("#agentHost").click()
+                page.get_by_role("button", name="Account menu").click()
                 control.click()
                 model.click()
                 page.get_by_role("button", name="GPT-4o mini", exact=True).click()

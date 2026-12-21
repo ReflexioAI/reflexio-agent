@@ -178,14 +178,53 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(conversation).to_have_count(0)
 
 
+def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
+    page = chat_page
+    page.route(
+        "**/skills",
+        lambda route: route.fulfill(json=[{"name": "devices", "description": "Inventory"}]),
+    )
+    draft = page.locator("#chat textarea")
+    draft.fill("Keep this")
+    expect(page.locator("#agentHost")).to_be_hidden()
+    page.locator("#sidebarToggle").click()
+    expect(page.locator("#agentHost")).to_be_visible()
+    page.locator("#agentHost").click()
+    expect(page.locator("#devicesPage #machineStatus")).to_have_text("Connected")
+    page.locator("#back").click()
+    expect(page.locator("#agentHost")).to_be_focused()
+    page.keyboard.press("Control+k")
+    query = page.locator("#searchQuery")
+    query.fill("agent details")
+    result = page.get_by_role("option")
+    expect(result).to_have_count(1)
+    expect(result).to_contain_text("Devices")
+    result.click()
+    expect(page.locator("#devicesPage")).to_be_visible()
+    page.locator("#back").click()
+    expect(draft).to_have_value("Keep this")
+    page.keyboard.press("Control+k")
+    query.fill("open settings")
+    query.press("Enter")
+    expect(page.locator("#devicesPage")).to_be_visible()
+    page.locator("#back").click()
+    draft.fill("/")
+    menu = page.get_by_role("listbox", name="Chat commands")
+    expect(menu.get_by_role("option", name="/skill:devices", exact=True)).to_be_visible()
+    menu.get_by_role("option", name="/devices", exact=True).click()
+    expect(page.locator("#devicesPage")).to_be_visible()
+    page.locator("#back").click()
+    expect(draft).to_have_value("")
+
+
 def test_browser_agent_details_and_switch(chat_page: Page):
     page = chat_page
     page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
-    details = page.get_by_role("button", name="Agent details")
+    details = page.get_by_role("button", name="Devices", exact=True)
     details.click()
     expect(page.locator("#machineName")).to_have_text("Office Mac")
     expect(page.locator("#machineStatus")).to_have_text("Connected")
-    page.keyboard.press("Escape")
+    page.locator("#back").click()
     expect(page.locator("#hostDetails")).to_be_hidden()
     details.click()
     page.get_by_role("button", name="Switch agent").click()
@@ -411,7 +450,7 @@ def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
         };
     })()""")
     page.reload()
-    expect(page.locator(".history summary").filter(has_text="Sessions")).to_be_visible()
+    expect(page.locator(".history summary").filter(has_text="Recent chats")).to_be_visible()
     expect(page.locator(".chat-actions #openSearch, #findInChat")).to_have_count(0)
     page.locator(".sidebar-toolbar #sidebarToggle + #openSearch").click()
     expect(page.locator("#searchQuery")).to_be_focused()
@@ -1686,7 +1725,7 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(10)
+    expect(menu.get_by_role("option")).to_have_count(11)
     expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
     expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
@@ -1825,7 +1864,7 @@ def test_sidebar_section_labels(chat_page: Page):
     page = chat_page
     labels = page.locator("#history summary, #settingsSidebar h2, #dashboardSidebar h2")
     expect(labels).to_have_text(
-        ["Sessions", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
+        ["Recent chats", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
     )
     expect(labels.locator("svg")).to_have_count(0)
     styles = labels.evaluate_all("""headings => headings.map(heading => {
@@ -3549,12 +3588,12 @@ def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
     expect(draft).to_have_value("")
     chat_page.keyboard.press("Escape")
 
-    chat_page.get_by_role("button", name="Agent details").focus()
+    chat_page.get_by_role("button", name="Devices", exact=True).focus()
     chat_page.keyboard.press("Space")
     expect(chat_page.locator("#hostDetails")).to_be_visible()
     chat_page.keyboard.press("x")
     expect(draft).to_have_value("")
-    chat_page.keyboard.press("Escape")
+    chat_page.locator("#back").click()
 
     chat_page.get_by_role("button", name="Open settings").click()
     chat_page.get_by_role("button", name="General", exact=True).click()

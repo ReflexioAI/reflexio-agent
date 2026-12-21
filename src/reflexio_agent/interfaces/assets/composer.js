@@ -708,7 +708,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     notice.hidden = true;
     sync();
   }
-  byId("chatModel").onclick = () => { byId("hostDetails").hidePopover(); void open(); };
+  byId("chatModel").onclick = () => { byId("accountMenu").hidePopover(); void open(); };
   if (byId("modelSettingsButton")) byId("modelSettingsButton").onclick = () => void open("default");
   byId("cancelModel").onclick = () => picker.close();
   save.onclick = () => apply();

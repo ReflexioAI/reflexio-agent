@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1291,6 +1291,7 @@ window.mountSettings = function ({ privateDesktop, api, models, canReviewCommand
     }
     el("#devicesNav").onclick = () => {
       showSettingsPage(devicesPage);
+      void refreshHost();
       void loadSharing().then(() => refreshDevices());
     };
     const vaultDialog = el("#vaultDialog"), vaultManage = el("#vaultManage"), vaultStatus = el("#vaultStatus");
@@ -1765,11 +1766,19 @@ window.mountSettings = function ({ privateDesktop, api, models, canReviewCommand
     };
     // Return focus to whichever control opened Settings.
     let settingsOpener = null;
-    if (local) {
-      const devices = el("#sidebarDevices");
-      devices.hidden = false;
-      devices.onclick = () => {
-        settingsOpener = devices;
+    const devices = el("#sidebarDevices"), headerDevices = el("#agentHost");
+    const details = el("#hostDetails");
+    details.removeAttribute("popover");
+    details.className = "settings-card";
+    el("#deviceListHint").parentElement.after(details);
+    devices.hidden = false;
+    headerDevices.removeAttribute("popovertarget");
+    headerDevices.title = localize("Devices");
+    headerDevices.setAttribute("aria-label", headerDevices.title);
+    headerDevices.replaceChildren(devices.firstElementChild.cloneNode(true));
+    for (const trigger of [devices, headerDevices]) {
+      trigger.onclick = () => {
+        settingsOpener = trigger;
         el("#devicesNav").click();
       };
     }
@@ -1989,11 +1998,11 @@ window.mountSettings = function ({ privateDesktop, api, models, canReviewCommand
         ...(el("#vaultNav").hidden ? [] : [
           settingsItem("notes", "Files", "Folder", ["notes", "documents", "gallery", "markdown", "obsidian"], "#vaultNav"),
         ]),
-        settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
+        settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer", "server", "host", "connection status", "agent details", localize("Agent details"), ...(local && features.computer_use ? [localize("Remote desktop")] : [])], "#devicesNav"),
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
-        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#connectionNav").click()},
+        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#sidebarSettings").click()},
       ],
     };
 };

@@ -37,3 +37,16 @@ a missing vault, denied access, stale responses, and drafts already in progress.
 Check the pointer and keyboard paths on wide screens and touch on narrow ones.
 Verify the resulting target, focus, cancel behavior and absence of unrequested
 writes or sends. Record observed results separately from proposed cases.
+
+## Navigation and chat commands
+
+| Intent | Decision | Paths to check |
+| --- | --- | --- |
+| Identify the server and inspect devices | Combine Agent details and Devices. One click shows both, previously two separate surfaces. | Sidebar, collapsed header, Settings, Search by former name and `/devices`. Keep the details popover when Settings is absent. |
+| Manage remote desktop on the Mac | Present `/devices` once. Accept `/remote` as an alias on supported hosts. | Search and slash completion, typed command and reply actions. Keep the standalone manager without Settings. |
+| Connect to remote desktop from a client | Retain `/remote` separately. | Inspecting Devices must never start control or grant access. |
+| Choose the chat model | Group the current model with the account. | Avatar and `/model` use the existing picker. Changing model and switching servers have different effects. |
+| Return to settings | Use the same last page and draft checks for Search and the gear. | Open Devices, go back, then search for Open settings. |
+| Find a past chat | Distinguish the Sessions tab, Recent chats disclosure and View all. | The tab returns to the active conversation. The disclosure toggles a subset. View all opens full history. |
+| Review learning | Keep `/extract` and `/tune` separate, as well as `/library` and `/candidates`. | New learning and refinement operate on different records. Installed components and pending proposals have different lifecycles. |
+| Work in the terminal | Keep list and target commands separate. | `/sessions` lists choices. `/resume ID` changes context. `/jobs` lists processes. `/stop-job ID` ends one. |
