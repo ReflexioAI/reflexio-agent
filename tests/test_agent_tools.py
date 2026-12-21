@@ -562,7 +562,7 @@ CAPABILITY_CONTRACTS = [
     ("paired_chrome", object(), "task tab in the host's signed-in Chrome profile"),
     ("host_prompt", approve, '"tool":"host_command"'),
     ("app_access", True, '"tool":"open_app"'),
-    ("vault_access", True, "selected in Settings → Notes"),
+    ("vault_access", True, "selected in Settings → Files"),
 ]
 
 

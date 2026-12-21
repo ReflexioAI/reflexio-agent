@@ -236,7 +236,10 @@ def knowledge(args, scope, index, embed):
     op = args["op"]
     query = args.get("query", "").strip()
     if op == "list":
-        return catalog(index, embed, scope, query)
+        result = catalog(index, embed, scope, query)
+        if query and embed is None and index.docs:
+            result["offer_search"] = True
+        return result
     if op == "suggest":
         path = args.get("path", "")
         text = index.docs[path]["text"] if path else args["content"]
@@ -274,7 +277,7 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
             return {"items": []}
         raise ValueError("Choose a notes folder first.")
     info = root.stat()
-    scope = workspace_files.identity(root, info)
+    scope = vault.folder_identity(root, info)
     if op not in {"list", "find"} and args.get("scope") != scope:
         raise ValueError("The notes folder changed. Reopen Notes.")
     if op in {"topic_save", "topic_dismiss", "topic_undo"}:
@@ -288,8 +291,8 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         if op in {"ask", "topic", "audit"}:
             return note_answers.generate(root, args, result, secret, check)
         assert isinstance(result, dict)
-        if op == "list" and workspace_files.enabled(scope):
-            return {**result, "files": True}
+        if op == "list":
+            return {**result, "folder": str(root), "files": workspace_files.enabled(scope)}
         return result
     path = args.get("path", "")
     if op == "document_preview":

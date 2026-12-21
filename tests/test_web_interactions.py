@@ -2653,7 +2653,8 @@ def test_styled_fragment_and_svg_preview_preserve_the_chat(chat_page, tmp_path, 
     expect(chat_page.locator(".preview-caption")).to_have_count(0)
 
 
-def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monkeypatch):
+@pytest.mark.parametrize("end", ["\n```", ""])
+def test_full_html_document_runs_inline_in_isolated_frame(chat_page, tmp_path, monkeypatch, end):
     from uuid import uuid4
 
     from reflexio_agent.core.sessions import Session
@@ -2669,16 +2670,14 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
         "</style></head><body><button>Calculate</button><output id='total'></output>"
         "<script>document.querySelector('button').onclick = () => {"
         "document.querySelector('output').textContent = (90 + 90 + 30) + ' min';"
-        "};</script></body></html>\n```",
+        "};</script></body></html>" + end,
     )
     chat_page.evaluate("(id) => localStorage.session = id", session.id)
     chat_page.reload()
     # Let Chromium resolve embedded color schemes instead of forcing light in every frame.
     chat_page.emulate_media(color_scheme="null")
     button = chat_page.get_by_role("button", name="Preview", exact=True)
-    expect(button).to_be_visible()
-    expect(chat_page.locator("iframe")).to_have_count(0)
-    button.click()
+    expect(chat_page.locator(".code-card iframe")).to_be_visible()
     expect(button).to_be_hidden()
     frame = chat_page.frame_locator(".code-card iframe")
     chat_page.evaluate("document.documentElement.dataset.theme = 'light'")
@@ -3165,7 +3164,7 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     expect(page.get_by_label("Playback voice")).to_be_visible()
     expect(page.locator("#preferences")).to_be_hidden()
     expect(providers).not_to_have_attribute("aria-current", "page")
-    notes = connections.get_by_role("button", name="Notes", exact=True)
+    notes = connections.get_by_role("button", name="Files", exact=True)
     notes.focus()
     notes.press("Enter")
     expect(notes).to_have_attribute("aria-current", "page")
@@ -3343,7 +3342,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
 
     def open_vault():
         chat_page.get_by_role("button", name="Open settings").click()
-        chat_page.get_by_role("button", name="Notes", exact=True).click()
+        chat_page.get_by_role("button", name="Files", exact=True).click()
 
     page = chat_page.locator("#vaultPage")
     dialog = chat_page.locator("#vaultDialog")
@@ -3362,7 +3361,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(page.get_by_role("button")).to_have_count(1)
     expect(field).to_be_hidden()
     choose.click()
-    expect(dialog).to_have_accessible_name("Set up notes folder")
+    expect(dialog).to_have_accessible_name("Choose folder")
     expect(field).to_be_focused()
     field.press("Control+k")
     expect(chat_page.locator("#chatSearch")).to_be_hidden()
@@ -3376,49 +3375,20 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(current).to_have_text(str(default))
     expect(manage).to_be_focused()
     assert default.is_dir()
-    topics = page.locator("#vaultTopics")
-    updates = page.locator("#vaultUpdate")
-    expect(topics).to_be_checked()
-    expect(updates).not_to_be_checked()
-    expect(page.locator("#vaultCapture")).to_be_hidden()
-    topics.uncheck()
-    expect(topics).to_be_enabled()
-    delayed = []
-    chat_page.route("**/vault", lambda route: delayed.append(route), times=1)
-    with chat_page.expect_request("**/vault"):
-        topics.check()
-    with chat_page.expect_response("**/vault"):
-        updates.check()
-    delayed[0].fulfill(json={"topics": True, "auto_update": False})
-    expect(topics).to_be_enabled()
-    expect(updates).to_be_checked()
-    updates.uncheck()
-    topics.uncheck()
-    auto_capture = page.get_by_role("switch", name="Save notes for useful attachments")
-    expect(auto_capture).not_to_be_checked()
-    expect(page.locator("#vaultCaptureStatus")).to_have_css("display", "block")
-    chat_page.emulate_media(forced_colors="active")
-    expect(auto_capture).to_have_css("appearance", "auto")
-    chat_page.emulate_media(forced_colors="null")
-    expect(auto_capture).to_have_css("appearance", "none")
+    mode = page.locator("#noteMode")
+    expect(mode).to_have_value("suggest")
+    expect(page.get_by_role("switch")).to_have_count(0)
+    expect(page.locator("#vaultAccess")).to_have_text("Notes, documents and media")
     chat_page.route(
         "**/vault", lambda route: route.fulfill(status=503, json={"error": "Offline"}), times=1
     )
-    auto_capture.click()
-    expect(auto_capture).not_to_be_checked()
-    expect(page.locator("#vaultCaptureStatus")).to_have_text("Offline")
-    with chat_page.expect_response(
-        lambda response: response.url.endswith("/vault") and response.ok
-    ):
-        auto_capture.check()
-    expect(auto_capture).to_be_checked()
-    auto_update = page.get_by_role("switch", name="Keep session notes up to date")
-    expect(auto_update).not_to_be_checked()
-    with chat_page.expect_response(
-        lambda response: response.url.endswith("/vault") and response.ok
-    ):
-        auto_update.check()
-    expect(auto_update).to_be_checked()
+    mode.select_option("manual")
+    expect(page.locator("#noteModeStatus")).to_have_text("Offline")
+    expect(mode).to_have_value("suggest")
+    for value in ["manual", "follow", "capture"]:
+        mode.select_option(value)
+        expect(mode).to_be_enabled()
+        expect(mode).to_have_value(value)
 
     chat_page.add_init_script("""window.reflexioNotes = {
       chooseFolder: async () => {
@@ -3429,12 +3399,11 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.goto(chat_page.url.split("?", 1)[0] + "?client=desktop")
     open_vault()
     expect(current).to_have_text(str(default))
-    expect(auto_capture).to_be_checked()
-    expect(auto_update).to_be_checked()
+    expect(mode).to_have_value("capture")
     expect(page.get_by_role("button")).to_have_count(1)
     expect(field).to_be_hidden()
     manage.click()
-    expect(dialog).to_have_accessible_name("Manage notes folder")
+    expect(dialog).to_have_accessible_name("Manage folder")
     expect(browse).to_be_focused()
     expect(field).to_be_hidden()
     dialog.get_by_text("Folder options", exact=True).click()
@@ -3460,8 +3429,8 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.reload()
     open_vault()
     expect(current).to_have_text(str(existing.resolve()))
-    expect(auto_capture).not_to_be_checked()
-    expect(auto_update).not_to_be_checked()
+    expect(mode).to_have_value("manual")
+    expect(page.locator("#vaultAccess")).to_have_text("Notes, documents and media")
 
     manage.click()
     dialog.get_by_text("Enter path manually", exact=True).click()
@@ -3487,12 +3456,12 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
 def test_notes_dialog_can_close_while_saving(chat_page):
     page = chat_page
     page.get_by_role("button", name="Open settings").click()
-    notes = page.get_by_role("button", name="Notes", exact=True)
+    notes = page.get_by_role("button", name="Files", exact=True)
     notes.click()
     page.get_by_role("button", name="Choose folder", exact=True).click()
     requests = []
     page.route("**/vault", lambda route: requests.append(route), times=1)
-    dialog = page.get_by_role("dialog", name="Set up notes folder")
+    dialog = page.get_by_role("dialog", name="Choose folder")
     dialog.get_by_role("button", name="Use default folder").click()
     expect(dialog.get_by_text("Updating notes folder…")).to_be_visible()
     dialog.get_by_role("button", name="Close", exact=True).click()
@@ -5076,6 +5045,7 @@ def test_context_diagnostics_switch(chat_page: Page):
     page.locator("#sidebarSettings").click()
     general = page.locator("#generalNav")
     general.click()
+    page.locator("#diagnosticsRow summary").click()
     toggle = page.get_by_role("switch", name="Context diagnostics")
     expect(toggle).to_be_enabled()
     expect(toggle).not_to_be_checked()

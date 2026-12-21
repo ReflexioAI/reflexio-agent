@@ -13,7 +13,9 @@ on the original host.
 ### Desktop notifications
 
 Keep the desktop client running and connected. Test alerts under **Settings →
-Notifications**. On Mac, allow Reflexio Agent in System Settings. Linux uses
+Notifications**. Expand **What you receive** to choose alerts and **Previews
+and interruptions** to change what appears while you chat or on the lock
+screen. On Mac, allow Reflexio Agent in System Settings. Linux uses
 the desktop notification service. Enabling previews can expose content on
 the lock screen.
 
@@ -114,7 +116,7 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
-| Host | Also manage devices, AI credentials, the Notes folder, automation and server permissions. |
+| Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
 
 ### Control Mac apps from a trusted device
 
@@ -210,7 +212,7 @@ conversation and screen sharing, see [Mac Companion](#mac-companion).
 ## Search
 
 Use Cmd/Ctrl+K to search across the app and Cmd/Ctrl+F to find text in a chat.
-Search starts in the current section on Settings, Tasks or Notes.
+Search starts in the current section on Settings, Tasks or Files.
 
 **Automatic recall** can send matching passages from earlier user messages
 to the current provider. This can include other active chats originally
@@ -249,12 +251,15 @@ Choose **Settings → Voice** to change playback on this device. **Device voice*
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 
-Static HTML and SVG illustrations open inline in completed replies. Choose **Back to code** to inspect or copy the source. If a document needs JavaScript, select **Preview** to run it in an isolated frame.
+Interactive pages, static HTML and SVG illustrations appear directly in chat
+when the reply finishes. Interactive pages run in an isolated frame and
+resize as you use them. Longer pages scroll with the conversation. Choose
+**Back to code** to inspect or copy the source and **Preview** to run it again.
 
 ### Keep a personal interface
 
 Try “Make an interactive study planner. Remember my preferred session length
-and let me choose when to load my tasks.” Try the controls in **Preview**.
+and let me choose when to load my tasks.” Try the controls in the reply.
 On the host, choose **Keep** and give the page a name such as `study-plan`.
 Find it in the sidebar, search for its name or type `/interface open study-plan`.
 The server keeps the page across restarts. A page can remember up to 8 KB of
@@ -445,7 +450,7 @@ summary to iCloud Drive. Mac Shortcuts can read that file. Updating the file
 does not change Health records. [HealthKit on macOS](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable())
 does not provide record access. Reflexio has no direct [FinanceKit](https://developer.apple.com/documentation/financekit)
 integration. Keep financial updates to personal records such as budgets.
-For local-only summaries, use **Settings → Notes** and ask to create or
+For local-only summaries, use **Settings → Files** and ask to create or
 correct a dated Markdown note instead.
 
 The selected AI provider receives the result. Reflexio records only status

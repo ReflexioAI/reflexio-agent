@@ -18,7 +18,7 @@ LOCK = threading.Lock()
 
 
 @lru_cache(maxsize=1)
-def encoder():
+def encoder(*, local_only=False):
     from huggingface_hub import hf_hub_download
     from safetensors.numpy import load_file
     from tokenizers import Tokenizer
@@ -29,6 +29,7 @@ def encoder():
             name,
             revision="bf8b056651a2c21b8d2565580b8569da283cab23",
             token=False,
+            local_files_only=local_only,
         )
 
     tokenizer = Tokenizer.from_file(fetch("tokenizer.json"))
@@ -200,16 +201,30 @@ def cached(root, semantic):
     return Index()
 
 
+@lru_cache(maxsize=2)
+def available_encoder(download):
+    # A missing or unreadable optional model must never block the library.
+    try:
+        return encoder() if download else encoder(local_only=True)
+    except Exception:
+        return None
+
+
+def install(scope):
+    if not scope or vault.folder_scope(vault.selected()) != scope:
+        raise ValueError("The notes folder changed. Reopen Files.")
+    try:
+        encoder()
+    except Exception as exc:
+        raise ValueError("Download failed. You can still search by keyword.") from exc
+    available_encoder.cache_clear()
+    vault.set_automation("semantic", True, scope=scope)
+
+
 def inspect_notes(root, callback):
-    semantic = vault.automation_enabled("semantic", root)
-    embed = None
-    if semantic:
-        try:
-            embed = encoder()
-        except Exception as exc:
-            raise ValueError(
-                "Local search model unavailable. Disable semantic search or retry."
-            ) from exc
+    preference = vault.read_config().get("notes_semantic")
+    embed = None if preference is False else available_encoder(preference is True)
+    semantic = embed is not None
     with LOCK:
         index = cached(root, semantic)
         index.sync(root, embed)

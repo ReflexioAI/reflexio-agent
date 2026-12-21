@@ -746,13 +746,10 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .code-card pre, .code-preview-body pre { margin: 0; tab-size: 4; line-height: 1.55; }
 .code-card pre { background: var(--surface-card); max-height: min(60dvh, 36rem); overflow: auto; border-top: 1px solid var(--divider); border-radius: 0; }
 .markdown pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
-.code-card:not(.previewing, .awaiting-preview) :is([data-code="download"], [data-code="back"]),
-.code-card.awaiting-preview :is(pre, [data-code="wrap"], [data-code="copy"]),
+.code-card:not(.previewing) :is([data-code="download"], [data-code="back"]),
 .code-card.previewing > pre,
 .code-card.previewing :is([data-code="wrap"], [data-code="copy"], [data-code="preview"]) { display: none; }
 .code-card > small:only-child { display: block; padding: 12px 16px; color: var(--subtle); }
-.code-card:not(.previewing):has(.interactive) [data-code="preview"] { display: flex; gap: 6px; width: auto; padding-inline: 10px; }
-.code-card.awaiting-preview [data-code="preview"] { color: var(--on-primary); background: var(--primary); }
 .code-preview-body { padding: 16px; border-top: 1px solid var(--divider); max-height: 62dvh; overflow: auto; }
 /* Everforest accents, deepened in light mode for the Reflexio card surface. */
 :is(.code-card > pre, pre.tool-source) > code :is(.k,.kc,.kd,.kn,.kp,.kr,.ow,.nt) { color: light-dark(#a6403b, #e67e80); font-weight: 600; }
@@ -764,7 +761,11 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 
 .preview-caption { padding: 12px; overflow-wrap: anywhere; max-height: 8rem; overflow: auto; }
 .code-preview-body:has(> iframe) { padding: 0; max-height: none; }
-.code-preview-body > iframe { display: block; width: 100%; height: min(60dvh, 36rem); border: 0; }
+article > section:has(.code-card.previewing > .interactive) { --layout-width: var(--overview-width); }
+.code-card:has(> .interactive) > .code-preview-body { border-top: none; }
+.code-card:has(> .interactive) > .code-preview-body + .code-toolbar { border-top: 1px solid var(--divider); }
+.code-preview-body > iframe { display: block; width: 100%; border: 0; }
+.code-preview-body > iframe[sandbox="allow-scripts"] { height: min(70dvh, 42rem); }
 .code-preview-body > iframe[sandbox=""] { height: auto; aspect-ratio: 1; max-height: min(48dvh, 28rem); }
 
 .reply-actions { display: flex; align-items: center; gap: 2px; margin-top: .45rem; color: var(--subtle); }

@@ -1,16 +1,21 @@
 <main id="notesPage" class="settings-page" aria-labelledby="notesTitle" hidden>
   <section class="settings-content">
     <header class="notes-row" id="fileHeading">
-      <h1 id="notesTitle" tabindex="-1">Notes</h1>
-      <div id="fileViews" role="group" aria-label="View" hidden>
-        <button data-files="notes">Notes</button>
+      <h1 id="notesTitle" tabindex="-1">Files</h1>
+      <div id="fileViews" role="group" aria-label="View">
+        <button data-files="notes" aria-pressed="true">Notes</button>
         <button data-files="gallery">Gallery</button>
         <button data-files="documents">Documents</button>
         <button data-files="all">All files</button>
       </div>
     </header>
     <section id="fileShelf" hidden>
-      <div class="notes-row">
+      <div id="fileAccess" class="settings-card" hidden>
+        <p id="fileAccessHint"></p>
+        <p id="fileAccessPath" class="settings-hint"></p>
+        <button id="allowFiles" class="primary" hidden>Allow file access</button>
+      </div>
+      <div id="fileTools" class="notes-row" hidden>
         <button id="fileAdd">Add file</button>
         <input id="fileInput" type="file" hidden>
         <input id="fileQuery" type="search" aria-label="Search files" placeholder="Search files">
@@ -45,6 +50,10 @@
       <input hidden id="findNotes" type="search" aria-label="Search notes" placeholder="Search notes">
       <div id="noteCollections" class="notes-row" hidden><button>Inbox</button><button>Topics</button><button>Archive</button></div>
       <div class="notes-row"><button id="reviewNotes" hidden>Review</button><button id="askNotes" hidden>Ask Notes</button></div>
+      <div id="relatedSearch" hidden>
+        <button id="installSearch">Find similar words</button>
+        <small>Downloads a 30 MB English search model to this computer.</small>
+      </div>
       <div id="notesStatus" role="status"></div>
       <div id="noteList"></div>
       <div id="noteActions" popover>

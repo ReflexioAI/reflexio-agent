@@ -155,7 +155,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
         )
     if vault_access:
         tools += (
-            "\n\nThe vault tool accesses the Markdown notes folder selected in Settings → Notes. "
+            "\n\nThe vault tool accesses the Markdown notes folder selected in Settings → Files. "
             'Read a note with {"tool":"vault","args":{"op":"read","path":"name.md"}}. '
             'In the python tool use call("vault", op="list", path="")["entries"] for name/type '
             'pairs (note or folder) or call("vault", op="read", path="...")["content"]. '
