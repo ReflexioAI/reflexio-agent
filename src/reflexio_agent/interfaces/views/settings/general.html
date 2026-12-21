@@ -67,7 +67,10 @@
           </div>
           <input id="automaticUpdates" class="settings-switch" type="checkbox" role="switch" aria-describedby="updatesHint updatesStatus" disabled>
         </div>
-        <div id="diagnosticsRow" class="settings-row" hidden>
+      </section>
+      <details id="diagnosticsRow" class="settings-card" hidden>
+        <summary>Developer options</summary>
+        <div class="settings-row">
           <div>
             <label for="contextDiagnostics">Context diagnostics</label>
             <p id="diagnosticsHint" class="settings-hint">Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.</p>
@@ -75,7 +78,7 @@
           </div>
           <input id="contextDiagnostics" class="settings-switch" type="checkbox" role="switch" aria-describedby="diagnosticsHint diagnosticsStatus" disabled>
         </div>
-      </section>
+      </details>
     </div>
   </main>
   <main id="profilePage" class="settings-page settings-pane" aria-labelledby="profileNav" hidden>

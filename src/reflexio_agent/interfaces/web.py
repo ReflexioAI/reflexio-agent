@@ -80,6 +80,7 @@ from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
     gmail,
     live_window,
+    note_search,
     notifications,
     personal,
     task_assist,
@@ -168,7 +169,15 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/calendars": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
-    "/vault": {"action": str, "scope?": str, "path?": str, "exact_path?": bool, "enabled?": bool},
+    "/vault": {
+        "action": str,
+        "mode?": str,
+        "include_files?": bool,
+        "scope?": str,
+        "path?": str,
+        "exact_path?": bool,
+        "enabled?": bool,
+    },
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
     "/settings": {
@@ -1096,14 +1105,20 @@ def serve(
                     folder = workspace_files.configure(
                         args.get("scope"), args.get("enabled") is True
                     )
+                elif args["action"] == "search_model":
+                    note_search.install(args.get("scope"))
+                    folder = vault.selected()
+                elif args["action"] == "note_mode":
+                    folder = vault.set_note_mode(args.get("scope"), args.get("mode"))
                 elif args["action"] in {"auto_capture", "auto_update", "semantic", "topics"}:
-                    vault.set_automation(args["action"], args["enabled"])
+                    vault.set_automation(args["action"], args["enabled"], scope=args.get("scope"))
                     folder = vault.selected()
                 else:
                     folder = vault.configure(
                         args["action"],
                         args.get("path", ""),
                         exact_path=args.get("exact_path", False),
+                        include_files=args.get("include_files", False),
                     )
             except (ValueError, OSError) as exc:
                 message = (
@@ -1115,7 +1130,7 @@ def serve(
             return self.reply_vault(folder)
 
         def reply_vault(self, folder):
-            scope = workspace_files.grant(folder)
+            scope = vault.folder_scope(folder)
             return self.reply(
                 200,
                 {
@@ -1123,6 +1138,7 @@ def serve(
                     "is_default": folder == home() / "notes",
                     "scope": scope,
                     "files": workspace_files.enabled(scope),
+                    "mode": vault.note_mode(folder),
                     "auto_capture": vault.auto_capture(folder),
                     "topics": vault.automation_enabled("topics", folder),
                     "semantic": vault.automation_enabled("semantic", folder),
@@ -1509,7 +1525,7 @@ def serve(
                 personal_access=access.administer and personal_host,
                 workspace_interfaces=access.workspace,
                 file_access=access.workspace
-                and workspace_files.enabled(workspace_files.grant(vault.selected())),
+                and workspace_files.enabled(vault.folder_scope(vault.selected())),
                 interface_commands=access.administer,
                 manage_tools=access.administer,
                 notifications=access.administer and alert_host,
@@ -2015,7 +2031,7 @@ def serve(
                     bearer="" if self.local() else self.bearer(),
                 )
                 if self.access().workspace:
-                    scope = workspace_files.grant(vault.selected())
+                    scope = vault.folder_scope(vault.selected())
                     if workspace_files.enabled(scope):
                         state["file_scope"] = scope
                 if self.remote:
@@ -2146,6 +2162,8 @@ def serve(
                             {
                                 "error": str(exc)
                                 if isinstance(exc, ValueError)
+                                else "Could not open or save that notes folder."
+                                if args["op"] == "list"
                                 else "Could not open or save this note. Check the path and folder."
                             },
                         )

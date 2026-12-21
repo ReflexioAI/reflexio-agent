@@ -312,7 +312,7 @@
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
-      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="apps" hidden>Apps</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Files</button><button data-scope="apps" hidden>Apps</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
     <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
@@ -964,7 +964,7 @@
     function syncWorkspace() {
       const utility = el("#settingsSidebar:not([hidden]), #dashboardSidebar:not([hidden])");
       if (utility) {
-        const label = {"openTasks": "Back to Tasks", "openNotes": "Back to Notes"};
+        const label = {"openTasks": "Back to Tasks", "openNotes": "Back to Files"};
         const section = utility.id === "settingsSidebar" ? "Settings" : "Dashboard";
         const destination = localize(label[lastWorkspace.id] || "Back to chat");
         utility.querySelector("button").setAttribute("aria-label", localize(section) + " · " + destination);
@@ -2781,12 +2781,6 @@
         if (fileScope && searchDialog.open) searchDialog.close();
       }
       fileScope = next;
-      const control = el("[data-scope=notes]");
-      control.textContent = localize(fileScope ? "Files" : "Notes");
-      control.dataset.files = fileScope ? "true" : "";
-    });
-    document.addEventListener("interface-language-change", () => {
-      if (fileScope) el("[data-scope=notes]").textContent = localize("Files");
     });
     async function openWorkspaceFile(file, scope) {
       clearPreview();
@@ -3496,7 +3490,7 @@
         }));
       }
     }
-    const notesView = window.mountNotes?.({ openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
+    const notesView = window.mountNotes?.({ local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
     const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;

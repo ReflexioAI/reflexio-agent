@@ -162,3 +162,9 @@
   #fileShelf select { flex:1; max-width:45%; }
   #fileQuery { flex-basis:calc(100% - 110px); }
 }
+
+#fileAccessPath { overflow-wrap:anywhere; }
+#fileAccess :is(p,button) { margin:0; }
+#fileAccess:not([hidden]), #relatedSearch:not([hidden]) { display:grid; justify-items:start; gap:10px; }
+#relatedSearch { padding:10px; color:var(--subtle); }
+#relatedSearch button { min-height:44px; font-size:.9rem; }

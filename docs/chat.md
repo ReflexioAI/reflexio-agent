@@ -13,7 +13,9 @@ on the original host.
 ### Desktop notifications
 
 Keep the desktop client running and connected. Test alerts under **Settings →
-Notifications**. On Mac, allow Reflexio Agent in System Settings. Linux uses
+Notifications**. Expand **What you receive** to choose alerts and **Previews
+and interruptions** to change what appears while you chat or on the lock
+screen. On Mac, allow Reflexio Agent in System Settings. Linux uses
 the desktop notification service. Enabling previews can expose content on
 the lock screen.
 
@@ -114,7 +116,7 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
-| Host | Also manage devices, AI credentials, the Notes folder, automation and server permissions. |
+| Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
 
 ### Control Mac apps from a trusted device
 
@@ -210,7 +212,7 @@ conversation and screen sharing, see [Mac Companion](#mac-companion).
 ## Search
 
 Use Cmd/Ctrl+K to search across the app and Cmd/Ctrl+F to find text in a chat.
-Search starts in the current section on Settings, Tasks or Notes.
+Search starts in the current section on Settings, Tasks or Files.
 
 **Automatic recall** can send matching passages from earlier user messages
 to the current provider. This can include other active chats originally
@@ -444,7 +446,7 @@ summary to iCloud Drive. Mac Shortcuts can read that file. Updating the file
 does not change Health records. [HealthKit on macOS](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable())
 does not provide record access. Reflexio has no direct [FinanceKit](https://developer.apple.com/documentation/financekit)
 integration. Keep financial updates to personal records such as budgets.
-For local-only summaries, use **Settings → Notes** and ask to create or
+For local-only summaries, use **Settings → Files** and ask to create or
 correct a dated Markdown note instead.
 
 The selected AI provider receives the result. Reflexio records only status

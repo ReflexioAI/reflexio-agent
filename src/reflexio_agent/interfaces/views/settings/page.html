@@ -50,8 +50,8 @@
           </div>
           <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
         </section>
-        <section id="alertTypes" class="settings-card settings-group">
-          <h2 class="settings-group-heading">What you receive</h2>
+        <details id="alertTypes" class="settings-card settings-group">
+          <summary>What you receive <span id="alertCount" class="settings-hint"></span></summary>
           <div class="settings-row">
             <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks.</p></div>
             <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
@@ -68,7 +68,7 @@
             <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint" id="alert-reminders-hint">Scheduled reminders and changes to watched pull requests.</p></div>
             <input id="alert-reminders" aria-describedby="alert-reminders-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
-        </section>
+        </details>
         <section id="alertSchedule" class="settings-card settings-group">
           <h2 class="settings-group-heading">Quiet hours</h2>
           <div class="settings-row">
@@ -90,14 +90,17 @@
             <div><label for="alert-sound">Play sound</label></div>
             <input id="alert-sound" class="settings-switch" type="checkbox" role="switch">
           </div>
-          <div class="settings-row">
-            <div><label for="alert-previews">Show message previews</label><p class="settings-hint" id="alert-previews-hint">Task results and reminders may appear on your lock screen.</p></div>
-            <input id="alert-previews" aria-describedby="alert-previews-hint" class="settings-switch" type="checkbox" role="switch">
-          </div>
-          <div class="settings-row">
-            <div><label for="alert-active">Notify while viewing the conversation</label></div>
-            <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
-          </div>
+          <details class="settings-disclosure">
+            <summary>Previews and interruptions</summary>
+            <div class="settings-row">
+              <div><label for="alert-previews">Show message previews</label><p class="settings-hint" id="alert-previews-hint">Task results and reminders may appear on your lock screen.</p></div>
+              <input id="alert-previews" aria-describedby="alert-previews-hint" class="settings-switch" type="checkbox" role="switch">
+            </div>
+            <div class="settings-row">
+              <div><label for="alert-active">Notify while viewing the conversation</label></div>
+              <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
+            </div>
+          </details>
         </section>
         <section class="settings-card settings-group">
           <div class="settings-group-heading">
@@ -112,65 +115,39 @@
   <main id="vaultPage" class="settings-page settings-pane" aria-labelledby="vaultNav" hidden>
     <section class="settings-content">
       <header class="page-intro">
-        <h1>Notes</h1>
-        <p>Choose where Reflexio reads and writes your Markdown notes.</p>
+        <h1>Files</h1>
+        <p>Choose where to keep your notes, documents and media.</p>
       </header>
       <section class="settings-card settings-group" aria-labelledby="vaultFolderHeading">
         <div class="settings-row settings-action-row">
           <div>
-            <h2 id="vaultFolderHeading">Notes folder</h2>
+            <h2 id="vaultFolderHeading">Folder</h2>
             <p id="vaultCurrent" class="settings-hint vault-path" hidden></p>
             <p id="vaultEmpty" class="settings-hint" hidden>No folder connected</p>
-            <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
+            <p id="vaultAccess" class="settings-hint" hidden></p>
             <p id="vaultStatus" class="settings-status" role="status"></p>
           </div>
           <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
         </div>
       </section>
-      <section id="vaultAutomation" class="settings-card settings-group" aria-labelledby="vaultAutomationHeading" hidden>
-        <div class="settings-group-heading"><h2 id="vaultAutomationHeading">Files and automation</h2></div>
-        <div class="settings-row">
+      <section id="vaultAutomation" class="settings-card settings-group settings-choices" hidden>
+        <div class="settings-choice">
           <div>
-            <label for="vaultFiles">Show documents and media in Files</label>
-            <p id="vaultFilesHint" class="settings-hint">People with full workspace access can search, preview, download and add supported files in this folder and its subfolders. Turn off to return to Markdown only. Existing files stay in place.</p>
-            <p id="vaultFilesStatus" class="settings-status" role="status"></p>
+            <label for="noteMode">Notes from chats</label>
+            <p id="noteModeHint" class="settings-hint"></p>
+            <p id="noteModeStatus" class="settings-status" role="status"></p>
           </div>
-          <input id="vaultFiles" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultFilesHint">
-        </div>
-        <div class="settings-row">
-          <div>
-            <label for="vaultSemantic">Semantic search</label>
-            <p id="vaultSemanticHint" class="settings-hint">Local English search downloads a 30 MB model on first use.</p>
-            <p id="vaultSemanticStatus" class="settings-status" role="status"></p>
-          </div>
-          <input id="vaultSemantic" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultSemanticHint">
-        </div>
-        <div class="settings-row">
-          <div>
-            <label for="vaultTopics">Automatic note suggestions</label>
-            <p id="vaultTopicsHint" class="settings-hint">Your AI provider reviews recent chats, attachments, related note excerpts and feedback. You choose which suggestions to save.</p>
-            <p id="vaultTopicsStatus" class="settings-status" role="status"></p>
-          </div>
-          <input id="vaultTopics" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultTopicsHint">
-        </div>
-        <div class="settings-row">
-          <div>
-            <label for="vaultCapture">Save notes for useful attachments</label>
-            <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.</p>
-            <p id="vaultCaptureStatus" class="settings-status" role="status"></p>
-          </div>
-          <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
-        </div>
-        <div class="settings-row">
-          <div>
-            <label for="vaultUpdate">Keep session notes up to date</label>
-            <p id="vaultUpdateHint" class="settings-hint">With automatic suggestions, only clear follow-ups to accepted notes in this chat can be appended automatically. Otherwise, your provider reviews linked session notes for updates.</p>
-            <p id="vaultUpdateStatus" class="settings-status" role="status"></p>
-          </div>
-          <input id="vaultUpdate" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultUpdateHint">
+          <select id="noteMode" aria-describedby="noteModeHint noteModeStatus">
+            <option value="manual">Only when I ask</option>
+            <option value="suggest">Suggest notes</option>
+            <option value="follow">Suggest and keep updated</option>
+            <option value="capture">Save and update attachment notes</option>
+            <option value="attachments" hidden>Save attachment notes</option>
+            <option value="sessions" hidden>Update linked notes</option>
+          </select>
         </div>
       </section>
-      <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
+      <p class="settings-hint">Your AI provider may receive notes Reflexio reads in chat.</p>
     </section>
   </main>
   <main id="taskSettingsPage" class="settings-page settings-pane" aria-labelledby="tasksNav" hidden>
@@ -203,16 +180,17 @@
         </details>
         <p role="status" class="settings-hint" id="calendarStatus"></p>
       </section>
-      <section class="settings-card">
+      <details class="settings-card" id="taskSharing">
+        <summary>Access for paired devices</summary>
         <div class="settings-row">
           <div>
-            <label for="shareTasks">Allow paired devices to access tasks</label>
+            <label for="shareTasks">Include devices without full workspace access</label>
             <p class="settings-hint" id="shareTasksHint">Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.</p>
           </div>
           <input id="shareTasks" type="checkbox" role="switch" class="settings-switch" aria-describedby="shareTasksHint" disabled>
         </div>
         <p id="shareTasksStatus" class="settings-status" role="status"></p>
-      </section>
+      </details>
       <section class="settings-card">
         <h2>Task files</h2>
         <p id="taskFolder" class="settings-hint" role="status"></p>

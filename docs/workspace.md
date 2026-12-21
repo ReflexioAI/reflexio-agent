@@ -1,12 +1,12 @@
 # Tasks, notes and optional pages
 
-[Tasks](#tasks) · [Notes](#notes) · [Remove or restore pages](#optional-pages)
+[Tasks](#tasks) · [Files](#files) · [Notes](#notes) · [Remove or restore pages](#optional-pages)
 
 The host owns the files. Pairing shares conversations. Grant
 [full workspace access](chat.md#workspace-access) only to devices you trust
 to change files and delegate work.
 
-Switch between **Sessions**, **Tasks** and **Notes** (or [Files](#files)) in the sidebar.
+Switch between **Sessions**, **Tasks** and [Files](#files) in the sidebar.
 Open Settings or Dashboard from the footer. Use the arrow beside the
 section name to return to your previous workspace.
 
@@ -68,7 +68,7 @@ can defer checks until another task finishes. A verified match stops polling.
 
 ### Share or import tasks
 
-**Settings → Tasks → Allow paired devices to access tasks** lets every paired
+**Settings → Tasks → Access for paired devices → Include devices without full workspace access** lets every paired
 client view the list and create, edit, complete or reopen personal tasks.
 Full workspace grants also permit deletion, archiving and delegation. Revoke
 those grants separately under **Settings → Devices**.
@@ -81,7 +81,7 @@ chat links live in [private profile state](configuration.md#profile-storage).
 
 ## Notes
 
-Reflexio uses `notes/` in your profile by default. In **Settings → Notes**
+Reflexio uses `notes/` in your profile by default. In **Settings → Files**
 you can manage the folder or choose an existing Markdown folder.
 Obsidian can open the same folder as a vault. Disconnecting leaves files intact.
 
@@ -99,8 +99,9 @@ or archiving a project. Use **Undo** immediately to reverse a change.
 
 ### Search and verify answers
 
-**Search notes** matches phrases and headings. Optional **Semantic search**
-downloads an English model once and ranks results locally. **Suggest related
+**Search notes** matches phrases and headings. Reflexio uses the local English
+search model when available. Choose **Find similar words** during a search on
+the host to download it (30 MB). Keyword search works offline. **Suggest related
 notes in chat** sends up to 500 characters of the unsent draft to the host
 for local search. Choose **Include** to share an excerpt in the draft.
 
@@ -111,11 +112,15 @@ withholds the draft. Open numbered citations to confirm names, dates and
 attribution before relying on an answer. Saving a topic again appends a dated
 update in `Topics/`.
 
-Under **Settings → Notes**, automatic capture lets the provider review useful
-attachments after completed turns. Automatic updates also send the linked note
-and new turns. Updates append to preserve edits. Kimi Code skips both.
-
 ### Automatic note suggestions
+
+Choose **Settings → Files → Notes from chats** on the host. **Suggest notes**
+lets you review each save. **Suggest and keep updated** also allows follow-ups
+to notes you accept. **Save and update attachment notes** lets your provider
+review recent attachments, save useful ones as notes and update linked notes
+from later turns. Kimi Code skips attachment capture and session updates.
+**Only when I ask** stops background review. Existing choices, including
+attachment-only and update-only modes, remain in effect until changed.
 
 The server creates a private `notes/` folder for new profiles. Suggestions are
 on by default. Every five minutes Reflexio reviews eligible turns completed in
@@ -124,26 +129,22 @@ access and suggestions enabled for the same folder and provider qualify.
 Demo chats and earlier unmarked messages stay out of this review. It can send up to eight turns, two
 attachments, excerpts from six candidate notes, recent dismissed titles and
 category counts to your AI provider. Provider usage may incur charges.
-Turn off **Settings → Notes → Automatic note suggestions** to stop these
-reviews. Your choice survives restarts and folder changes.
 
-Existing attachment capture or session update preferences keep their previous
-behavior. Enabling suggestions replaces attachment-only capture. Disconnected
-folders stay disconnected. Older profiles without a connected folder require
-choosing one because previous versions cleared all preferences on disconnect. If an unconnected `notes/` folder already exists,
-choose it explicitly before using it.
+Disconnecting a folder stops review. Choosing a different folder resets
+automatic saves and updates. Older profiles without a connected folder and
+pre-existing `notes/` folders require an explicit folder choice.
 
 Choose **Review note** below the message box. Check the destination and
 files, edit the proposal, then create, append or dismiss. Each chat holds
 one pending proposal at a time. Related chats can contribute to the same
 document. Review, dismissal and Undo stay available in chat if you remove
-the optional Notes page. Proposals, history and saved documents survive
+the optional Files page. Proposals, history and saved documents survive
 removal. Restore the page with `/interface restore notes` to reopen the editor.
 New documents live in `Topics/`. The reviewer skips one-time
 questions when it finds no future value. Use **Save to Notes** to keep
 a reply yourself.
 
-With **Keep session notes up to date** on, the reviewer may append clear,
+With **Suggest and keep updated**, the reviewer may append clear,
 non-sensitive additions to an unchanged topic already accepted in this
 chat. Cross-chat matches, files and changed notes require review.
 **Note history** lists recent changes for this chat. Undo requires the
@@ -160,11 +161,16 @@ other notes may use them. Back up the whole folder.
 
 ## Files
 
-**Settings → Notes → Show documents and media in Files** expands access to
-the connected folder and its subfolders. Enable it on the host only if every
-device with full workspace access may read and add files there. Changing or
-disconnecting folders clears the grant. Turning it off leaves files in place.
-Session attachments stay separate until you save a copy.
+Open **Files** on desktop, web or iPhone. On a new installation, all views
+use the same private folder immediately. A folder you choose in **Settings →
+Files** replaces it. Devices with full workspace access can search, preview,
+download and add supported files throughout the selected folder and subfolders.
+
+A folder previously shared for Markdown alone keeps that limit. On the host,
+open **Gallery**, **Documents** or **All files**, verify the folder and choose
+**Allow file access**. To return to Markdown only, use **Settings → Files →
+Manage folder → Folder options → Limit access to notes**. Existing files stay
+in place. Session attachments stay separate until you save a copy.
 
 | View | What you can do |
 | --- | --- |
