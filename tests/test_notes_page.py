@@ -475,11 +475,15 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     p.mouse.down()
     p.mouse.move(box["x"] + 350, box["y"] + 10)
     assert frame.evaluate("el => el.scrollLeft") > start
-    assert q("#noteReader tbody tr").first.locator("td").last.evaluate("""cell => {
+    assert (
+        q("#noteReader tbody tr")
+        .first.locator("td")
+        .last.evaluate("""cell => {
         const range = document.createRange();
         range.selectNodeContents(cell);
         return range.getClientRects().length === 1 && cell.scrollWidth <= cell.clientWidth;
     }""")
+    )
     p.mouse.move(box["x"] + 9, box["y"] + 10)
     p.mouse.up()
     assert frame.evaluate("el => el.scrollLeft") == start
