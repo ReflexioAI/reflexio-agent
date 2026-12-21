@@ -1,4 +1,5 @@
 from datetime import datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -6,6 +7,7 @@ from playwright.sync_api import expect
 
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.engine import Environment
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.tools import device_alerts as alerts
@@ -93,6 +95,36 @@ def test_origin_and_wall_clock():
         state["jobs"].append(dict(id="job", session="chat"))
     assert not mac.routes({"op": "cancel", "id": "job"}, True, "chat")
     assert mac.routes({"op": "cancel", "id": one["id"]}, True, "chat")
+
+
+@pytest.mark.integration
+def test_chat_handoff_uses_each_turns_origin():
+    session = Session(str(uuid4()))
+
+    def turn(device, op):
+        env = Environment(
+            session,
+            lambda kind, data: session.add(device.kind, kind, data),
+            SimpleNamespace(check=lambda: None, config={"otlp_endpoint": ""}),
+            None,
+            None,
+            capabilities=Capabilities(endpoint=device, workspace_interfaces=True),
+        )
+        result = env.execute(
+            {"tool": "notify", "args": {"op": op, "message": "Private", "at": WHEN}}
+        )["result"]
+        (row,) = result["alerts"]
+        assert row["target"] == device.key and row["kind"] == op
+        assert session.events()[-1]["data"]["result"]["alerts"] == [{"id": row["id"]}]
+        return row
+
+    phone, mac = parse(PHONE), parse(MAC)
+    first = turn(phone, "alarm")
+    second = turn(mac, "reminder")
+    assert second["time"] - first["time"] == 17 * 3600
+    assert [row["id"] for row in sync(phone)] == [first["id"], second["id"]]
+    with notifications.store() as state:
+        assert not state["jobs"]
 
 
 @pytest.mark.unit
@@ -310,15 +342,15 @@ def test_phone_and_desktop_confirmations(chat_page):
     page.reload()
     page.wait_for_function("typeof deviceAlerts.header==='function'")
     page.evaluate("deviceAlerts.sync()")
-    page.locator("#pendingAlerts").click()
 
     # An incidental phone update must leave the current confirmation usable.
     def signal(route):
         response = route.fetch()
         route.fulfill(response=response, json={**response.json(), "signals": ["finished"]})
 
+    # Opening the panel initiates a sync. Install the handler before that request.
     page.route("**/device-alerts", signal)
-    page.evaluate("deviceAlerts.sync()")
+    page.locator("#pendingAlerts").click()
     expect(page.locator("#deviceUpdate")).to_be_visible()
     expect(page.locator("dialog.message-popup")).to_have_count(0)
     page.unroute("**/device-alerts", signal)
