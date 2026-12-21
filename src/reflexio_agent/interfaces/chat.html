@@ -2987,8 +2987,8 @@
       draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
-    el("#stop").onclick = stopChat;
-    async function stopChat() {
+    el("#stop").onclick = () => stopChat();
+    async function stopChat({waitForEnd = false} = {}) {
       companion?.silence();
       const button = el("#stop"), run = button.dataset.run;
       const request = stopping = {session: id, run};
@@ -3007,7 +3007,15 @@
       }
       if (id !== request.session) return false;
       void update();
-      return true;
+      // /stop acknowledges cancellation before the worker has released the chat.
+      // Wait for the normal transcript poll before starting passkey verification.
+      if (waitForEnd) {
+        const until = performance.now() + 3000;
+        while (stopping === request && performance.now() < until) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+      }
+      return id === request.session;
     }
     let sendingView = null;
     const sendingDrafts = new Map();

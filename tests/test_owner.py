@@ -1171,3 +1171,49 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         assert [r["kind"] for r in rows].count("started") == 1
         assert "sample-key" not in str(rows)
         assert any(r["kind"] == "attachment" for r in rows)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_stop_then_control(tmp_path, endpoint):
+    """A non-resumable wait must stop before asking for the desktop passkey."""
+    (tmp_path / "provider").touch()
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        toggle.click()
+        expect(toggle).to_be_checked()
+        phone.evaluate("refreshDevices()")
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await send(...args);
+                if (response.headers.get("X-Reflexio-Waiting")?.startsWith("desktop:")) {
+                    const headers = new Headers(response.headers);
+                    headers.set("X-Reflexio-Waiting", "credentials");
+                    return new Response(await response.blob(), {headers});
+                }
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "frame") {
+                    await new Promise(resolve => setTimeout(resolve, 1800));
+                }
+                return response;
+            };
+        }""")
+        draft = phone.locator("#chat textarea")
+        draft.fill("Review this")
+        draft.press("Enter")
+        take = phone.locator("#controlRecovery")
+        expect(take).to_have_text("Stop and take control", timeout=10000)
+        take.tap()
+        frame = phone.locator("#desktopFrame")
+        expect(frame).to_be_visible(timeout=10000)
+        expect(phone.locator("#stop")).to_be_hidden()
+        expect(phone.locator("#desktopHandoff")).to_be_hidden()
+        # Time spent downloading the picture counts toward its freshness.
+        frame.hover()
+        phone.mouse.down()
+        phone.wait_for_timeout(1500)
+        phone.mouse.up()
+        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        assert not (tmp_path / "input").exists()
+        (tmp_path / "allow").touch()
