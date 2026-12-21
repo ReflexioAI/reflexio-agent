@@ -337,9 +337,19 @@ def test_owner_access(tmp_path, endpoint, route):
             credential = read()
             authenticate(page, credential)
             page.goto(origin + "/owner")
+            expect(page.get_by_role("status")).to_contain_text("Settings → Devices")
+            page.route(
+                "**/usage",
+                lambda r: r.fulfill(json={"provider": "openai", "status": "unconfigured"}),
+            )
             page.get_by_text("Connect with passkey").click(timeout=5000)
             expect(page).to_have_url(origin + "/")
             page.wait_for_function("() => { try { return workspace } catch { return false } }")
+            expect(page.locator("#hostSetup")).to_be_visible()
+            expect(page.locator("#setupProvider")).to_be_hidden()
+            page.unroute("**/usage")
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(page.locator("#examplePrompt")).to_be_visible()
             assert page.evaluate('async()=> (await api("/devices")).status') == 403
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             for path in [
@@ -1101,7 +1111,10 @@ def claim(perform):
     (root/"claimed").touch()
     perform("scheduled", {{}})
 web.tasks.work_once = claim
-web.perform_task = lambda *args: (root/"ran").touch()
+def run_task(*args, turn_activity):
+    turn_activity("working")
+    (root/"ran").touch()
+web.perform_task = run_task
 """
 
     def wait_for(name):

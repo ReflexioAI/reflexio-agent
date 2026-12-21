@@ -1,6 +1,11 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Connect an AI account to start chatting.": "连接 AI 账号即可开始聊天。",
+    "On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.": "在运行 Reflexio 的电脑上，前往「设置 → AI 提供商」连接账号。这里会自动打开聊天。",
+    "Tell me what you’d like to do, or ask me how to get started.": "告诉我你想做什么，或者问我如何开始。",
+    "What can you help me with?": "你能帮我做什么？",
+    "First time? On your Mac, open Settings → Devices in Reflexio and create a passkey. Then connect here.": "首次使用？在 Mac 上打开 Reflexio 的「设置 → 设备」，创建通行密钥，然后在这里连接。",
     "The preview had a script error. Ask for a correction before saving.": "预览中的脚本出错了。请先让助手修正，再保存。",
     "This interface changed. Reopen it before trying again.": "此界面已更改，请重新打开后再试。",
     "Keep": "保留",

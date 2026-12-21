@@ -915,6 +915,7 @@ def serve(
                     200,
                     {
                         **usage_report(settings(), secret, refresh=refresh),
+                        "demo": demo,
                         "revision": revision,
                         "now": now,
                     },

@@ -188,6 +188,25 @@ def privacy_settings(kind):
 mac_privacy.request = privacy_request
 mac_privacy.open_settings = privacy_settings
 """
+    first_run = getattr(request, "param", None) == "first_run"
+    if first_run:
+        setup = """
+from reflexio_agent.configuration import setup
+from reflexio_agent.models import Requests
+keys = {}
+def credential(action, account, value=""):
+    if action == "set":
+        keys[account] = value
+    return keys.get(account, "")
+setup.credential = credential
+setup.host_reading = lambda refresh: ({}, {})
+grant = '{"sub":"fixture","client_id":"test"}'
+setup.chatgpt.login = lambda account: credential("set", account, grant)
+setup.chatgpt.grant = lambda expected=None, account=None: (("fixture","test"), "fixture")
+def scripted(self, messages, purpose, **kw):
+    return {"reply": "First reply"} if purpose == "chat" else {"changes": []}
+Requests.ask = scripted
+"""
     if getattr(request, "param", None) in {"permissions", "computer_privacy"}:
         # These scripted approval dialogs simulate an available Mac, even
         # when the test host is locked. No real desktop actions run here.
@@ -199,7 +218,10 @@ desktop_wait.desktop_locked = lambda: False
         [
             sys.executable,
             "-c",
-            web_setup + "web.STAR_INVITATION_ENABLED = True\n" + setup + "\nweb.serve(0, True, '')",
+            web_setup
+            + "web.STAR_INVITATION_ENABLED = True\n"
+            + setup
+            + f"\nweb.serve(0, {not first_run}, '')",
         ],
         env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
         stdout=subprocess.PIPE,

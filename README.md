@@ -39,11 +39,18 @@ terminal. To try the interface offline, add `--demo` to the service command.
 
 ## First chat
 
-1. On the host, open **Settings → AI providers**. Connect ChatGPT or choose
-   **Add provider** for an [API key or subscription](docs/configuration.md#choose-how-to-pay-for-the-model).
-2. Choose **New chat**. Try “I have 20 minutes to cook. Suggest a vegetarian
-   dinner and make a shopping list.”
-3. Use `/model` to change the model for one message or the conversation.
+On the computer running Reflexio, select **Choose provider** in the empty chat.
+Choose your account type and sign in or save your API key. Reflexio returns
+to chat automatically. Already connected? Just type your first message.
+You can also select **What can you help me with?** to try an editable example.
+
+On iPhone, connect to the same computer. Your phone uses its AI account.
+If prompted for a passkey, create one in **Settings → Devices** on your Mac.
+For local Wi-Fi, scan the pairing QR code from Devices.
+
+You can [change providers](docs/configuration.md#choose-how-to-pay-for-the-model)
+in **Settings → AI providers** or use `/model` to change the model for one
+message or conversation.
 
 On Mac, use [Companion](docs/chat.md#mac-companion) for voice control.
 

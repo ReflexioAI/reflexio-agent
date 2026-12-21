@@ -1,6 +1,11 @@
 {
   "label": "Español",
   "messages": {
+    "Connect an AI account to start chatting.": "Conecta una cuenta de IA para empezar a chatear.",
+    "On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.": "En el ordenador donde se ejecuta Reflexio, conecta una cuenta en Configuración → Proveedores de IA. El chat se abrirá aquí automáticamente.",
+    "Tell me what you’d like to do, or ask me how to get started.": "Dime qué quieres hacer o pregúntame cómo empezar.",
+    "What can you help me with?": "¿En qué puedes ayudarme?",
+    "First time? On your Mac, open Settings → Devices in Reflexio and create a passkey. Then connect here.": "¿Es tu primera vez? En Reflexio para Mac, abre Configuración → Dispositivos y crea una llave de acceso. Después, conéctate aquí.",
     "The preview had a script error. Ask for a correction before saving.": "La vista previa tiene un error de script. Pide una corrección antes de guardar.",
     "This interface changed. Reopen it before trying again.": "Esta interfaz cambió. Vuelve a abrirla antes de intentarlo de nuevo.",
     "Keep": "Guardar",

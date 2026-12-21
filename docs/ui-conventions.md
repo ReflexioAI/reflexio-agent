@@ -73,6 +73,13 @@ Send submits the draft.
 
 ## Actions and state
 
+**First use ends when the user can talk to the agent.** Ask only for missing
+prerequisites. Offer providers equally, with no preselection. Configure the
+account once on the host and guide other devices through pairing. Return to
+the original draft after setup. Leave optional settings at their defaults and
+let the next conversation guide personalization. Never send a sample message
+on the user's behalf.
+
 **One decision per intent.** Trace the path from the user's starting
 screen to their outcome. Count selections, confirmations and dismissals.
 For each extra step, write down what new information it shows or what
