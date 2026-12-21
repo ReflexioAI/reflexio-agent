@@ -354,3 +354,10 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
 }
 #chat #voiceBar #discardRecording::before { content: "×"; font: 26px/1 system-ui; }
 #chat #voiceBar #finishRecording:not([data-send])::before { content: "✓"; font: 22px/1 system-ui; }
+
+/* Keep the passkey action in WebKit, aligned with the native launch surface. */
+:root:has(main > #unlock) { background: Canvas; color: CanvasText; }
+body:has(main > #unlock) { align-items: start; }
+main:has(> #unlock) { padding-top: max(16px, calc(50svh - 21px)); }
+main:has(> #unlock) picture { display: none; }
+main:has(> #unlock) h1 { margin: 0 0 14px; font: bold 34px/42px system-ui; }

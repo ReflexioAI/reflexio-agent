@@ -197,6 +197,34 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testLaunchWaitsForActionableSignIn() async throws {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.navigationDelegate = nil
+        let url = Server.owner.url.appendingPathComponent("owner")
+        let page = """
+            <button id="unlock" disabled>Connecting…</button>
+            <script>window.resumeOwner = () => {};</script>
+            """
+        let navigation = try XCTUnwrap(browser.loadHTMLString(page, baseURL: url))
+        connection.begin(navigation)
+        for _ in 0..<200 where browser.isLoading || browser.url != url {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(browser.url, url)
+        connection.webView(browser, didFinish: navigation)
+        _ = try await browser.evaluateJavaScript("document.getElementById('unlock').disabled")
+        XCTAssertTrue(connection.loading)
+        XCTAssertFalse(connection.ready)
+        _ = try await browser.evaluateJavaScript("document.getElementById('unlock').disabled = false")
+        for _ in 0..<100 where connection.loading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(connection.loading)
+        XCTAssertTrue(connection.ready)
+        XCTAssertNil(connection.failure)
+    }
+
     @MainActor func testInterruptedConnection() async throws {
         let connection = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
         let browser = connection.browser

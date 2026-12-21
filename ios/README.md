@@ -38,6 +38,9 @@ Git revision fails the check. Regenerate and rebuild if the check fails.
 ## Passkey builds
 
 For the personal server build, generate the project with `xcodegen generate --spec owner.yml`.
+On launch, **Connecting…** stays under Reflexio while sign-in resumes. If it
+takes more than three seconds, you can cancel. Successful sign-in opens chat
+directly. If you need to retry or use a passkey, the action appears in place.
 Sign in once with your passkey. Returning to the app on an unlocked iPhone restores
 the chat without another Face ID check. The app hides chat in the app switcher.
 Anyone using the unlocked phone can open your signed-in chat and use its tools.

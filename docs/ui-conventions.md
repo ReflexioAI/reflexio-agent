@@ -23,6 +23,10 @@ Send submits the draft.
 
 ## Navigation and focus
 
+- On iPhone, keep the Reflexio wordmark centered from launch until chat
+  is ready. Put connection status and any required action below it. A
+  returning user should see no setup page during automatic sign-in.
+  Check cold launch, slow connections, recovery and the app switcher.
 - On Mac, the shared window owns the draggable top row. Keep it available
   with an empty title, collapsed sidebar and scrolled content. Reserve its
   height outside scrolling pages. Keep interactive controls, menus and
