@@ -2317,6 +2317,9 @@ def test_streaming_reply_leaves_reader_in_place_until_they_jump(chat_page):
     expect(jump).to_be_hidden()
     transcript.evaluate("article => { article.scrollTop = 70; }")
     expect(jump).to_be_visible()
+    expect(jump).to_have_text("")
+    expect(jump).to_have_attribute("title", "Jump to latest")
+    expect(jump.locator('svg[aria-hidden="true"]')).to_be_visible()
     rows[-1]["data"] += "\nNext line"
     expect(transcript).to_contain_text("Next line")
     assert transcript.evaluate("article => article.scrollTop") == 70

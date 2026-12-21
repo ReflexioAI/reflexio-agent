@@ -277,7 +277,12 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
 article { min-height: 0; flex: 1; overflow: auto; }
 article:empty { display: none; }
 .transcript-jump { position: relative; flex: none; height: 0; z-index: 1; }
-#jumpToLatest { position: absolute; inset-block-end: 8px; inset-inline-end: 24px; box-shadow: 0 2px 8px #0002; }
+#jumpToLatest {
+  position: absolute; inset-block-end: 8px; inset-inline-end: 24px;
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border-radius: 50%; box-shadow: 0 2px 8px #0002;
+}
+#jumpToLatest .icon { width: 22px; height: 22px; }
 #chatFind {
   display: flex; flex: none; align-items: center; gap: 4px;
   width: min(calc(100% - 24px), 400px); margin: 0 12px 6px auto;

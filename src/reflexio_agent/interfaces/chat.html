@@ -154,7 +154,11 @@
     </div>
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2></div>
     <article aria-live="polite" tabindex="0"></article>
-    <div class="transcript-jump"><button type="button" id="jumpToLatest" hidden>Jump to latest</button></div>
+    <div class="transcript-jump">
+      <button type="button" id="jumpToLatest" aria-label="Jump to latest" title="Jump to latest" hidden>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+      </button>
+    </div>
     <div id="previewDock" hidden>
       <button id="previewOpen" type="button" aria-haspopup="dialog" aria-label="Expand live preview">
         <img alt="">
