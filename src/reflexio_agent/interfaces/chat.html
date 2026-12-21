@@ -2238,7 +2238,7 @@
       // A retry can be waiting for credentials before its worker journals the prompt.
       const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
       const progress = stopping ? localize("Stopping…") : ticket ?
-        localize("Waiting for provider access. Check your Mac, then resume this chat.") : waitingForAccess || waiting === "provider" ?
+        localize("Waiting for provider access. Check the computer running Reflexio, then resume this chat.") : waitingForAccess || waiting === "provider" ?
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
       if (working && activity.textContent !== progress) activity.textContent = progress;
@@ -2871,7 +2871,7 @@
       if (noChats && !usageSwitch.checked && !providerStatus && !pollTitles) refreshUsage();
       titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
       for (const s of sessions) {
-        if (s.pending) s.title = localize("Waiting for provider access on the Mac.");
+        if (s.pending) s.title = localize("Waiting for provider access");
         else sessionTitles.set(s.id, s.title);
       }
       if (sessionTitles.has(id)) el("#chatTitle").textContent = sessionTitles.get(id);

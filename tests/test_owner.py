@@ -337,7 +337,9 @@ def test_owner_access(tmp_path, endpoint, route):
             credential = read()
             authenticate(page, credential)
             page.goto(origin + "/owner")
-            expect(page.get_by_role("status")).to_contain_text("Settings → Devices")
+            expect(page.get_by_role("status")).to_contain_text(
+                "On the computer running Reflexio, go to Settings → Devices → Create passkey"
+            )
             page.route(
                 "**/usage",
                 lambda r: r.fulfill(json={"provider": "openai", "status": "unconfigured"}),
@@ -1183,7 +1185,7 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         phone.locator("#toolbarNewChat").tap()
         phone.locator("#sidebarToggle").tap()
         paused = phone.locator(f'.session-link[data-id="{original}"]')
-        expect(paused).to_have_text("Waiting for provider access on the Mac.")
+        expect(paused).to_have_text("Waiting for provider access")
         expect(paused.locator("[data-state=credentials]")).to_be_visible()
         assert original not in str(host.evaluate("async()=>await (await api('/sidebar')).json()"))
         paused.tap()

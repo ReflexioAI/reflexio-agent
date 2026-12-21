@@ -1,4 +1,4 @@
-/* QR invitations still require comparing the displayed number on the Mac. */
+/* QR invitations still require comparing the displayed number on the computer running Reflexio. */
 form:has(#url[readonly]) > button:not(.primary),
 form:has(#url[readonly]):has(#code:not([readonly])),
 [data-code="download"], #address:has(#url[readonly]), .sidebar-toolbar span { display: none !important; }

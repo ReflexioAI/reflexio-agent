@@ -62,7 +62,7 @@ extension Connection {
     }
 }
 
-// Measure captured audio time. The Mac receives one clip, so it cannot
+// Measure captured audio time. The server receives one clip, so it cannot
 // supply partial words to arm the pause detector like local recognition can.
 struct DictationPause {
     private var quiet: TimeInterval?

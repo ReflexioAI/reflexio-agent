@@ -45,7 +45,9 @@ to chat automatically. Already connected? Just type your first message.
 You can also select **What can you help me with?** to try an editable example.
 
 On iPhone, connect to the same computer. Your phone uses its AI account.
-If prompted for a passkey, create one in **Settings → Devices** on your Mac.
+If prompted for a passkey, open Reflexio in the desktop app or a local browser
+on the computer running the agent. Choose **Settings → Devices → Create passkey**,
+then connect on your phone.
 For local Wi-Fi, scan the pairing QR code from Devices.
 
 You can [change providers](docs/configuration.md#choose-how-to-pay-for-the-model)
