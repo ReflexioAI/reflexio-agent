@@ -75,9 +75,6 @@
 #noteReader pre { overflow: auto; padding: 12px; background: var(--surface-inset); border-radius: 8px; }
 #noteReader a { color: var(--primary); text-decoration: underline; }
 
-@media(max-width: 700px) {
-  body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 68px; }
-}
 @media(max-width: 600px) {
   #notePreview { padding: 10px; }
   #noteEditor button { min-height: 44px; min-width: 44px; }

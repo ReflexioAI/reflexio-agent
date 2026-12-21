@@ -23,6 +23,14 @@ Send submits the draft.
 
 ## Navigation and focus
 
+- On Mac, the shared window owns the draggable top row. Keep it available
+  with an empty title, collapsed sidebar and scrolled content. Reserve its
+  height outside scrolling pages. Keep interactive controls, menus and
+  the sidebar divider out of the drag region. A separate full-window
+  renderer such as Switch agent must enable the same `mac-window` layout.
+  Companion has its own bar.
+  Verify actual window movement and button clicks in Electron. Browser
+  tests can check layout but cannot exercise native mouse handling.
 - Use one sidebar. Keep search, collapse and the footer in stable positions.
   Sessions, Tasks and Files share a tab row. Put creation and selection
   near the top and keep creation available when navigation collapses.

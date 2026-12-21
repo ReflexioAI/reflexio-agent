@@ -81,14 +81,23 @@ button:not(:disabled):active { opacity: .78; }
 .icon { width: 18px; height: 18px; flex-shrink: 0; }
 .logo { width: 30px; height: 30px; display: inline-block; background: var(--logo) center / contain no-repeat; }
 
-:root { --toolbar-left: 14px; --brand-width: 3.5rem; --toolbar-button-width: 36px; }
+:root { --toolbar-height: 48px; --toolbar-left: 14px; --brand-width: 3.5rem; --toolbar-button-width: 36px; }
 .mac-window { --toolbar-left: 84px; }
+/* The window owns the drag surface, even without a title or a sidebar.
+   Electron subtracts the no-drag controls from this first, fixed rectangle. */
+.mac-window body:not(.companion)::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: var(--toolbar-height);
+  pointer-events: none; -webkit-app-region: drag;
+}
+.mac-window :is(.sidebar-toolbar, #chat > header) { user-select: none; }
+.mac-window :is(.sidebar-toolbar, #chat > header) :is(button, a, input, select, textarea, [tabindex]),
+.mac-window :is(dialog, [popover]) { -webkit-app-region: no-drag; }
 .sidebar-toolbar {
-  position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: 48px;
+  position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: var(--toolbar-height);
   display: flex; align-items: center; color: var(--subtle);
 }
 .sidebar-toolbar span { margin-right: auto; width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
-.sidebar-toolbar button { width: var(--toolbar-button-width); height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
+.sidebar-toolbar button { width: var(--toolbar-button-width); height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); }
 body:has(#sidebar:not([hidden])) .sidebar-toolbar {
   width: calc(var(--sidebar-width, 304px) - var(--toolbar-left) - 10px);
 }
@@ -98,9 +107,6 @@ body:has(#sidebar[hidden]) #openSearch { display: none; }
 }
 .sidebar-toolbar button:hover { background: var(--accent); }
 body:has(#sidebar[hidden]) #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 2 * var(--toolbar-button-width) + 8px); }
-/* Electron handles title-bar drags before DOM clicks. Keep drag regions on
-   the labels so they never cover the sidebar toggle in either layout. */
-.mac-window :is(.sidebar-toolbar span, #chatTitle, .page-intro h1) { -webkit-app-region: drag; }
 aside { position: relative; }
 aside { flex: 0 0 var(--sidebar-width, 304px); min-width: 0; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 12px; }
 .sidebar-divider {
@@ -255,7 +261,7 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
   .session-row:not(:hover, :has(:focus-visible)) .pin-action:not([aria-pressed=true]) { width: 0; opacity: 0; padding: 0; overflow: hidden; }
 }
 main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-:where(main > header) { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
+:where(main > header) { min-height: var(--toolbar-height); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
@@ -453,7 +459,9 @@ footer { position: relative; }
 #chat.file-drag form { outline: 2px dashed var(--ring); outline-offset: 3px; }
 
 /* Settings use one readable column of compact groups and control rows. */
-.settings-page { overflow: auto; }
+/* Reserve the toolbar outside the scrollport so actions cannot scroll into it. */
+.settings-page { overflow: auto; --page-gap: 8px; --page-top: calc(var(--toolbar-height) + var(--page-gap)); }
+.mac-window .settings-page { margin-top: var(--toolbar-height); --page-top: var(--page-gap); }
 #shareCode { font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; user-select: text; }
 #shareLinks img { width: min(28%, 120px); image-rendering: pixelated; }
 #shareLinks .settings-row > div { flex: 1; overflow-wrap: anywhere; user-select: text; }
@@ -480,10 +488,10 @@ footer { position: relative; }
 #vaultCancel { margin-inline-start: auto; }
 :is(#vaultStatus, #vaultDialogStatus) { margin: 12px 0; }
 :is(#vaultStatus, #vaultDialogStatus):empty { margin: 0; }
-.settings-content { margin: 16px auto 36px; display: grid; gap: 12px; }
+.settings-content { margin: var(--page-top) auto 36px; display: grid; gap: 12px; }
 .settings-page.settings-pane { scroll-padding-block: 5px; }
-.dashboard-content { margin: 0 auto 48px; display: grid; gap: 20px; }
-.settings-pane .settings-content, .settings-page .dashboard-content { flex: none; margin-block-start: clamp(44px, 6vh, 64px); }
+.dashboard-content { margin: var(--page-top) auto 48px; display: grid; gap: 20px; }
+.settings-pane .settings-content, .settings-page .dashboard-content { flex: none; }
 /* Keep selectors separate so a card with an ID doesn't raise class specificity. */
 .settings-card, .code-card, article > .email-card, .forecast-card.ac-adaptiveCard,
 #hostApproval, #terminalJobs details, #previewOpen, #starPrompt,
@@ -510,17 +518,11 @@ footer { position: relative; }
   font-weight: 600; color: var(--ink);
 }
 #dashboardSidebar nav { min-height: 0; overflow-y: auto; align-content: start; }
-body:has(#sidebar[hidden]) .settings-pane .settings-content,
-body:has(#sidebar[hidden]) .settings-page .dashboard-content { margin-top: 56px; }
 :is(#settingsSidebar, #dashboardSidebar) nav { display: grid; gap: 2px; }
 :is(#settingsSidebar, #dashboardSidebar) button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; border: 0; background: transparent; }
 :is(#settingsSidebar, #dashboardSidebar) button:is(:hover,[aria-current=page]) { background: var(--accent); }
 :is(#settingsSidebar, #dashboardSidebar) button[aria-current=page] { font-weight: 500; }
 
-/* Keep a draggable area above both navigation lists. */
-.mac-window :is(#settingsSidebar, #dashboardSidebar)::before {
-  content: ""; position: absolute; inset: 0 0 auto; height: 40px; -webkit-app-region: drag;
-}
 #settingsSidebar #back { flex: none; color: var(--subtle); }
 #settingsSidebar nav { min-height: 0; align-content: start; gap: 16px; overflow-y: auto; padding: 3px; }
 .settings-nav-group { display: grid; gap: 2px; }
@@ -538,11 +540,11 @@ body:has(#sidebar[hidden]) .settings-page .dashboard-content { margin-top: 56px;
     position: relative; inset: auto; flex: none; width: 100%; display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center;
     gap: 4px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); box-shadow: none;
   }
-  .mac-window #sidebar > :is(#settingsSidebar, #dashboardSidebar) { padding-top: 46px; }
+  .mac-window #sidebar > :is(#settingsSidebar, #dashboardSidebar) { padding-top: var(--toolbar-height); }
   #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .sidebar-footer {
     display: flex; position: absolute; inset: 8px 12px auto auto; margin: 0;
   }
-  .mac-window #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .sidebar-footer { top: 46px; }
+  .mac-window #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .sidebar-footer { top: var(--toolbar-height); }
   #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(.sidebar-account,#sidebarDevices) { display: none; }
   #sidebar :is(#back,#dashboardBack) { max-width: calc(100vw - 110px); overflow: hidden; }
   :is(#settingsSidebar, #dashboardSidebar) nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
@@ -552,7 +554,9 @@ body:has(#sidebar[hidden]) .settings-page .dashboard-content { margin-top: 56px;
   #settingsSidebar nav { gap: 8px; scroll-padding-inline: 4px; scrollbar-width: thin; }
   .settings-nav-group { display: flex; }
   .settings-nav-group + .settings-nav-group { border-inline-start: 1px solid var(--line); padding-inline-start: 8px; }
-  body:has(#sidebar) .settings-pane .settings-content, body:has(#sidebar) #dashboardPage .dashboard-content { margin-block-start: 16px; }
+  .settings-page { --page-gap: 20px; }
+  /* On narrow utility pages the navigation above the content owns the inset. */
+  body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .settings-page { margin-top: 0; --page-top: 16px; }
 }
 
 
@@ -605,9 +609,9 @@ button.refresh-button:hover { color: var(--ink); background: var(--accent); }
 #chat form:has(#voiceBar:not([hidden])) button[type=submit] { background: #278644; color: white; }
 #chat form:is([data-starting-mic], [data-listening]) #composerStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-#agentHost { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
+#agentHost { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--subtle); }
 #agentHost:hover, #agentHost:has(+ :popover-open) { background: var(--accent); color: var(--ink); }
-#hostDetails[popover] { border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface-elevated); box-shadow: var(--shadow-overlay); position: fixed; inset: auto; margin: 0; width: min(240px, calc(100vw - 16px)); padding: 12px; overflow-wrap: anywhere; -webkit-app-region: no-drag; }
+#hostDetails[popover] { border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface-elevated); box-shadow: var(--shadow-overlay); position: fixed; inset: auto; margin: 0; width: min(240px, calc(100vw - 16px)); padding: 12px; overflow-wrap: anywhere; }
 #hostDetails:popover-open { display: grid; gap: 5px; }
 #hostDetails small, #machineStatus { color: var(--subtle); font-size: .8rem; }
 #hostDetails[popover] #switchAgent { margin-top: 5px; padding: 9px 0 0; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
@@ -880,7 +884,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .account-toggle, .account-card, .theme-row button { border: 0; background: transparent; }
 #chatTitle:empty { display: none; }
 #shortcuts { flex: none; margin-left: auto; }
-.account-toggle { border-radius: 50%; padding: 4px; -webkit-app-region: no-drag; }
+.account-toggle { border-radius: 50%; padding: 4px; }
 .avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: .85rem; font-weight: 600; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 #accountMenu { position: fixed; inset: 48px 18px auto auto; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface-elevated); box-shadow: var(--shadow-overlay); }
@@ -1155,11 +1159,6 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 #chat .empty { width: min(760px, calc(100% - 2 * var(--page-gutter))); }
 #chat article > section { padding-inline: 0; }
 #chat #sessionLinks { align-self: flex-start; }
-@media (min-width: 701px) {
-  #tasks .settings-content, #notesPage .settings-content, .settings-pane .settings-content, .settings-page .dashboard-content {
-    margin-block-start: 56px;
-  }
-}
 
 #workspacePreview { width:min(92vw,760px); max-height:88dvh; overflow-wrap:anywhere; }
 #workspacePreview > div { display:flex; justify-content:space-between; align-items:center; gap:16px; }

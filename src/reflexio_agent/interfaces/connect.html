@@ -3,6 +3,9 @@
 <title>Connect to an agent · Reflexio</title><link rel="stylesheet" href="/assets/chat.css">
 <style>
 body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
+html.mac-window {overflow:hidden}
+.mac-window body {margin-top:var(--toolbar-height);height:calc(100dvh - var(--toolbar-height))}
+.mac-window.overlay body::before {background:var(--popup-shade)}
 .panel {position:relative;width:min(100%,28rem);padding:clamp(20px,5vw,36px);border:1px solid var(--border-subtle);border-radius:var(--radius-card);background:var(--surface-card)}
 .panel h1 {font-size:1.65rem;font-weight:600;letter-spacing:-.04em;margin:16px 0}
 .panel form,.fields {display:grid;gap:12px}.panel input {display:block;width:100%;padding:10px;margin-top:4px;background:var(--card)}
@@ -49,6 +52,7 @@ const invitation = !desktop && /^#invite=([0-9]{6}\.[A-Za-z0-9_-]{32})$/.exec(lo
 setupLanguage(desktop ? query.get("language") : null);
 const overlay = desktop && query.has("overlay");
 document.documentElement.classList.toggle("overlay", overlay);
+if (desktop && navigator.userAgent.includes("Macintosh")) document.documentElement.classList.add("mac-window");
 let connecting = false;
 const theme = query.get("theme");
 if (["dark","light","system"].includes(theme)) document.documentElement.dataset.theme = theme;

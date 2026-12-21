@@ -79,23 +79,25 @@ serve(0, True, "")
                 page = browser.new_page(user_agent="Macintosh Electron/45")
                 page.goto(url)
                 sidebar = page.locator("#sidebar")
-                toggle = page.locator("#sidebarToggle")
 
-                # A browser click alone misses Electron's native title-bar hit testing.
-                def assert_toggle_outside_drag_regions():
+                # Browser clicks don't exercise Electron's native hit testing.
+                def assert_window_toolbar():
                     assert page.locator("html.mac-window").count() == 1
-                    assert toggle.evaluate("""button => {
-                        const r = button.getBoundingClientRect();
-                        return [r.left + 1, r.right - 1, r.left + r.width / 2].every(x =>
-                            document.elementsFromPoint(x, r.top + r.height / 2).every(el =>
-                                [null, "::before", "::after"].every(pseudo => {
-                                    const style = getComputedStyle(el, pseudo);
-                                    return style.webkitAppRegion !== "drag" ||
-                                        (pseudo && style.content === "none");
-                                })));
+                    assert page.evaluate("""() => {
+                        const drag = getComputedStyle(document.body, "::before");
+                        const bar = document.querySelector(".sidebar-toolbar");
+                        return drag.content !== "none" && drag.webkitAppRegion === "drag" &&
+                            drag.position === "fixed" && parseFloat(drag.top) === 0 &&
+                            parseFloat(drag.left) === 0 && parseFloat(drag.width) === innerWidth &&
+                            parseFloat(drag.height) === bar.offsetHeight && bar.offsetHeight > 0;
                     }""")
+                    controls = page.locator(
+                        ".sidebar-toolbar button, #chat > header button, .sidebar-divider"
+                    )
+                    assert controls.evaluate_all("""controls => controls.length > 0 &&
+                        controls.every(el => getComputedStyle(el).webkitAppRegion === 'no-drag')""")
 
-                assert_toggle_outside_drag_regions()
+                assert_window_toolbar()
                 separator = page.get_by_role("separator", name="Resize sidebar")
                 resized = sidebar.evaluate("el => el.offsetWidth") + 100
                 edge = separator.bounding_box()
@@ -107,6 +109,7 @@ serve(0, True, "")
                 assert sidebar.evaluate("el => el.offsetWidth") == resized
                 page.get_by_role("button", name="Hide sidebar").click()
                 assert sidebar.is_hidden()
+                assert_window_toolbar()
                 account = page.get_by_role("button", name="Account menu")
                 account.click()
                 assert page.locator("#editProfile").is_visible()
@@ -130,11 +133,7 @@ serve(0, True, "")
                 detail.get_by_role("button", name="Close provider details").click()
                 panel.get_by_role("button", name="Manage accounts").click()
                 assert page.get_by_role("main", name="AI providers", exact=True).is_visible()
-                assert page.locator("#settingsSidebar").evaluate("""sidebar => {
-                  const drag = getComputedStyle(sidebar, "::before");
-                  return drag.content !== "none" && drag.webkitAppRegion === "drag" &&
-                    parseFloat(drag.height) <= sidebar.querySelector("#back").offsetTop;
-                }""")
+                assert_window_toolbar()
                 usage_switch = page.get_by_role("switch", name="Show provider usage bar")
                 assert usage_switch.evaluate("el => el.offsetWidth") == 34
                 for width in (390, 1280):
@@ -186,7 +185,7 @@ serve(0, True, "")
                 page.get_by_role("button", name="Work Active").wait_for()
                 page.get_by_role("button", name="Back to chat").click()
                 page.reload()
-                assert_toggle_outside_drag_regions()
+                assert_window_toolbar()
                 page.get_by_role("button", name="Show sidebar").click()
                 assert sidebar.evaluate("el => el.offsetWidth") == resized
                 page.set_viewport_size({"width": 390, "height": 800})
