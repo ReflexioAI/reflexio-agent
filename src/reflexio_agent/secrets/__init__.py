@@ -3,6 +3,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, wait
 from contextlib import suppress
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from threading import BoundedSemaphore, Event, Lock, Thread
 
 import keyring
@@ -19,6 +20,33 @@ _NATIVE = {
 
 class NoKeychain(RuntimeError):
     """No supported OS keychain was available to perform the operation."""
+
+
+@dataclass
+class ProviderRecovery:
+    """One budget for a foreground turn, starting at the first request for help."""
+
+    duration: float
+    assist: Callable[[Callable[[], None], Callable[[], bool]], None]
+    deadline: float | None = field(default=None, init=False)
+
+    def remaining(self) -> float:
+        if self.deadline is None:
+            return float("inf")
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise NoKeychain("Provider access timed out. Check the Mac and try again.")
+        return left
+
+    def __call__(self, check, done):
+        if self.deadline is None:
+            self.deadline = time.monotonic() + self.duration
+
+        def guarded():
+            check()
+            self.remaining()
+
+        self.assist(guarded, done)
 
 
 _ACCESS_TIMEOUT = 30
@@ -56,7 +84,7 @@ def wait_for_credentials[T, **P](
 def provider_lookup[T, **P](
     session_id: str | None,
     check: Callable[[], None],
-    assist: Callable[[Callable[[], None], Callable[[], bool]], None] | None,
+    assist: ProviderRecovery | None,
     lookup: Callable[P, T],
     /,
     *args: P.args,
@@ -73,11 +101,13 @@ def provider_lookup[T, **P](
         left = deadline - time.monotonic()
         if left <= 0:
             raise NoKeychain("Check the keychain prompt on the agent host and try again.")
-        return min(0.1, left)
+        return min(0.1, left, assist.remaining() if assist else left)
 
     def read():
         try:
             _abandoned.set(abandoned)
+            if assist:
+                assist.remaining()
             result.set_result(lookup(*args, **kwargs))
         except BaseException as exc:
             result.set_exception(exc)
@@ -111,6 +141,8 @@ def provider_lookup[T, **P](
                     raise InterruptedError("Provider access interrupted.")
                 break
         check()
+        if assist:
+            assist.remaining()
         try:
             return result.result()
         except KeyringLocked:

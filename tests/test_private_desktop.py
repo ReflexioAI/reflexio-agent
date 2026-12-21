@@ -11,6 +11,7 @@ from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.interfaces import private_desktop as desktop
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.owner import Owner
+from reflexio_agent.secrets import NoKeychain, provider_lookup
 
 pytestmark = pytest.mark.unit
 
@@ -324,7 +325,7 @@ def test_wait_cleanup(mac, outcome):
     if outcome == "completed":
         assist()
     else:
-        with pytest.raises(desktop.NoKeychain if outcome == "expired" else InterruptedError):
+        with pytest.raises(NoKeychain if outcome == "expired" else InterruptedError):
             assist()
     assert not control.waiting and not control.lease
 
@@ -341,7 +342,16 @@ def test_second_provider_prompt_shares_the_first_deadline(monkeypatch):
         return True
 
     wait(lambda: None, finish)
-    now += 2
-    with pytest.raises(desktop.NoKeychain, match="timed out"):
-        wait(lambda: None, lambda: True)
+
+    def late_result():
+        nonlocal now
+        now += 2
+        return "expired"
+
+    with pytest.raises(NoKeychain, match="timed out"):
+        provider_lookup("chat", lambda: None, wait, late_result)
+    lookup = MagicMock()
+    with pytest.raises(NoKeychain, match="timed out"):
+        provider_lookup("chat", lambda: None, wait, lookup)
+    lookup.assert_not_called()
     assert control.provider_status("chat", "phone") == (False, None)

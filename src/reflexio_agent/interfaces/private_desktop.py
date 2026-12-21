@@ -7,7 +7,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from reflexio_agent.secrets import NoKeychain
+from reflexio_agent.secrets import ProviderRecovery
 from reflexio_agent.tools import mac_control, visual
 from reflexio_agent.tools.live_window import inputs
 
@@ -157,18 +157,12 @@ class PrivateDesktop:
             return bool(self.lease)
 
     def provider_wait(self, owner, session, viewer, grant, notify):
-        """Give the turn one recovery window, including any pre-dispatch refresh."""
-        deadline = None
-
         def assist(check, done):
-            nonlocal deadline
-            if deadline is None:
-                deadline = time.monotonic() + self.duration
-            self._assist(owner, session, ProviderWait(viewer, grant), check, done, notify, deadline)
+            self._assist(owner, session, ProviderWait(viewer, grant), check, done, notify)
 
-        return assist
+        return ProviderRecovery(self.duration, assist)
 
-    def _assist(self, owner, session, pending, check, done, notify, deadline):
+    def _assist(self, owner, session, pending, check, done, notify):
         with self.lock:
             self.waiting[session] = pending
         try:
@@ -177,8 +171,6 @@ class PrivateDesktop:
                 with self.lock:
                     if not owner.keeps_desktop(pending.viewer, pending.grant):
                         raise InterruptedError("Desktop access revoked.")
-                    if time.monotonic() >= deadline:
-                        raise NoKeychain("Provider access timed out. Check the Mac and try again.")
                     pending.ready = done()
                     if pending.ready and (not pending.held or pending.resumed):
                         # A late start must never freeze a running turn.

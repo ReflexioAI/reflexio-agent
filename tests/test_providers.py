@@ -90,7 +90,7 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
         session,
         "Hi",
         secret="claude-key" if provider == "anthropic" else "",
-        capabilities=Capabilities(provider_wait=assist),
+        capabilities=Capabilities(provider_wait=secrets.ProviderRecovery(300, assist)),
     )
     if provider == "chatgpt":
         account = chatgpt.selected_account()

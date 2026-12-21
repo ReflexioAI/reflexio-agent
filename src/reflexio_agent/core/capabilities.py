@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from reflexio_agent.configuration.permissions import PermissionRules
+    from reflexio_agent.secrets import ProviderRecovery
     from reflexio_agent.tools.live_window import LiveTurn
     from reflexio_agent.tools.paired_chrome import Chrome
     from reflexio_agent.tools.terminal import Terminals
@@ -87,8 +88,8 @@ class Capabilities:
     # A local, voice-only turn. Restricts tools without granting any Mac access.
     companion: "PermissionRules | None" = None
     phone_time: str = ""
-    # Only while the root turn is blocked on its first credential read, before any tools.
-    provider_wait: Callable[[Callable[[], None], Callable[[], bool]], None] | None = None
+    # Only the root turn's initial provider reads, before any model-directed tools.
+    provider_wait: "ProviderRecovery | None" = None
     desktop_access: str = ""  # Human-only viewer status, never an agent tool.
     notifications: bool = False
     task_access: bool = False
