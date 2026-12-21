@@ -260,6 +260,23 @@ def test_exact_skill_before_discovery_finishes(chat_page: Page):
     assert isinstance(message, dict) and message["text"] == "/dev"
 
 
+def test_search_waits_for_exact_skill_ahead_of_chat(chat_page: Page):
+    pending = []
+    chat_page.route("**/skills", lambda route: pending.append(route))
+    chat_page.route(
+        "**/search?*",
+        lambda route: route.fulfill(json=[{"id": "other", "title": "/dev notes"}]),
+    )
+    with chat_page.expect_request("**/skills"):
+        chat_page.locator("#openSearch").click()
+    query = chat_page.locator("#searchQuery")
+    query.fill("/dev")
+    expect(chat_page.get_by_role("option", selected=True)).to_contain_text("/dev notes")
+    query.press("Enter")
+    pending.pop().fulfill(json=[{"name": "dev", "description": "Development"}])
+    expect(chat_page.locator("#chat textarea")).to_have_value("/dev ")
+
+
 def test_browser_agent_details_and_switch(chat_page: Page):
     page = chat_page
     page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))

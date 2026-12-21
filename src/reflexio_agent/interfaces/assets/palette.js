@@ -21,16 +21,17 @@ function paletteWords(query) {
   return [...new Set(paletteFold(query).split(/\s+/u).filter(Boolean))];
 }
 
-// Lower is better: 0 the title starts with the query, 1 every word starts a
-// title word, 2 every word is in the title, 3 a word matched only the details,
-// keywords or (for chats) the host's message search. null means no match.
+// Exact commands and aliases rank first (-1), then title prefixes (0),
+// word prefixes (1), title substrings (2) and detail, keyword or message
+// matches (3). Return null for no match.
 function rankPaletteItem(item, query) {
   const words = paletteWords(query);
   if (!words.length) return 3;
   const title = paletteFold(item.title);
   const haystack = paletteFold([item.title, item.detail, ...(item.keywords || [])].join(" "));
   if (!item.matched && !words.every(word => haystack.includes(word))) return null;
-  if (item.section === "commands" && title === words.join(" ")) return -1;
+  if (item.section === "commands" && (title === words.join(" ") ||
+      item.keywords?.some(key => key.startsWith("/") && key === words.join(" ")))) return -1;
   if (title.startsWith(words.join(" "))) return 0;
   const titleWords = title.split(/[^\p{L}\p{N}]+/u);
   if (words.every(word => titleWords.some(part => part.startsWith(word)))) return 1;
@@ -181,7 +182,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
         // The pointer selects without scrolling, so hovering never moves the list.
         row.onpointermove = () => { moved = true; select(row.dataset.id, false); };
         container.append(row);
-        options.push({ row, run: item.run });
+        options.push({ row, run: item.run, rank: item.rank });
       }
       const hidden = group.items.length - limit;
       if (hidden > 0) {
@@ -330,14 +331,14 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       event.preventDefault();
       let target = selectedId;
       const query = input.value.trim();
-      if (!moved && commandLookup && query.startsWith("/") && target?.startsWith("command:") &&
-          target !== "command:" + query) {
+      if (!moved && commandLookup && ["all", "commands"].includes(scope) &&
+          query.startsWith("/") && options[0]?.rank !== -1) {
         const current = request;
         await commandLookup;
         if (!dialog.open || moved || current !== request || input.value.trim() !== query) return;
         // A newly arrived exact skill can supersede a prefix, never redirect
         // the keystroke to an unrelated chat that arrived in the meantime.
-        if (options.some(option => option.row.dataset.id === "command:" + query)) target = "command:" + query;
+        if (options[0]?.rank === -1) target = options[0].row.dataset.id;
       }
       choose(options.find(option => option.row.dataset.id === target)?.row);
     } else if (event.key === "Tab") {
