@@ -303,9 +303,12 @@ class Terminals:
         for job in self.jobs.values():
             job.thread.join()
 
-    def working(self):
+    def running_sessions(self) -> set[str]:
         with self.lock:
-            return any(not job.done.is_set() for job in self.jobs.values())
+            return {sid for (sid, _), job in self.jobs.items() if not job.done.is_set()}
+
+    def working(self):
+        return bool(self.running_sessions())
 
     def snapshots(self, session):
         with self.lock:

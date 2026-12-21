@@ -47,6 +47,6 @@ writes or sends. Record observed results separately from proposed cases.
 | Connect to remote desktop from a client | Retain `/remote` separately. | Inspecting Devices must never start control or grant access. |
 | Choose the chat model | Group the current model with the account. | Avatar and `/model` use the existing picker. Changing model and switching servers have different effects. |
 | Return to settings | Use the same last page and draft checks for Search and the gear. | Open Devices, go back, then search for Open settings. |
-| Find a past chat | Distinguish the Sessions tab, Recent chats disclosure and View all. | The tab returns to the active conversation. The disclosure toggles a subset. View all opens full history. |
+| Find a past chat | Keep pinned and recent chats directly under Sessions. | The tab returns to the active conversation. View all opens full history. |
 | Review learning | Keep `/extract` and `/tune` separate, as well as `/library` and `/candidates`. | New learning and refinement operate on different records. Installed components and pending proposals have different lifecycles. |
 | Work in the terminal | Keep list and target commands separate. | `/sessions` lists choices. `/resume ID` changes context. `/jobs` lists processes. `/stop-job ID` ends one. |

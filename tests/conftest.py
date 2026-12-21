@@ -32,6 +32,33 @@ def launch_link(tmp_path, request, web_setup):
     installed_at = time() - 8 * 24 * 60 * 60
     os.utime(marker, (installed_at, installed_at))
     setup = ""
+    if getattr(request, "param", None) == "delegation":
+        setup = """
+from time import sleep
+from reflexio_agent.models import Requests
+from reflexio_agent.configuration import home
+def wait_for(stage):
+    for _ in range(1000):
+        if (home() / stage).exists():
+            return
+        sleep(.02)
+    raise RuntimeError("Test timed out")
+def scripted(self, messages, purpose, **kw):
+    if purpose != "chat":
+        return {"changes": []}
+    if "Tool observation:" in str(messages[-1]):
+        return {"reply": "Plan complete"}
+    if "Pack my bags" in str(messages[-1]):
+        return {"reply": "Ready to go"}
+    if "Check dates" in str(messages[-1]):
+        wait_for("finish")
+        return {"reply": "Dates checked"}
+    wait_for("delegate")
+    return {"tool": "delegate", "args": {"tasks": [
+        {"id": "dates", "task": "Check dates", "instructions": "Review the schedule."}
+    ]}}
+Requests.ask = scripted
+"""
     if getattr(request, "param", None) == "review":
         setup = """
 from reflexio_agent.models import Requests

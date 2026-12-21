@@ -151,8 +151,9 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     ask("app Calculator")
     expect(page.get_by_text("Calculator is blocked in Computer Use settings.")).to_be_visible()
     ask("chrome https://example.com")
+    replies = page.get_by_role("region", name="Assistant reply")
     expect(
-        page.get_by_text("Chrome website blocked in Settings: https://example.com")
+        replies.get_by_text("Chrome website blocked in Settings: https://example.com")
     ).to_be_visible()
     ask("chrome https://unlisted.example")
     expect(page.get_by_text("Approved https://unlisted.example", exact=True)).to_be_visible()
@@ -173,7 +174,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(blocked_site).to_have_value("block")
     page.get_by_role("button", name="Back to chat").click()
     expect(
-        page.get_by_text("Chrome website blocked in Settings: https://ask.example")
+        replies.get_by_text("Chrome website blocked in Settings: https://ask.example")
     ).to_be_visible()
     expect(conversation).to_have_count(0)
 
@@ -271,7 +272,8 @@ def test_search_waits_for_exact_skill_ahead_of_chat(chat_page: Page):
         chat_page.locator("#openSearch").click()
     query = chat_page.locator("#searchQuery")
     query.fill("/dev")
-    expect(chat_page.get_by_role("option", selected=True)).to_contain_text("/dev notes")
+    results = chat_page.get_by_role("listbox", name="Search results")
+    expect(results.get_by_role("option", selected=True)).to_contain_text("/dev notes")
     query.press("Enter")
     pending.pop().fulfill(json=[{"name": "dev", "description": "Development"}])
     expect(chat_page.locator("#chat textarea")).to_have_value("/dev ")
@@ -538,7 +540,7 @@ def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
         };
     })()""")
     page.reload()
-    expect(page.locator(".history summary").filter(has_text="Recent chats")).to_be_visible()
+    expect(page.get_by_role("navigation", name="Conversations")).to_be_visible()
     expect(page.locator(".chat-actions #openSearch, #findInChat")).to_have_count(0)
     page.locator(".sidebar-toolbar #sidebarToggle + #openSearch").click()
     expect(page.locator("#searchQuery")).to_be_focused()
@@ -978,7 +980,8 @@ def test_sent_message_is_visible_before_request_and_journal_finish(chat_page: Pa
     expect(prompts).to_have_count(2 if follow_up else 1)
     expect(prompts.last).not_to_have_attribute("data-event-id", re.compile(".+"))
 
-    page.unroute(path, before_journal)
+    # Let an in-flight journal poll finish before the real journal takes over.
+    page.unroute_all(behavior="wait")
     expect(prompts.last).to_have_attribute("data-event-id", re.compile(".+"))
     expect(prompts).to_have_count(2 if follow_up else 1)
     expect(page.get_by_role("region", name="Assistant reply")).to_have_count(2 if follow_up else 1)
@@ -1509,7 +1512,7 @@ def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Pa
     page.set_viewport_size({"width": 390, "height": 844})
     toggle = page.get_by_role("button", name="Show sidebar")
     toggle.click()
-    page.locator("#sidebar summary").first.click()
+    page.locator("#recents").click()
     expect(page.locator("#sidebar")).to_be_visible()
     # Tapping outside the drawer closes it without triggering what lies underneath.
     page.mouse.click(380, 30)
@@ -1966,9 +1969,10 @@ def test_skill_notice_preserves_newer_edits(chat_page, tmp_path, monkeypatch):
 
 def test_sidebar_section_labels(chat_page: Page):
     page = chat_page
-    labels = page.locator("#history summary, #settingsSidebar h2, #dashboardSidebar h2")
+    expect(page.locator("#history")).not_to_contain_text("Recent chats")
+    labels = page.locator("#settingsSidebar h2, #dashboardSidebar h2")
     expect(labels).to_have_text(
-        ["Recent chats", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
+        ["Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
     )
     expect(labels.locator("svg")).to_have_count(0)
     styles = labels.evaluate_all("""headings => headings.map(heading => {
@@ -2000,13 +2004,18 @@ def test_conversation_options(chat_page: Page):
     expect(pin.locator("svg")).to_have_css("fill", "none")
     expect(session).to_have_css(
         "font-size",
-        page.locator("#history summary").last.evaluate("el => getComputedStyle(el).fontSize"),
+        page.locator("#newChat").evaluate("el => getComputedStyle(el).fontSize"),
     )
     for action in (pin, more):
         expect(action).to_have_css("opacity", "0")
     session.hover()
     for action in (pin, more):
         expect(action).to_have_css("opacity", "1")
+    more.click()
+    # A full refresh can arrive after the message and menu are already visible.
+    page.evaluate("list()")
+    page.keyboard.press("Escape")
+    expect(more).to_be_focused()
     more.click()
     menu.get_by_text("Pin", exact=True).click()
     page.locator("#recents .session-row:has([aria-pressed=true]) .session-link").hover()

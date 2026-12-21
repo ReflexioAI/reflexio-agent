@@ -289,6 +289,8 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
     response = host.get("/" + session, headers=headers)
     assert response.headers["X-Reflexio-Working"] == "1"
     assert response.headers["X-Reflexio-Waiting"] == "credentials"
+    # An unpublished prompt has no row even though its worker is running.
+    assert host.get("/sidebar").json() == []
     assert host.post("/stop", json={"id": session, "run": "old"}).status_code == 200
     correction = {"id": session, "text": "Consider this", "run": "fixture"}
     assert host.post("/steer", json={**correction, "run": "old"}).status_code == 409
@@ -795,7 +797,12 @@ web.lan_interfaces = lambda: {{"127.0.0.2": IPv4Network("127.0.0.0/8")}}
 def unavailable(*args):
     raise OSError("multicast unavailable")
 web.advertise = unavailable
-def ask_terminal(*args,capabilities,**kwargs):
+def ask_terminal(session, text, *args, capabilities, **kwargs):
+    session.add("test", "user", text)
+    if text == "email":
+        target = {{"account": "owner@example.org", "thread": "abc123456789"}}
+        capabilities.browser_prompt("gmail", target, lambda: None, None)
+        return
     capabilities.host_prompt({{"job":"test","input":"hello"}}, lambda:None)
 web.send=ask_terminal
 web.serve(
@@ -908,6 +915,21 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
     body = {"id": session, "token": token, "allow": True, "key": shared_host.approval_key}
     assert phone.post("/host-decision", json=body).status_code == 409
     assert local.post("/host-decision", json=body).is_success
+
+    # A host-only decision must not direct the phone to a prompt it cannot see.
+    mail = local.post("/new", json={}).json()
+    assert local.post("/send", json={"id": mail, "text": "email"}).is_success
+    for _ in range(100):
+        rows = local.get("/" + mail, headers=headers).json()
+        if rows and rows[-1]["kind"] == "browser_request":
+            break
+        time.sleep(0.02)
+    assert rows[-1]["kind"] == "browser_request"
+    for client, state in [(local, "attention"), (phone, "working"), (remote, "working")]:
+        row = next(s for s in client.get("/sidebar").json() if s["id"] == mail)
+        assert row["activity"] == state
+    decline = {"id": mail, "token": rows[-1]["data"]["token"], "allow": False}
+    assert local.post("/browser-decision", json=decline).is_success
 
 
 def test_shared_listener_sheds_connections_beyond_its_worker_limit(shared_host):

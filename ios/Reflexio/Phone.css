@@ -32,11 +32,15 @@ body { font-family: system-ui, sans-serif; }
   --drawer: min(88vw, 400px);
 }
 
-/* Keep the filled pin visible. The conversation menu handles new pins. */
+/* Keep idle rows flush. Live activity takes the pin's place next to the menu. */
 body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=false],
-#recents .session-link .icon { display: none; }
-/* Phone rows have no leading icons. Keep their titles flush and the pin trailing. */
+#recents .session-link .icon:not([data-state]),
+#recents .session-link [data-state=chat] { display: none; }
+#recents .session-link .activity-icon {
+  float: inline-end; margin: 3px 3px 0 8px; width: 17px; height: 17px;
+}
 #sidebar .pin-action[aria-pressed=true] { order: 0; }
+#sidebar .pin-action[aria-controls] { order: 1; }
 #sidebar .session-row .session-link { padding-inline-start: 10px; }
 #phoneNoteBack { display: none; }
 #controlRecovery { align-self: flex-start; margin-inline: 12px; min-height: 44px; font-size: 16px; }
@@ -91,8 +95,7 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #sidebar #newChat, #tasks #taskAdd, #noteLibrary #newNote {
     color: light-dark(#075ecf, #69adff); font-size: 16px; font-weight: 550;
   }
-  #sidebar .history :is(button, summary), #sidebar .sidebar-account { font-size: 17px; }
-  #sidebar .history summary { display: flex; align-items: center; font-weight: 500; }
+  #sidebar .history button, #sidebar .sidebar-account { font-size: 17px; }
   #sidebar .session-link { min-height: 49px; }
   #sidebar .pin-action { width: 44px; }
   #sidebar .pin-action[aria-controls] { font-size: 20px; color: var(--subtle); }

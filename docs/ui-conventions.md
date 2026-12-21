@@ -54,8 +54,14 @@ Send submits the draft.
   accept a result. Keep commands and authorized search usable independently
   of optional pages.
 - Give a page one title and a short explanation. Use sentence case, muted
-  text and the item font size for sidebar section headings. Reserve icons
-  for destinations and actions.
+  text and the item font size for sidebar section headings. Skip a heading
+  when the selected tab and list already identify the contents.
+- Use one fixed icon position to show a row’s current state. Give an action
+  waiting for the user priority over work in progress. Use the record’s
+  ordinary icon again when idle. Keep the title, focus and target stable.
+  Use distinct shapes, localized descriptions and reduced-motion styles.
+  Only show states the host can confirm. A question in a reply alone does
+  not establish that a turn is waiting.
 - Prefer a familiar icon in a toolbar when context makes its action clear.
   Give it a localized accessible name and matching tooltip. Keep a generous
   touch target and visible keyboard focus. Keep words in menus and when

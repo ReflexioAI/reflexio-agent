@@ -33,6 +33,8 @@ def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str
         for index in range(13)
     ]
     chat_page.route("**/sidebar", lambda route: route.fulfill(json=sessions))
+    # A transient error on launch should recover without a focus change or manual retry.
+    chat_page.route("**/sidebar", lambda route: route.fulfill(status=503), times=1)
     # Reload the document after installing the routes. The launch link only changes its hash.
     chat_page.goto(launch_link)
     chat_page.reload()
@@ -60,6 +62,95 @@ def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str
     ).to_have_attribute("aria-current", "page")
     chat_page.get_by_role("button", name="Back to chat").click()
     expect(chat_page.get_by_role("textbox", name="Message")).to_be_visible()
+
+
+@pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
+def test_activity_follows_a_pinned_chat_while_reading_another(chat_page: Page, tmp_path):
+    page = chat_page
+    page.emulate_media(reduced_motion="reduce")
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan a trip")
+    draft.press("Enter")
+    link = page.locator("#recents .session-link")
+    expect(link).to_have_accessible_name("Plan a trip")
+    expect(link).to_have_attribute("aria-description", "Working…")
+    expect(link.locator("svg")).to_have_css("animation-name", "none")
+    link.hover()
+    page.get_by_role("button", name="Pin Plan a trip").click()
+    page.locator("#newChat").click()
+    draft.fill("Keep this draft")
+    expect(link).to_have_attribute("aria-current", "false")
+    link.focus()
+    revision = page.evaluate("titleRevision")
+    sid = link.get_attribute("data-id")
+    (tmp_path / "delegate").touch()
+    expect(link).to_have_attribute("aria-description", "Pinned · Waiting for subagents")
+    expect(link.locator("svg")).to_have_attribute("data-state", "delegating")
+    # A transition is a small update to known rows, never another full history payload.
+    assert page.evaluate("titleRevision") == revision
+    poll = "async path => (await api(path)).json()"
+    path = f"/sidebar?title_revision={revision}&watch="
+    assert page.evaluate(poll, path + str(sid)) == {"activity": {sid: "delegating"}}
+    assert page.evaluate(poll, path + str(uuid4())) == {"activity": {}}
+    expect(link).to_be_focused()
+    original = link.element_handle()
+    (tmp_path / "finish").touch()
+    expect(link).to_have_attribute("aria-description", "Pinned")
+    assert original and original.evaluate("button => button.isConnected")
+    expect(link).to_be_focused()
+    expect(link.locator("svg")).to_have_count(0)
+    expect(page.get_by_role("button", name="Unpin Plan a trip")).to_be_visible()
+    expect(draft).to_have_value("Keep this draft")
+    link.click()
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Plan complete")
+
+
+@pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
+def test_activity_recovers_after_language_refresh_fails(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan a trip")
+    draft.press("Enter")
+    link = page.locator("#recents .session-link")
+    expect(link).to_have_attribute("aria-description", "Working…")
+    page.locator("#sidebarSettings").click()
+    page.locator("#generalNav").click()
+    page.route("**/sidebar", lambda route: route.fulfill(status=503), times=1)
+    with page.expect_response("**/sidebar") as failed:
+        page.locator("#interfaceLanguage").select_option("es")
+    assert failed.value.status == 503
+    expect(link).to_have_attribute("aria-description", "Trabajando…")
+
+
+@pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
+def test_background_completion_reorders_recents(chat_page: Page, tmp_path):
+    page = chat_page
+    (tmp_path / "delegate").touch()
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan a trip")
+    draft.press("Enter")
+    expect(page.locator("#recents [data-state=delegating]")).to_be_visible()
+    page.locator("#newChat").click()
+    draft.fill("Pack my bags")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Ready to go")
+    page.locator("#newChat").click()
+    links = page.locator("#recents .session-link")
+    expect(links).to_have_text(["Pack my bags", "Plan a trip"])
+    draft.fill("Keep this draft")
+    links.first.hover()
+    page.get_by_role("button", name="More options for Pack my bags").click()
+    revision = page.evaluate("titleRevision")
+    (tmp_path / "finish").touch()
+    page.wait_for_function("previous => titleRevision !== previous", arg=revision, timeout=8000)
+    expect(page.locator("#sessionOptions")).to_be_visible()
+    expect(links).to_have_text(["Pack my bags", "Plan a trip"])
+    # Apply the received ordering on close even if the next refresh fails.
+    page.route("**/sidebar*", lambda route: route.fulfill(status=503))
+    page.keyboard.press("Escape")
+    expect(links).to_have_text(["Plan a trip", "Pack my bags"])
+    expect(page.get_by_role("button", name="More options for Pack my bags")).to_be_focused()
+    expect(draft).to_have_value("Keep this draft")
 
 
 @pytest.mark.parametrize("launch_link", ["first_run"], indirect=True)

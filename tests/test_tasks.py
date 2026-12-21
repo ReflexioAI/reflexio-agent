@@ -386,15 +386,20 @@ def test_task_outcome_requires_success(monkeypatch, tmp_path):
         ("Result\nTASK_COMPLETED", "failed", False),
         ("Result\nTASK_COMPLETED", "complete", True),
     ]:
+        activity = []
 
-        def send(session, text, secret, answer=answer, status=status):
+        def send(session, text, secret, capabilities, answer=answer, status=status):
+            assert not capabilities.task_access and not capabilities.file_access
+            capabilities.turn_activity("working")
             session.add("test", "assistant", answer)
             session.add("test", "finished", status)
 
         monkeypatch.setattr(web, "send", send)
-        assert web.perform_task(str(uuid4()), {"title": "Test"}, "")[0] == (
-            "Completed" if expected else "Blocked"
+        result = web.perform_task(
+            str(uuid4()), {"title": "Test"}, "", turn_activity=activity.append
         )
+        assert activity == ["working"]
+        assert result[0] == ("Completed" if expected else "Blocked")
 
 
 @pytest.mark.integration

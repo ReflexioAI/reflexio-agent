@@ -758,8 +758,9 @@ if (root/"provider").exists():
         host.locator("#chat textarea").fill("Unsent")
         host.locator("#openSearch").click()
         host.locator("#searchQuery").fill("/remote")
-        expect(host.get_by_role("option").filter(has_text="/remote")).to_have_count(0)
-        expect(host.get_by_role("option", selected=True)).to_contain_text("/devices")
+        results = host.get_by_role("listbox", name="Search results")
+        expect(results.get_by_role("option").filter(has_text="/remote")).to_have_count(0)
+        expect(results.get_by_role("option", selected=True)).to_contain_text("/devices")
         host.locator("#searchQuery").press("Enter")
         expect(host.locator("#chat textarea")).to_have_value("Unsent")
         expect(host.locator("#devicesPage")).to_be_visible()
@@ -1111,7 +1112,10 @@ def claim(perform):
     (root/"claimed").touch()
     perform("scheduled", {{}})
 web.tasks.work_once = claim
-web.perform_task = lambda *args: (root/"ran").touch()
+def run_task(*args, turn_activity):
+    turn_activity("working")
+    (root/"ran").touch()
+web.perform_task = run_task
 """
 
     def wait_for(name):
@@ -1180,6 +1184,7 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         phone.locator("#sidebarToggle").tap()
         paused = phone.locator(f'.session-link[data-id="{original}"]')
         expect(paused).to_have_text("Waiting for provider access on the Mac.")
+        expect(paused.locator("[data-state=credentials]")).to_be_visible()
         assert original not in str(host.evaluate("async()=>await (await api('/sidebar')).json()"))
         paused.tap()
         expect(take).to_be_visible()
