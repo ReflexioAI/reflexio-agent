@@ -75,6 +75,9 @@ button:not(:disabled):active { opacity: .78; }
 :focus-visible, .attach-tool:focus-within, .upload:focus-within, .segmented input:focus-visible + span {
   background-image: linear-gradient(color-mix(in srgb, var(--ring) 14%, transparent) 0 0);
 }
+:where(#jumpToLatest, #stop, #choiceBack, .close-icon, .refresh-button):focus-visible {
+  outline: 2px solid var(--ring); outline-offset: 1px;
+}
 @media (forced-colors: active) {
   :focus-visible { outline: 2px solid Highlight; }
 }
@@ -437,6 +440,9 @@ footer { position: relative; }
 #dictate:hover { background: var(--accent); }
 #chat button[type=submit], #stop { width: 38px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); }
 #stop::before { content: ""; flex: none; width: 16px; height: 16px; border-radius: 3px; background: currentColor; }
+@media (forced-colors: active) {
+  #chat form button#stop::before { forced-color-adjust: none; background-color: ButtonText; }
+}
 #chat button[type=submit]:disabled { opacity: .55; }
 #attachment { position: relative; display: flex; align-items: center; gap: 9px; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 9px 36px 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); }
 #attachment:has(#attachmentPreview:not([hidden])) { display: grid; width: 128px; gap: 0; padding: 0; }

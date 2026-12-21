@@ -4261,7 +4261,16 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     session.add(run, "attachment", {"artifact": image.name})
     session.add(run, "guide", [75, 25])
     session.add("next", "started", {})
-    expect(page.locator("#stop")).to_be_visible()
+    stop = page.get_by_role("button", name="Stop", exact=True)
+    expect(stop).to_be_visible()
+    page.keyboard.press("Tab")
+    stop.focus()
+    expect(stop).to_have_css("outline-style", "solid")
+    page.emulate_media(forced_colors="active")
+    assert stop.evaluate(
+        "b => getComputedStyle(b, '::before').backgroundColor !== getComputedStyle(b).backgroundColor"
+    )
+    page.emulate_media(forced_colors="none")
     guide = page.locator(".location-guide")
     expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
     guide.click()
