@@ -916,11 +916,14 @@ def serve(
                 with activity_lock:
                     working = s.id in active_chats
                     waiting = "unlock" if s.id in waiting_unlock else None
-                    if working and waiting_for_credentials(s.id):
+                    if working:
                         ticket = (
                             desktop_control.ticket(s.id, self.owner_viewer) if self.remote else None
                         )
-                        waiting = f"desktop:{ticket}" if ticket else "credentials"
+                        if ticket:
+                            waiting = f"desktop:{ticket}"
+                        elif waiting_for_credentials(s.id):
+                            waiting = "credentials"
                     frame = frames.get(s.id)
                 if (
                     frame

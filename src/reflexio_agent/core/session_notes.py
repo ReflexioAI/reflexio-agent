@@ -210,7 +210,7 @@ def ask_summary(
                 mime = IMAGE_TYPES[image_suffix(image)]
                 url = f"data:{mime};base64," + base64.b64encode(image).decode()
                 parts.append({"type": "image_url", "image_url": {"url": url}})
-    requests = single_request(secret, config, check, session.id)
+    requests = single_request(secret, config, check, None if automatic else session.id)
     result = requests.ask(
         [
             {"role": "system", "content": instruction},

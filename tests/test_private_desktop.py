@@ -218,7 +218,7 @@ def test_desktop_setup_is_guidance_only():
     assert not status.delegated().desktop_access
 
 
-def test_adaptive_capture_and_input_without_screen_read(mac):
+def test_adaptive_capture_and_input_without_screen_read(mac, monkeypatch):
     control = desktop.PrivateDesktop()
     owner = MagicMock()
     owner.desktop_grant.return_value = "grant"
@@ -233,10 +233,15 @@ def test_adaptive_capture_and_input_without_screen_read(mac):
     mac.CGImageGetHeight.return_value = 1200
     assert update("frame", 0, binary=True, compact=True)["image"] == b"frame"
     mac.CGRectMake.assert_called_once_with(0, 0, 960, 720)
-    assert update("input", 1, input={"kind": "text", "text": "sample"})["sequence"] == 2
+    original = control.last_frame
+    assert update("input", 1, frame=1, input={"kind": "text", "text": "sample"})["sequence"] == 2
     assert mac.CGWindowListCreateImage.call_count == 1
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: original + 1.5)
     assert update("frame", 2, binary=True)["image"] == b""
-    assert update("input", 3)["state"] == "interrupted"
+    # A queued key targeted frame 1. Frame 3 is recent but cannot renew it.
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: original + 3.5)
+    assert update("input", 3, frame=1, input={"kind": "return"})["state"] == "interrupted"
+    assert mac.CGEventPost.call_count == 2
 
 
 def test_only_intended_phone_can_resume(mac):
@@ -269,7 +274,7 @@ def test_only_intended_phone_can_resume(mac):
     pending.ready = True
     lease = connect()["lease"]
     assert step("frame", 0)["ready"]
-    step("input", 1, input={"kind": "return"})
+    assert step("input", 1, frame=1, input={"kind": "return"})["sequence"] == 2
     assert step("resume", 2)["state"] == "interrupted"
     lease = connect()["lease"]
     assert step("frame", 0)["ready"]

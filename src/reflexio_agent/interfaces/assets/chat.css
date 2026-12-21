@@ -259,7 +259,7 @@ main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: colu
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
-#chat:has(article:empty):has(#runActivity[hidden]) .empty {
+#chat:has(article:empty):where(:has(#runActivity[hidden])) .empty {
   display: flex; align-items: center; justify-content: center; gap: .18em;
   margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
 }

@@ -24,9 +24,32 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", provider)
     monkeypatch.setenv("REFLEXIO_CALLS", "1")
-    monkeypatch.setattr(
-        chatgpt, "grant", lambda expected=None, account=None: (("user", "client"), "plan-token")
-    )
+    from threading import Event
+
+    from reflexio_agent import secrets
+
+    release = Event()
+    identities = []
+
+    def grant(expected=None, account=None):
+        identities.append((expected, account))
+        if expected:
+            # A one-time OS approval may leave the pre-dispatch refresh blocked.
+            assert release.wait(3)
+        return ("user", "client"), "plan-token"
+
+    def assist(check, done):
+        check()
+        assert not secrets.waiting_for_credentials(session.id)
+        release.set()
+        for _ in range(100):
+            if done():
+                return
+            time.sleep(0.01)
+        pytest.fail("Provider lookup never completed")
+
+    monkeypatch.setattr(secrets, "_WAIT_NOTICE", 0)
+    monkeypatch.setattr(chatgpt, "grant", grant)
     answer = json.dumps({"reply": "Hello!"})
     calls = []
 
@@ -63,7 +86,16 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
     monkeypatch.setattr(httpx, "stream", stream)
     session = Session(str(uuid4()))
     (session.path / "title.txt").write_text("Greeting")
-    run(session, "Hi", secret="claude-key" if provider == "anthropic" else "")
+    run(
+        session,
+        "Hi",
+        secret="claude-key" if provider == "anthropic" else "",
+        capabilities=Capabilities(provider_wait=assist),
+    )
+    if provider == "chatgpt":
+        account = chatgpt.selected_account()
+        assert identities == [(None, account), (("user", "client"), account)]
+        assert release.is_set()
     assert len(calls) == 1
     assert [e["data"] for e in session.events() if e["kind"] == "assistant"] == ["Hello!"]
     assert [e["data"] for e in session.events() if e["kind"] == "usage"] == (

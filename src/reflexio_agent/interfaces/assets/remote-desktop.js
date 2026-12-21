@@ -199,11 +199,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     // Keep input ordered. A lost response must never replay a key, click or Resume.
     // Sustained typing must still get fresh visual feedback within the host's input window.
     // A new capture cannot renew a gesture made against an old picture.
-    if (session.queue.length && start - session.queue[0].frame > 3000) return reset(errors.interrupted);
-    const input = start - session.lastFrame > 1100 ? null : session.queue.shift()?.command;
+    if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) return reset(errors.interrupted);
+    const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
-      const packet = input ? await request("input", {lease:session.lease, sequence:session.sequence, input}) :
-        await readFrame(session);
+      const packet = input ? await request("input", {
+        lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command,
+      }) : await readFrame(session);
       if (session !== live) return;
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
@@ -220,7 +221,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Keep the lower resolution for this connection. Switching back on a fast
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
-        session.requestedAt = packet.requestedAt;
+        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
         session.lastFrame = performance.now();
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket;
@@ -293,9 +294,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       else reset(errors.offline);
     }
   }
-  function send(command, frame = live?.requestedAt) {
+  function send(command, frame = live?.frame) {
     if (!live || live.finishing || viewport.hidden) return;
-    if (live.queue.length >= 32 || performance.now() - frame > 3000) return reset(errors.interrupted);
+    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) return reset(errors.interrupted);
     resume.disabled = true;
     live.idle = 0;
     const tail = live.queue.at(-1)?.command;
@@ -315,9 +316,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   };
   double.onclick = () => toggle(double);
   image.onpointerdown = event => {
-    if (!event.isPrimary || !event.isTrusted || live?.finishing) return;
+    if (!event.isPrimary || !event.isTrusted || !live || live.finishing) return;
     image.setPointerCapture(event.pointerId);
-    point = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.requestedAt};
+    point = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
   };
   image.onpointercancel = () => {
     point = null;

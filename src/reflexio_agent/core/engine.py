@@ -837,10 +837,16 @@ def run(
         plan_identity = None
         plan_account = None
 
+        foreground = session.id
+        first_refresh = capabilities.provider_wait
+
         def refresh():
-            nonlocal secret
-            _, secret = wait_for_credentials(
-                session.id, check, chatgpt.grant, plan_identity, account=plan_account
+            nonlocal secret, first_refresh
+            # ChatGPT revalidates identity and expiry before dispatch. Only the
+            # first such read is guaranteed to precede any model-directed tool.
+            assist, first_refresh = first_refresh, None
+            _, secret = provider_lookup(
+                foreground, check, assist, chatgpt.grant, plan_identity, account=plan_account
             )
             return secret
 
@@ -1162,7 +1168,7 @@ def run(
                             secret=requests.secret,
                             refresh=(
                                 lambda: wait_for_credentials(
-                                    session.id,
+                                    foreground,
                                     check,
                                     chatgpt.grant,
                                     plan_identity,
@@ -1339,6 +1345,9 @@ def run(
                         if title_worker is None:
                             name_chat(conversation)
             through = event("finished", "complete")["seq"]
+            # Background title and learning reads must never put a later turn
+            # in the same session into credential recovery.
+            foreground = None
             if title_worker is not None and conversation is not None:
                 with suppress(RuntimeError):
                     title_worker.submit(name_chat, conversation)

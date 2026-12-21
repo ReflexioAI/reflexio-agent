@@ -89,9 +89,12 @@ def provider_lookup[T, **P](
     # A background refresh can share this session. Its completion must not
     # hide an older credential prompt or reset the intervention timer.
     started = time.monotonic()
-    if session_id:
+    # Assisted lookups publish their own ticket. Never flash a destructive
+    # cancellation fallback while the ticket is being registered.
+    report = session_id if assist is None else None
+    if report:
         with _wait_lock:
-            _waiting.setdefault(session_id, {})[abandoned] = started
+            _waiting.setdefault(report, {})[abandoned] = started
     try:
         while not slots.acquire(timeout=remaining()):
             pass
@@ -118,11 +121,11 @@ def provider_lookup[T, **P](
             raise NoKeychain("Check the keychain prompt on the agent host and try again.") from None
     finally:
         abandoned.set()
-        if session_id:
+        if report:
             with _wait_lock:
-                del _waiting[session_id][abandoned]
-                if not _waiting[session_id]:
-                    del _waiting[session_id]
+                del _waiting[report][abandoned]
+                if not _waiting[report]:
+                    del _waiting[report]
 
 
 def credential(action: str, account: str, value: str = "") -> str:

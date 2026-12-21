@@ -146,6 +146,7 @@ class PrivateDesktop:
             self.sequence = 0
             self.last_poll = False
             self.retry_sequence = None
+            self.frame_times: dict[int, float] = {}
 
     def active(self, owner):
         with self.lock:
@@ -273,7 +274,11 @@ class PrivateDesktop:
                 if action == "input" and not args.get("input"):
                     raise ValueError
                 if command := args.get("input"):
-                    if not self.sequence or time.monotonic() - self.last_frame > 3:
+                    # Input acknowledgments advance the sequence but never the original
+                    # picture's deadline. Older combined requests target the last frame.
+                    target = args.get("frame") if action == "input" else sequence
+                    captured = self.frame_times.get(target) if type(target) is int else None
+                    if captured is None or time.monotonic() - captured > 3:
                         raise InterruptedError
                     screen.perform(command)
                     if action == "input":
@@ -283,6 +288,7 @@ class PrivateDesktop:
                         self.last_poll = False
                         return {"state": "connected", "sequence": self.sequence}
                 screen.compact = args.get("compact") is True
+                captured = time.monotonic()
                 image = screen.capture()
                 screen.check()
                 if not image or not self.active(owner) or mac_control.desktop_locked():
@@ -290,8 +296,12 @@ class PrivateDesktop:
                 self.sequence += 1
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence
-                self.last_frame = time.monotonic()
-                self.expires = min(self.deadline, self.last_frame + 12)
+                self.last_frame = captured
+                self.frame_times = {
+                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 3
+                }
+                self.frame_times[self.sequence] = captured
+                self.expires = min(self.deadline, time.monotonic() + 12)
                 digest = hashlib.sha256(image).digest()
                 frame = image if refresh or digest != self.digest else b""
                 if args.get("binary") is not True:
