@@ -84,11 +84,15 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
         text.dispatchEvent(new Event("input"));
       }
       const linked = new Set(Array.from(reader.querySelectorAll("[data-wiki]"), link => noteTitle(link.dataset.wiki)));
+      const titles = new Map(items.map(item => [item.path,item.title]));
+      const references = [...new Set([...info.backlinks,...info.related])];
       function reference(name, related) {
         const title = noteTitle(name);
         const open = button("",() => edit(name,"read",entry.scope));
-        const label = items.find(item => item.path === name)?.title || title;
-        open.textContent = name.endsWith(".md") ? label : name;
+        const display = titles.get(name) || title;
+        const duplicate = references.some(other => other !== name && (titles.get(other) || noteTitle(other)) === display);
+        const label = name.endsWith(".md") ? (duplicate ? title : display) : name;
+        open.textContent = label;
         open.title = name;
         open.className = "note-reference";
         // A wiki delimiter would silently redirect the inserted link.
@@ -950,20 +954,33 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     table.replaceWith(frame);
     frame.append(table);
     // Allow emergency wrapping only inside long URLs and identifiers.
-    const walker = document.createTreeWalker(table,NodeFilter.SHOW_TEXT);
-    const tokens = [];
-    while (walker.nextNode()) {
-      const leaf = walker.currentNode;
-      if (/\S{32}/u.test(leaf.data)) tokens.push(leaf);
-    }
-    for (const leaf of tokens) {
-      const fragments = leaf.data.split(/(\S{32,})/u);
-      leaf.replaceWith(...fragments.map((part,i) => {
-        if (i % 2 === 0) return part;
-        const span = node("span",part);
-        span.className = "note-long-token";
-        return span;
-      }));
+    for (const cell of table.querySelectorAll("th,td")) {
+      // Match across emphasis and link boundaries, then wrap just the
+      // matching slices of each leaf without replacing formatted elements.
+      const runs = cell.textContent.matchAll(/\S{32,}/gu);
+      let run = runs.next().value;
+      if (!run) continue;
+      const walker = document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);
+      const leaves = [];
+      while (walker.nextNode()) leaves.push(walker.currentNode);
+      let offset = 0;
+      for (const leaf of leaves) {
+        const end = offset + leaf.length;
+        const parts = [];
+        let cursor = 0;
+        while (run && run.index < end) {
+          const start = Math.max(0,run.index - offset);
+          const stop = run.index + run[0].length - offset;
+          const span = node("span",leaf.data.slice(start,stop));
+          span.className = "note-long-token";
+          parts.push(leaf.data.slice(cursor,start),span);
+          cursor = stop;
+          if (stop > leaf.length) break;
+          run = runs.next().value;
+        }
+        if (parts.length) leaf.replaceWith(...parts,leaf.data.slice(cursor));
+        offset = end;
+      }
     }
     const headers = Array.from(table.tHead.rows[0].cells);
     const direction = () => getComputedStyle(table).direction === "rtl" ? -1 : 1;
@@ -997,9 +1014,11 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       handle.onpointerdown = event => {
         if (event.button !== 0) return;
         const initial = widths();
+        const scrollStart = frame.scrollLeft;
         handle.setPointerCapture(event.pointerId);
         handle.onpointermove = move => {
           resize(initial,index,direction() * (move.clientX - event.clientX));
+          frame.scrollLeft = scrollStart;
           handle.scrollIntoView({block:"nearest",inline:"nearest"});
         };
       };

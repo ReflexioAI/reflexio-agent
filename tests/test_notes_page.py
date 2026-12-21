@@ -438,7 +438,7 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
         + "Device authorization verification using a disposable profile. " * 8
         + "| Passed with simulated lock\nLong | "
         + "x" * 480
-        + " | Passed\n"
+        + " com.**company.platform**.configuration.SettingsManager | Passed\n"
     )
     source.write_text(original)
     p = chat_page
@@ -452,6 +452,7 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     width = cell.bounding_box()["width"]
     assert width >= 120
     assert q("#noteReader table").bounding_box()["width"] < 1600
+    expect(q("#noteReader td strong .note-long-token")).to_have_text("company.platform")
     grip.hover()
     p.mouse.down()
     p.mouse.move(grip.bounding_box()["x"] + 50, grip.bounding_box()["y"] + 10)
@@ -462,6 +463,14 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     grip.press("Enter")
     assert cell.bounding_box()["width"] == width
     last = q(".note-resize").last
+    last.hover()
+    box = last.bounding_box()
+    p.mouse.down()
+    p.mouse.move(box["x"] + 75, box["y"] + 10)
+    assert q(".note-table").evaluate("el => el.scrollLeft") > 0
+    p.mouse.move(box["x"] + 9, box["y"] + 10)
+    p.mouse.up()
+    assert abs(last.bounding_box()["x"] - box["x"]) <= 1
     for _ in range(6):
         last.press("ArrowRight")
     assert last.evaluate("""el => el.getBoundingClientRect().right <=
