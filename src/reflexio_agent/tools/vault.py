@@ -41,10 +41,13 @@ def auto_capture(root: Path | None = None) -> bool:
     return automation_enabled("auto_capture", root)
 
 
-def set_automation(setting: str, enabled: bool):
+def set_automation(setting: str, enabled: bool, *, scope=None):
     with FileLock(internal(home(), "config.lock")):
-        if selected() is None:
+        root = selected()
+        if root is None:
             raise ValueError("Choose a notes folder first.")
+        if scope is not None and (not scope or scope != folder_scope(root)):
+            raise ValueError("The notes folder changed. Reopen Settings.")
         config = read_config()
         if setting == "auto_update":
             config.setdefault("notes_topics", automation_enabled("topics"))
@@ -56,8 +59,60 @@ def set_auto_capture(enabled: bool):
     set_automation("auto_capture", enabled)
 
 
+def folder_identity(root, info):
+    return revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
+
+
+def folder_scope(root):
+    if not root:
+        return ""
+    try:
+        info = root.lstat()
+    except OSError:
+        return ""
+    return folder_identity(root, info) if stat.S_ISDIR(info.st_mode) else ""
+
+
+# Preserve the exact effects of older independent choices until the owner
+# chooses a different policy. Only suggestions can update accepted topics.
+NOTE_MODES = {
+    "manual": (False, False, False),
+    "suggest": (True, False, False),
+    "follow": (True, False, True),
+    "attachments": (False, True, False),
+    "sessions": (False, False, True),
+    "capture": (False, True, True),
+}
+
+
+def note_mode(root):
+    topics = automation_enabled("topics", root)
+    flags = (topics, not topics and auto_capture(root), automation_enabled("auto_update", root))
+    return next(name for name, values in NOTE_MODES.items() if values == flags)
+
+
+def set_note_mode(scope, mode):
+    if mode not in NOTE_MODES:
+        raise ValueError("Choose how to save notes.")
+    with FileLock(internal(home(), "config.lock")):
+        root = selected()
+        if not scope or folder_scope(root) != scope:
+            raise ValueError("The notes folder changed. Reopen Settings.")
+        config = read_config()
+        config["notes_topics"], config["notes_auto_capture"], config["notes_auto_update"] = (
+            NOTE_MODES[mode]
+        )
+        write_config(config)
+        return root
+
+
 def configure(
-    action: str, path: str = "", *, exact_path: bool = False, initial: bool = False
+    action: str,
+    path: str = "",
+    *,
+    exact_path: bool = False,
+    initial: bool = False,
+    include_files: bool = False,
 ) -> Path | None:
     workspace = home()
     default = workspace / "notes"
@@ -110,13 +165,17 @@ def configure(
             and (default.is_symlink() or not default.is_dir() or not root.samefile(default))
         ):
             raise ValueError("Choose a dedicated folder for your notes.")
-        with directory(root):
-            pass
+        with directory(root, expected=created) as fd:
+            scope = folder_identity(root, os.fstat(fd))
         if config.get("vault_path") != str(root):
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
             config.pop("notes_files", None)
+            # Only a freshly created private folder or a choice made with the
+            # file-access disclosure can widen access. Preserve prior limits.
+            if created is not None or include_files:
+                config["notes_files"] = scope
         config["vault_path"] = str(root)
         try:
             write_config(config)
@@ -347,7 +406,7 @@ def execute(root: Path, args: dict) -> dict:
             raise FileNotFoundError(
                 "No note or folder exists at that path. List the folder to check its name."
                 if root.is_dir()
-                else "The notes folder is missing. Choose it again in Settings → Notes."
+                else "The notes folder is missing. Choose it again in Settings → Files."
             ) from None
         except OSError as exc:
             if exc.errno not in (errno.ELOOP, errno.ENOTDIR):

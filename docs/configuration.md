@@ -115,7 +115,7 @@ can still exist in history. Check mutable facts in Tasks or Notes. Control
 | --- | --- |
 | The server rejects long prompts | Set `context_window` in `config.yaml` to the serving limit in tokens (minimum 4096) and restart. Remove it to restore [model defaults](../src/reflexio_agent/context/budget.py). Estimates vary by tokenizer. |
 | A large result was shortened | The agent can page through it with `read_result` during that invocation. Save paths or message IDs for later use. Temporary references expire and cannot pass between workers. |
-| A turn seems to miss evidence | On the host enable **Settings → General → Context diagnostics**, reproduce the issue, then run `reflexio-agent context SESSION_ID`. Compare estimated pressure and selected sources with reported usage. |
+| A turn seems to miss evidence | On the host enable **Settings → General → Developer options → Context diagnostics**, reproduce the issue, then run `reflexio-agent context SESSION_ID`. Compare estimated pressure and selected sources with reported usage. |
 
 Diagnostics are off by default. They record metadata such as component names
 and message IDs in the local journal. In a chat context record, `catalog` lists

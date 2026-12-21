@@ -42,7 +42,7 @@ def test_shared_page_width(chat_page: Page):
     check("#notesPage .settings-content")
     page.locator("#sidebarSettings").click()
     check(".settings-pane:visible .settings-content")
-    page.get_by_role("button", name="Back to Notes").click()
+    page.get_by_role("button", name="Back to Files").click()
     page.locator("#sidebarDashboard").click()
     check("#dashboardPage .dashboard-content", 1100)
 
@@ -87,7 +87,7 @@ def test_phone_utility_return(chat_page: Page):
         page.locator("#sidebarToggle").click()
         page.locator("#sidebarSettings").click()
         expect(page.locator("#workspaceTabs")).to_be_hidden()
-        page.get_by_role("button", name="Back to " + tab).click()
+        page.get_by_role("button", name="Back to " + ("Files" if tab == "Notes" else tab)).click()
         expect(page.locator("#open" + tab)).to_have_attribute("aria-current", "page")
         assert not errors
         expect(page.locator("#sidebarToggle")).to_be_focused()

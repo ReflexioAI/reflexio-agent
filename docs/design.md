@@ -43,6 +43,7 @@ eliminate unnecessary work before optimizing or automating what remains.
 | --- | --- |
 | What can we reuse or combine? | Let chat and Settings manage the same schedules. |
 | What makes several things difficult? | Selecting relevant evidence earlier can reduce latency, cost and context pressure together. |
+| Does this need a setting? | Make the useful path work immediately. Reserve preferences for meaningful ongoing choices. Ask for new authority where the person needs it. |
 | Where does the complexity go? | A missing button can force someone to remember a command or depend on a working model. |
 | What would show an improvement? | Check that the user can still stop a watch after removing Settings, and measure the effort it takes. |
 

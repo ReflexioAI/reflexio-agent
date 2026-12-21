@@ -1,6 +1,6 @@
   <dialog id="vaultDialog" class="popup" aria-labelledby="vaultDialogHeading">
-    <h2 id="vaultDialogHeading">Set up notes folder</h2>
-    <p class="settings-hint">Choose a folder where Reflexio can read and write your Markdown notes.</p>
+    <h2 id="vaultDialogHeading">Choose folder</h2>
+    <p class="settings-hint">Reflexio can edit notes. Devices with full workspace access can search, preview, download and add supported files in the selected folder and its subfolders.</p>
     <button type="button" id="vaultBrowse" hidden>Browse folders…</button>
     <details id="vaultManual">
       <summary>Enter path manually</summary>
@@ -13,7 +13,9 @@
     <p id="vaultDialogStatus" class="settings-status" role="status"></p>
     <details id="vaultOptions" class="settings-disclosure" hidden>
       <summary>Folder options</summary>
+      <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
       <div class="vault-actions">
+        <button type="button" id="limitFiles" hidden>Limit access to notes</button>
         <button type="button" id="vaultDisconnect">Disconnect folder</button>
       </div>
     </details>
