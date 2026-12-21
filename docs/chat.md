@@ -10,6 +10,28 @@ it can also open the browser. Use the computer icon beside the chat title
 to verify the host or **Switch agent**. Conversations and running work stay
 on the original host.
 
+### One-time alarms and reminders
+
+Ask “Wake me up tomorrow at 8” or “Remind me to water the plants at 9 AM.”
+Check the type, time and device on the card. The device you ask on is the
+default, even in a shared conversation. To choose another device, name it in
+your request or use **Manage → Edit** before confirming. Each destination
+uses its own local time. Only clients with full workspace access can request
+alerts on another device.
+
+| Where you confirm | What to expect |
+| --- | --- |
+| [iPhone](../ios/README.md#alarms-and-reminders) | Review and confirm on the phone. iOS handles the alert even if the app closes. |
+| Mac or Linux desktop | Keep Reflexio running and the computer awake. A reminder uses system notifications. An alarm also plays the system beep until stopped, for up to a minute. |
+| Browser | A reminder appears in this tab while it stays open. Use a native app for alarms. |
+
+A request is pending until confirmed on the destination. Open the app there
+to review it. **Scheduled** means the device accepted it. Volume, Focus and
+notification settings can still affect delivery. Look under **Agent details →
+Alarms & reminders** or ask in chat to review or cancel. Until the destination
+accepts a change or cancellation, the earlier alert may still ring. Disconnecting
+a device or deleting a chat leaves confirmed alerts in place.
+
 ### Desktop notifications
 
 Keep the desktop client running and connected. Test alerts under **Settings →
@@ -29,6 +51,11 @@ the lock screen.
 On the host, type `/notifications` in desktop or web chat to control delivery
 and enable, pause or remove a schedule. This works with Settings removed and
 without a working model. The same schedules appear in **Settings → Notifications**.
+
+When a connected workspace app is active, general updates such as briefs and
+check-ins can appear there without a message preview. Explicit alarms and
+reminders stay on their chosen device. Repeating schedules and watches
+stay on the host.
 
 Quiet hours default to 10 PM–8 AM on the host. Deferred notifications are
 grouped. Missed repeats collapse to one when the app reopens.

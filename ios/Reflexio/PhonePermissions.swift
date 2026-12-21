@@ -143,7 +143,7 @@ struct PhonePermissions: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    NavigationLink("Alarms & reminders") { PhoneAlerts(draft: PhoneAlert()) }
+                    NavigationLink("Alarms & reminders") { PhoneAlerts(draft: PhoneAlert(), connection: connection) }
                     access("Notifications", "bell", notifications == .notDetermined,
                            notifications != .denied && notifications != .notDetermined, notification: true) {
                         _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])

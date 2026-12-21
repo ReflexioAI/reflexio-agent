@@ -178,9 +178,12 @@ struct Session: View {
                 .opacity(hideSheet ? 0 : 1)
                 .accessibilityHidden(hideSheet)
         }
+        .onChange(of: phase) { _, state in
+            if state == .active && connection.ready { Task { await connection.flushAlerts() } }
+        }
         .sheet(item: $connection.phoneAlert) { draft in
             NavigationStack {
-                PhoneAlerts(draft: draft)
+                PhoneAlerts(draft: draft, connection: connection)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { connection.phoneAlert = nil }

@@ -111,6 +111,11 @@ See the [interaction audit](interaction-audit.md) for examples.
   again** for a network error. When an action requires a fresh passkey check,
   name the action on its button and explain the check beside it.
 
+For an action that finishes on another device, show the destination and
+the last confirmed state while a change is pending. Distinguish a request
+from confirmation and from observed delivery. Offer the next action on
+the device that can perform it.
+
 ## Permissions
 
 Put the host-wide policy in General. Keep resource controls beside their

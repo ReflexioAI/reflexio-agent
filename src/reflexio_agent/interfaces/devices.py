@@ -133,6 +133,23 @@ class DevicePresence:
                 return Access.PAIRED
             return self.grants.get((scheme, key), ("", Access.PAIRED))[1]
 
+    def alert_check(self, scheme, key, bearer):
+        # Capture the actual grant, so a downgrade followed by a re-grant cannot
+        # revive a turn that was waiting on policy review.
+        with self.lock:
+            original = self.grants.get((scheme, key))
+
+        def check():
+            with self.lock:
+                if (
+                    (scheme, bearer) not in self.pairs
+                    or self.grants.get((scheme, key)) is not original
+                    or (original and self.owners.get((scheme, key)) != bearer)
+                ):
+                    raise ValueError("Device access changed. Reopen the conversation.")
+
+        return check
+
     def computer_grant(self, scheme, key, bearer, *, browser=False):
         # A new grant has a distinct identity, even if the same device reconnects.
         with self.lock:

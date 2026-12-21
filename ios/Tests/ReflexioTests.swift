@@ -109,6 +109,24 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(PhoneAlert.alarmLabels[second], "Flight")
     }
 
+    func testRoutedAlertUsesResolvedInstant() throws {
+        let id = UUID(), revision = UUID()
+        let request = ["kind": "alarm", "title": "Get up", "id": id.uuidString, "at": "2030-01-01T08:00",
+                       "action": "set", "revision": revision.uuidString, "time": "1893513600"]
+        let item = try XCTUnwrap(PhoneAlert.proposal(request))
+        XCTAssertEqual(item.id, id)
+        XCTAssertEqual(item.date.timeIntervalSince1970, 1893513600)
+        XCTAssertEqual(item.revision, revision.uuidString)
+        var cancel = request
+        cancel["action"] = "cancel"
+        XCTAssertEqual(PhoneAlert.proposal(cancel)?.cancelling, true)
+        for field in ["time", "revision", "action"] {
+            var invalid = request
+            invalid[field] = "bad"
+            XCTAssertNil(PhoneAlert.proposal(invalid))
+        }
+    }
+
     func testPhoneProposal() throws {
         let id = UUID()
         let args = ["kind": "alarm", "title": "Wake up", "at": "2030-01-17T08:00", "id": id.uuidString]

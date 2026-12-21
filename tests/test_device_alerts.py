@@ -1,0 +1,329 @@
+from datetime import datetime
+from uuid import uuid4
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces.devices import DevicePresence
+from reflexio_agent.tools import device_alerts as alerts
+from reflexio_agent.tools import notifications
+
+WHEN = "2032-01-01T08:00"
+MAC = "Mac America/Los_Angeles " + "a" * 64
+PHONE = "iPhone Asia/Tokyo " + "b" * 64
+
+
+@pytest.fixture(autouse=True)
+def profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+
+def parse(*args):
+    endpoint = alerts.Endpoint.parse(*args)
+    assert endpoint
+    return endpoint
+
+
+def sync(device, action="sync", row=None, shared=True, **extra):
+    fields = {k: row[k] for k in ("revision", "id")} if row else {}
+    return device.sync(dict(action=action, **fields, **extra), shared)["alerts"]
+
+
+def run(device, op="alarm", shared=True, review=lambda target: None, **kwargs):
+    args = dict(op=op, **kwargs)
+    if op in ("alarm", "schedule", "reminder"):
+        args = {"message": "Wake", "at": WHEN, **args}
+    return device.run("chat", shared, args, review, device.check)["alerts"]
+
+
+@pytest.mark.unit
+def test_origin_and_wall_clock():
+    mac = parse(MAC)
+    phone = parse(PHONE)
+    assert alerts.Endpoint.parse("") is None
+    for bad in ["bad", MAC[:-1], MAC.replace("America/Los_Angeles", "No/Where")]:
+        with pytest.raises(ValueError):
+            parse(bad)
+    sync(mac)
+    sync(phone)
+    (one,) = run(mac)
+    (two,) = run(phone)
+    assert one["time"] - two["time"] == 17 * 3600
+    assert one["target"] == mac.key and two["target"] == phone.key
+    assert run(mac) == [one]
+    assert run(phone, target="desktop,phone") == [one, two]
+    assert run(phone, "list") == [one, two]
+    assert run(phone, "list", False) == []
+    assert sync(phone, shared=False) == []
+    assert "a" * 64 not in str(sync(mac))
+    cap = Capabilities(endpoint=phone, workspace_interfaces=True)
+    prompt = build_system_prompt([], cap)
+    assert phone.label in prompt and mac.label in prompt and "Asia/Tokyo" in prompt
+    assert not cap.delegated().endpoint
+    with pytest.raises(ValueError):
+        run(mac, target="phone", shared=False)
+    (private,) = run(phone, shared=False)
+    assert private not in sync(mac)
+    assert sync(phone, shared=False)[0]["id"] == private["id"]
+    third = parse(PHONE[:-1] + "c")
+    sync(third)
+    with pytest.raises(ValueError):
+        run(mac, target="iPhone")
+    assert run(mac, target=phone.label) == [two]
+    with pytest.raises(ValueError):
+        sync(third, "begin", two)
+    for kwargs in (
+        {"message": ""},
+        {"target": 1},
+        {"repeat": "hourly"},
+        {"at": None},
+        {"at": "2001-01-01T08:00"},
+        {"at": "2032-03-14T02:30"},
+        {"at": "2032-11-07T01:30"},
+    ):
+        with pytest.raises(ValueError):
+            run(mac, "alarm", True, lambda _: None, **kwargs)
+    assert mac.routes({"op": "schedule"}, True, "chat")
+    assert not mac.routes({"op": "schedule", "repeat": "weekly"}, True, "chat")
+    assert mac.routes({"op": "list"}, False, "chat")
+    with notifications.store() as state:
+        state["jobs"].append(dict(id="job", session="chat"))
+    assert not mac.routes({"op": "cancel", "id": "job"}, True, "chat")
+    assert mac.routes({"op": "cancel", "id": one["id"]}, True, "chat")
+
+
+@pytest.mark.unit
+def test_receipts_and_revisions():
+    mac = parse(MAC)
+    phone = parse(PHONE)
+    sync(phone)
+    (first,) = run(mac, target="phone")
+    with pytest.raises(ValueError):
+        sync(mac, "begin", first)
+    sync(phone, "begin", first)
+    for op in ("edit", "begin", "decline"):
+        with pytest.raises(ValueError):
+            sync(phone, op, first)
+    with pytest.raises(ValueError):
+        run(mac, "edit", id=first["id"])
+    sync(phone, "release", first)
+    (edited,) = run(mac, "edit", id=first["id"], message="Later")
+    with pytest.raises(ValueError):
+        sync(phone, "begin", first)
+    sync(phone, "begin", edited)
+    (saved,) = sync(phone, "confirm", edited)
+    assert saved["status"] == "Scheduled"
+    assert sync(phone, "confirm", edited) == [saved]
+    with pytest.raises(ValueError):
+        sync(mac, "edit", saved, target=mac.key)
+    (later,) = sync(mac, "edit", saved, at="2032-02-01T21:43")
+    assert later["confirmed"]["at"] == WHEN
+    (declined,) = sync(phone, "decline", later)
+    assert declined["status"] == "Scheduled" and declined["at"] == WHEN
+    (cancel,) = run(mac, "cancel", id=saved["id"])
+    assert cancel["status"] == "Cancellation pending"
+    sync(phone, "begin", cancel)
+    (closed,) = sync(phone, "confirm", cancel)
+    assert closed["status"] == "Cancelled"
+    assert sync(phone, "confirm", cancel) == [closed]
+    with pytest.raises(ValueError):
+        sync(phone, "edit", cancel)
+    with pytest.raises(ValueError):
+        run(mac, "edit", id=closed["id"])
+    (pending,) = run(mac)
+    assert sync(mac, "cancel", pending)[-1]["status"] == "Cancelled"
+    (last,) = run(mac, "schedule")
+    with notifications.store() as state:
+        state["prefs"]["enabled"] = False
+    with pytest.raises(ValueError, match="off"):
+        sync(mac, "begin", last)
+    assert sync(mac, "decline", last)[-1]["status"] == "Declined"
+
+
+@pytest.mark.unit
+def test_approval_revocation_and_changed_targets():
+    registry = DevicePresence()
+    bearer, key = registry.owner_session()
+    code = registry.grants["https", key][0]
+    endpoint = parse(PHONE, registry.alert_check("https", key, bearer))
+    attention = alerts.Attention()
+    attention.observe(endpoint, False, True)
+    assert attention.current() == endpoint.key
+
+    def revoke(resolved):
+        assert resolved[0]["target"] == endpoint.key
+        registry.approve(code, False)
+        registry.approve(code, True)
+
+    with pytest.raises(ValueError, match="access changed"):
+        run(endpoint, review=revoke)
+    assert attention.current() is None
+    mac = parse(MAC)
+    phone = parse(PHONE)
+    assert sync(phone) == []
+
+    def travel(_):
+        sync(parse(PHONE.replace("Asia/Tokyo", "UTC")))
+
+    with pytest.raises(ValueError, match="Device changed"):
+        run(mac, target="phone", review=travel)
+    (row,) = run(mac)
+    with pytest.raises(ValueError, match="Alert changed"):
+        run(mac, "cancel", id=row["id"], review=lambda _: sync(mac, "edit", row, message="Other"))
+    attention.observe(phone, False, True)
+    attention.observe(mac, True, True, age=20000)
+    assert attention.current() == phone.key
+    attention.observe(mac, True, True)
+    assert not attention.current()
+    attention.observe(phone, False, True)
+    attention.observe(phone, False, False)
+    assert not attention.current()
+
+
+@pytest.mark.unit
+def test_tab_fallback_retarget_and_expiration(monkeypatch):
+    tab = parse("Browser UTC " + "d" * 64)
+    phone = parse(PHONE)
+    sync(phone)
+    with pytest.raises(ValueError, match="browser"):
+        run(tab)
+    (row,) = run(tab, "reminder")
+    assert tab.label not in phone.context(True)
+    (updated,) = sync(tab, "edit", row, target=phone.key)
+    assert updated["target"] == phone.key
+    with pytest.raises(ValueError):
+        run(tab, "edit", id=row["id"], target="phone")
+    sync(phone, "begin", updated)
+    sync(phone, "confirm", updated)
+    assert sync(phone, "removed", updated)[0]["status"] == "Cancelled"
+    (other,) = run(phone)
+    (later,) = run(phone, message="another")
+    sync(phone, "begin", later)
+    sync(phone, "confirm", later)
+    monkeypatch.setattr(alerts.time, "time", lambda: other["time"] + 1)
+    assert [r["status"] for r in sync(phone)] == ["Request expired", "Scheduled time passed"]
+    with pytest.raises(ValueError, match="expired"):
+        sync(phone, "begin", other)
+    monkeypatch.setattr(alerts.time, "time", lambda: other["time"] + 86401)
+    assert not sync(phone)
+
+
+@pytest.mark.integration
+def test_attention_is_separate_from_scheduled_work():
+    with notifications.store() as state:
+        state["prefs"]["quiet"] = False
+        for kind in ("finished", "watch", "reminder"):
+            notifications.record(
+                state, kind, "private", datetime.now(), interrupt=kind == "reminder"
+            )
+
+    def poll(audience):
+        return [
+            r["kind"]
+            for r in notifications.handle({"action": "poll"}, False, audience=audience)["alerts"]
+        ]
+
+    assert poll("active") == ["finished"]
+    assert poll("active") == []
+    assert poll("host") == ["digest"]
+    assert poll("all") == []
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_browser_alert_card(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 760})
+    page.locator("#agentHost").click()
+    page.locator("#showDeviceAlerts").click()
+    dialog = page.locator("#deviceAlerts")
+    expect(dialog).to_contain_text("No device alerts")
+    dialog.get_by_text("Done").click()
+    tab = parse(page.evaluate("deviceAlerts.header()"))
+    (row,) = run(tab, "reminder")
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "tool_result",
+        dict(tool="notify", result=dict(type="device.alert", alerts=[row])),
+    )
+    page.evaluate("(id) => localStorage.session=id", session.id)
+    page.reload()
+    card = page.locator("[data-alert-id]")
+    expect(card).to_contain_text("Keep this tab open")
+    card.get_by_text("Manage").click()
+    dialog.get_by_text("Edit", exact=True).click()
+    dialog.get_by_label("Label").fill("")
+    dialog.get_by_text("Request change").click()
+    expect(dialog).to_contain_text("Choose a label")
+    dialog.get_by_label("Label").fill("Follow up")
+    dialog.get_by_text("Request change").click()
+    expect(dialog).to_contain_text("Follow up")
+    assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth")
+    dialog.get_by_text("Set reminder").click()
+    expect(dialog).to_contain_text("Scheduled")
+    dialog.get_by_text("Request cancellation").click()
+    expect(dialog).to_contain_text("Cancellation pending")
+    dialog.get_by_text("Confirm cancellation").click()
+    page.get_by_role("button", name="Cancel reminder").click()
+    expect(dialog).to_contain_text("Cancelled")
+    dialog.get_by_text("Done").click()
+    expect(card).to_contain_text("Cancelled")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_phone_and_desktop_confirmations(chat_page):
+    page = chat_page
+    page.add_init_script("""
+      document.addEventListener("DOMContentLoaded", () => {
+        if (sessionStorage.isPhone) {
+          document.documentElement.dataset.alertInstall = 'b'.repeat(64);
+          document.documentElement.dataset.phoneAlerts = '';
+        }
+      });
+      if (!sessionStorage.isPhone) window.reflexioNotifications = {
+        platform:"Mac",onOpen(){},onMinimized(){},show(){},installation:async()=>'a'.repeat(64),
+        review:async()=>true, schedule:async()=>true
+      };
+    """)
+    page.reload()
+    page.wait_for_function("typeof deviceAlerts.header==='function'")
+    mac = parse(page.evaluate("deviceAlerts.header()"))
+    phone = parse(PHONE)
+    sync(phone)
+    run(mac)
+    run(mac, target="iPhone", message="Review on phone")
+    page.evaluate("deviceAlerts.sync()")
+    page.locator("#pendingAlerts").click()
+    dialog = page.locator("#deviceAlerts")
+    first = dialog.locator(".device-alert").filter(has_text="Wake")
+    first.get_by_text("Edit", exact=True).click()
+    dialog.get_by_label("Alert type").select_option("reminder")
+    dialog.get_by_text("Request change").click()
+    first.get_by_text("Set reminder").click()
+    expect(first).to_contain_text("Scheduled")
+    page.evaluate("sessionStorage.isPhone='yes'")
+    page.reload()
+    page.wait_for_function("typeof deviceAlerts.header==='function'")
+    page.evaluate("deviceAlerts.sync()")
+    page.locator("#pendingAlerts").click()
+    second = dialog.locator(".device-alert").filter(has_text="Review on phone")
+    expect(second.get_by_text("Review alarm")).to_be_visible()
+    payload = second.locator("button[data-phone-alert]").evaluate(
+        "b=>JSON.parse(b.dataset.phoneAlert)"
+    )
+    assert payload["kind"] == "alarm" and payload["action"] == "set"
+    for op in ("begin", "confirm"):
+        page.evaluate("([op,p])=>window.phoneAlertDecision(op,p.id,p.revision)", [op, payload])
+    expect(second).to_contain_text("Scheduled")
+    second.get_by_text("Edit", exact=True).click()
+    dialog.get_by_label("Label").fill("Change")
+    dialog.get_by_text("Request change").click()
+    expect(dialog).to_contain_text("Last confirmed")
+    dialog.get_by_text("Decline").click()
+    expect(second).to_contain_text("Scheduled")
+    assert len(sync(phone)) == 2

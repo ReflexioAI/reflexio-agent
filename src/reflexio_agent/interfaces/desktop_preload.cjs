@@ -20,6 +20,10 @@ if (process.argv.includes("--reflexio-updates")) {
 
 if (process.argv.includes("--reflexio-notifications")) {
   contextBridge.exposeInMainWorld("reflexioNotifications", {
+    platform: process.platform === "darwin" ? "Mac" : "Linux",
+    installation: () => ipcRenderer.invoke("reflexio:alert-id"),
+    review: item => ipcRenderer.invoke("reflexio:review-alert",item),
+    schedule: item => ipcRenderer.invoke("reflexio:schedule",item),
     show: (session, kind, options) => ipcRenderer.send("reflexio:notify", session, kind, options),
     onOpen: callback => {
       ipcRenderer.on("reflexio:open-chat", (_event, session) => callback(session));

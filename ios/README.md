@@ -137,8 +137,13 @@ this phone, choose **Set iPhone alert** in task details or the task menu.
 Check the time and choose Alarm or Reminder. Task due dates alone never ring.
 These are independent, one-time alerts. Changing or completing a task
 does not reschedule or cancel them. Manage them in **Alarms & reminders**
-from Settings or the connection screen, even offline. Chat history contains
-the proposal and does not track the phone’s current alarm state.
+from Settings or the connection screen, even offline.
+
+For a [chat request](../docs/chat.md#one-time-alarms-and-reminders), the card
+shows the last schedule reported by the destination. Tap **Manage** to edit
+or request cancellation. Confirm the change on the original device. If the
+phone is offline, existing alarms can still ring. Reconnect to sync the
+status. A scheduled time passing does not prove that you heard the alarm.
 
 ## Optional chat updates
 

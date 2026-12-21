@@ -527,6 +527,117 @@ app.whenReady().then(async () => {
     win.on("restore", reportMinimized);
     win.webContents.on("did-finish-load", reportMinimized);
     const notifications = new Set();
+    // Desktop schedules live outside the renderer. The network and the visible
+    // chat may disappear after approval. A closed app or sleeping OS cannot ring.
+    const fs = require("node:fs");
+    const destination = join(app.getPath("userData"), "device-alerts.json");
+    // A local service can start on a different loopback port after a restart.
+    const installation = join(app.getPath("userData"), "local-alerts-id");
+    ipcMain.handle("reflexio:alert-id", event => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+          !isLocalChat(event.senderFrame.url)) return "";
+      if (!fs.existsSync(installation)) fs.writeFileSync(installation,
+        require("node:crypto").randomBytes(32).toString("hex"),{mode:0o600,flag:"wx"});
+      return fs.readFileSync(installation,"utf8");
+    });
+    const pending = {};
+    let unavailable = false;
+    try {
+      if (fs.existsSync(destination)) Object.assign(pending,JSON.parse(fs.readFileSync(destination,"utf8")));
+    } catch {
+      unavailable = true;
+      dialog.showErrorBox("Device alerts unavailable","Could not read saved alerts. Check " + destination);
+    }
+    const save = value => {
+      fs.writeFileSync(destination+".tmp",JSON.stringify(value),{mode:0o600});
+      fs.renameSync(destination+".tmp",destination);
+      for (const key of Object.keys(pending)) delete pending[key];
+      Object.assign(pending,value);
+    };
+    function deliver() {
+      for (const [key,item] of Object.entries(pending)) {
+        const late = Date.now() - item.time * 1000;
+        if (late < 0) continue;
+        const next = {...pending};
+        delete next[key];
+        try { save(next); } catch {
+          delete pending[key];
+          dialog.showErrorBox("Check saved alerts","Could not update " + destination);
+        }
+        const alarm = item.kind === "alarm";
+        const notification = new Notification({
+          title: alarm ? "Alarm" : "Reminder", body: "Open Reflexio Agent for details.",
+          silent: !alarm && !item.sound,
+        });
+        notification.show();
+        if (alarm && late < 300000) {
+          shell.beep();
+          const ring = setInterval(() => shell.beep(),2000);
+          const stop = () => clearInterval(ring);
+          setTimeout(stop,60000).unref();
+          void dialog.showMessageBox({type:"info",message:item.title,buttons:["Stop alarm"]}).finally(stop);
+        }
+      }
+    }
+    const clock = setInterval(deliver,1000);
+    clock.unref();
+    let deciding = false, approved;
+    const matches = (a,b) => ["id","action","title","kind","revision","time"].every(k => a[k] === b[k]);
+    ipcMain.handle("reflexio:review-alert", async (event,item) => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return false;
+      const frame = event.senderFrame, page = new URL(frame.url);
+      if (page.protocol !== "http:" || page.pathname !== "/" || page.searchParams.get("client") !== "desktop" ||
+          deciding || !item || !/^[a-f0-9-]{36}$/.test(item.id) || !/^[a-f0-9-]{36}$/.test(item.revision) ||
+          !["set","cancel"].includes(item.action) || !["alarm","reminder"].includes(item.kind) ||
+          typeof item.title !== "string" || item.title.length > 240 || !Number.isSafeInteger(item.time)) return false;
+      if (unavailable) throw Error("Device alerts unavailable.");
+      const key = (isLocalChat(frame.url) ? "local" : page.origin) + "/" + item.id;
+      const old = pending[key], cancel = item.action === "cancel";
+      approved = undefined;
+      if (!cancel && old?.revision === item.revision) {
+        approved = {frame, href:page.href, key, item, start:Date.now()};
+        return true;
+      }
+      if (!cancel && !old && Object.keys(pending).length >= 64) throw Error("Too many pending alerts.");
+      const current = cancel && old || item;
+      const what = current.kind === "alarm" ? "alarm" : "reminder";
+      const action = (cancel ? "Cancel " : "Set ") + what;
+      const start = Date.now();
+      deciding = true;
+      try {
+        const {response} = await dialog.showMessageBox(win,{
+          type:"question", message:action+" on this computer?",
+          detail:current.title+"\n"+new Date(current.time*1000).toLocaleString()+"\n"+page.host+
+            "\nKeep Reflexio running and this computer awake.",
+          buttons:[action,"Back"], defaultId:0, cancelId:1,
+        });
+        if (response !== 0 || frame !== win.webContents.mainFrame || frame.url !== page.href) return false;
+        if (Date.now()-start > 60000 || (!cancel && item.time*1000<=Date.now())) throw Error("Review expired. Try again.");
+        approved = {frame, href:page.href, key, item, start};
+        return true;
+      } finally { deciding = false; }
+    });
+    // The renderer rechecks the current revision and grant with the server
+    // after native review. Only the action shown to the user may be committed.
+    ipcMain.handle("reflexio:schedule", (event,item) => {
+      const review = approved;
+      approved = undefined;
+      if (!review || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+          event.senderFrame !== review.frame || event.senderFrame.url !== review.href ||
+          !item || !matches(item,review.item) || Date.now()-review.start > 60000 ||
+          (item.action !== "cancel" && item.time*1000<=Date.now())) return false;
+      const next = {...pending};
+      if (item.action === "cancel") delete next[review.key];
+      else next[review.key] = {revision:item.revision, time:item.time, title:item.title, kind:item.kind, sound:item.sound};
+      save(next);
+      return true;
+    });
+    win.once("closed", () => {
+      clearInterval(clock);
+      ipcMain.removeHandler("reflexio:alert-id");
+      ipcMain.removeHandler("reflexio:review-alert");
+      ipcMain.removeHandler("reflexio:schedule");
+    });
     const messages = new Map([
       ["brief", ["Morning brief", "Open Reflexio Agent for today's plan."]],
       ["check", ["Check-in", "Open Tasks to review your deadlines."]],

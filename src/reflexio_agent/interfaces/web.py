@@ -87,6 +87,7 @@ from reflexio_agent.models.choices import choices, options, resolve, save_defaul
 from reflexio_agent.secrets import credential, waiting_for_credentials
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
+    device_alerts,
     gmail,
     live_window,
     note_search,
@@ -150,6 +151,17 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "shared?": bool,
     },
     "/iphone-push": {"token": str},
+    "/device-alerts": {
+        "action": str,
+        "kind?": str,
+        "target?": str,
+        "active?": bool,
+        "age?": int,
+        "id?": str,
+        "revision?": str,
+        "message?": str,
+        "at?": str,
+    },
     "/sharing": {"action": str, "code?": str},
     "/device-computer": {"code": str, "enabled": bool},
     "/device-access": {"code": str, "enabled": bool, "browser?": bool},
@@ -367,6 +379,7 @@ def serve(
     # Only the originating remote client may also see an isolated browser frame.
     frames: dict[str, LiveFrame] = {}
     devices = DevicePresence()
+    attention = device_alerts.Attention()
     terminals = Terminals()
     host_requests = BrowserRequests()
     terminal_requests = BrowserRequests()
@@ -432,6 +445,7 @@ def serve(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
     ).encode()
     assets = {
+        "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
@@ -564,6 +578,16 @@ def serve(
 
         def scheme(self):
             return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
+
+        def alert_endpoint(self):
+            return device_alerts.Endpoint.parse(
+                self.headers.get("X-Reflexio-Alerts", ""),
+                (lambda: None)
+                if self.local()
+                else self.registry.alert_check(
+                    self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
+                ),
+            )
 
         def access(self):
             if self.local():
@@ -1315,6 +1339,7 @@ def serve(
             return self.reply(200, {})
 
         def start_chat(self, s, args, document_size):
+            endpoint = self.alert_endpoint()
             task_after = None
             terminal_mode = args.get("terminal_mode", "ask")
             if terminal_mode not in ("ask", "trusted", "review", "workspace"):
@@ -1561,6 +1586,7 @@ def serve(
                         else "device needs Mac approval"
                     )
             capabilities = Capabilities(
+                endpoint=endpoint,
                 desktop_access=desktop_access,
                 phone_time=phone_time
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
@@ -2176,6 +2202,34 @@ def serve(
                     state["desktopActive"] = desktop_control.active(owner)
                 return self.reply(200, state)
 
+        def device_alert_action(self, args):
+            endpoint = self.alert_endpoint()
+            if not endpoint:
+                return self.reply(400, {})
+            access = self.access()
+            try:
+                result = endpoint.sync(args, access.workspace)
+            except ValueError as exc:
+                return self.reply(409, {"error": str(exc)})
+            if args["action"] == "sync" and access.workspace and endpoint.kind != "Browser":
+                attention.observe(
+                    endpoint,
+                    access.administer,
+                    args.get("active", False),
+                    args.get("age", 0),
+                )
+                if attention.current() == endpoint.key:
+                    result["signals"] = [
+                        item["kind"]
+                        for item in notifications.handle(
+                            {"action": "poll"},
+                            personal_host,
+                            pending_decision,
+                            audience="active",
+                        )["alerts"]
+                    ]
+            return self.reply(200, result)
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -2272,6 +2326,8 @@ def serve(
                     return self.reply(200, {"enabled": enabled})
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
+                if self.path == "/device-alerts":
+                    return self.device_alert_action(args)
                 if self.path == "/iphone-push":
                     return self.register_push(args["token"])
                 if self.path in {
@@ -2283,7 +2339,13 @@ def serve(
                     return self.device_action(args)
                 if self.path == "/notifications":
                     return self.reply(
-                        200, notifications.handle(args, personal_host, pending_decision)
+                        200,
+                        notifications.handle(
+                            args,
+                            personal_host,
+                            pending_decision,
+                            audience="host" if attention.current() else "all",
+                        ),
                     )
                 if self.path == "/notes":
                     if not self.access().workspace:

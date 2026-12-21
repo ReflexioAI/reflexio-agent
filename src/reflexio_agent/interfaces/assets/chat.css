@@ -1204,3 +1204,20 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
   #privateDesktop { border-radius: 0; }
   #privateDesktop header { padding-top: max(8px, env(safe-area-inset-top)); }
 }
+
+/* A pending schedule can belong to another device even in this conversation. */
+#pendingAlerts { padding: 6px 10px; border: 0; border-radius: 18px; background: var(--accent); white-space: nowrap; }
+#deviceAlerts { width: min(440px, calc(100vw - 24px)); max-height: 85dvh; padding: 16px; border-radius: 18px; color: var(--ink); background: var(--surface-page); border: 1px solid var(--line); }
+#deviceAlerts > header { display: flex; justify-content: space-between; align-items: center; }
+#alertFeedback:empty { display: none; }
+#deviceAlertList { display: grid; gap: 10px; margin-top: 14px; }
+#deviceAlertList > * { min-width: 0; }
+.device-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-radius: 14px; border: 1px solid var(--line); padding: 14px; background: var(--surface-elevated); overflow-wrap: anywhere; }
+#chat article > section.device-alert { padding: 14px; }
+.device-alert button.primary, #deviceAlerts button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.device-alert :is(strong,span,small) { flex: 1 0 100%; min-width: 0; }
+.device-alert small, #deviceAlertList small { color: var(--subtle); }
+.device-alert button, #deviceAlerts :is(input,button,select), #pendingAlerts { min-height: 40px; padding-inline: 12px; }
+@media (pointer:coarse) {
+  .device-alert button, #deviceAlerts :is(input,button,select), #pendingAlerts { min-height: 44px; }
+}

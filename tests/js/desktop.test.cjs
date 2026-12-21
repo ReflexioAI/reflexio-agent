@@ -31,7 +31,10 @@ after(() => {
 async function start(url, { platform = "linux", reflexioLauncher, failWindow = false, failPicker = false, notify = true } = {}) {
   const windows = [], views = [], notifications = [];
   let startup;
+  const folder = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"reflexio-desktop-"));
+  after(() => fs.rmSync(folder,{recursive:true,force:true}));
   const app = Object.assign(new EventEmitter(), {
+    getPath: () => folder,
     reflexioLauncher,
     configureWebAuthn: mock.fn(),
     getLocaleCountryCode: () => "US",
@@ -800,4 +803,46 @@ test("only the packaged Mac main chat can change start at login", async () => {
   assert.equal(change.mock.callCount(),1);
   win.emit("closed");
   assert.equal(handlers.has("reflexio:login"),false);
+});
+
+test("native alerts belong to a verified main frame and fire once, including after navigation", async () => {
+  const { windows:[win], handlers, notifications, shell, dialog } = await start(launch);
+  const sender = win.webContents;
+  const event = {sender,senderFrame:sender.mainFrame};
+  const commit = handlers.get("reflexio:schedule"), review = handlers.get("reflexio:review-alert");
+  const schedule = async (event,item) => await review(event,item) && commit(event,item);
+  const installation = handlers.get("reflexio:alert-id");
+  sender.mainFrame.url = target;
+  const key = installation(event);
+  assert.match(key,/^[0-9a-f]{64}$/);
+  assert.equal(installation(event),key);
+  assert.equal(installation({}),"");
+  const item = {id:randomUUID(),revision:randomUUID(),kind:"reminder",action:"set",
+    title:"Private",time:Math.ceil(Date.now()/1000)+100,sound:true};
+  assert.equal(await schedule({},item),false);
+  assert.equal(await schedule(event,{...item,kind:"bad"}),false);
+  dialog.showMessageBox = mock.fn(async () => ({response:1}));
+  assert.equal(await schedule(event,item),false);
+  dialog.showMessageBox = mock.fn(async () => ({response:0}));
+  shell.beep = mock.fn();
+  assert.equal(commit(event,item),false);
+  assert.equal(await review(event,item),true);
+  assert.equal(commit(event,{...item,title:"Changed after approval"}),false);
+  dialog.showMessageBox.mock.resetCalls();
+  assert.equal(await schedule(event,item),true);
+  assert.equal(await schedule(event,item),true);
+  assert.equal(dialog.showMessageBox.mock.callCount(),1);
+  assert.equal(await schedule(event,{...item,action:"cancel",revision:randomUUID()}),true);
+  const time = Math.ceil(Date.now()/1000)+1;
+  for (const kind of ["alarm","reminder"]) {
+    assert.equal(await schedule(event,{...item,kind,id:randomUUID(),time}),true);
+  }
+  sender.mainFrame.url = "http://example.test/";
+  assert.equal(await schedule(event,item),false);
+  await new Promise(resolve => setTimeout(resolve,3100));
+  assert.deepEqual(notifications.map(n => n.options.title).sort(),["Alarm","Reminder"]);
+  assert.equal(shell.beep.mock.callCount(),1);
+  assert.ok(notifications.every(n => !n.options.body.includes("Private")));
+  win.emit("closed");
+  assert.equal(handlers.has("reflexio:schedule"),false);
 });
