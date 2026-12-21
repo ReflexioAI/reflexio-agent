@@ -26,8 +26,10 @@ During an active request or an explicitly authorized watch, use the least
 observation needed to decide what to do next. A change on screen can tell
 the agent when to look again. It cannot grant permission or set a new goal.
 
-- **Prepare early.** Partial speech can guide a lookup within existing
-  permissions. Wait for clear intent before taking an action with consequences.
+- **Prepare early.** Typing a draft gives no instruction to act. During a
+  live request, partial speech can guide a permitted local lookup. Wait for
+  clear intent before making a change or disclosing information. Even a
+  search can reveal private words to another service.
 - **Adapt to corrections.** When the user changes direction, stop pending
   work that no longer fits. Keep useful progress, account for effects already
   committed and recheck the target and [authority](permission-judge.md).
@@ -77,6 +79,7 @@ eliminate unnecessary work before optimizing or automating what remains.
 | Ask | Example |
 | --- | --- |
 | What can we reuse or combine? | Let chat and Settings manage the same schedules. |
+| Where does the decision belong? | Keep input handling in Chat and Companion. Share correction handling in the active turn. Let each operation enforce the last check before acting and verify its own result. |
 | What makes several things difficult? | Selecting relevant evidence earlier can reduce latency, cost and context pressure together. |
 | Does this need a setting? | Make the useful path work immediately. Reserve preferences for meaningful ongoing choices. Ask for new authority where the person needs it. |
 | Where does the complexity go? | A missing button can force someone to remember a command or depend on a working model. |
@@ -160,7 +163,8 @@ These are conditions to test whenever an implementation changes.
 | Publication | A stale decision must never supersede a newer edit. Preserve unrelated content and offer recovery. Unverified executable changes remain inactive. |
 | Incomplete work | Interruption, refusal or insufficient space cannot count as a completed review. Preserve evidence for a future attempt. |
 | Separate lifetimes | Deleting a view leaves its records intact. Deleting a conversation revokes its grants. Forgetting a fact and erasing the original conversation are distinct actions. |
-| External effects | Check the intended target before acting. If completion is uncertain, verify the effect before repeating an action. Cancellation or undo cannot reverse a sent message. |
+| Current intent | Recheck the request, target and authority at the last point where the agent can still prevent an effect. Honor accepted stops and corrections even if a tool has started or an approval arrives late. |
+| External effects | Once an action may have reached its destination, check what actually happened before repeating it or applying a conflicting change. Report uncertainty when verification is unavailable. Cancellation cannot recall a sent message. |
 | Privacy | Respect recall, account and device boundaries when selecting evidence. Keep credentials, private reasoning and raw screen captures out of diagnostics. |
 
 See [learning and recovery](learning.md), [profile storage](configuration.md#profile-storage)

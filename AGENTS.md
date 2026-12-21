@@ -26,7 +26,9 @@ what happens if it fails.
 
 For actions the user can interrupt or redirect, follow the
 [evolving intent principle](docs/design.md#follow-the-users-evolving-intent).
-Identify what would invalidate a pending action and how to verify its effect.
+Identify what would invalidate a pending action, the last chance to stop it
+and how to verify its effect. [Test interruptions before and after that
+point](docs/development.md#live-testing).
 
 Use the [engineering questions](docs/design.md#engineering-decisions) and
 [capability guide](docs/design.md#extend-an-existing-capability-first) before

@@ -115,9 +115,16 @@ See the [interaction audit](interaction-audit.md) for examples.
   needed, keep the destination visible and explain the next action there.
   Preserve earlier restrictions. Group related behavior into one choice
   expressed in user outcomes. Keep revocation and recovery easy to find.
-- Acknowledge Stop immediately and keep it tied to the current turn. Show
-  where to resolve a blocked request. If the service never recorded a message,
-  restore its draft without overwriting newer work or resending automatically.
+- Distinguish dictation into a draft from hands-free submission. Before
+  listening starts, make clear when speech will be sent. Switching between
+  Chat and Companion must never submit a draft or replay a request.
+- Label controls so people know whether they end voice, stop sharing or
+  stop work. Acknowledge a stop or correction immediately for the current
+  turn. Distinguish “Stopping…” from “Stopped”. Report any changes that
+  already took effect and say when the outcome is uncertain.
+- Show where to resolve a blocked request. If the service never recorded a
+  message, restore its draft without overwriting newer work or resending
+  automatically.
 - Group infrequent actions in a labeled menu accessible by touch and keyboard.
   Confirm irreversible changes with the precise target and scope. Offer undo
   when recovery is safe. Distinguish removing a view from deleting its data.
