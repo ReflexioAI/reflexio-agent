@@ -33,6 +33,8 @@ def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str
         for index in range(13)
     ]
     chat_page.route("**/sidebar", lambda route: route.fulfill(json=sessions))
+    # A transient error on launch should recover without a focus change or manual retry.
+    chat_page.route("**/sidebar", lambda route: route.fulfill(status=503), times=1)
     # Reload the document after installing the routes. The launch link only changes its hash.
     chat_page.goto(launch_link)
     chat_page.reload()

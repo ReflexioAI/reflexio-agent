@@ -2828,7 +2828,8 @@
       s.activity = state;
       showActivity(link, s);
     }
-    let listRequest = 0, titleRevision = "", sidebarLinks = new Map();
+    // null until the first successful list. An empty header means polling is unsupported.
+    let listRequest = 0, titleRevision = null, sidebarLinks = new Map();
     let deferredPreview = null;
     options.addEventListener("toggle", event => {
       if (event.newState === "closed" && deferredPreview) renderSidebar(deferredPreview);
@@ -3782,7 +3783,13 @@
       setupProfile(el, api, post, null, false);
       el("#greeting").textContent = localize("What’s on your mind?");
     }
-    list();
+    let pollingSidebar = false;
+    function refreshSidebar() {
+      if (titleRevision === "" || pollingSidebar) return;
+      pollingSidebar = true;
+      void list(undefined, titleRevision !== null).catch(() => {}).finally(() => { pollingSidebar = false; });
+    }
+    refreshSidebar();
     update();
     void refreshDevices();
     setInterval(() => { if (!desktopMinimized && !document.hidden) void refreshDevices(); }, 25000);
@@ -3790,11 +3797,8 @@
       if (!document.hidden) void refreshDevices();
     });
     setInterval(() => { if (!desktopMinimized) void update(); }, 600);
-    let pollingSidebar = false;
     setInterval(() => {
-      if (!titleRevision || desktopMinimized || document.hidden || pollingSidebar) return;
-      pollingSidebar = true;
-      void list(undefined, true).catch(() => {}).finally(() => { pollingSidebar = false; });
+      if (!desktopMinimized && !document.hidden) refreshSidebar();
     }, 1500);
   </script>
 </html>
