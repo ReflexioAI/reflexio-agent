@@ -580,7 +580,9 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     result = saved.locator("output")
     expect(result).to_have_text("2")
     # A damaged local preference must not lock the user out of a saved page.
-    close = page.locator("#savedPage").get_by_text("Close", exact=True)
+    close = page.locator("#savedPage").get_by_role("button", name="Close", exact=True)
+    expect(close).to_have_attribute("title", "Close")
+    assert close.evaluate("b => getComputedStyle(b, '::before').content") == '"×"'
     close.click()
     revision = pages.personal("counter", host=True)["revision"]
     page.evaluate("key => localStorage.setItem(key, '{')", f"interface:counter:{revision}")
@@ -656,7 +658,7 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     page.locator("#keepInterface [type=submit]").click()
     accept.click()
     expect(saved.locator("h1")).to_have_text("Improved")
-    page.locator("#savedPage").get_by_text("Close", exact=True).click()
+    page.locator("#savedPage").get_by_role("button", name="Close", exact=True).click()
     page.locator(".keep-interface").last.click()
     page.locator("#keepInterface [type=submit]").click()
     expect(page.locator("#keepInterface [role=status]")).to_contain_text("changed")

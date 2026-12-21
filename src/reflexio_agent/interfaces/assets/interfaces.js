@@ -88,7 +88,7 @@ const pageClient = `<script>
 })();
 </script>`;
 
-window.personalInterfaces = ({api, post, local, workspace, node, editDraft, resizePreview}) => {
+window.personalInterfaces = ({api, post, local, workspace, node, closeButton, editDraft, resizePreview}) => {
   let catalog = [], generation = 0;
   const message = text => showMessagePopup(localize(text));
   const confirm = (text, label) => showMessagePopup(text, localize(label));
@@ -343,7 +343,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft, resi
         menu.append(summary, options);
         bar.append(menu);
       }
-      bar.append(button("Close", () => dialog.close()));
+      bar.append(closeButton(dialog));
       if (preview?.state && preview.source === page.document) writeState(page, preview.state);
       else {
         // Device preferences are optional. A damaged entry must not hide the saved page.
