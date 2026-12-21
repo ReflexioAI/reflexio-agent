@@ -3433,18 +3433,23 @@
         options.find(row => row.dataset.command === canonicalCommand(query)) ||
         options.find(row => row.dataset.command === selected) || options[0]);
     }
-    async function filterCommands() {
+    function filterCommands() {
       commandEdit++;
       explicitCommand = null;
       if (!/^\/[^\s/]*$/.test(draft.value)) { closeCommands(); return; }
       renderCommands();
-      if (searching) return;
+      if (!searching || skillLookup === false) discoverSkills();
+    }
+    function discoverSkills() {
       searching = true;
-      const session = ++menuSession;
-      skillLookup = loadSkillCommands();
-      const loaded = await skillLookup;
-      if (session !== menuSession) return;
-      if (loaded) { skillLookup = null; renderCommands(); }
+      const lookup = skillLookup = loadSkillCommands();
+      lookup.then(loaded => {
+        if (lookup !== skillLookup) return;
+        // A failed lookup is retried on the next edit or implicit Enter.
+        skillLookup = loaded ? null : false;
+        if (loaded) renderCommands();
+      });
+      return lookup;
     }
     let skillRequest = 0;
     async function loadSkillCommands() {
@@ -3500,11 +3505,11 @@
           e.preventDefault();
           const choice = options[active];
           const text = draft.value;
-          if (e.key === "Enter" && skillLookup && !explicitCommand && canonicalCommand(text) !== choice.dataset.command) {
+          if (e.key === "Enter" && skillLookup !== null && !explicitCommand && canonicalCommand(text) !== choice.dataset.command) {
             // An exact skill can still displace an implicit prefix. Never
             // act on a late result after editing, navigating or dismissing.
             const menu = menuSession;
-            const loaded = await skillLookup;
+            const loaded = await (skillLookup || discoverSkills());
             if (menu !== menuSession || explicitCommand || edit !== commandEdit || draft.value !== text || commandMenu.hidden) return;
             if (!loaded) {
               commandDescription.textContent = localize("Could not load skills. Select a command or try again.");

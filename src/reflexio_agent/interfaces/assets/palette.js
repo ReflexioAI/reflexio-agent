@@ -52,7 +52,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   // Until the user moves the selection, it follows the top result as results arrive.
   let scope = "all", expanded = {}, selectedId = "", options = [], moved = false;
   let chats = [], notes = [], tasks = [], apps = [], pending = 0, error = "";
-  let timer, request, commandLookup;
+  let timer, request, commandLookup = null;
 
   function highlight(text, query) {
     const fragment = document.createDocumentFragment();
@@ -310,6 +310,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   input.oninput = () => {
     expanded = {};
     moved = false;
+    if (commandLookup === false && input.value.trim().startsWith("/")) discoverCommands();
     refresh(140);
   };
   for (const button of scopes.querySelectorAll("button")) button.onclick = () => { setScope(button.dataset.scope); input.focus(); };
@@ -331,10 +332,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       event.preventDefault();
       let target = selectedId;
       const query = input.value.trim();
-      if (!moved && commandLookup && ["all", "commands"].includes(scope) &&
+      if (!moved && commandLookup !== null && ["all", "commands"].includes(scope) &&
           query.startsWith("/") && options[0]?.rank !== -1) {
         const current = request;
-        const loaded = await commandLookup;
+        const loaded = await (commandLookup || discoverCommands());
         if (!dialog.open || moved || current !== request || input.value.trim() !== query) return;
         if (!loaded) {
           error = "Could not load skills. Select a command or try again.";
@@ -357,6 +358,16 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     }
   };
 
+  function discoverCommands() {
+    const lookup = commandLookup = refreshCommands();
+    lookup.then(loaded => {
+      if (lookup !== commandLookup) return;
+      commandLookup = loaded ? null : false;
+      if (loaded && dialog.open) render();
+    });
+    return lookup;
+  }
+
   return {
     open(nextScope = "all") {
       input.value = "";
@@ -365,13 +376,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       setScope(nextScope);
       // Skill names don't depend on the query. Fetch once per opening so
       // typing doesn't continually abort and restart discovery.
-      if (refreshCommands) {
-        const lookup = commandLookup = refreshCommands();
-        lookup.then(loaded => {
-          if (lookup !== commandLookup) return;
-          if (loaded) { commandLookup = null; if (dialog.open) render(); }
-        });
-      }
+      if (refreshCommands) discoverCommands();
     },
   };
 }
