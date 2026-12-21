@@ -164,7 +164,7 @@
 }
 
 #noteReader .note-table { overflow-x: auto; margin-block: 1em; }
-#noteReader table { margin: 0; overflow-wrap: break-word; word-break: normal; }
+#noteReader table { margin: 0; overflow-wrap: anywhere; word-break: normal; }
 #noteReader :is(th,td) { min-width: 9em; box-sizing: border-box; }
 #noteReader th { position: relative; padding-inline-end: 20px; }
 .note-resize {

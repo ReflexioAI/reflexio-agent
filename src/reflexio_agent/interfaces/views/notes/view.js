@@ -88,7 +88,8 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
         const title = noteTitle(name);
         const open = button(title,() => edit(name,"read",entry.scope));
         open.className = "note-reference";
-        if (!related || linked.has(title)) return open;
+        // A wiki delimiter would silently redirect the inserted link.
+        if (!related || linked.has(title) || /[#|\[\]]/.test(title) || title.endsWith(".md") || title.length > 1020) return open;
         const add = button("+",() => insert(wiki(name)));
         add.title = localize("Add link") + " · " + title;
         add.setAttribute("aria-label",add.title);
@@ -945,7 +946,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     table.replaceWith(frame);
     frame.append(table);
     const headers = Array.from(table.tHead.rows[0].cells);
-    const direction = getComputedStyle(table).direction === "rtl" ? -1 : 1;
+    const direction = () => getComputedStyle(table).direction === "rtl" ? -1 : 1;
     const minimum = 96;
     const maximum = 1600;
     function widths() { return headers.map(cell => cell.getBoundingClientRect().width); }
@@ -953,7 +954,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       const sizes = initial.slice();
       sizes[index] = Math.max(minimum,Math.min(maximum,initial[index] + delta));
       if (index + 1 < sizes.length) {
-        sizes[index+1] = Math.max(minimum,initial[index+1] - (sizes[index] - initial[index]));
+        sizes[index+1] = Math.min(maximum,Math.max(minimum,initial[index+1] - (sizes[index] - initial[index])));
       }
       table.style.width = sizes.reduce((sum,size) => sum + size,0) + "px";
       table.style.tableLayout = "fixed";
@@ -977,16 +978,17 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
         if (event.button !== 0) return;
         const initial = widths();
         handle.setPointerCapture(event.pointerId);
-        handle.onpointermove = move => resize(initial,index,direction * (move.clientX - event.clientX));
+        handle.onpointermove = move => resize(initial,index,direction() * (move.clientX - event.clientX));
       };
       handle.onlostpointercapture = () => { handle.onpointermove = null; };
       handle.ondblclick = reset;
       handle.onkeydown = event => {
         if (event.key === "Enter") reset();
         else if (event.key === "ArrowLeft" || event.key === "ArrowRight")
-          resize(widths(),index,direction * (event.key === "ArrowLeft" ? -16 : 16));
+          resize(widths(),index,direction() * (event.key === "ArrowLeft" ? -16 : 16));
         else return;
         event.preventDefault();
+        handle.scrollIntoView({block:"nearest",inline:"nearest"});
       };
       cell.append(handle);
     });

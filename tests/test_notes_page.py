@@ -431,11 +431,14 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     assert root
     title = "Reflexio Tasks — Adaptive planning roadmap"
     (root / f"{title}.md").write_text("# Linked\n\nDevice authorization verification")
+    (root / "C# Guide.md").write_text("# Device authorization verification")
     source = root / "Verification.md"
     original = (
         "# Verification\n\nCase | Evidence | Result\n---|---|---\nDevice authorization | "
         + "Device authorization verification using a disposable profile. " * 8
-        + "| Passed with simulated lock\n"
+        + "| Passed with simulated lock\nLong | "
+        + "x" * 480
+        + " | Passed\n"
     )
     source.write_text(original)
     p = chat_page
@@ -448,6 +451,7 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     expect(grip).to_be_visible()
     width = cell.bounding_box()["width"]
     assert width >= 120
+    assert q("#noteReader table").bounding_box()["width"] < 1600
     grip.hover()
     p.mouse.down()
     p.mouse.move(grip.bounding_box()["x"] + 50, grip.bounding_box()["y"] + 10)
@@ -457,8 +461,16 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     assert width < cell.bounding_box()["width"] < width + 30
     grip.press("Enter")
     assert cell.bounding_box()["width"] == width
+    last = q(".note-resize").last
+    for _ in range(6):
+        last.press("ArrowRight")
+    assert last.evaluate("""el => el.getBoundingClientRect().right <=
+        el.closest('.note-table').getBoundingClientRect().right + 1""")
+    last.press("Enter")
     assert source.read_text() == original
     links = q("#noteConnections")
+    expect(links.get_by_role("button", name="C# Guide", exact=True)).to_be_visible()
+    expect(links.get_by_role("button", name="Add link · C# Guide")).to_have_count(0)
     links.get_by_role("button", name=title, exact=True).click()
     expect(q("#noteReader h1")).to_have_text("Linked")
     item.click()
