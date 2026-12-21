@@ -126,6 +126,8 @@ def test_background_completion_reorders_recents(chat_page: Page, tmp_path):
     page.wait_for_function("previous => titleRevision !== previous", arg=revision, timeout=8000)
     expect(page.locator("#sessionOptions")).to_be_visible()
     expect(links).to_have_text(["Pack my bags", "Plan a trip"])
+    # Apply the received ordering on close even if the next refresh fails.
+    page.route("**/sidebar*", lambda route: route.fulfill(status=503))
     page.keyboard.press("Escape")
     expect(links).to_have_text(["Plan a trip", "Pack my bags"])
     expect(page.get_by_role("button", name="More options for Pack my bags")).to_be_focused()

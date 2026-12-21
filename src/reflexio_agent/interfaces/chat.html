@@ -2829,12 +2829,9 @@
       showActivity(link, s);
     }
     let listRequest = 0, titleRevision = "", sidebarLinks = new Map();
-    let refreshAfterMenu = false;
+    let deferredPreview = null;
     options.addEventListener("toggle", event => {
-      if (event.newState === "closed" && refreshAfterMenu) {
-        refreshAfterMenu = false;
-        void list();
-      }
+      if (event.newState === "closed" && deferredPreview) renderSidebar(deferredPreview);
     });
     async function list(focusId, pollTitles = false) {
       const request = pollTitles ? listRequest : ++listRequest;
@@ -2850,6 +2847,9 @@
         // Leave the menu anchor, keyboard focus, scroll position and unchanged icons alone.
         if (watched !== sidebarLinks) return;
         for (const [sid, row] of watched) updateActivity(row, sessions.activity[sid]);
+        for (const s of deferredPreview || []) {
+          if (watched.has(s.id)) s.activity = sessions.activity[s.id];
+        }
         return;
       }
       noChats = sessions.length === 0;
@@ -2865,7 +2865,10 @@
         ...sessions.filter(s => s.pinned),
         ...sessions.filter(s => !s.pinned).slice(0, recentLimit),
       ];
-      el("#viewRecents").hidden = !sessions.length;
+      renderSidebar(preview, focusId);
+    }
+    function renderSidebar(preview, focusId) {
+      deferredPreview = null;
       if (!focusId && sidebarLinks.size) {
         const current = [...sidebarLinks.values()];
         if (current.length === preview.length && preview.every((s, i) => {
@@ -2877,10 +2880,11 @@
         }
         // Keep an open menu on its original chat even if another chat moves up.
         if (options.matches(":popover-open")) {
-          refreshAfterMenu = true;
+          deferredPreview = preview;
           return;
         }
       }
+      el("#viewRecents").hidden = !preview.length;
       const container = el("#recents");
       const focused = document.activeElement;
       const focusedRow = !focusId && container.contains(focused) && focused.closest(".session-row");
