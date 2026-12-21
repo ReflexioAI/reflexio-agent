@@ -262,6 +262,24 @@ def test_phone_workspace_tasks(chat_page, folder):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_files_recover_when_folder_returns(chat_page, folder):
+    q = chat_page.locator
+    (folder / "Receipt.txt").write_text("paid")
+    offline = folder.rename(folder.with_name("offline"))
+    q("#openNotes").click()
+    q("[data-files=documents]").click()
+    expect(q("#fileStatus")).to_contain_text("Could not open or save that notes folder.")
+    expect(q("#allowFiles")).to_be_hidden()
+    offline.rename(folder)
+    q("#fileStatus button").click()
+    expect(q("#fileAccessPath")).to_have_text(str(folder))
+    expect(q("#fileRows")).to_be_empty()
+    q("#allowFiles").click()
+    expect(q("#fileRows")).to_contain_text("Receipt.txt")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_workspace_files(chat_page, folder):
     page = chat_page
     q = page.locator

@@ -655,6 +655,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     if (!session.workspace) return;
     const request = ++generation;
     status.textContent = localize("Loading…");
+    if (!scope) fileStatus.textContent = status.textContent;
     add.disabled = true;
     actions.hidePopover();
     try {
@@ -690,7 +691,11 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
       options(tag, items.flatMap(item => [...item.tags,...item.inferred]));
       render();
     } catch (error) {
-      if (request === generation) status.textContent = error.message;
+      if (request !== generation) return;
+      fileAccess(false);
+      el("#fileAccess").hidden = true;
+      status.textContent = localize(error.message);
+      fileStatus.replaceChildren(status.textContent, " ", button("Refresh", load));
     }
   }
   filter.onclick = () => openOptions(optionsPanel, filter);

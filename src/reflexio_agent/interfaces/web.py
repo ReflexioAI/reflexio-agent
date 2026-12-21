@@ -2162,6 +2162,8 @@ def serve(
                             {
                                 "error": str(exc)
                                 if isinstance(exc, ValueError)
+                                else "Could not open or save that notes folder."
+                                if args["op"] == "list"
                                 else "Could not open or save this note. Check the path and folder."
                             },
                         )
