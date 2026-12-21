@@ -175,7 +175,7 @@ def test_phone_handoff(tmp_path):
                 assert post(key, "resume") == 409
                 page.mouse.move(x + 80, y)
                 page.mouse.up()
-                page.get_by_text("Resume", exact=True).click()
+                dialog.get_by_role("button", name="Resume", exact=True).click()
                 expect(page.locator("body")).to_contain_text("Fixture tapped held dragged")
                 assert post(key, "frame") == 403
                 send()

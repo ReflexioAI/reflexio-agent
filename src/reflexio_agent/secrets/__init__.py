@@ -3,7 +3,8 @@ from collections.abc import Callable
 from concurrent.futures import Future, wait
 from contextlib import suppress
 from contextvars import ContextVar
-from threading import BoundedSemaphore, Event, Thread
+from dataclasses import dataclass, field
+from threading import BoundedSemaphore, Event, Lock, Thread
 
 import keyring
 from keyring.errors import KeyringError, KeyringLocked
@@ -21,15 +22,45 @@ class NoKeychain(RuntimeError):
     """No supported OS keychain was available to perform the operation."""
 
 
+@dataclass
+class ProviderRecovery:
+    """One budget for a foreground turn, starting at the first request for help."""
+
+    duration: float
+    assist: Callable[[Callable[[], None], Callable[[], bool]], None]
+    deadline: float | None = field(default=None, init=False)
+
+    def remaining(self) -> float:
+        if self.deadline is None:
+            return float("inf")
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise NoKeychain("Provider access timed out. Check the Mac and try again.")
+        return left
+
+    def __call__(self, check, done):
+        if self.deadline is None:
+            self.deadline = time.monotonic() + self.duration
+
+        def guarded():
+            check()
+            self.remaining()
+
+        self.assist(guarded, done)
+
+
 _ACCESS_TIMEOUT = 30
 _access_slots = BoundedSemaphore(4)
-_waiting: dict[str, float] = {}
+_WAIT_NOTICE = 3
+_wait_lock = Lock()
+_waiting: dict[str, dict[Event, float]] = {}
 _abandoned = ContextVar[Event | None]("abandoned_lookup", default=None)
 
 
 def waiting_for_credentials(session_id: str) -> bool:
-    started = _waiting.get(session_id)
-    return started is not None and time.monotonic() - started >= 3
+    with _wait_lock:
+        cutoff = time.monotonic() - _WAIT_NOTICE
+        return any(started <= cutoff for started in _waiting.get(session_id, {}).values())
 
 
 def check_credential_wait():
@@ -47,7 +78,19 @@ def wait_for_credentials[T, **P](
     *args: P.args,
     **kwargs: P.kwargs,
 ) -> T:
-    """Let a turn stop even if the OS is waiting for someone at the host."""
+    return provider_lookup(session_id, check, None, lookup, *args, **kwargs)
+
+
+def provider_lookup[T, **P](
+    session_id: str | None,
+    check: Callable[[], None],
+    assist: ProviderRecovery | None,
+    lookup: Callable[P, T],
+    /,
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
+    """Keep the original read alive during a bounded, cancellable user intervention."""
     deadline = time.monotonic() + _ACCESS_TIMEOUT
     abandoned = Event()
     slots = _access_slots
@@ -58,11 +101,13 @@ def wait_for_credentials[T, **P](
         left = deadline - time.monotonic()
         if left <= 0:
             raise NoKeychain("Check the keychain prompt on the agent host and try again.")
-        return min(0.1, left)
+        return min(0.1, left, assist.remaining() if assist else left)
 
     def read():
         try:
             _abandoned.set(abandoned)
+            if assist:
+                assist.remaining()
             result.set_result(lookup(*args, **kwargs))
         except BaseException as exc:
             result.set_exception(exc)
@@ -71,8 +116,15 @@ def wait_for_credentials[T, **P](
 
     # A native prompt cannot safely be killed. Bound outstanding lookups, including
     # abandoned ones, and never hand the worker a continuation of the user's turn.
-    if session_id:
-        _waiting[session_id] = time.monotonic()
+    # A background refresh can share this session. Its completion must not
+    # hide an older credential prompt or reset the intervention timer.
+    started = time.monotonic()
+    # Assisted lookups publish their own ticket. Never flash a destructive
+    # cancellation fallback while the ticket is being registered.
+    report = session_id if assist is None else None
+    if report:
+        with _wait_lock:
+            _waiting.setdefault(report, {})[abandoned] = started
     try:
         while not slots.acquire(timeout=remaining()):
             pass
@@ -82,8 +134,15 @@ def wait_for_credentials[T, **P](
             slots.release()
             raise
         while not wait([result], timeout=remaining()).done:
-            pass
+            if assist and session_id and time.monotonic() - started >= _WAIT_NOTICE:
+                # The viewer may observe completion, never the value or the exception.
+                assist(check, result.done)
+                if not result.done():
+                    raise InterruptedError("Provider access interrupted.")
+                break
         check()
+        if assist:
+            assist.remaining()
         try:
             return result.result()
         except KeyringLocked:
@@ -94,8 +153,11 @@ def wait_for_credentials[T, **P](
             raise NoKeychain("Check the keychain prompt on the agent host and try again.") from None
     finally:
         abandoned.set()
-        if session_id:
-            _waiting.pop(session_id, None)
+        if report:
+            with _wait_lock:
+                del _waiting[report][abandoned]
+                if not _waiting[report]:
+                    del _waiting[report]
 
 
 def credential(action: str, account: str, value: str = "") -> str:

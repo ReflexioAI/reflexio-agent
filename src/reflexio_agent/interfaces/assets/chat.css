@@ -265,7 +265,7 @@ main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: colu
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
-#chat:has(article:empty) .empty {
+#chat:has(article:empty):where(:has(#runActivity[hidden])) .empty {
   display: flex; align-items: center; justify-content: center; gap: .18em;
   margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
 }
@@ -611,10 +611,10 @@ button.refresh-button:hover { color: var(--ink); background: var(--accent); }
 
 #agentHost { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--subtle); }
 #agentHost:hover, #agentHost:has(+ :popover-open) { background: var(--accent); color: var(--ink); }
-#hostDetails { border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface-elevated); box-shadow: var(--shadow-overlay); position: fixed; inset: auto; margin: 0; width: min(240px, calc(100vw - 16px)); padding: 12px; overflow-wrap: anywhere; }
+#hostDetails[popover] { border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface-elevated); box-shadow: var(--shadow-overlay); position: fixed; inset: auto; margin: 0; width: min(240px, calc(100vw - 16px)); padding: 12px; overflow-wrap: anywhere; }
 #hostDetails:popover-open { display: grid; gap: 5px; }
 #hostDetails small, #machineStatus { color: var(--subtle); font-size: .8rem; }
-#switchAgent { margin-top: 5px; padding: 9px 0 0; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+#hostDetails[popover] #switchAgent { margin-top: 5px; padding: 9px 0 0; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
 
 #openUsage, #panelRefresh { padding: 3px 6px; color: inherit; border: 0; background: transparent; }
 #usagePanel, #providerDetail {
@@ -972,7 +972,6 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #chat form > #commandPending { grid-row: 4; }
 @media (hover: hover) and (pointer: fine) and (min-width: 701px) {
   article section[data-kind=assistant]:not(:hover,:focus-within) .reply-actions:not(:has([data-state=pause],[data-state=resume],[role=status]:not(:empty))) { opacity: 0; }
-  body[data-local] #chat header:not(:hover,:focus-within) #agentHost:not(:has(+ :popover-open)) { opacity: 0; }
 }
 
 .library-toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -1186,7 +1185,7 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 }
 #privateDesktop[open] { display: flex; flex-direction: column; }
 #privateDesktop::backdrop { background: #000a; }
-#privateDesktop header, #desktopControls {
+#privateDesktop header, #desktopControls, #desktopHandoff {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 10px 12px; flex: none; background: var(--card);
 }
@@ -1195,6 +1194,8 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 #desktopViewport { background: #151515; overflow: auto; overscroll-behavior: contain; min-height: 0; }
 #desktopFrame { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; }
 #desktopFrame.zoomed { width: max(200%, 1200px); max-width: none; touch-action: pan-x pan-y; }
+#desktopHandoff { font-size: 14px; color: var(--muted); }
+#desktopHandoff button { flex: none; }
 #desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 #desktopControls button { padding: 6px 10px; min-width: 44px; flex: 1 0 auto; }
 #desktopControls [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
@@ -1203,3 +1204,7 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
   #privateDesktop { border-radius: 0; }
   #privateDesktop header { padding-top: max(8px, env(safe-area-inset-top)); }
 }
+
+body:has(#sidebar:not([hidden]) #sidebarDevices:not([hidden])) #agentHost { display: none; }
+#chatModel { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; padding: 8px; }
+body:has(#chat[hidden]) #chatModel { display: none; }

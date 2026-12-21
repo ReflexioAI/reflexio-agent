@@ -1,5 +1,6 @@
 """Human-only screen controls and short, revocable display leases."""
 
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -10,6 +11,7 @@ from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.interfaces import private_desktop as desktop
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.owner import Owner
+from reflexio_agent.secrets import NoKeychain, provider_lookup
 
 pytestmark = pytest.mark.unit
 
@@ -77,11 +79,14 @@ def test_grant_is_persistent_and_device_specific(tmp_path):
         owner.viewers[identity] = owner.devices.owner_session()
     grant = owner.desktop_grant("one")
     assert grant and not owner.desktop_grant("two")
+    viewer = owner.viewers["one"][0]
+    assert owner.keeps_desktop(viewer, grant)
     assert grant not in str(owner.status())
     owner.set_desktop("one", False)
     assert not owner.desktop_grant("one")
     owner.set_desktop("one", True)
     assert owner.desktop_grant("one") != grant
+    assert not owner.keeps_desktop(viewer, grant)
     owner.remove("one")
     assert not owner.desktop_grant("one")
 
@@ -212,3 +217,141 @@ def test_desktop_setup_is_guidance_only():
     status = Capabilities(desktop_access="device needs Mac approval")
     assert "/remote" in build_system_prompt([], status)
     assert not status.delegated().desktop_access
+
+
+def test_adaptive_capture_and_input_without_screen_read(mac, monkeypatch):
+    control = desktop.PrivateDesktop()
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    lease = control.begin(owner, "phone", "grant")["lease"]
+
+    def update(action, seq, **kwargs):
+        return control.update(
+            owner, "phone", dict(action=action, lease=lease, sequence=seq, **kwargs)
+        )
+
+    mac.CGImageGetWidth.return_value = 1600
+    mac.CGImageGetHeight.return_value = 1200
+    assert update("frame", 0, binary=True, compact=True)["image"] == b"frame"
+    mac.CGRectMake.assert_called_once_with(0, 0, 960, 720)
+    original = control.last_frame
+    assert update("input", 1, frame=1, input={"kind": "text", "text": "sample"})["sequence"] == 2
+    assert mac.CGWindowListCreateImage.call_count == 1
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: original + 1.5)
+    assert update("frame", 2, binary=True)["image"] == b""
+    # A queued key targeted frame 1. Frame 3 is recent but cannot renew it.
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: original + 3.5)
+    assert update("input", 3, frame=1, input={"kind": "return"})["state"] == "interrupted"
+    assert mac.CGEventPost.call_count == 2
+
+
+def test_only_intended_phone_can_resume(mac):
+    control = desktop.PrivateDesktop()
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    pending = desktop.ProviderWait("phone", "grant")
+    control.waiting["chat"] = pending
+    assert control.provider_status("chat", "other") == (True, None)
+    assert control.provider_status("chat", "phone") == (True, pending.ticket)
+
+    def connect(ticket=pending.ticket, viewer="phone", chats=("chat",)):
+        return control.begin(owner, "access", "grant", chats=chats, ticket=ticket, viewer=viewer)
+
+    assert connect(viewer="other")["state"] == "busy"
+    assert connect(ticket="stale")["state"] == "busy"
+    assert connect(chats=("chat", "another"))["state"] == "busy"
+    assert connect(chats=())["state"] == "busy"
+    assert control.begin(owner, "access", "grant", chats=("chat",))["state"] == "busy"
+    lease = connect()["lease"]
+
+    def step(action, n, **kwargs):
+        return control.update(
+            owner, "access", dict(lease=lease, action=action, sequence=n, **kwargs)
+        )
+
+    assert not step("frame", 0)["ready"]
+    assert step("resume", 1)["state"] == "interrupted"
+    assert pending.held and not pending.resumed
+    pending.ready = True
+    lease = connect()["lease"]
+    assert step("frame", 0)["ready"]
+    assert step("input", 1, frame=1, input={"kind": "return"})["sequence"] == 2
+    assert step("resume", 2)["state"] == "interrupted"
+    lease = connect()["lease"]
+    assert step("frame", 0)["ready"]
+    assert step("resume", 1)["state"] == "resumed"
+    assert pending.resumed and not control.active(owner)
+    assert step("resume", 1)["state"] == "ended"
+    assert connect()["state"] == "busy"
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "expired", "revoked", "completed"])
+def test_wait_cleanup(mac, outcome):
+    control = desktop.PrivateDesktop()
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    owner.keeps_desktop.return_value = outcome != "revoked"
+    control.duration = 0 if outcome == "expired" else 300
+
+    started, released = Event(), Event()
+
+    def notify():
+        started.set()
+        released.wait(2)
+        released.set()
+
+    def check():
+        if started.is_set():
+            assert outcome == "cancel" and not released.is_set()
+            control.begin(
+                owner,
+                "device",
+                "grant",
+                chats={"s"},
+                ticket=control.provider_status("s", "phone")[1],
+                viewer="phone",
+            )
+            assert control.active(owner)
+            raise InterruptedError("cancel")
+
+    def assist():
+        try:
+            wait = control.provider_wait(owner, "s", "phone", "grant", notify)
+            wait(check, lambda: outcome != "cancel")
+        finally:
+            released.set()
+        assert not started.is_set()
+
+    if outcome == "completed":
+        assist()
+    else:
+        with pytest.raises(NoKeychain if outcome == "expired" else InterruptedError):
+            assist()
+    assert not control.waiting and not control.lease
+
+
+def test_second_provider_prompt_shares_the_first_deadline(monkeypatch):
+    control = desktop.PrivateDesktop()
+    now = 0
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: now)
+    wait = control.provider_wait(MagicMock(), "chat", "phone", "grant", None)
+
+    def finish():
+        nonlocal now
+        now = control.duration - 1
+        return True
+
+    wait(lambda: None, finish)
+
+    def late_result():
+        nonlocal now
+        now += 2
+        return "expired"
+
+    with pytest.raises(NoKeychain, match="timed out"):
+        provider_lookup("chat", lambda: None, wait, late_result)
+    lookup = MagicMock()
+    with pytest.raises(NoKeychain, match="timed out"):
+        provider_lookup("chat", lambda: None, wait, lookup)
+    lookup.assert_not_called()
+    assert control.provider_status("chat", "phone") == (False, None)

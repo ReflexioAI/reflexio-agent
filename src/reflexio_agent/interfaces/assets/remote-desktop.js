@@ -18,7 +18,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     offline: "Lost contact with the Mac. Check the connection and try again.",
     ended: "Remote desktop ended. Verify your passkey to reconnect.",
   };
-  const code = el("#desktopCode");
+  const code = el("#desktopCode"), handoff = el("#desktopHandoff");
+  const resume = handoff.querySelector("button"), hint = handoff.querySelector("span");
+  let recoveryTicket = "", ticket = "";
   let live, generation = 0, point, monitor, waiting, approved = false;
   const scope = "Match the code in Remote desktop on your phone. Enabling a device lets it view and control this Mac, including other apps. Each connection requires your passkey.";
   function grantSwitch(state, device, status, refresh) {
@@ -85,11 +87,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const response = await api("/private-desktop", {
       method: "POST", headers: {"Content-Type":"application/json"},
       body: JSON.stringify({action, ...fields}), redirect: "error",
-      signal: AbortSignal.timeout(["challenge", "start"].includes(action) ? 20000 : 8000),
+      signal: AbortSignal.timeout(action === "frame" && fields.sequence ? 4000 : ["challenge", "start"].includes(action) ? 20000 : 8000),
       keepalive: action === "end",
     });
     if (response.status === 403) throw Error("denied");
     if (!response.ok) throw Error(response.status >= 500 ? "unavailable" : "rejected");
+    if (response.headers.get("Content-Type") === "image/jpeg") {
+      const blob = await response.blob();
+      const sequence = Number(response.headers.get("X-Reflexio-Sequence"));
+      if (!Number.isSafeInteger(sequence) || sequence <= fields.sequence) throw Error("rejected");
+      return {state:"connected", sequence, image:blob.size ? blob : null, ready:response.headers.get("X-Reflexio-Ready") === "1"};
+    }
     return response.json();
   }
   function release(lease) {
@@ -106,7 +114,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       live = null;
     }
     point = null;
+    URL.revokeObjectURL(image.src);
     image.removeAttribute("src");
+    handoff.hidden = resume.hidden = true;
     image.classList.remove("zoomed");
     keyboard.blur();
     keyboard.value = "";
@@ -118,7 +128,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
   }
-  function open() {
+  function open(startNow = false) {
+    ticket = recoveryTicket;
     if (local) {
       const devices = el("#devicesNav");
       if (devices) devices.click();
@@ -128,11 +139,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     reset(initial);
     dialog.showModal();
     showSetup();
-    void refreshDevices();
+    if (startNow === true && approved) void start();
+    else void refreshDevices();
   }
-  openButton.onclick = open;
+  openButton.onclick = () => open();
   recovery.onclick = async () => {
-    if (el("#stop").hidden || await stopChat()) open();
+    if (recoveryTicket || el("#stop").hidden || await stopChat({waitForEnd:true})) open(true);
   };
   exit.onclick = () => dialog.close();
   dialog.onclose = () => {
@@ -151,69 +163,129 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
 
   async function readFrame(session) {
     const {lease, sequence} = session;
-    const input = session.queue.shift();
-    try {
-      return await request("frame", {lease, sequence, input});
-    } catch (error) {
-      // Only a passive screen read can be retried. Never repeat input or
-      // send queued gestures against a screen that the phone hasn't seen.
-      if (input || point || session.queue.length || session !== live ||
-          error.message === "denied" || error.message === "rejected") throw error;
-      controls.hidden = viewport.hidden = connect.hidden = true;
-      intro.hidden = false;
-      notice.textContent = localize("Reconnecting…");
-      await new Promise(resolve => setTimeout(resolve, 250));
-      if (session !== live || document.hidden) throw error;
-      return request("frame", {lease, sequence, refresh:true}).catch(() => ({state:"offline"}));
+    const fields = {lease, sequence, binary:true, compact:!image.classList.contains("zoomed") && session.slow};
+    // Only reads can recover. Require a fresh picture before making the controls live again.
+    for (const delay of [0, 250, 500, 1000, 2000]) {
+      if (delay) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (session !== live || document.hidden) throw Error("ended");
+      }
+      try {
+        // Include transfer and decode time in the age of the picture a gesture targets.
+        const requestedAt = performance.now();
+        const packet = await request("frame", {...fields, refresh:!!delay});
+        return {...packet, requestedAt};
+      } catch (error) {
+        if (point || session.queue.length || session !== live ||
+            error.message === "denied" || error.message === "rejected") throw error;
+        controls.hidden = viewport.hidden = handoff.hidden = connect.hidden = true;
+        intro.hidden = false;
+        notice.textContent = localize("Reconnecting…");
+      }
     }
+    return {state:"offline"};
+  }
+  function displayFrame(blob) {
+    const previous = image.src;
+    image.src = URL.createObjectURL(blob);
+    URL.revokeObjectURL(previous);
+    return image.decode();
   }
   async function pump(session) {
-    if (session.busy || point) return;
+    if (session.busy || session.finishing || point || session !== live) return;
     session.busy = true;
     clearTimeout(session.timer);
+    const start = performance.now();
+    // Keep input ordered. A lost response must never replay a key, click or Resume.
+    // Sustained typing must still get fresh visual feedback within the host's input window.
+    // A new capture cannot renew a gesture made against an old picture.
+    if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) return reset(errors.interrupted);
+    const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
-      const packet = await readFrame(session);
+      const packet = input ? await request("input", {
+        lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command,
+      }) : await readFrame(session);
       if (session !== live) return;
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
       if (packet.image) {
-        image.src = "data:image/jpeg;base64," + packet.image;
-        await image.decode();
+        await displayFrame(packet.image);
         if (session !== live) return;
         intro.hidden = true;
-        connect.hidden = false;
-        controls.hidden = viewport.hidden = false;
+        controls.hidden = !!session.finishing;
+        viewport.hidden = false;
         exit.textContent = localize("Disconnect");
       }
+      if (!input) {
+        const elapsed = performance.now() - start;
+        // Keep the lower resolution for this connection. Switching back on a fast
+        // compact frame changes the digest even on a still desktop. Zoom stays native.
+        if (packet.image && elapsed > 350) session.slow = true;
+        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
+        session.lastFrame = performance.now();
+        session.idle = packet.image ? 0 : session.idle + 1;
+        handoff.hidden = !ticket;
+        if (ticket) {
+          hint.textContent = localize(packet.ready ? "Return control to Reflexio." : "Waiting for provider access on the Mac.");
+          resume.hidden = !packet.ready;
+          resume.disabled = !!session.queue.length || !!session.finishing;
+        }
+      }
       session.busy = false;
-      session.timer = setTimeout(() => pump(session), session.queue.length ? 0 : 250);
+      // Latest frame only. Poll slowly at rest and promptly after input or motion.
+      const interval = session.idle >= 5 ? 1000 : Math.max(35, 100 - (performance.now() - start));
+      session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
       if (live === session) reset(errors.interrupted);
     }
   }
-  connect.onclick = async () => {
-    if (!el("#stop").hidden) { notice.textContent = localize(errors.busy); return; }
+  resume.onclick = async () => {
+    const session = live;
+    if (!session || session.finishing || point || session.queue.length || resume.disabled || resume.hidden) return;
+    resume.disabled = true;
+    // Finish the current read before returning control. Never race a queued gesture.
+    session.finishing = true;
+    controls.hidden = true;
+    while (session === live && session.busy) await new Promise(resolve => setTimeout(resolve, 25));
+    if (session !== live) return;
+    clearTimeout(session.timer);
+    try {
+      const result = await request("resume", {lease:session.lease, sequence:session.sequence});
+      if (session !== live) return;
+      if (result.state === "resumed") dialog.close();
+      else reset(errors[result.state]);
+    } catch {
+      if (session === live) {
+        dialog.close();
+        void showMessagePopup(localize("Couldn’t confirm Resume. Check the chat before trying again."));
+      }
+    }
+  };
+  connect.onclick = start;
+  async function start() {
+    if (!ticket && !el("#stop").hidden) { notice.textContent = localize(errors.busy); return; }
     const attempt = ++generation;
     let verifying = false;
-    connect.disabled = true;
+    connect.hidden = connect.disabled = true;
     notice.textContent = localize("Connecting…");
     try {
       const challenge = await request("challenge");
       if (generation !== attempt) return;
+      if (challenge.state) return reset(errors[challenge.state]);
       verifying = true;
       const response = await navigator.credentials.get({publicKey:
         PublicKeyCredential.parseRequestOptionsFromJSON(challenge.publicKey)});
       if (generation !== attempt) return;
       verifying = false;
       notice.textContent = localize("Waiting for the Mac…");
-      const result = await request("start", {response});
+      const result = await request("start", {response, ticket:ticket || undefined});
       if (generation !== attempt || document.hidden) {
         if (result.lease) release(result.lease);
         if (generation === attempt) leave();
         return;
       }
       if (!result.lease) return reset(errors[result.state]);
-      live = {lease: result.lease, sequence: 0, queue: []};
+      live = {lease: result.lease, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
       void pump(live);
     } catch (error) {
       if (generation !== attempt) return;
@@ -221,11 +293,16 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       else if (error.message === "denied") reset("Access denied. Check Remote desktop in Devices on the Mac.");
       else reset(errors.offline);
     }
-  };
-  function send(command) {
-    if (!live || viewport.hidden) return;
-    if (live.queue.length >= 32) return reset(errors.interrupted);
-    live.queue.push(command);
+  }
+  function send(command, frame = live?.frame) {
+    if (!live || live.finishing || viewport.hidden) return;
+    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) return reset(errors.interrupted);
+    resume.disabled = true;
+    live.idle = 0;
+    const tail = live.queue.at(-1)?.command;
+    if (command.kind === "text" && tail?.kind === "text" && tail.text.length + command.text.length <= 10) {
+      tail.text += command.text;
+    } else live.queue.push({command, frame});
     void pump(live);
   }
   function toggle(button) {
@@ -233,12 +310,15 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     button.setAttribute("aria-pressed", String(on));
     return on;
   }
-  zoom.onclick = () => image.classList.toggle("zoomed", toggle(zoom));
+  zoom.onclick = () => {
+    image.classList.toggle("zoomed", toggle(zoom));
+    if (live) void pump(live);
+  };
   double.onclick = () => toggle(double);
   image.onpointerdown = event => {
-    if (!event.isPrimary || !event.isTrusted) return;
+    if (!event.isPrimary || !event.isTrusted || !live || live.finishing) return;
     image.setPointerCapture(event.pointerId);
-    point = {x:event.clientX, y:event.clientY, id:event.pointerId};
+    point = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
   };
   image.onpointercancel = () => {
     point = null;
@@ -258,7 +338,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const kind = scroll ? "scroll" : double.getAttribute("aria-pressed") === "true" ? "double" : "tap";
     double.setAttribute("aria-pressed", "false");
     send({kind, x:(start.x-rect.left)/rect.width, y:(start.y-rect.top)/rect.height,
-      delta:Math.max(-600, Math.min(600, delta))});
+      delta:Math.max(-600, Math.min(600, delta))}, start.frame);
   };
   keyboard.oninput = event => {
     if (event.isComposing) return;
@@ -285,7 +365,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
   };
   let recovering = false;
-  function recover(needed) {
+  function recover(needed, requestId = "") {
+    recoveryTicket = needed ? requestId : "";
+    if (dialog.open && ticket && ticket !== recoveryTicket && !live?.finishing) {
+      // Stop, expiry or provider completion invalidated this specific handoff.
+      ticket = "";
+      leave();
+      void showMessagePopup(localize("This request is no longer waiting. Check the chat."));
+    }
     recovering = needed;
     recovery.hidden = !approved || !needed;
   }
@@ -307,7 +394,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       approved = state.desktop;
       code.textContent = state.owner || "";
       openButton.hidden = false;
-      recover(recovering);
+      recover(recovering, recoveryTicket);
       if (dialog.open && (changed || !approved)) {
         if (!approved) reset(initial);
         showSetup();
