@@ -208,8 +208,12 @@ final class ReflexioTests: XCTestCase {
             """
         let navigation = try XCTUnwrap(browser.loadHTMLString(page, baseURL: url))
         connection.begin(navigation)
-        for _ in 0..<200 where browser.isLoading || browser.url != url {
-            try await Task.sleep(for: .milliseconds(10))
+        // WebKit can publish the URL before the sign-in document is available.
+        let loaded = "document.getElementById('unlock')?.disabled === true && typeof window.resumeOwner === 'function'"
+        let deadline = ContinuousClock.now + .seconds(10)
+        while (try? await browser.evaluateJavaScript(loaded)) as? Bool != true {
+            guard ContinuousClock.now < deadline else { return XCTFail("Sign-in page did not load") }
+            try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(browser.url, url)
         connection.webView(browser, didFinish: navigation)
