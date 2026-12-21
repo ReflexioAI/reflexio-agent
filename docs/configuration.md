@@ -221,23 +221,38 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    separate from chat history and the model. Anyone looking at your Mac
    can still see the display. Avoid capturing sensitive content in chat.
 
-If a screen update fails while you are watching, the viewer pauses input
-and requests a fresh image once. A lost reply to a tap or keystroke stops
-control. Reconnect and check what happened before repeating the action.
+Brief connection failures pause input while the phone requests a fresh
+image. A lost reply to a tap or keystroke stops control. Check the result
+before repeating the action. Leaving the app ends the private view.
 
-If chat is waiting for provider access, **Stop and take control** cancels
-the turn. It does not dismiss a system prompt. Verify the Mac app and the
-requested item before responding. If the prompt closed, resolve access on
-the Mac first. When back in chat, review the restored draft and attachments
-and tap **Send** if appropriate. Check for any actions already taken. Keep
-the chat open while waiting, since reloading can discard an attachment.
+#### Resume a chat waiting for provider access
+
+On an approved iPhone, **Take control** appears when the initial provider
+lookup is taking longer than usual. The Mac keeps the original request and
+its attachment in memory for up to five minutes. If you already receive
+iPhone task alerts, you can get an attention alert without chat contents.
+
+1. Tap **Take control** in the affected chat and verify your passkey.
+   The Mac view opens directly. Check the app and requested item before
+   responding to any prompt. Keep passwords out of chat.
+2. Wait for the lookup to finish. **Resume** returns control to the agent
+   and checks the original result. A denial or failure ends the turn.
+3. **Disconnect** leaves the turn paused. On that phone, find the chat in
+   **Sessions**. A new chat appears as **Waiting for provider access on the Mac.**
+   Return before it times out or use **Stop** to cancel it. Stopping a turn
+   cannot dismiss a system dialog.
+
+When the action says **Stop and take control**, the agent cannot pause
+safely at that point. This cancels the turn. Review any previous actions
+before sending again. Keep the chat open to preserve unsent attachments.
 
 Test the connection before leaving home. Keep the Mac on, logged in,
 unlocked, awake and connected, with Reflexio running. **Settings → General
 → Start at login** helps after you sign in. The device grant survives an
 app restart. The first frame has a 30-second connection window. A live session ends
-after five minutes or twelve seconds without contact. Reconnect with your passkey. Active chats, terminals and
-window sharing can prevent a connection. A locked screen or a protected
+after five minutes or twelve seconds without contact. Reconnect with your
+passkey. Other active chats, terminals and window sharing can prevent
+a connection. A locked screen or a protected
 system dialog may require someone at the Mac. Never put passwords in chat.
 
 ## Calendar availability
