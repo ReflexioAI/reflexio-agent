@@ -84,6 +84,12 @@ denial, revocation, cancellation and recovery. Distinguish device recordings
 from synthetic input. Check the result at its destination, especially for
 pointer automation, dictation and notifications.
 
+When testing [changes in intent](design.md#follow-the-users-evolving-intent),
+interrupt a pending action, then repeat with the action accepted but its
+confirmation delayed. Check the destination in both cases. Verify that
+obsolete work stops, completed effects are reported accurately and a late
+reply cannot trigger a duplicate action.
+
 For a simplification, compare the same task before and after. Choose measures
 that reflect the intended benefit, such as user decisions, successful reuse,
 model calls or recovery steps. Verify the result and check for costs shifted
