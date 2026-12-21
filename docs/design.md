@@ -16,6 +16,34 @@ These guide tradeoffs even if the storage, model or clients change.
 - **Correctness.** Protect existing knowledge and working behavior while improving a specific part.
 - **Recoverability.** Make decisions understandable and mistakes reversible while respecting deliberate erasure.
 
+### Follow the user's evolving intent
+
+**Reflexio should continuously understand the user's evolving intent and
+relevant environment, act within granted authority, verify its progress,
+and learn from the outcome.**
+
+During an active request or an explicitly authorized watch, use the least
+observation needed to decide what to do next. A change on screen can tell
+the agent when to look again. It cannot grant permission or set a new goal.
+
+- **Prepare early.** Partial speech can guide a lookup within existing
+  permissions. Wait for clear intent before taking an action with consequences.
+- **Adapt to corrections.** When the user changes direction, stop pending
+  work that no longer fits. Keep useful progress, account for effects already
+  committed and recheck the target and [authority](permission-judge.md).
+- **Verify the outcome.** Choose evidence that would show the user's goal
+  was met. If the result is uncertain, check the destination before retrying
+  and tell the user what remains unknown.
+- **Learn selectively.** Keep live observations temporary by default. Use
+  the existing [learning controls](learning.md) to retain useful lessons
+  within their original scope.
+
+For example, a user asks to move a meeting to Friday, then corrects the
+day to Thursday while the calendar is loading. Discard the pending Friday
+change. If the update may already have reached the calendar, read the event
+again before editing it. Confirm the new time from the saved event. A
+correction for this meeting alone is weak evidence of a weekly preference.
+
 ## Local ownership and remote access
 
 **The user owns the server. The server owns the trust. The cloud only helps
