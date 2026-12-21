@@ -103,7 +103,13 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     scope = client.post(local + "/vault", headers=admin, json={"action": "create"}).json()["scope"]
     grant = {"action": "files", "scope": scope, "enabled": True}
     listing = {"op": "files", "scope": scope}
-    assert client.post(lan + "/vault", headers=trusted, json=grant).status_code == 403
+    for change in (
+        grant,
+        {"action": "note_mode", "scope": scope, "mode": "follow"},
+        {"action": "search_model", "scope": scope},
+        {"action": "create", "include_files": True},
+    ):
+        assert client.post(lan + "/vault", headers=trusted, json=change).status_code == 403
     assert not client.post(lan + "/notes", headers=trusted, json=listing).is_success
     assert client.post(local + "/vault", headers=admin, json=grant).json()["files"]
     assert client.post(lan + "/notes", headers=headers, json=listing).status_code == 403

@@ -21,7 +21,7 @@ in a row below it.
 ## Navigation and focus
 
 - Use one sidebar. Keep search, collapse and the footer in stable positions.
-  Sessions, Tasks and Notes (Files when enabled) share a tab row. Put creation and selection
+  Sessions, Tasks and Files share a tab row. Put creation and selection
   near the top and keep creation available when navigation collapses.
 - On iPhone keep the menu beside the workspace title and give navigation
   controls 44-point touch targets. Offer a left-edge swipe as a shortcut
@@ -61,6 +61,10 @@ in a row below it.
   its effect. Hide irrelevant actions and explain temporary blocks.
 - Use Settings for preferences and ongoing controls. Keep activity history
   where users act on it. Show Retry only while recovery is needed.
+- Make views usable with sensible defaults. When permission or a download is
+  needed, keep the destination visible and explain the next action there.
+  Preserve earlier restrictions. Group related behavior into one choice
+  expressed in user outcomes. Keep revocation and recovery easy to find.
 - Acknowledge Stop immediately and keep it tied to the current turn. Show
   where to resolve a blocked request. If the service never recorded a message,
   restore its draft without overwriting newer work or resending automatically.
@@ -100,7 +104,13 @@ input without resuming the agent.
 
 ## Personal interfaces
 
-Use the same preview in chat and when reopening a saved page. Keep the
+Show a completed interactive document directly in the conversation. Wait
+for the full reply before running scripts. Use the available width, fit the
+first view above the composer, and let longer content grow with the chat.
+Keep controls steady during interaction. Leave readers who have scrolled
+up in place. Put source and save actions below the interface.
+
+Use the same sandbox in chat and when reopening a saved page. Keep the
 page name, Close, management menu and permission prompts outside the
 generated document. Make the primary action **Keep** after preview, and
 put Improve, sharing and removal under **…**. Keep drafts intact when a

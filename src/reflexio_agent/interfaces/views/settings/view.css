@@ -153,3 +153,9 @@
 #speechWords { width: 100%; resize: vertical; box-sizing: border-box; }
 #saveWords { justify-self: end; margin-block: 8px; }
 #dictationNotice:empty, #saveWords:disabled { display: none; }
+
+.settings-page details.settings-card > summary { font-weight: 550; cursor: pointer; padding-block: 12px; }
+.settings-page details.settings-card { padding-block: 4px; }
+#alertCount { margin-inline-start: 6px; font-weight: 400; }
+#alertPreferences .settings-disclosure { margin-top: 0; padding-block: 10px; border-top: 1px solid var(--divider); }
+#noteMode { max-width: 100%; }

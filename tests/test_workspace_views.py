@@ -21,7 +21,7 @@ def folder(tmp_path, monkeypatch):
 
 @pytest.mark.integration
 def test_library_scope_and_revisions(folder, sample_report, monkeypatch, tmp_path_factory):
-    scope = workspace_files.grant(folder)
+    scope = vault.folder_scope(folder)
 
     def call(op, **args):
         return notes.handle(dict(op=op, scope=scope, **args))
@@ -84,8 +84,8 @@ def test_library_scope_and_revisions(folder, sample_report, monkeypatch, tmp_pat
     vault.configure("connect", str(other))
     assert not workspace_files.enabled(scope)
     vault.configure("disconnect")
-    assert not workspace_files.grant(None)
-    assert not workspace_files.grant(other / "unknown")
+    assert not vault.folder_scope(None)
+    assert not vault.folder_scope(other / "unknown")
     vault.configure("create")
     with pytest.raises(ValueError):
         call("files")
@@ -262,6 +262,24 @@ def test_phone_workspace_tasks(chat_page, folder):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_files_recover_when_folder_returns(chat_page, folder):
+    q = chat_page.locator
+    (folder / "Receipt.txt").write_text("paid")
+    offline = folder.rename(folder.with_name("offline"))
+    q("#openNotes").click()
+    q("[data-files=documents]").click()
+    expect(q("#fileStatus")).to_contain_text("Could not open or save that notes folder.")
+    expect(q("#allowFiles")).to_be_hidden()
+    offline.rename(folder)
+    q("#fileStatus button").click()
+    expect(q("#fileAccessPath")).to_have_text(str(folder))
+    expect(q("#fileRows")).to_be_empty()
+    q("#allowFiles").click()
+    expect(q("#fileRows")).to_contain_text("Receipt.txt")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_workspace_files(chat_page, folder):
     page = chat_page
     q = page.locator
@@ -272,12 +290,23 @@ def test_workspace_files(chat_page, folder):
     )
     (folder / "Voice.m4a").write_bytes(b"audio")
     q("#openNotes").click()
-    expect(q("#fileViews")).to_be_hidden()
-    q("#sidebarSettings").click()
-    q("#vaultNav").click()
-    q("#vaultFiles").check()
+    expect(q("#fileViews")).to_be_visible()
     expect(q("#openNotes")).to_have_text("Files")
-    q("#back").click()
+    q("[data-files=gallery]").click()
+    expect(q("#fileRows")).to_be_empty()
+    expect(q("#fileTools")).to_be_hidden()
+    expect(q("#fileAccessPath")).to_have_text(str(folder))
+    page.route(
+        "**/vault",
+        lambda route: route.fulfill(status=409, json={"error": "Folder changed"}),
+        times=1,
+    )
+    q("#allowFiles").click()
+    expect(q("#fileStatus")).to_have_text("Folder changed")
+    expect(q("#fileRows")).to_be_empty()
+    q("#allowFiles").click()
+    expect(q("#fileRows strong")).to_have_text("Kyoto.gif")
+    q("[data-files=notes]").click()
     q("#newNote").click()
     q("#notePath").fill("My draft")
     q("#noteText").fill("Do not lose")
@@ -324,11 +353,14 @@ def test_workspace_files(chat_page, folder):
     page.set_viewport_size({"width": 1280, "height": 840})
     q("#sidebarSettings").click()
     q("#vaultNav").click()
-    q("#vaultFiles").uncheck()
-    expect(q("#openNotes")).to_have_text("Notes")
+    q("#vaultManage").click()
+    q("#vaultOptions summary").click()
+    q("#limitFiles").click()
+    expect(q("#vaultDialog")).to_be_hidden()
+    expect(q("#openNotes")).to_have_text("Files")
     expect(q("#fileRows")).to_be_empty()
     assert (folder / "Ticket.txt").exists()
-    workspace_files.configure(workspace_files.grant(folder), True)
+    workspace_files.configure(vault.folder_scope(folder), True)
     page.route("**/device-presence", lambda route: route.abort(), times=1)
     page.reload()
     expect(q("#openNotes")).to_have_text("Files")
@@ -381,3 +413,53 @@ def test_search_apps_stages_a_draft(chat_page, folder, launch_link):
     q("#searchResults [role=option]").first.click()
     expect(q("#chat textarea")).to_have_value('Open app "Calculator"')
     expect(q("#chat article [data-kind=user]")).to_have_count(0)
+
+
+@pytest.mark.unit
+def test_fresh_files_and_scoped_modes(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create", initial=True)
+    assert root
+    scope = vault.folder_scope(root)
+    assert workspace_files.enabled(scope)
+    assert vault.note_mode(root) == "suggest"
+    for mode in vault.NOTE_MODES:
+        vault.set_note_mode(scope, mode)
+        assert vault.note_mode(root) == mode
+    with pytest.raises(ValueError):
+        vault.set_note_mode(scope, "unknown")
+    workspace_files.configure(scope, False)
+    vault.configure("create", initial=True)
+    assert not workspace_files.enabled(scope)
+    other = tmp_path.parent / (tmp_path.name + "-files")
+    other.mkdir()
+    vault.configure("connect", str(other), include_files=True)
+    assert workspace_files.enabled(vault.folder_scope(other))
+    with pytest.raises(ValueError, match="changed"):
+        vault.set_note_mode(scope, "follow")
+    with pytest.raises(ValueError, match="changed"):
+        vault.set_automation("topics", True, scope=scope)
+    assert not vault.automation_enabled("auto_update")
+    vault.configure("disconnect")
+    assert vault.configure("create", initial=True) is None
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_files_search_without_download(chat_page, folder):
+    (folder / "Trail.md").write_text("Hiking")
+    vault.set_automation("semantic", False)
+    q = chat_page.locator
+    q("#openNotes").click()
+    q("#noteSearch").click()
+    q("#findNotes").fill("mountain")
+    expect(q("#installSearch")).to_be_visible()
+    chat_page.route(
+        "**/vault", lambda route: route.fulfill(status=503, json={"error": "Offline"}), times=1
+    )
+    q("#installSearch").click()
+    expect(q("#notesStatus")).to_have_text("Offline")
+    q("#findNotes").fill("Hiking")
+    expect(q("#noteList")).to_contain_text("Trail")
+    q("#findNotes").clear()
+    expect(q("#relatedSearch")).to_be_hidden()

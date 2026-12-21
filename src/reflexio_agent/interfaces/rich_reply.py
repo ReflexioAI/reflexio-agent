@@ -175,7 +175,15 @@ class ReplyRenderer(RendererHTML):
         label, code = _highlight_code(source, language)
         preview = ""
         if document or drawing:
-            interactive = document and re.search(r"<script\b|\son[\w-]+\s*=", source, re.I)
+            # Markdown accepts fences that run to EOF. Require the document
+            # or its fence to be complete before running scripts.
+            lines = source.count("\n") + int(not source.endswith("\n"))
+            closed = source.rstrip().lower().endswith("</html>") or (
+                token.map and token.map[1] - token.map[0] == lines + 2
+            )
+            interactive = (
+                closed and document and re.search(r"<script\b|\son[\w-]+\s*=", source, re.I)
+            )
             kind = "interactive" if interactive else "static"
             preview = f'<template class="rendered-code document-preview {kind}"></template>'
         elif language in {"html", "htm"}:

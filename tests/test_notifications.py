@@ -345,6 +345,8 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     p.locator("#alertTest").click()
     assert p.evaluate("window.notice") == ["", "test", {"sound": False}]
     expect(p.get_by_text("Maximum per day")).to_have_count(0)
+    expect(p.locator("#alert-checks")).to_be_hidden()
+    p.locator("#alertTypes summary").click()
     p.locator("#alert-checks").uncheck()
     expect(p.locator("#alert-checks")).to_be_enabled()
     p.locator("#alert-start").fill("21:00")
@@ -430,6 +432,7 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     page.locator("#alert-quiet").uncheck()
     expect(page.locator("#alert-start")).to_be_hidden()
     expect(page.get_by_label("Morning brief time")).to_be_visible()
+    page.locator("#alertTypes summary").click()
     page.locator("#alert-brief").uncheck()
     expect(page.locator("#alert-end")).to_be_hidden()
     page.locator("#alert-quiet").check()

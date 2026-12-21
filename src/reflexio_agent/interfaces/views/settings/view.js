@@ -10,6 +10,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       try {
         const state = await post("/context-diagnostics", save ? {enabled: diagnostics.checked} : {});
         diagnostics.checked = state.enabled;
+        if (state.enabled && !save) el("#diagnosticsRow").open = true;
         diagnosticsStatus.textContent = "";
         diagnostics.disabled = false;
       } catch {
@@ -1275,7 +1276,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     let vaultFolder = null, vaultIsDefault = false, vaultBusy = false;
     function setVaultBusy(busy) {
       vaultBusy = busy;
-      vaultManage.disabled = busy;
+      vaultManage.disabled = noteMode.disabled = busy;
       vaultCancel.textContent = localize(busy ? "Close" : "Cancel");
       for (const control of vaultControls) control.disabled = busy;
     }
@@ -1284,6 +1285,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       current.textContent = vaultFolder || "";
       el("#vaultAutomation").hidden = !local || !vaultFolder;
       current.hidden = vaultOptions.hidden = el("#vaultObsidian").hidden = !vaultFolder;
+      const access = el("#vaultAccess");
+      access.hidden = !vaultFolder;
+      access.textContent = localize(el("#limitFiles").hidden ? "Notes only" : "Notes, documents and media");
       if (!local) el("#vaultObsidian").hidden = true;
       (vaultFolder ? el("#vaultDisconnect").parentElement : vaultCancel.parentElement).prepend(vaultCreate);
       vaultCreate.classList.toggle("primary", !vaultFolder);
@@ -1293,7 +1297,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       vaultManage.setAttribute("aria-haspopup", vaultFolder === null ? "false" : "dialog");
       vaultManage.textContent = localize(vaultFolder === null ? "Reload folder status" :
         vaultFolder ? "Manage folder" : "Choose folder");
-      el("#vaultDialogHeading").textContent = localize(vaultFolder ? "Manage notes folder" : "Set up notes folder");
+      el("#vaultDialogHeading").textContent = localize(vaultFolder ? "Manage folder" : "Choose folder");
     }
     async function loadVault() {
       if (vaultBusy) return;
@@ -1330,9 +1334,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           if (!path || !vaultDialog.open) return;
         }
         vaultStatus.textContent = vaultDialogStatus.textContent = localize("Updating notes folder…");
-        const result = await post("/vault", action === "connect"
-          ? {action, path, exact_path: browse}
-          : {action});
+        const result = await post("/vault", action === "files"
+          ? {action, scope: folderScope, enabled: false}
+          : {action, ...(action === "connect" && {path, exact_path: browse}), include_files: action !== "disconnect"});
         vaultFolder = result.path;
         vaultIsDefault = result.is_default;
         renderVaultAutomation(result);
@@ -1349,39 +1353,47 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
     }
     document.addEventListener("interface-language-change", renderVault);
-    let folderScope;
-    const vaultAutomation = {topics: "vaultTopics", files: "vaultFiles", auto_capture: "vaultCapture", auto_update: "vaultUpdate", semantic: "vaultSemantic"};
+    let folderScope, savedMode;
+    const noteMode = el("#noteMode"), modeStatus = el("#noteModeStatus");
+    const modeHints = {
+      manual: "Reflexio saves notes on request and skips background review.",
+      suggest: "Your AI provider reviews recent chats, attachments and related notes. You decide what to save.",
+      follow: "Your AI provider suggests notes from chats and attachments. Clear follow-ups are added to notes you accept.",
+      capture: "Your AI provider saves notes for useful attachments and updates linked notes from later messages.",
+      attachments: "Your AI provider saves notes for useful attachments.",
+      sessions: "Your AI provider updates linked notes from later messages.",
+    };
+    function describeMode() {
+      el("#noteModeHint").textContent = localize(modeHints[noteMode.value]);
+    }
+    document.addEventListener("interface-language-change", describeMode);
     function renderVaultAutomation(result) {
       folderScope = result.scope;
       document.dispatchEvent(new CustomEvent("folder-access", {detail:result}));
-      el("#vaultCapture").closest(".settings-row").hidden = result.topics === true;
-      for (const [setting, control] of Object.entries(vaultAutomation)) {
-        el("#" + control).checked = result[setting] === true;
+      el("#limitFiles").hidden = !result.files;
+      modeStatus.textContent = "";
+      noteMode.value = savedMode = result.mode;
+      // A previous attachment-only or update-only choice remains visible.
+      for (const option of noteMode.options) {
+        if (["attachments","sessions"].includes(option.value)) option.hidden = option.value !== savedMode;
       }
+      describeMode();
     }
-    for (const [setting, control] of Object.entries(vaultAutomation)) {
-      const toggle = el("#" + control);
-      toggle.onchange = async () => {
-        const enabled = toggle.checked;
-        const scope = folderScope;
-        const status = el("#" + control + "Status");
-        toggle.disabled = true;
-        status.textContent = "";
-        try {
-          const result = await post("/vault", {action: setting, enabled, scope});
-          if (folderScope !== scope) return;
-          if (setting === "files") document.dispatchEvent(new CustomEvent("folder-access", {detail:result}));
-          toggle.checked = result[setting] === true;
-          if (setting === "topics") el("#vaultCapture").closest(".settings-row").hidden = toggle.checked;
-        } catch (error) {
-          if (folderScope !== scope) return;
-          toggle.checked = !enabled;
-          status.textContent = error.message;
-        } finally {
-          toggle.disabled = false;
-        }
-      };
-    }
+    noteMode.onchange = async () => {
+      const scope = folderScope;
+      modeStatus.textContent = "";
+      setVaultBusy(true);
+      try {
+        const result = await post("/vault", {action:"note_mode", scope, mode:noteMode.value});
+        if (folderScope === scope) renderVaultAutomation(result);
+      } catch (error) {
+        noteMode.value = savedMode;
+        modeStatus.textContent = error.message;
+      } finally {
+        setVaultBusy(false);
+      }
+    };
+    el("#limitFiles").onclick = event => changeVault("files", event.currentTarget);
     const tasksNav = el("#tasksNav");
     tasksNav.hidden = !features.personal_access;
 
@@ -1525,6 +1537,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const settings = await post("/tasks", {action: "folder"});
         folder.textContent = settings.folder;
         shareTasks.checked = Boolean(settings.sharing);
+        el("#taskSharing").open = shareTasks.checked;
         shareTasks.disabled = false;
       } catch {
         folder.textContent = localize("Could not load task files. Check the folder and try again.");
@@ -1551,6 +1564,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         input.disabled = key !== "enabled" && !prefs.enabled;
       }
       // Schedules remain manageable even when delivery is off.
+      const types = alertControls.filter(input => input.closest("#alertTypes") && !input.closest(".settings-row").hidden);
+      el("#alertCount").textContent = types.filter(input => input.checked).length + " / " + types.length;
+      el("#alert-previews").closest("details").open ||= prefs.previews || prefs.active;
       for (const id of ["#alertTypes", "#alertSchedule", "#alertPreferences"]) el(id).hidden = !prefs.enabled;
       el("#alertTestRow").hidden = !desktopNotifications || !prefs.enabled;
       const brief = !tasksNav.hidden && prefs.brief;
@@ -1901,6 +1917,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       section: "settings", id: "settings:" + id, title: localize(title), detail: localize(detail), keywords: [...keywords, "settings"],
       run: () => {
         el(nav).click();
+        if (focus === "#contextDiagnostics") el("#diagnosticsRow").open = true;
         const pending = focus === "#contextDiagnostics" ? diagnosticsPending
           : focus === "#reviewMode" ? reviewPending
           : focus === "#automaticUpdates" ? updatesPending
@@ -1944,7 +1961,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           settingsItem("dictation", "Dictate to Reflexio", "Keyboard shortcuts", ["shortcut", "dictation", "voice", "microphone", "dictado"], "#shortcutsNav", "#dictationShortcut"),
         ]),
         ...(el("#vaultNav").hidden ? [] : [
-          settingsItem("notes", "Notes", "Notes folder", ["markdown", "obsidian"], "#vaultNav"),
+          settingsItem("notes", "Files", "Folder", ["notes", "documents", "gallery", "markdown", "obsidian"], "#vaultNav"),
         ]),
         settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
         ...(el("#browserNav").hidden ? [] : [

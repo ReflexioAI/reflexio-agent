@@ -180,7 +180,7 @@ def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
         if purpose != "chat":
             return {"changes": []}
         seen.append(str(messages))
-        assert ("selected in Settings → Notes" in seen[-1]) == allowed
+        assert ("selected in Settings → Files" in seen[-1]) == allowed
         if len(seen) == 1:
             return {"tool": "vault", "args": {"op": "read", "path": "Note.md"}}
         if allowed:

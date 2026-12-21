@@ -39,20 +39,6 @@ LIMIT = documents.MAX_DOCUMENT_BYTES
 MAX_ENTRIES = 5000
 
 
-def identity(root, info):
-    return vault.revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
-
-
-def grant(root):
-    if not root:
-        return ""
-    try:
-        info = root.lstat()
-    except OSError:
-        return ""
-    return identity(root, info) if stat.S_ISDIR(info.st_mode) else ""
-
-
 def enabled(scope):
     return bool(scope and read_config().get("notes_files") == scope)
 
@@ -60,7 +46,7 @@ def enabled(scope):
 def configure(scope, allow):
     with FileLock(internal(home(), "config.lock")):
         root = vault.selected()
-        if not scope or grant(root) != scope:
+        if not scope or vault.folder_scope(root) != scope:
             raise ValueError("The notes folder changed. Reopen Settings.")
         config = read_config()
         if allow:
@@ -133,11 +119,16 @@ def catalog(fd, query, star):
 
 
 def handle(root, info, args, star, allowed):
-    scope = identity(root, info)
+    scope = vault.folder_identity(root, info)
     op = args["op"]
 
     def check():
-        if not allowed() or not enabled(scope) or vault.selected() != root or grant(root) != scope:
+        if (
+            not allowed()
+            or not enabled(scope)
+            or vault.selected() != root
+            or vault.folder_scope(root) != scope
+        ):
             raise ValueError("File access changed. Reopen Files.")
 
     check()

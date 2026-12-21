@@ -239,7 +239,7 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
         try:
             root = vault.selected()
             if root is None:
-                raise ValueError("Choose a notes folder in Settings → Notes first.")
+                raise ValueError("Choose a notes folder in Settings → Files first.")
             media = [row for row in rows if row["kind"] in {"attachment", "document_attachment"}][
                 -2:
             ]

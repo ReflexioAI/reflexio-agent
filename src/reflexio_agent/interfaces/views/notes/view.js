@@ -1,8 +1,8 @@
 /* global localize, showMessagePopup */
-window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
+window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
   const open = el("#openNotes"), page = el("#notesPage"), list = el("#noteList");
   const find = el("#findNotes"), folder = el("#noteFolder"), tag = el("#noteTag");
-  const status = el("#notesStatus"), add = el("#newNote"), tabs = [...page.querySelectorAll("[aria-pressed]")];
+  const status = el("#notesStatus"), add = el("#newNote"), tabs = [...page.querySelectorAll("#noteFilters button")];
   const editor = el("#noteEditor"), path = el("#notePath"), text = el("#noteText"), state = el("#noteState");
   const apply = el("#noteApply"), move = el("#noteMove"), source = el("#noteSource");
   const remove = el("#noteDelete"), discard = el("#noteDiscard");
@@ -153,7 +153,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     const data = await request("list");
     if (version !== flowVersion) return;
     if (!data.scope) {
-      feedback.textContent = localize("Choose a folder in Settings → Notes on the host.");
+      feedback.textContent = localize("Choose a folder in Settings → Files on the host.");
       return;
     }
     const info = await request("suggest",{scope:data.scope,content});
@@ -451,32 +451,45 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     for (const choice of fileViews) choice.setAttribute("aria-pressed", String(choice.dataset.files === mode));
     placeLibrary();
   }
+  let allowed = false, folderPath = "";
+  const allow = el("#allowFiles");
   function fileAccess(enabled) {
-    // Device presence can arrive before the folder listing. Wait for its
-    // scope so the first view click cannot race the initial note selection.
-    views.hidden = !enabled || !scope;
-    const label = localize(enabled ? "Files" : "Notes");
-    open.lastChild.textContent = " " + label;
-    title.textContent = label;
-    el("[data-scope=notes]").textContent = label;
-    if (!enabled) {
-      fileVersion++;
-      thumbnails.disconnect();
-      files = shelfNotes = [];
-      rows.replaceChildren();
-      fileFolder.length = 1;
-      fileSort.selectedIndex = 0;
-      fileQuery.value = fileStatus.textContent = "";
-      displayMode("notes");
-    }
+    allowed = !!(session.workspace && scope && enabled);
+    el("#fileTools").hidden = !allowed;
+    el("#fileAccess").hidden = allowed;
+    if (allowed) return;
+    fileVersion++;
+    thumbnails.disconnect();
+    files = shelfNotes = [];
+    rows.replaceChildren();
+    fileFolder.length = 1;
+    fileSort.selectedIndex = 0;
+    fileQuery.value = fileStatus.textContent = "";
+    allow.hidden = !local || !scope || !folderPath;
+    el("#fileAccessPath").textContent = allow.hidden ? "" : folderPath;
+    el("#fileAccessHint").textContent = localize(!scope
+      ? "Choose a folder in Settings → Files on the host."
+      : allow.hidden ? "Only notes are shared. Open Files on the host to allow access."
+      : "Devices with full workspace access will be able to search, preview, download and add files in this folder and its subfolders. You can limit access again in Manage folder.");
   }
-  document.addEventListener("folder-access", event => {
-    if (scope !== event.detail.scope) fileAccess(false);
-    fileAccess(session.workspace && !!event.detail.files);
+  document.addEventListener("folder-access", ({detail}) => {
+    const previous = allowed;
+    fileAccess(scope === detail.scope && detail.files);
+    if (previous !== allowed && allowed && fileMode !== "notes" && !page.hidden) void showFiles(fileMode);
   });
   document.addEventListener("interface-language-change", () => {
-    if (!views.hidden) fileAccess(true);
+    if (!allowed) fileAccess(false);
   });
+  allow.onclick = async () => {
+    const target = scope;
+    allow.disabled = true;
+    try {
+      const result = await post("/vault", {action:"files", scope:target, enabled:true});
+      if (scope === target) document.dispatchEvent(new CustomEvent("folder-access", {detail:result}));
+    } catch (error) {
+      if (scope === target) fileStatus.textContent = localize(error.message);
+    } finally { allow.disabled = false; }
+  };
   function fileKind(item) {
     if (!item.mime) return "documents";
     return item.mime.startsWith("audio/") ? "audio" : "gallery";
@@ -550,7 +563,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     displayMode(mode);
     rows.replaceChildren();
     thumbnails.disconnect();
-    if (mode === "notes") return;
+    if (mode === "notes" || !allowed) return;
     const version = fileVersion;
     fileStatus.textContent = localize("Loading…");
     try {
@@ -596,7 +609,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
         reader.readAsDataURL(file);
       });
       await post("/notes",{op:"import",scope:target,path:destination + file.name,content});
-      if (session.workspace && scope === target && !views.hidden) {
+      if (session.workspace && scope === target && allowed) {
         fileQuery.value = "";
         fileSort.selectedIndex = 0;
         await showFiles("all");
@@ -609,7 +622,10 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     for (const control of document.querySelectorAll("[data-save-note]")) control.hidden = !session.workspace;
     open.hidden = el("[data-scope=notes]").hidden = !session.workspace;
     if (!session.workspace) {
+      scope = undefined;
+      folderPath = "";
       fileAccess(false);
+      displayMode("notes");
       generation++;
       flow.close();
       resetFlow();
@@ -618,7 +634,6 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       connections.replaceChildren();
       clearTimeout(searchTimer);
       items = [];
-      scope = undefined;
       actions.hidePopover();
       list.replaceChildren();
       find.value = "";
@@ -632,8 +647,6 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     const inPage = sidebar.hidden && !current;
     const host = inPage ? page.querySelector(".settings-content") : panel;
     if (host !== library.parentElement) host.append(library);
-    title.hidden = !!current && views.hidden;
-    el("#fileHeading").hidden = title.hidden;
     for (const read of list.querySelectorAll("[data-path]")) {
       if (read.dataset.path === current?.path) read.setAttribute("aria-current","page");
       else read.removeAttribute("aria-current");
@@ -663,11 +676,24 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     for (const value of [...new Set(values)].sort()) control.add(new Option(value, value));
     if (values.includes(selected)) control.value = selected;
   }
+  const installSearch = el("#installSearch");
+  installSearch.onclick = async () => {
+    const target = scope;
+    installSearch.disabled = true;
+    status.textContent = localize("Downloading…");
+    try {
+      await post("/vault", {action:"search_model", scope:target});
+      if (target === scope) await load();
+    } catch (error) {
+      if (target === scope) status.textContent = localize(error.message);
+    } finally { installSearch.disabled = false; }
+  };
   async function load() {
     clearTimeout(searchTimer);
     if (!session.workspace) return;
     const request = ++generation;
     status.textContent = localize("Loading…");
+    if (!scope) fileStatus.textContent = status.textContent;
     add.disabled = true;
     actions.hidePopover();
     try {
@@ -689,6 +715,8 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       }
       if (scope !== data.scope) fileAccess(false);
       scope = data.scope;
+      folderPath = data.folder || "";
+      el("#relatedSearch").hidden = !local || !data.offer_search;
       items = data.items;
       fileAccess(!!data.files);
       if (fileMode !== "notes") void showFiles(fileMode);
@@ -701,7 +729,11 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       options(tag, items.flatMap(item => [...item.tags,...item.inferred]));
       render();
     } catch (error) {
-      if (request === generation) status.textContent = error.message;
+      if (request !== generation) return;
+      fileAccess(false);
+      el("#fileAccess").hidden = true;
+      status.textContent = localize(error.message);
+      fileStatus.replaceChildren(status.textContent, " ", button("Refresh", load));
     }
   }
   filter.onclick = () => openOptions(optionsPanel, filter);
@@ -746,7 +778,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     const visible = items.filter(item => (!folder.value || item.path.startsWith(folder.value + "/")) &&
       (!tag.value || item.tags.includes(tag.value) || item.inferred.includes(tag.value)) && (tab !== 2 || item.starred));
     if (!find.value || tab === 1) visible.sort((a,b) => tab === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
-    status.textContent = visible.length ? "" : localize(scope ? "No notes found" : "Choose a folder in Settings → Notes on the host.");
+    status.textContent = visible.length ? "" : localize(scope ? "No notes found" : "Choose a folder in Settings → Files on the host.");
     actions.hidePopover();
     list.replaceChildren();
     const titles = new Set(), duplicates = new Set();

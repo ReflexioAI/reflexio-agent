@@ -31,6 +31,7 @@ def test_linux_host_shows_only_the_settings_it_supports(chat_page: Page):
 
     alerts = page.locator("#alertsPage")
     expect(alerts.get_by_text("Keep Reflexio Desktop open or minimized")).to_be_visible()
+    alerts.locator("#alertTypes summary").click()
     expect(alerts.get_by_label("Your tasks")).to_be_visible()
     expect(alerts.get_by_label("Morning brief")).to_be_visible()
     expect(alerts.get_by_label("Check-ins")).to_be_visible()

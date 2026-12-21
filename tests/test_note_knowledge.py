@@ -59,14 +59,40 @@ def test_incremental_index(library, monkeypatch):
     assert search("car")[0]["path"] == "Launch.md"
     assert len(calls) == 3
     monkeypatch.setattr(note_search, "encoder", lambda: 1 / 0)
-    with pytest.raises(ValueError, match="unavailable"):
-        search("car")
+    note_search.available_encoder.cache_clear()
+    assert not search("car")
+    assert search("Automobile")
+    assert notes.handle(dict(op="list", query="car"))["offer_search"]
+    with pytest.raises(ValueError, match="Download failed"):
+        note_search.install(scope)
+    with pytest.raises(ValueError, match="changed"):
+        note_search.install("other")
+    note_search.available_encoder.cache_clear()
     vault.configure("disconnect")
     vault.configure("create")
     assert not vault.automation_enabled("semantic")
     with pytest.raises(ValueError, match="changed"):
         note_search.inspect_notes(root, lambda *_: vault.configure("disconnect"))
     assert scope
+
+
+@pytest.mark.integration
+def test_install_search_on_demand(library, monkeypatch):
+    def cached_only(*, local_only=False):
+        if local_only:
+            raise FileNotFoundError()
+        return lambda _: np.array([1, 0])
+
+    note_search.available_encoder.cache_clear()
+    monkeypatch.setattr(note_search, "encoder", cached_only)
+    try:
+        result = notes.handle({"op": "list", "query": "spring"})
+        assert result["offer_search"]
+        note_search.install(result["scope"])
+        assert vault.automation_enabled("semantic")
+        assert "offer_search" not in notes.handle({"op": "list", "query": "spring"})
+    finally:
+        note_search.available_encoder.cache_clear()
 
 
 @pytest.mark.unit
