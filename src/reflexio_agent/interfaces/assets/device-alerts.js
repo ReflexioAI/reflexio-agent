@@ -67,7 +67,8 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
           scheduleTab({...item,...item.confirmed,action:"set"});
       }
     }
-    const signature = JSON.stringify([result.me,result.devices,result.alerts]);
+    const signature = JSON.stringify([result.me,result.devices,result.alerts],(key,value) =>
+      key === "sound" ? undefined : value);
     if (signature === previous) return;
     previous = signature;
     const pending = result.alerts.filter(a => a.target === result.me && a.action && a.status !== "Request expired");
@@ -106,6 +107,7 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
     })().catch(error => {
       if (error.status === 401 || error.status === 403) {
         apply({alerts:[],devices:{}},++version);
+        list.replaceChildren();
         dialog.close();
       }
       el("#alertFeedback").textContent = localize("Waiting for a connection");
@@ -156,10 +158,13 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
       button.disabled = true;
       try { await action(); }
       catch (error) {
-        box.querySelector("[role=status]")?.remove();
-        const message = node("small",localize(error.message));
-        message.setAttribute("role","status");
-        box.append(message);
+        if (dialog.open) el("#alertFeedback").textContent = localize(error.message);
+        else {
+          box.querySelector("[role=status]")?.remove();
+          const message = node("small",localize(error.message));
+          message.setAttribute("role","status");
+          box.append(message);
+        }
       } finally { button.disabled = false; }
     };
     return button;

@@ -806,14 +806,18 @@ test("only the packaged Mac main chat can change start at login", async () => {
 });
 
 test("native alerts belong to a verified main frame and fire once, including after navigation", async () => {
-  const { windows:[win], handlers, notifications, shell, dialog } = await start(launch);
+  const { windows:[win], handlers, notifications, shell, dialog, ipcRenderer, contextBridge, load } =
+    await start(launch);
+  load(win.options.webPreferences.preload);
+  const [,bridge] = contextBridge.exposeInMainWorld.mock.calls[0].arguments;
   const sender = win.webContents;
   const event = {sender,senderFrame:sender.mainFrame};
   const commit = handlers.get("reflexio:schedule"), review = handlers.get("reflexio:review-alert");
   const schedule = async (event,item) => await review(event,item) && commit(event,item);
   const installation = handlers.get("reflexio:alert-id");
   sender.mainFrame.url = target;
-  const key = installation(event);
+  ipcRenderer.invoke.mock.mockImplementation((name,...args) => handlers.get(name)(event,...args));
+  const key = await bridge.installation();
   assert.match(key,/^[0-9a-f]{64}$/);
   assert.equal(installation(event),key);
   assert.equal(installation({}),"");
@@ -829,7 +833,8 @@ test("native alerts belong to a verified main frame and fire once, including aft
   assert.equal(await review(event,item),true);
   assert.equal(commit(event,{...item,title:"Changed after approval"}),false);
   dialog.showMessageBox.mock.resetCalls();
-  assert.equal(await schedule(event,item),true);
+  assert.equal(await bridge.review(item),true);
+  assert.equal(await bridge.schedule(item),true);
   assert.equal(await schedule(event,item),true);
   assert.equal(dialog.showMessageBox.mock.callCount(),1);
   assert.equal(await schedule(event,{...item,action:"cancel",revision:randomUUID()}),true);

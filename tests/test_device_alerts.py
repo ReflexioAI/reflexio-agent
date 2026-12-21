@@ -417,3 +417,29 @@ def test_remove_before_confirmation_sync(replace):
     assert cancelled["status"] == "Cancelled" and "confirmed" not in cancelled
     assert sync(phone, "removed", row) == [cancelled]
     assert sync(phone, "confirm", row) == [cancelled]
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_device_panel_clears_on_revocation(chat_page):
+    page = chat_page
+    page.add_init_script("""
+        window.reflexioNotifications = {
+          platform: 'Linux', onOpen(){}, onMinimized(){}, show(){},
+          review: async()=>true, schedule: async()=>false
+        };
+    """)
+    page.reload()
+    page.wait_for_function("typeof deviceAlerts.header==='function'")
+    client = parse(page.evaluate("deviceAlerts.header()"))
+    run(client, message="Approval after reconnect")
+    page.evaluate("deviceAlerts.sync()")
+    page.locator("#pendingAlerts").click()
+    dialog = page.locator("#deviceAlerts")
+    dialog.get_by_text("Set alarm", exact=True).click()
+    expect(dialog).to_contain_text("Review expired")
+    assert sync(client)[0]["status"] == "Awaiting confirmation"
+    page.route("**/device-alerts", lambda route: route.fulfill(status=403, json={}))
+    page.evaluate("document.dispatchEvent(new Event('interface-language-change'))")
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#pendingAlerts")).to_be_hidden()
