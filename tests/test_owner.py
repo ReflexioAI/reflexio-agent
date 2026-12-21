@@ -1224,3 +1224,55 @@ def test_stop_then_control(tmp_path, endpoint):
         expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
         assert not (tmp_path / "input").exists()
         (tmp_path / "allow").touch()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("outcome", ["host_stop", "lost_resume"])
+def test_phone_intervention_ends_without_replay(tmp_path, endpoint, outcome):
+    (tmp_path / "provider").touch()
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        toggle.click()
+        expect(toggle).to_be_checked()
+        phone.evaluate("refreshDevices()")
+        draft = phone.locator("#chat textarea")
+        draft.fill("Check the original request")
+        draft.press("Enter")
+        phone.locator("#controlRecovery").tap(timeout=15000)
+        expect(phone.locator("#desktopFrame")).to_be_visible()
+        session = phone.evaluate("localStorage.session")
+        popup = phone.locator(".message-popup")
+        if outcome == "host_stop":
+            host.evaluate("id=>post('/stop', {id})", session)
+            expect(popup).to_contain_text("no longer waiting")
+            (tmp_path / "allow").touch()
+        else:
+            # Deliver Resume to the host but lose the response on the way back.
+            phone.evaluate("""() => {
+                const send = window.fetch;
+                window.resumes = 0;
+                window.fetch = async (...args) => {
+                    const response = await send(...args);
+                    if (args[0] === "/private-desktop" &&
+                        JSON.parse(args[1].body).action === "resume") {
+                        window.resumes++;
+                        await response.arrayBuffer();
+                        throw new TypeError("Lost Resume response");
+                    }
+                    return response;
+                };
+            }""")
+            (tmp_path / "allow").touch()
+            phone.locator("#desktopHandoff button").tap()
+            expect(popup).to_contain_text("Couldn’t confirm Resume")
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+        expect(phone.locator("#stop")).to_be_hidden(timeout=10000)
+        expect(host.locator("#remoteActive")).to_be_hidden()
+        rows = phone.evaluate("async id=>await (await api('/'+id)).json()", session)
+        kinds = [row["kind"] for row in rows]
+        assert kinds.count("started") == kinds.count("finished") == 1
+        assert kinds.count("assistant") == (1 if outcome == "lost_resume" else 0)
+        if outcome == "lost_resume":
+            assert phone.evaluate("resumes") == 1
