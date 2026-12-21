@@ -1318,8 +1318,19 @@ def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
         picker_url = f"http://127.0.0.1:{picker_port}/?overlay&theme=dark"
         page.goto(f"{picker_url}&language=es#{picker_key}")
         expect(page.get_by_role("heading", name="Cambiar de agente")).to_be_visible()
+        # The native picker covers the chat with an independent Electron view.
+        page.add_init_script(
+            'Object.defineProperty(navigator, "userAgent", {value: "Macintosh Electron/45"})'
+        )
+        page.set_viewport_size({"width": 720, "height": 350})
         page.goto(f"{picker_url}#{picker_key}")
         expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()
+        assert page.evaluate("""() => {
+            const strip = getComputedStyle(document.body, "::before");
+            return strip.webkitAppRegion === "drag" &&
+                document.body.getBoundingClientRect().top >= parseFloat(strip.height);
+        }""")
+        page.set_viewport_size({"width": 1120, "height": 780})
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.route("**/search", lambda route: route.fulfill(json=[]))
         search = page.get_by_role("button", name="Show nearby agents")
