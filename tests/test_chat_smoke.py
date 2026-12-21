@@ -161,7 +161,15 @@ def test_first_chat(chat_page: Page):
     expect(picker).to_have_value("")
     picker.select_option("anthropic")
     expect(page.locator("#key")).to_be_focused()
-    expect(page.locator("#newProvider")).to_be_visible()
+    expect(page.get_by_label("Add provider", exact=True)).to_be_visible()
+    controls = page.locator("#newProvider, #key, #applyConnection, #cancelConnection")
+    assert controls.evaluate_all("""controls => {
+        const centers = controls.map(control => {
+            const box = control.getBoundingClientRect();
+            return box.top + box.height / 2;
+        });
+        return centers.length === 4 && Math.max(...centers) - Math.min(...centers) < 2;
+    }""")
     expect(page.locator("#modelSettings")).to_be_hidden()
     page.locator("#back").click()
     draft.fill("Keep my draft")
