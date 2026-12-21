@@ -120,7 +120,9 @@ class PrivateDesktop:
 
     def begin(self, owner, access, grant):
         with self.lock:
-            if self.active(owner):
+            # A lost start reply leaves the phone without a lease. Fresh passkey
+            # verification may replace only its own still-unused connection.
+            if self.active(owner) and (self.access != access or self.sequence):
                 return {"state": "busy"}
             state = readiness()
             if state != "ready":

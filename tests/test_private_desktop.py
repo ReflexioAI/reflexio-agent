@@ -114,9 +114,14 @@ def test_lease(mac, monkeypatch):
     assert start()["state"] == "locked"
     locked = False
     lease = start()["lease"]
-    assert start()["state"] == "busy"
+    assert control.begin(owner, "other", "grant")["state"] == "busy"
+    abandoned = lease
+    lease = start()["lease"]
+    assert lease != abandoned
+    assert control.update(owner, "device", dict(lease=abandoned, action="end"))["state"] == "ended"
     assert control.update(owner, "other", dict(lease=lease, action="end"))["state"] == "ended"
     assert frame(0)["image"]
+    assert start()["state"] == "busy"
     assert not frame(1, input=dict(kind="tap", x=0, y=0))["image"]
     assert frame(1, input=dict(kind="tap", x=0, y=0))["state"] == "interrupted"
     assert mac.CGEventPost.call_count == 2

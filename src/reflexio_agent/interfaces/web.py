@@ -373,6 +373,7 @@ def serve(
         return pending_host(session, local) or browser_requests.current(session)
 
     activity_lock = threading.Lock()
+    checking_tasks = False
     shutdown_action = ""
 
     ui = Path(__file__).parent
@@ -706,7 +707,8 @@ def serve(
                 info: dict = sharing_status()
                 if owner:
                     info["owner"] = owner.status()
-                    if mac_apps:
+                    # Do not load macOS capture frameworks on the passkey enrollment path.
+                    if mac_apps and info["owner"]["devices"]:
                         info["owner"]["desktop"] = private_desktop.readiness()
                 return self.reply(200, info)
             if path == "/devices":
@@ -2038,6 +2040,7 @@ def serve(
                         with activity_lock:
                             if (
                                 active_chats
+                                or checking_tasks
                                 or terminals.working()
                                 or windows.active
                                 or shutdown_action
@@ -2195,7 +2198,7 @@ def serve(
                             409, {"error": "This service must be stopped and started manually."}
                         )
                     with activity_lock:
-                        busy = bool(shutdown_action or active_chats)
+                        busy = bool(shutdown_action or active_chats or checking_tasks)
                         if not busy:
                             shutdown_action = action
                     if busy:
@@ -2739,8 +2742,6 @@ def serve(
 
             def perform(identity, item):
                 with activity_lock:
-                    if shutdown_action or desktop_control.active(owner):
-                        return False
                     active_chats.add(identity)
                 try:
                     if awake:
@@ -2751,7 +2752,15 @@ def serve(
                         active_chats.discard(identity)
 
             def track_tasks():
+                nonlocal checking_tasks
                 while not stop_notes.wait(5):
+                    # work_once claims the task before calling perform. Declining
+                    # it then would mark queued work as blocked. Reserve the poll
+                    # without holding the activity lock during I/O or model calls.
+                    with activity_lock:
+                        if shutdown_action or desktop_control.active(owner):
+                            continue
+                        checking_tasks = True
                     try:
                         if update := tasks.work_once(perform):
                             notifications.delegated(*update)
@@ -2759,6 +2768,9 @@ def serve(
                         logging.getLogger(__name__).warning(
                             "Task check failed (%s)", type(exc).__name__
                         )
+                    finally:
+                        with activity_lock:
+                            checking_tasks = False
 
             threading.Thread(target=track_tasks, name="tasks", daemon=True).start()
         with terminals.managed():

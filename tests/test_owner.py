@@ -15,7 +15,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def service(folder, origin, *flags, setup=""):
+def service(folder, origin, *flags, setup="", demo=True):
     with subprocess.Popen(
         [
             sys.executable,
@@ -23,7 +23,7 @@ def service(folder, origin, *flags, setup=""):
             setup + "\nfrom reflexio_agent.cli import agent_main; agent_main()",
             "service",
             "start",
-            "--demo",
+            *(["--demo"] if demo else []),
             "--port",
             "0",
             *flags,
@@ -441,6 +441,23 @@ def test_owner_access(tmp_path, endpoint, route):
             conn = http.client.HTTPSConnection(
                 "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
             )
+            # Invalid request lengths must close the tunnel before it can be reused.
+            for size in ("0", "32769", "02"):
+                conn.request(
+                    "POST",
+                    "/owner/begin",
+                    b"{}",
+                    {
+                        "Host": authority,
+                        "Origin": origin,
+                        "Content-Type": "application/json",
+                        "Content-Length": size,
+                    },
+                )
+                rejected = conn.getresponse()
+                assert rejected.status == 400
+                rejected.read()
+                assert conn.sock is None
             token = setup.evaluate("sessionStorage.access")
             alternate = browser.new_page(ignore_https_errors=True)
             alternate.goto(origin + "/owner")
@@ -675,6 +692,8 @@ desk.MacDisplay=Display
         host.locator("#chat textarea").fill("/remote")
         host.locator("#chat textarea").press("Enter")
         expect(host.locator("#devicesPage")).to_be_visible()
+        before = host.evaluate("async () => (await (await api('/sharing')).json()).owner")
+        assert before["devices"] == [] and "desktop" not in before
         enroll = host.evaluate('async () => (await post("/owner/setup",{})).url')
         phone = browser.new_page(
             ignore_https_errors=True,
@@ -694,7 +713,9 @@ desk.MacDisplay=Display
         async_status = """async args => (await api('/private-desktop',{
             method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)
         })).status"""
+        assert host.evaluate(async_status, {"action": "start"}) == 400
         assert phone.evaluate(async_status, {"action": "challenge"}) == 403
+        assert phone.evaluate(async_status, {"action": "start", "payload": "x" * 8192}) == 403
         assert phone.evaluate(async_status, {"action": "grant", "enabled": True}) == 403
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
@@ -726,11 +747,46 @@ desk.MacDisplay=Display
         phone.route("**/private-desktop", lambda r: r.fulfill(status=403), times=1)
         connect.click()
         expect(phone.locator("#desktopNotice")).to_contain_text("Access denied")
-        phone.route("**/private-desktop", lambda r: r.abort(), times=1)
+        # Lose a successful start reply, then reconnect immediately. No frame
+        # or user input reached the abandoned connection.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await send(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "start") {
+                    window.fetch = send;
+                    const started = response.ok && (await response.json()).lease;
+                    if (started) throw new TypeError("offline");
+                }
+                return response;
+            };
+        }""")
         connect.click()
         expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact")
+        expect(host.locator("#remoteActive")).to_be_visible()
         connect.click()
         expect(frame).to_be_visible()
+        # A stale mobile page must never forward this command to the model.
+        send = """async text => {
+            const id = await post("/new", {});
+            const res = await api("/send", {
+                method:"POST", headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({id, text})
+            });
+            return [res.status, (await res.json()).error];
+        }"""
+        status, error = phone.evaluate(send, "/remote")
+        assert status == 409 and "app switcher" in error
+        for client in (host, phone):
+            status, error = client.evaluate(send, "start a new task")
+            assert status == 409 and "End remote desktop" in error
+        assert (
+            host.evaluate("""async () => (await api("/window-share", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({action:"list"})
+        })).status""")
+            == 409
+        )
         assert not phone.evaluate("document.documentElement.scrollWidth>innerWidth")
         expect(host.locator("#remoteActive")).to_be_visible()
         assert phone.evaluate(async_status, {"action": "start"}) == 403
@@ -856,3 +912,45 @@ desk.MacDisplay=Display
         manager.get_by_role("button", name="Close").click()
         expect(manager).to_have_count(0)
         browser.close()
+
+
+@pytest.mark.integration
+def test_desktop_defers_task_claim(tmp_path, endpoint, monkeypatch):
+    """Polling must leave queued work untouched while a person controls the Mac."""
+    monkeypatch.delenv("REFLEXIO_OWNER_UPLINK", raising=False)
+    certificate(tmp_path)
+    fake = f"""
+from pathlib import Path
+from reflexio_agent.interfaces import web
+from reflexio_agent.tools import calendar_accounts
+root = Path({str(tmp_path)!r})
+web.operating_system = lambda: "macOS"
+web.session_notes.review_recent = lambda *args: None
+calendar_accounts.watch = lambda stop: None
+def active(self, owner):
+    if (root/"connected").exists():
+        if web.threading.current_thread().name == "tasks":
+            (root/"checked").touch()
+        return True
+    return False
+web.private_desktop.PrivateDesktop.active = active
+def claim(perform):
+    (root/"claimed").touch()
+    perform("scheduled", {{}})
+web.tasks.work_once = claim
+web.perform_task = lambda *args: (root/"ran").touch()
+"""
+
+    def wait_for(name):
+        for _ in range(100):
+            if (tmp_path / name).exists():
+                return
+            time.sleep(0.1)
+        pytest.fail(f"Did not observe {name}")
+
+    (tmp_path / "connected").touch()
+    with service(tmp_path, endpoint, "--host-commands", setup=fake, demo=False):
+        wait_for("checked")
+        assert not (tmp_path / "claimed").exists()
+        (tmp_path / "connected").unlink()
+        wait_for("ran")
