@@ -63,6 +63,12 @@ decision it changes. Remove steps that only repeat a choice.
 - With no valid targets, show the reason or the next setup step. With one
   unambiguous target, open it directly. With several, let the user choose.
   Recheck the target, access and current view after a wait.
+- Give each destination one visible control in the current layout. Move it
+  when the sidebar closes. Keep former names searchable and accept old
+  commands as aliases where they lead to the same result. Show one result
+  across Search, the slash picker and buttons in replies for each intent.
+  Compare the actual outcome on each device. For example, inspecting the
+  server and starting remote desktop on a phone need separate controls.
 - A shortcut should call the same operation as the visible control. Keep
   validation, cancellation, draft recovery and permission checks in that
   operation. Avoid creating a separate path with broader permissions.

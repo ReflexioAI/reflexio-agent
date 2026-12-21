@@ -1131,6 +1131,7 @@
     "Confirm": "確認",
     "Check the server address.": "サーバーアドレスを確認してください。",
     "Invitation expired or already used. Scan a new QR code.": "使用済みまたは期限切れです。新しい QR コードをスキャンしてください。",
+    "Could not load skills. Select a command or try again.": "スキルを読み込めませんでした。コマンドを選択するか、もう一度お試しください。",
     "Choose model": "モデルを選択",
     "Apply to": "適用先",
     "Next message": "次のメッセージ",

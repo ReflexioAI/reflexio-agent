@@ -159,3 +159,18 @@
 #alertCount { margin-inline-start: 6px; font-weight: 400; }
 #alertPreferences .settings-disclosure { margin-top: 0; padding-block: 10px; border-top: 1px solid var(--divider); }
 #noteMode { max-width: 100%; }
+
+#devicesPage #hostDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+#hostDetails #machineName, #hostDetails #machineAddress, #hostDetails #machineCommands { grid-column: 1; }
+#hostDetails #machineStatus { grid-area: 1 / 2; text-align: end; }
+#hostDetails #switchAgent { grid-area: 2 / 2 / 4; justify-self: end; }
+@media (max-width: 680px) {
+  #devicesPage #hostDetails { display: flex; flex-direction: column; align-items: start; }
+  #hostDetails #switchAgent { margin-top: 6px; }
+}

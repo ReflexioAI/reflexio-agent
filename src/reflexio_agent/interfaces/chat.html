@@ -50,7 +50,7 @@
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
-        <summary class="sidebar-heading">Sessions</summary>
+        <summary class="sidebar-heading">Recent chats</summary>
         <div id="recents"></div>
         <button id="viewRecents" aria-controls="dashboardPage" hidden>View all</button>
       </details>
@@ -129,7 +129,6 @@
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
         <strong id="machineName"></strong><small id="machineAddress"></small>
         <small id="machineCommands"></small>
-        <button id="chatModel"></button>
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
@@ -327,6 +326,7 @@
       <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
       <span></span>
     </div>
+    <button id="chatModel" title="Choose model"></button>
     <div class="theme-row">Theme <div aria-label="Appearance" role="group">
       <button data-theme="dark" title="Dark" aria-label="Dark">☾</button>
       <button data-theme="light" title="Light" aria-label="Light">☼</button>
@@ -436,6 +436,11 @@
       const trigger = document.getElementById("agentHost").getBoundingClientRect();
       hostDetails.style.left = Math.max(8, Math.min(trigger.left, innerWidth - hostDetails.offsetWidth - 8)) + "px";
       hostDetails.style.top = (trigger.bottom + 4) + "px";
+      void refreshHost();
+    });
+    let hostRequest = 0;
+    async function refreshHost() {
+      const request = ++hostRequest;
       document.getElementById("machineAddress").textContent = location.origin;
       document.getElementById("machineName").textContent = location.hostname;
       const status = document.getElementById("machineStatus");
@@ -446,14 +451,15 @@
         const response = await api("/host");
         if (!response.ok) throw Error();
         const host = await response.json();
+        if (request !== hostRequest) return;
         document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
         if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
           ? localize("Host commands enabled") : localize("Host commands off · Restart the service without --no-host-commands to enable.");
         status.textContent = localize("Connected");
-      } catch { status.textContent = localize("Unavailable"); }
-    });
+      } catch { if (request === hostRequest) status.textContent = localize("Unavailable"); }
+    }
     document.getElementById("switchAgent").onclick = () => {
-      hostDetails.hidePopover();
+      if (hostDetails.matches(":popover-open")) hostDetails.hidePopover();
       if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
         const key = sessionStorage.getItem("picker-" + pickerPort);
         const theme = document.documentElement.dataset.theme || "system";
@@ -1198,11 +1204,6 @@
       panel.hidden = true;
       dialog.showModal();
       void change();
-    }
-    function submitChatAlerts() {
-      draft.value = "";
-      draft.dispatchEvent(new Event("input"));
-      openChatAlerts();
     }
     async function deliverAlerts(request) {
       const {alerts, prefs} = await post("/notifications", request);
@@ -2525,15 +2526,13 @@
             apply.onclick = () => runPageCommand(proposal, source);
             s.append(apply);
           }
-          if ((window.resumeOwner || features.computer_use) && paragraphs.includes("/remote")) {
-            const remote = node("button", localize("Remote desktop"));
-            remote.onclick = privateDesktop.open;
-            s.append(remote);
-          }
-          if (canManageAlerts && (watches.has(e.run) || paragraphs.includes("/notifications"))) {
-            const alerts = node("button", localize("Notifications"));
-            alerts.onclick = openChatAlerts;
-            s.append(alerts);
+          // One button per destination even when a reply mentions an old spelling.
+          for (const [command, {label, open}] of destinations) {
+            if (!paragraphs.some(text => canonicalCommand(text) === command) &&
+                !(command === "/notifications" && watches.has(e.run))) continue;
+            const action = node("button", localize(label));
+            action.onclick = open;
+            s.append(action);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
           replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
@@ -2920,9 +2919,9 @@
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
       searchNotes, searchTasks, searchApps: features.computer_use ? searchApps : null,
+      refreshCommands: loadSkillCommands,
       async searchChats(query, signal) {
-        // Refresh installed skills alongside chats so the Commands section lists them.
-        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
+        const response = await api("/search?q=" + encodeURIComponent(query), {signal});
         if (!response.ok) throw Error(localize("Could not search chats."));
         return response.json();
       },
@@ -2932,7 +2931,7 @@
         select(match.id);
         el("#chat form textarea").focus();
       },
-      localItems: () => [
+      localItems: (scope, query) => [
         ...personal.items(),
         ...(!workspace && taskView ? taskView.items() : []),
         ...(settingsView?.items() || []),
@@ -2959,16 +2958,24 @@
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
         ...[...commands, ...skillCommands]
-          .filter(([name,, type]) => name !== "/remote" || type === "skill" || !session.capturing)
+          .filter(([name,, type]) => {
+            if (type === "skill") return true;
+            if (name === "/remote" && session.capturing) return false;
+            // Plain searches already include the Devices settings result.
+            return name !== "/devices" || scope === "commands" || query.startsWith("/");
+          })
           .map(([command, description, type]) => ({
           section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
+          keywords: remoteAlias && command === "/devices" ? ["/remote", localize("Remote desktop")] : [],
           run: () => {
-            showChat();
-            if (canManageAlerts && command === "/notifications") { openChatAlerts(); return; }
-            if (command === "/remote" && type !== "skill") {
-              if (!session.capturing) privateDesktop.open();
+            const open = destinations.get(command)?.open;
+            if (open) {
+              if (command === "/remote" && session.capturing) return;
+              if (command !== "/devices") showChat();
+              open();
               return;
             }
+            showChat();
             if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
@@ -3074,8 +3081,7 @@
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       const command = draft.value.trim();
-      if (command === "/remote" && (window.resumeOwner || features.computer_use)) return openPrivateDesktop();
-      if (canManageAlerts && command === "/notifications") return submitChatAlerts();
+      if (navigateFromDraft(command)) return;
       if (el("#chat button[type=submit]").disabled) return;
       if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
       const view = chatView, target = id, selection = models.selection();
@@ -3314,18 +3320,34 @@
         composer.toggleDictation(target);
       } : null,
     });
-    function openPrivateDesktop() {
+    // The host manages remote access in Devices. A client controls the
+    // remote desktop, and a host without Settings uses the standalone manager.
+    const hasDevices = !!el("#devicesNav");
+    const hasRemote = window.resumeOwner || features.computer_use;
+    const remoteAlias = local && hasDevices && hasRemote;
+    const destinations = new Map();
+    if (hasDevices) destinations.set("/devices", {label: "Devices", open: () => el("#devicesNav").click()});
+    if (hasRemote && !remoteAlias) destinations.set("/remote", {label: "Remote desktop", open: privateDesktop.open});
+    if (canManageAlerts) destinations.set("/notifications", {label: "Notifications", open: openChatAlerts});
+    function canonicalCommand(command) {
+      return remoteAlias && command === "/remote" ? "/devices" : command;
+    }
+    function navigateFromDraft(command) {
+      const destination = canonicalCommand(command);
+      const open = destinations.get(destination)?.open;
+      if (!open) return false;
+      if (destination === "/devices" && session.captureBlocked()) return true;
       closeCommands();
       draft.value = "";
       draft.dispatchEvent(new Event("input"));
-      privateDesktop.open();
+      open();
+      return true;
     }
     const commands = [
-      ...(window.resumeOwner || features.computer_use ? [["/remote", "Remote desktop"]] : []),
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
       ["/model", "Choose model"],
-      ...(canManageAlerts ? [["/notifications", "Notifications"]] : []),
+      ...Array.from(destinations, ([command, {label}]) => [command, label]),
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
@@ -3335,6 +3357,7 @@
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/devices": "M12 17H3V5h14v2M2 19h10m3-10h7v12h-7z",
       "/remote": "M2 4h20v13H2zM12 17v4m-5 0h10",
       "/notifications": "M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21h4",
       "/model": "M3 6h18M3 18h18M8 3v6m8 6v6",
@@ -3348,9 +3371,12 @@
       "/undo": "m9 4-6 6 6 6m-5-6h10a6 6 0 0 1 6 6v3",
       skill: "M5 3h12v13H8a3 3 0 0 0 0 5h10a3 3 0 0 0 3-3v-2h-4M5 3v15M8 7h6m-6 4h4",
     };
-    let skillCommands = [], menuSession = 0, searching = false;
+    let skillCommands = [], menuSession = 0, searching = false, skillLookup, commandEdit = 0;
+    let explicitCommand;
     function closeCommands() {
+      explicitCommand = null;
       searching = false;
+      skillLookup = null;
       menuSession++;
       commandMenu.hidden = commandDescription.hidden = true;
       draft.removeAttribute("aria-activedescendant");
@@ -3385,8 +3411,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
-      if (option.dataset.command === "/remote" && (window.resumeOwner || features.computer_use)) return openPrivateDesktop();
-      if (canManageAlerts && option.dataset.command === "/notifications") return submitChatAlerts();
+      if (navigateFromDraft(option.dataset.command)) return;
       if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
       draft.dispatchEvent(new Event("input"));
@@ -3395,7 +3420,8 @@
     }
     function renderCommands() {
       const query = draft.value.toLowerCase();
-      const matches = [...commands, ...skillCommands].filter(([name]) => name.startsWith(query));
+      const matches = [...commands, ...skillCommands].filter(([name]) => name.startsWith(query) ||
+        (remoteAlias && name === "/devices" && "/remote".startsWith(query)));
       const selected = commandMenu.querySelector('[aria-selected="true"]')?.dataset.command;
       commandMenu.hidden = commandDescription.hidden = !matches.length;
       if (!matches.length) { draft.removeAttribute("aria-activedescendant"); return; }
@@ -3410,31 +3436,49 @@
         option.dataset.description = type === "skill" ? description : localize(description);
         option.setAttribute("role", "option");
         option.append(lineIcon(commandIcons[type || name.split(" ")[0]]), node("span", name));
-        option.onpointerenter = () => highlightCommand(option, false);
+        option.onpointermove = () => {
+          explicitCommand = name;
+          if (option.getAttribute("aria-selected") !== "true") highlightCommand(option, false);
+        };
         option.onmousedown = event => event.preventDefault();
         option.onclick = () => chooseCommand(option);
         return option;
       }));
-      highlightCommand([...commandMenu.children].find(row => row.dataset.command === selected) || commandMenu.firstElementChild);
+      // A complete skill name (e.g. /dev) wins over a longer built-in
+      // prefix (/devices), including when skills arrive after typing.
+      const options = [...commandMenu.children];
+      highlightCommand(options.find(row => row.dataset.command === explicitCommand) ||
+        options.find(row => row.dataset.command === canonicalCommand(query)) ||
+        options.find(row => row.dataset.command === selected) || options[0]);
     }
-    async function filterCommands() {
+    function filterCommands() {
+      commandEdit++;
+      explicitCommand = null;
       if (!/^\/[^\s/]*$/.test(draft.value)) { closeCommands(); return; }
       renderCommands();
-      if (searching) return;
+      if (!searching || skillLookup === false) discoverSkills();
+    }
+    function discoverSkills() {
       searching = true;
-      const session = ++menuSession;
-      if (await loadSkillCommands() && session === menuSession) renderCommands();
+      const lookup = skillLookup = loadSkillCommands();
+      lookup.then(loaded => {
+        if (lookup !== skillLookup) return;
+        // A failed lookup is retried on the next edit or implicit Enter.
+        skillLookup = loaded ? null : false;
+        if (loaded) renderCommands();
+      });
+      return lookup;
     }
     let skillRequest = 0;
-    async function loadSkillCommands(signal) {
+    async function loadSkillCommands() {
       const request = ++skillRequest;
       try {
-        const response = await api("/skills", {signal});
+        const response = await api("/skills", {signal: AbortSignal.timeout(3000)});
         if (!response.ok) return false;
         const skills = await response.json();
-        if (signal?.aborted || request !== skillRequest) return false;
+        if (request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
-          const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
+          const collision = commands.some(([label]) => label.split(" ")[0] === canonicalCommand("/" + name));
           return [(collision ? "/skill:" : "/") + name, description, "skill"];
         });
         return true;
@@ -3461,7 +3505,8 @@
       draft.focus({preventScroll: true});
       draft.setSelectionRange(draft.value.length, draft.value.length);
     });
-    draft.onkeydown = (e) => {
+    draft.onkeydown = async (e) => {
+      const edit = ++commandEdit;
       if (e.isComposing) return;
       if (searching && e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
       if (!commandMenu.hidden && !e.shiftKey) {
@@ -3469,12 +3514,34 @@
         const active = options.findIndex(row => row.getAttribute("aria-selected") === "true");
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
-          highlightCommand(options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]);
+          const next = options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length];
+          explicitCommand = next.dataset.command;
+          highlightCommand(next);
           return;
         }
         if (e.key === "Tab" || (e.key === "Enter" && draft.value !== options[active].dataset.command)) {
           e.preventDefault();
-          chooseCommand(options[active]);
+          const choice = options[active];
+          const text = draft.value;
+          if (e.key === "Enter" && skillLookup !== null && !explicitCommand && canonicalCommand(text) !== choice.dataset.command) {
+            // An exact skill can still displace an implicit prefix. Never
+            // act on a late result after editing, navigating or dismissing.
+            const menu = menuSession;
+            const loaded = await (skillLookup || discoverSkills());
+            if (menu !== menuSession || explicitCommand || edit !== commandEdit || draft.value !== text || commandMenu.hidden) return;
+            if (!loaded) {
+              commandDescription.textContent = localize("Could not load skills. Select a command or try again.");
+              positionDescription();
+              return;
+            }
+            if (skillCommands.some(([name]) => name === text)) {
+              closeCommands();
+              draft.form.requestSubmit();
+              return;
+            }
+            if (commandMenu.querySelector('[aria-selected="true"]')?.dataset.command !== choice.dataset.command) return;
+          }
+          chooseCommand(choice);
           return;
         }
       }
@@ -3582,7 +3649,7 @@
       }
     }
     const notesView = window.mountNotes?.({ local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

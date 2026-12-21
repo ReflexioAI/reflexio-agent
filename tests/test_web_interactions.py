@@ -178,14 +178,135 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(conversation).to_have_count(0)
 
 
+def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
+    page = chat_page
+    page.route(
+        "**/skills",
+        lambda route: route.fulfill(
+            json=[
+                {"name": "devices", "description": "Inventory"},
+                {"name": "dev", "description": "Development"},
+            ]
+        ),
+    )
+    draft = page.locator("#chat textarea")
+    draft.fill("Keep this")
+    expect(page.locator("#agentHost")).to_be_hidden()
+    page.locator("#sidebarToggle").click()
+    expect(page.locator("#agentHost")).to_be_visible()
+    page.locator("#agentHost").click()
+    expect(page.locator("#devicesPage #machineStatus")).to_have_text("Connected")
+    page.get_by_role("button", name="Account menu").click()
+    expect(page.locator("#chatModel")).to_be_hidden()
+    page.keyboard.press("Escape")
+    page.locator("#back").click()
+    expect(page.locator("#agentHost")).to_be_focused()
+    page.keyboard.press("Control+k")
+    query = page.locator("#searchQuery")
+    query.fill("agent details")
+    result = page.get_by_role("option")
+    expect(result).to_have_count(1)
+    expect(result).to_contain_text("Devices")
+    result.click()
+    expect(page.locator("#devicesPage")).to_be_visible()
+    page.locator("#back").click()
+    expect(draft).to_have_value("Keep this")
+    page.keyboard.press("Control+k")
+    query.fill("open settings")
+    query.press("Enter")
+    expect(page.locator("#devicesPage")).to_be_visible()
+    page.locator("#back").click()
+    draft.fill("/")
+    menu = page.get_by_role("listbox", name="Chat commands")
+    expect(menu.get_by_role("option", name="/skill:devices", exact=True)).to_be_visible()
+    menu.get_by_role("option", name="/devices", exact=True).click()
+    expect(page.locator("#devicesPage")).to_be_visible()
+    page.locator("#back").click()
+    expect(draft).to_have_value("")
+    page.keyboard.press("Control+k")
+    query.fill("/dev")
+    expect(page.locator("#searchResults [aria-selected=true]")).to_have_attribute(
+        "data-id", "command:/dev"
+    )
+    query.press("Enter")
+    expect(draft).to_have_value("/dev ")
+    draft.fill("/de")
+    draft.press("v")
+    expect(menu.get_by_role("option", selected=True)).to_have_text("/dev")
+    with page.expect_request("**/send") as request:
+        draft.press("Enter")
+    message = request.value.post_data_json
+    assert isinstance(message, dict) and message["text"] == "/dev"
+    expect(page.locator("#devicesPage")).to_be_hidden()
+
+
+def test_exact_skill_before_discovery_finishes(chat_page: Page):
+    pending = []
+    chat_page.route("**/skills", lambda route: pending.append(route))
+    draft = chat_page.locator("#chat textarea")
+    with chat_page.expect_request("**/skills"):
+        draft.fill("/s")
+    draft.press("ArrowDown")
+    draft.press("Enter")
+    pending.pop().fulfill(json=[{"name": "s", "description": "Short skill"}])
+    expect(draft).to_have_value("/summarize")
+    with chat_page.expect_request("**/skills"):
+        draft.fill("/dev")
+    draft.press("Enter")
+    expect(chat_page.locator("#devicesPage")).to_be_hidden()
+    with chat_page.expect_request("**/send") as request:
+        pending.pop().fulfill(json=[{"name": "dev", "description": "Development"}])
+    message = request.value.post_data_json
+    assert isinstance(message, dict) and message["text"] == "/dev"
+
+
+def test_search_waits_for_exact_skill_ahead_of_chat(chat_page: Page):
+    pending = []
+    chat_page.route("**/skills", lambda route: pending.append(route))
+    chat_page.route(
+        "**/search?*",
+        lambda route: route.fulfill(json=[{"id": "other", "title": "/dev notes"}]),
+    )
+    with chat_page.expect_request("**/skills"):
+        chat_page.locator("#openSearch").click()
+    query = chat_page.locator("#searchQuery")
+    query.fill("/dev")
+    expect(chat_page.get_by_role("option", selected=True)).to_contain_text("/dev notes")
+    query.press("Enter")
+    pending.pop().fulfill(json=[{"name": "dev", "description": "Development"}])
+    expect(chat_page.locator("#chat textarea")).to_have_value("/dev ")
+
+
+def test_unavailable_skills_preserve_prefix_until_explicit_choice(chat_page: Page):
+    chat_page.route("**/skills", lambda route: route.abort())
+    chat_page.locator("#openSearch").click()
+    query = chat_page.locator("#searchQuery")
+    query.fill("/dev")
+    query.press("Enter")
+    expect(chat_page.locator("#searchStatus")).to_contain_text("Could not load skills")
+    expect(query).to_have_value("/dev")
+    chat_page.route("**/skills", lambda route: route.fulfill(json=[]), times=1)
+    query.press("Enter")
+    expect(chat_page.locator("#devicesPage")).to_be_visible()
+    chat_page.locator("#back").click()
+    draft = chat_page.locator("#chat textarea")
+    draft.fill("/dev")
+    draft.press("Enter")
+    expect(chat_page.locator("#commandDescription")).to_contain_text("Could not load skills")
+    expect(draft).to_have_value("/dev")
+    chat_page.route("**/skills", lambda route: route.fulfill(json=[]), times=1)
+    draft.press("Enter")
+    expect(chat_page.locator("#devicesPage")).to_be_visible()
+
+
 def test_browser_agent_details_and_switch(chat_page: Page):
     page = chat_page
     page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
-    details = page.get_by_role("button", name="Agent details")
+    details = page.get_by_role("button", name="Devices", exact=True)
     details.click()
     expect(page.locator("#machineName")).to_have_text("Office Mac")
     expect(page.locator("#machineStatus")).to_have_text("Connected")
-    page.keyboard.press("Escape")
+    page.locator("#back").click()
     expect(page.locator("#hostDetails")).to_be_hidden()
     details.click()
     page.get_by_role("button", name="Switch agent").click()
@@ -253,6 +374,12 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
     assert len(pcm_lengths) == 2 and all(n > 0 and n % 2 == 0 for n in pcm_lengths)
     dictate()
     expect(finish).to_be_enabled()
+    page.locator("#sidebarToggle").click()
+    page.locator("#agentHost").click()
+    expect(page.locator("#captureNotice")).to_be_visible()
+    expect(page.locator("#devicesPage")).to_be_hidden()
+    expect(finish).to_be_enabled()
+    page.locator("#sidebarToggle").click()
     page.get_by_role("button", name="Cancel dictation").click()
     expect(page.locator("#dictate")).to_be_enabled()
     expect(draft).to_have_value("Before recording a recorded phrase")
@@ -411,7 +538,7 @@ def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
         };
     })()""")
     page.reload()
-    expect(page.locator(".history summary").filter(has_text="Sessions")).to_be_visible()
+    expect(page.locator(".history summary").filter(has_text="Recent chats")).to_be_visible()
     expect(page.locator(".chat-actions #openSearch, #findInChat")).to_have_count(0)
     page.locator(".sidebar-toolbar #sidebarToggle + #openSearch").click()
     expect(page.locator("#searchQuery")).to_be_focused()
@@ -1686,7 +1813,7 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(10)
+    expect(menu.get_by_role("option")).to_have_count(11)
     expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
     expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
@@ -1825,7 +1952,7 @@ def test_sidebar_section_labels(chat_page: Page):
     page = chat_page
     labels = page.locator("#history summary, #settingsSidebar h2, #dashboardSidebar h2")
     expect(labels).to_have_text(
-        ["Sessions", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
+        ["Recent chats", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
     )
     expect(labels.locator("svg")).to_have_count(0)
     styles = labels.evaluate_all("""headings => headings.map(heading => {
@@ -3549,12 +3676,12 @@ def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
     expect(draft).to_have_value("")
     chat_page.keyboard.press("Escape")
 
-    chat_page.get_by_role("button", name="Agent details").focus()
+    chat_page.get_by_role("button", name="Devices", exact=True).focus()
     chat_page.keyboard.press("Space")
     expect(chat_page.locator("#hostDetails")).to_be_visible()
     chat_page.keyboard.press("x")
     expect(draft).to_have_value("")
-    chat_page.keyboard.press("Escape")
+    chat_page.locator("#back").click()
 
     chat_page.get_by_role("button", name="Open settings").click()
     chat_page.get_by_role("button", name="General", exact=True).click()

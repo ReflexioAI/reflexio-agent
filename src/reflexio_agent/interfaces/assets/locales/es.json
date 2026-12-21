@@ -1131,6 +1131,7 @@
     "Confirm": "Confirmar",
     "Check the server address.": "Comprueba la dirección del servidor.",
     "Invitation expired or already used. Scan a new QR code.": "La invitación ha caducado o ya se usó. Escanea otro QR.",
+    "Could not load skills. Select a command or try again.": "No se pudieron cargar las habilidades. Selecciona un comando o vuelve a intentarlo.",
     "Choose model": "Elegir modelo",
     "Apply to": "Aplicar a",
     "Next message": "Siguiente mensaje",

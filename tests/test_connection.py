@@ -123,10 +123,10 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     )
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
-                    # The chat markup can appear before the Agent details listener loads.
+                    # The chat markup can appear before the Devices listener loads.
                     page.wait_for_load_state("domcontentloaded")
                     (client / ".internal/state/last-agent.url").write_text("http://127.0.0.1:1")
-                    page.get_by_role("button", name="Agent details").click()
+                    page.get_by_role("button", name="Devices", exact=True).click()
                     expect(page.locator("#machineStatus")).to_have_text("Connected")
                     page.get_by_role("button", name="Switch agent").click()
                     expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()
@@ -149,7 +149,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     expect(settings).to_be_visible()
                     expect(settings.get_by_role("button", name="Switch agent")).to_have_count(0)
                     page.get_by_role("button", name="Back to chat").click()
-                    page.get_by_role("button", name="Agent details").click()
+                    page.get_by_role("button", name="Devices", exact=True).click()
                     expect(page.locator("#machineStatus")).to_have_text("Connected")
                     page.get_by_role("button", name="Switch agent").click()
                     expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()

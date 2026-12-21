@@ -1131,6 +1131,7 @@
     "Confirm": "确认",
     "Check the server address.": "请检查服务器地址。",
     "Invitation expired or already used. Scan a new QR code.": "邀请已过期或已使用。请扫描新二维码。",
+    "Could not load skills. Select a command or try again.": "无法加载技能。请选择命令或重试。",
     "Choose model": "选择模型",
     "Apply to": "应用于",
     "Next message": "下一条消息",

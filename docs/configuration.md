@@ -203,8 +203,8 @@ apps too. Enable it only for devices you control. A local network pairing,
 an ordinary chat session or an agent's Computer Use approval is insufficient.
 
 1. Sign in on your phone with your Reflexio passkey. On the Mac, open
-   **Devices** or type `/remote`. This command also manages access if you
-   removed Settings. Check **Permissions** if Accessibility or
+   **Devices** or type `/devices`. The older `/remote` shortcut also works
+   and opens a separate access manager if you removed Settings. Check **Permissions** if Accessibility or
    Screen Recording is missing. Confirm any system requests yourself.
 2. Open **Remote desktop** in the phone sidebar. Match the code shown there
    with the iPhone row on the Mac. Switch on **Remote desktop** for that
