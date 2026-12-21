@@ -119,8 +119,16 @@ def test_background_completion_reorders_recents(chat_page: Page, tmp_path):
     links = page.locator("#recents .session-link")
     expect(links).to_have_text(["Pack my bags", "Plan a trip"])
     draft.fill("Keep this draft")
+    links.first.hover()
+    page.get_by_role("button", name="More options for Pack my bags").click()
+    revision = page.evaluate("titleRevision")
     (tmp_path / "finish").touch()
+    page.wait_for_function("previous => titleRevision !== previous", arg=revision, timeout=8000)
+    expect(page.locator("#sessionOptions")).to_be_visible()
+    expect(links).to_have_text(["Pack my bags", "Plan a trip"])
+    page.keyboard.press("Escape")
     expect(links).to_have_text(["Plan a trip", "Pack my bags"])
+    expect(page.get_by_role("button", name="More options for Pack my bags")).to_be_focused()
     expect(draft).to_have_value("Keep this draft")
 
 

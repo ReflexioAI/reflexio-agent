@@ -2829,6 +2829,13 @@
       showActivity(link, s);
     }
     let listRequest = 0, titleRevision = "", sidebarLinks = new Map();
+    let refreshAfterMenu = false;
+    options.addEventListener("toggle", event => {
+      if (event.newState === "closed" && refreshAfterMenu) {
+        refreshAfterMenu = false;
+        void list();
+      }
+    });
     async function list(focusId, pollTitles = false) {
       const request = pollTitles ? listRequest : ++listRequest;
       const knownRevision = titleRevision;
@@ -2859,7 +2866,7 @@
         ...sessions.filter(s => !s.pinned).slice(0, recentLimit),
       ];
       el("#viewRecents").hidden = !sessions.length;
-      if (pollTitles) {
+      if (!focusId && sidebarLinks.size) {
         const current = [...sidebarLinks.values()];
         if (current.length === preview.length && preview.every((s, i) => {
           const old = current[i].s;
@@ -2868,10 +2875,15 @@
           preview.forEach((s, i) => updateActivity(current[i], s.activity));
           return;
         }
+        // Keep an open menu on its original chat even if another chat moves up.
+        if (options.matches(":popover-open")) {
+          refreshAfterMenu = true;
+          return;
+        }
       }
       const container = el("#recents");
       const focused = document.activeElement;
-      const focusedRow = pollTitles && container.contains(focused) && focused.closest(".session-row");
+      const focusedRow = !focusId && container.contains(focused) && focused.closest(".session-row");
       const focusedSession = focusedRow ? focusedRow.querySelector(".session-link").dataset.id : "";
       const focusedIndex = focusedRow ? Array.from(focusedRow.children).indexOf(focused) : -1;
       let restoredFocus;
@@ -2901,6 +2913,7 @@
     window.addEventListener("focus", () => list());
     document.addEventListener("interface-language-change", () => {
       toggleNavigation(!el("#sidebar").hidden);
+      sidebarLinks.clear();
       void list();
       previous = "";
       void update();

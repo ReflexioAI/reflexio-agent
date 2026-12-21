@@ -392,8 +392,18 @@ def serve(
             terminal_requests.current(session) if local else None
         )
 
+    def pending_browser(session, local):
+        pending = browser_requests.current(session)
+        if (
+            pending
+            and not local
+            and pending["action"] in {"personal", "computer", "gmail", "review"}
+        ):
+            return None
+        return pending
+
     def pending_decision(session, local=True):
-        return pending_host(session, local) or browser_requests.current(session)
+        return pending_host(session, local) or pending_browser(session, local)
 
     activity_lock = threading.Lock()
     sidebar_generation = 0
@@ -1079,10 +1089,7 @@ def serve(
                             s.id, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
                         ):
                             rows.append({"kind": "browser_request", "data": offer, "remote": True})
-                        if (pending := browser_requests.current(s.id)) and (
-                            pending["action"] not in {"personal", "computer", "gmail", "review"}
-                            or access.administer
-                        ):
+                        if pending := pending_browser(s.id, access.administer):
                             rows.append(
                                 {
                                     "kind": "browser_request",

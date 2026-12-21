@@ -2004,6 +2004,11 @@ def test_conversation_options(chat_page: Page):
     for action in (pin, more):
         expect(action).to_have_css("opacity", "1")
     more.click()
+    # A full refresh can arrive after the message and menu are already visible.
+    page.evaluate("list()")
+    page.keyboard.press("Escape")
+    expect(more).to_be_focused()
+    more.click()
     menu.get_by_text("Pin", exact=True).click()
     page.locator("#recents .session-row:has([aria-pressed=true]) .session-link").hover()
     page.locator("#recents").get_by_role("button", name="More options for Dinner plans").click()
