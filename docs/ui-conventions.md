@@ -114,6 +114,12 @@ beside a single host switch. Verify the user on each connection and keep
 Disconnect visible.
 Name any cancellation in the action label. Never insert frames or keyboard
 input into chat, or resend an interrupted request on disconnect.
+In an approved chat, **Take control** starts passkey verification directly.
+Offer a manual retry if verification is canceled. Keep the setup screen for
+standalone access. Keep **Disconnect** separate from **Resume**.
+Show **Resume** only when the original lookup has finished. Wait for input
+to settle and a fresh view before returning control. Reconnect a lost view
+without replaying a gesture. Make uncertain outcomes explicit.
 
 ## Personal interfaces
 

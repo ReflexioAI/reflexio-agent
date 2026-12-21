@@ -506,6 +506,7 @@ def serve(
             task_after=None,
             title_revision=None,
             linked_note=False,
+            desktop_frame=None,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             if self.remote and self.command == "GET" and content == "text/html; charset=utf-8":
@@ -520,6 +521,9 @@ def serve(
                 or ("Content-Length" in self.headers and self.command != "POST")
             ):
                 self.send_header("Connection", "close")
+            if desktop_frame:
+                self.send_header("X-Reflexio-Sequence", str(desktop_frame["sequence"]))
+                self.send_header("X-Reflexio-Ready", "1" if desktop_frame["ready"] else "0")
             if waiting:
                 self.send_header("X-Reflexio-Waiting", waiting)
             if working is not None:
@@ -891,11 +895,19 @@ def serve(
                 with suppress(FileNotFoundError):
                     revision = str(internal(root, TITLE_REVISION_FILE).stat().st_mtime_ns)
                 query = parse_qs(urlsplit(self.path).query)
+                # A first message is not journaled until credentials are available.
+                # Keep its placeholder private to the originating device.
+                pending = desktop_control.pending_sessions(self.owner_viewer) if self.remote else []
+                if pending:
+                    revision += f".{digest(','.join(pending))}"
                 if query.get("title_revision") == [revision]:
                     return self.reply(200, None)
-                return self.reply(
-                    200, sidebar_sessions(include_updated=True), title_revision=revision
-                )
+                rows = sidebar_sessions(include_updated=True)
+                known = {row["id"] for row in rows}
+                for sid in pending:
+                    if sid not in known:
+                        rows.insert(0, {"id": sid, "pending": True})
+                return self.reply(200, rows, title_revision=revision)
             if path == "/sessions":
                 return self.reply(200, sessions())
             try:
@@ -905,7 +917,10 @@ def serve(
                     working = s.id in active_chats
                     waiting = "unlock" if s.id in waiting_unlock else None
                     if working and waiting_for_credentials(s.id):
-                        waiting = "credentials"
+                        ticket = (
+                            desktop_control.ticket(s.id, self.owner_viewer) if self.remote else None
+                        )
+                        waiting = f"desktop:{ticket}" if ticket else "credentials"
                     frame = frames.get(s.id)
                 if (
                     frame
@@ -1551,16 +1566,32 @@ def serve(
             apps = mac_apps and authorized()
             phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
             desktop_access = ""
+            desktop_grant = None
             if mac_apps and owner:
                 if self.local():
                     desktop_access = "Mac host"
                 elif self.remote:
+                    desktop_grant = owner.desktop_grant(self.presented_token())
                     desktop_access = (
-                        "approved device"
-                        if owner.desktop_grant(self.presented_token())
-                        else "device needs Mac approval"
+                        "approved device" if desktop_grant else "device needs Mac approval"
                     )
+
+            def notify_wait():
+                if (
+                    owner
+                    and self.registry.phone_push(key) == push
+                    and owner.keeps_desktop(viewer, desktop_grant)
+                    and desktop_control.ticket(s.id, viewer)
+                ):
+                    apple_push.send(push, attention=True)
+
+            def assist(check, done):
+                desktop_control.assist(
+                    owner, s.id, viewer, desktop_grant, check, done, notify_wait if push else None
+                )
+
             capabilities = Capabilities(
+                provider_wait=assist if desktop_grant else None,
                 desktop_access=desktop_access,
                 phone_time=phone_time
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
@@ -2052,26 +2083,36 @@ def serve(
                     if action == "challenge":
                         if verified is None:
                             return self.reply(401, {})
-                        result = verified
+                        # Warn before asking for a passkey. Admission repeats this check.
+                        state = private_desktop.readiness()
+                        result = verified if state == "ready" else {"state": state}
                     else:
                         # Serialize admission with chat, window sharing and scheduled work.
                         with activity_lock:
                             if (
-                                active_chats
-                                or checking_tasks
+                                checking_tasks
                                 or terminals.working()
                                 or windows.active
                                 or shutdown_action
                             ):
                                 result = {"state": "busy"}
                             else:
-                                result = desktop_control.begin(owner, access, verified)
-                elif action in {"end", "frame"}:
+                                result = desktop_control.begin(
+                                    owner,
+                                    access,
+                                    verified,
+                                    chats=active_chats,
+                                    ticket=args.get("ticket"),
+                                    viewer=self.owner_viewer,
+                                )
+                elif action in {"end", "frame", "input", "resume"}:
                     result = desktop_control.update(owner, access, args)
                 else:
                     return self.reply(403, {})
             except Exception:
                 return self.reply(403, {})
+            if isinstance(result.get("image"), bytes):
+                return self.reply(200, result["image"], "image/jpeg", desktop_frame=result)
             return self.reply(200, result)
 
         def owner_action(self, size):

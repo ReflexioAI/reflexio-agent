@@ -259,7 +259,7 @@ main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: colu
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
-#chat:has(article:empty) .empty {
+#chat:has(article:empty):has(#runActivity[hidden]) .empty {
   display: flex; align-items: center; justify-content: center; gap: .18em;
   margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
 }
@@ -1187,7 +1187,7 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 }
 #privateDesktop[open] { display: flex; flex-direction: column; }
 #privateDesktop::backdrop { background: #000a; }
-#privateDesktop header, #desktopControls {
+#privateDesktop header, #desktopControls, #desktopHandoff {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 10px 12px; flex: none; background: var(--card);
 }
@@ -1196,6 +1196,8 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 #desktopViewport { background: #151515; overflow: auto; overscroll-behavior: contain; min-height: 0; }
 #desktopFrame { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; }
 #desktopFrame.zoomed { width: max(200%, 1200px); max-width: none; touch-action: pan-x pan-y; }
+#desktopHandoff { font-size: 14px; color: var(--muted); }
+#desktopHandoff button { flex: none; }
 #desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 #desktopControls button { padding: 6px 10px; min-width: 44px; flex: 1 0 auto; }
 #desktopControls [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }

@@ -5,7 +5,9 @@ import hashlib
 import secrets
 import threading
 import time
+from dataclasses import dataclass, field
 
+from reflexio_agent.secrets import NoKeychain
 from reflexio_agent.tools import mac_control, visual
 from reflexio_agent.tools.live_window import inputs
 
@@ -30,6 +32,7 @@ class MacDisplay:
         self.q = self.mac.quartz
         self.bounds = self.display()
         self.last_input = inputs(self.mac)
+        self.compact = False
 
     def display(self):
         display = self.q.CGMainDisplayID()
@@ -51,6 +54,16 @@ class MacDisplay:
         )
         if not image:
             raise InterruptedError
+        if self.compact:
+            width, height = q.CGImageGetWidth(image), q.CGImageGetHeight(image)
+            if max(width, height) > 960:
+                scale = 960 / max(width, height)
+                w, h = max(1, round(width * scale)), max(1, round(height * scale))
+                ctx = q.CGBitmapContextCreate(
+                    None, w, h, 8, 0, q.CGColorSpaceCreateDeviceRGB(), q.kCGImageAlphaNoneSkipLast
+                )
+                q.CGContextDrawImage(ctx, q.CGRectMake(0, 0, w, h), image)
+                image = q.CGBitmapContextCreateImage(ctx)
         kit = self.mac.kit
         bitmap = kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
         return bytes(
@@ -100,6 +113,18 @@ class MacDisplay:
                 q.CGEventPost(q.kCGSessionEventTap, event)
 
 
+@dataclass
+class ProviderWait:
+    """Ephemeral rendezvous with the original blocked worker. No credentials or frames."""
+
+    viewer: str
+    grant: str
+    ticket: str = field(default_factory=lambda: secrets.token_urlsafe(24))
+    held: bool = False
+    ready: bool = False
+    resumed: bool = False
+
+
 class PrivateDesktop:
     """One short lease, owned by one user-verified device. Never queue input."""
 
@@ -107,10 +132,12 @@ class PrivateDesktop:
 
     def __init__(self):
         self.lock = threading.RLock()
+        self.waiting: dict[str, ProviderWait] = {}
         self.close()
 
     def close(self):
         with self.lock:
+            self.intervention: ProviderWait | None = None
             self.lease = ""
             self.screen = None
             self.access = ""
@@ -118,6 +145,7 @@ class PrivateDesktop:
             self.digest = b""
             self.sequence = 0
             self.last_poll = False
+            self.retry_sequence = None
 
     def active(self, owner):
         with self.lock:
@@ -127,18 +155,70 @@ class PrivateDesktop:
                 self.close()
             return bool(self.lease)
 
-    def begin(self, owner, access, grant):
+    def assist(self, owner, session, viewer, grant, check, done, notify):
+        pending = ProviderWait(viewer, grant)
+        deadline = time.monotonic() + self.duration
+        with self.lock:
+            self.waiting[session] = pending
+        try:
+            while True:
+                check()
+                with self.lock:
+                    if not owner.keeps_desktop(viewer, grant):
+                        raise InterruptedError("Desktop access revoked.")
+                    if time.monotonic() >= deadline:
+                        raise NoKeychain("Provider access timed out. Check the Mac and try again.")
+                    pending.ready = done()
+                    if pending.ready and (not pending.held or pending.resumed):
+                        # A late start must never freeze a running turn.
+                        self.waiting.pop(session)
+                        return
+                if notify:
+                    # A slow push service must not delay Stop, revocation or Resume.
+                    threading.Thread(target=notify, name="provider-alert", daemon=True).start()
+                    notify = None
+                time.sleep(0.1)
+        finally:
+            with self.lock:
+                self.waiting.pop(session, None)
+                if self.intervention is pending:
+                    self.close()
+
+    def pending_sessions(self, viewer):
+        with self.lock:
+            return [sid for sid, pending in self.waiting.items() if pending.viewer == viewer]
+
+    def ticket(self, session, viewer):
+        with self.lock:
+            pending = self.waiting.get(session)
+            return pending.ticket if pending and pending.viewer == viewer else None
+
+    def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None):
         with self.lock:
             # A lost start reply leaves the phone without a lease. Fresh passkey
             # verification may replace only its own still-unused connection.
             if self.active(owner) and (self.access != access or self.sequence):
                 return {"state": "busy"}
+            pending = None
+            if chats or ticket is not None:
+                pending = self.waiting.get(next(iter(chats))) if len(chats) == 1 else None
+                if (
+                    not pending
+                    or pending.ticket != ticket
+                    or pending.viewer != viewer
+                    or pending.grant != grant
+                    or pending.resumed
+                ):
+                    return {"state": "busy"}
             state = readiness()
             if state != "ready":
                 return {"state": state}
             if not grant or owner.desktop_grant(access) != grant:
                 raise PermissionError
             self.screen = MacDisplay()
+            self.intervention = pending
+            if pending:
+                pending.held = True
             self.access, self.grant = access, grant
             self.lease = secrets.token_urlsafe(32)
             self.deadline = time.monotonic() + self.duration
@@ -167,30 +247,62 @@ class PrivateDesktop:
                 # only for a fresh, input-free capture after another read.
                 sequence = args.get("sequence")
                 refresh = args.get("refresh") is True
-                if args["action"] != "frame" or type(sequence) is not int:
+                action = args["action"]
+                if type(sequence) is not int or action not in ("frame", "input", "resume"):
                     raise ValueError
-                if refresh and "input" in args:
+                if refresh and ("input" in args or action != "frame"):
                     raise ValueError
                 if sequence != self.sequence and not (
-                    refresh and self.last_poll and sequence == self.sequence - 1
+                    refresh and self.last_poll and sequence == self.retry_sequence
                 ):
+                    raise ValueError
+                if action == "resume":
+                    pending = self.intervention
+                    if (
+                        not pending
+                        or not pending.ready
+                        or not sequence
+                        or not self.last_poll
+                        or time.monotonic() - self.last_frame > 3
+                        or "input" in args
+                    ):
+                        raise ValueError
+                    self.close()
+                    pending.resumed = True
+                    return {"state": "resumed"}
+                if action == "input" and not args.get("input"):
                     raise ValueError
                 if command := args.get("input"):
                     if not self.sequence or time.monotonic() - self.last_frame > 3:
                         raise InterruptedError
                     screen.perform(command)
+                    if action == "input":
+                        # Acknowledge input independently of JPEG capture. It never grants more
+                        # time to act on an old frame. Require a new frame before Resume.
+                        self.sequence += 1
+                        self.last_poll = False
+                        return {"state": "connected", "sequence": self.sequence}
+                screen.compact = args.get("compact") is True
                 image = screen.capture()
                 screen.check()
                 if not image or not self.active(owner) or mac_control.desktop_locked():
                     raise InterruptedError
                 self.sequence += 1
                 self.last_poll = "input" not in args
+                self.retry_sequence = sequence
                 self.last_frame = time.monotonic()
                 self.expires = min(self.deadline, self.last_frame + 12)
                 digest = hashlib.sha256(image).digest()
-                frame = base64.b64encode(image).decode() if refresh or digest != self.digest else ""
+                frame = image if refresh or digest != self.digest else b""
+                if args.get("binary") is not True:
+                    frame = base64.b64encode(frame).decode()
                 self.digest = digest
-                return {"state": "connected", "sequence": self.sequence, "image": frame}
+                return {
+                    "state": "connected",
+                    "sequence": self.sequence,
+                    "image": frame,
+                    "ready": bool(self.intervention and self.intervention.ready),
+                }
             except ControlStopped as stopped:
                 self.close()
                 return {"state": str(stopped)}

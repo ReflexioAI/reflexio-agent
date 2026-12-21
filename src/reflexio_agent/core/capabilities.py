@@ -87,6 +87,8 @@ class Capabilities:
     # A local, voice-only turn. Restricts tools without granting any Mac access.
     companion: "PermissionRules | None" = None
     phone_time: str = ""
+    # Only while the root turn is blocked on its first credential read, before any tools.
+    provider_wait: Callable[[Callable[[], None], Callable[[], bool]], None] | None = None
     desktop_access: str = ""  # Human-only viewer status, never an agent tool.
     notifications: bool = False
     task_access: bool = False
@@ -118,6 +120,7 @@ class Capabilities:
             phone_time="",
             notifications=False,
             desktop_access="",
+            provider_wait=None,
             workspace_interfaces=False,
             file_access=False,
             interface_commands=False,

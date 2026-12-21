@@ -52,6 +52,8 @@ the numbers match, then confirm. The system camera opens the browser.
 Manual pairing is available in a browser for hosts without a QR code.
 On a Mac with passkey access, enable [Remote desktop](../docs/configuration.md#remote-desktop-from-a-passkey-device)
 for your device in Devices. Open the sidebar or enter `/remote` to connect.
+When a chat offers **Take control**, you can [resolve a provider prompt
+and resume the same chat](../docs/configuration.md#resume-a-chat-waiting-for-provider-access).
 For help with a host password prompt, see
 [Keychain access while away](../docs/configuration.md#keychain-access-while-away).
 For private records, camera capture or transcription on the Mac, connect to the

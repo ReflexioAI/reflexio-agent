@@ -1058,8 +1058,13 @@ def test_credential_wait_does_not_refresh_after_cancellation(tmp_path, monkeypat
     try:
         assert entered.wait(3)
         assert not secrets.waiting_for_credentials("test")
-        secrets._waiting["test"] -= 4
+        monkeypatch.setattr(secrets, "_WAIT_NOTICE", 0)
         assert secrets.waiting_for_credentials("test")
+        # Finishing a second lookup in the same session must preserve the first.
+        monkeypatch.setattr(secrets, "_access_slots", BoundedSemaphore(1))
+        assert secrets.wait_for_credentials("test", check, lambda: "other") == "other"
+        assert secrets.waiting_for_credentials("test")
+        monkeypatch.setattr(secrets, "_access_slots", slots)
         cancelled.set()
         caller.join(2)
         assert not caller.is_alive()

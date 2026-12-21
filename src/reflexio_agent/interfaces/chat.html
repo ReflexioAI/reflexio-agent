@@ -24,6 +24,10 @@
       <button class="primary" id="connectDesktop" type="button">Start remote desktop</button>
     </section>
     <div id="desktopViewport" hidden><img id="desktopFrame" draggable="false" alt="Live Mac desktop"></div>
+    <div id="desktopHandoff" hidden>
+      <span role="status"></span>
+      <button type="button" class="primary" hidden>Resume</button>
+    </div>
     <div id="desktopControls" hidden>
       <button id="desktopZoom" aria-pressed="false" type="button">Zoom</button>
       <button id="desktopDouble" aria-pressed="false" type="button">Double-click</button>
@@ -2145,14 +2149,16 @@
                 toolActivityLabels[current.tool][0] : "Working…");
       }
       activity.hidden = !working;
-      const waitingForAccess = working && waiting === "credentials";
+      const ticket = working && waiting?.startsWith("desktop:") ? waiting.slice(8) : "";
+      const waitingForAccess = working && (ticket || waiting === "credentials");
       const accessFailed = lastRun?.kind === "finished" && /^(NoKeychain:|KeyringLocked$)/.test(lastRun.data);
       const remoteDesktop = el("#controlRecovery");
-      remoteDesktop.textContent = localize(working ? "Stop and take control" : "Take control");
-      privateDesktop.recover(!stopping && (waitingForAccess || accessFailed));
+      remoteDesktop.textContent = localize(working && !ticket ? "Stop and take control" : "Take control");
+      privateDesktop.recover(!stopping && (waitingForAccess || accessFailed), ticket);
       // A retry can be waiting for credentials before its worker journals the prompt.
       const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
-      const progress = stopping ? localize("Stopping…") : waitingForAccess ?
+      const progress = stopping ? localize("Stopping…") : ticket ?
+        localize("Waiting for provider access. Check your Mac, then resume this chat.") : waitingForAccess ?
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
       if (working && activity.textContent !== progress) activity.textContent = progress;
@@ -2743,7 +2749,10 @@
       const sessions = await response.json();
       if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
       titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
-      for (const s of sessions) sessionTitles.set(s.id, s.title);
+      for (const s of sessions) {
+        if (s.pending) s.title = localize("Waiting for provider access on the Mac.");
+        else sessionTitles.set(s.id, s.title);
+      }
       if (sessionTitles.has(id)) el("#chatTitle").textContent = sessionTitles.get(id);
       const preview = [
         ...sessions.filter(s => s.pinned),
@@ -2766,7 +2775,8 @@
         link.dataset.id = s.id;
         link.setAttribute("aria-current", String(s.id === id));
         link.onclick = () => select(s.id);
-        row.append(link, moreAction(s), pinAction(s));
+        row.append(link);
+        if (!s.pending) row.append(moreAction(s), pinAction(s));
         if (s.id === focusedSession) restoredFocus = row.children[focusedIndex];
         return row;
       });

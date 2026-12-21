@@ -36,7 +36,7 @@ from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import chatgpt, credential, wait_for_credentials
+from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
 from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
@@ -953,12 +953,18 @@ def run(
                 if secret:
                     raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
                 plan_account = chatgpt.selected_account(config)
-                plan_identity, secret = wait_for_credentials(
-                    session.id, check, chatgpt.grant, account=plan_account
+                plan_identity, secret = provider_lookup(
+                    session.id,
+                    check,
+                    capabilities.provider_wait,
+                    chatgpt.grant,
+                    account=plan_account,
                 )
             elif not demo and not secret:
                 slot = credential_slot(config, config["provider"], config["base_url"])
-                secret = wait_for_credentials(session.id, check, credential, "get", slot)
+                secret = provider_lookup(
+                    session.id, check, capabilities.provider_wait, credential, "get", slot
+                )
                 if not secret:
                     raise ValueError("Set the provider key using reflexio-agent key set.")
             if document_size:
