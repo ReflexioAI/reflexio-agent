@@ -58,10 +58,11 @@ For private records, camera capture or transcription on the Mac, connect to the
 [trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
 with its separate code.
 
-1. Open **+ → From iPhone**. Taking a photo and choosing **Use Photo**,
+1. Tap **+** and choose a source in **From iPhone**. Taking a photo and choosing **Use Photo**,
    picking a photo or selecting a file shares the copy with the chat page
    immediately. You can remove it from the draft before sending.
-2. For phone records such as calendar events, edit the preview and tap
+2. For phone records such as calendar events, choose the record under
+   **Review before attaching**, edit the preview and tap
    **Attach to draft**. **Send** adds attachments to history and can share
    them with the AI provider.
 3. Tap the chat microphone or use keyboard dictation. Choose

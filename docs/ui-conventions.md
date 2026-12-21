@@ -55,6 +55,24 @@ Send submits the draft.
 
 ## Actions and state
 
+**One decision per intent.** Trace the path from the user's starting
+screen to their outcome. Count selections, confirmations and dismissals.
+For each extra step, write down what new information it shows or what
+decision it changes. Remove steps that only repeat a choice.
+
+- With no valid targets, show the reason or the next setup step. With one
+  unambiguous target, open it directly. With several, let the user choose.
+  Recheck the target, access and current view after a wait.
+- A shortcut should call the same operation as the visible control. Keep
+  validation, cancellation, draft recovery and permission checks in that
+  operation. Avoid creating a separate path with broader permissions.
+- The same permission can cover different decisions. Choosing a file can
+  put it in a removable draft. Sending it, sharing a folder or starting
+  screen control each has its own consequences. Keep a review when the
+  user first learns the actual content, scope or recipient there.
+
+See the [interaction audit](interaction-audit.md) for examples.
+
 - Choose the shortest reliable path for the person doing the work. Reuse
   the same operation across chat and dedicated controls. Keep stopping work,
   declining access and recovering from errors reachable when the model or an

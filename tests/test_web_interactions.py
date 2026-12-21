@@ -3989,7 +3989,7 @@ def test_model_scopes_and_provider_confirmation(chat_page: Page):
         draft.press("Enter")
         expect(scope).to_be_enabled()
 
-    expect(page.locator(".attach-tool")).to_be_hidden()
+    expect(page.locator(".attach-tool")).to_be_visible()
     command("Make GPT-5 mini my default model.")
     expect(scope).to_have_value("default")
     save.click()

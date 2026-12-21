@@ -208,7 +208,7 @@ def test_agent_task_links_after_page_restored(chat_page, tmp_path, monkeypatch):
     page.reload()
     expect(page.locator("#sessionTasks")).to_contain_text("(1)")
     page.locator("#sessionTasks").click()
-    page.locator("#taskLinks button").click()
+    expect(page.locator("#taskLinks")).to_be_hidden()
     expect(page.locator("#taskName")).to_have_value("Review")
     page.route("**/tasks", lambda route: route.fulfill(status=503, json={}))
     with page.expect_response("**/tasks"):

@@ -213,6 +213,11 @@ conversation and screen sharing, see [Mac Companion](#mac-companion).
 
 Use Cmd/Ctrl+K to search across the app and Cmd/Ctrl+F to find text in a chat.
 Search starts in the current section on Settings, Tasks or Files.
+From chat, search for **Add task** or **New note** to start a draft
+in a full workspace. On the host desktop, use Cmd/Ctrl+Shift+A for
+a task or Cmd/Ctrl+Shift+N for a note. Customize these under **Keyboard
+shortcuts**. A single linked task opens directly from chat. With several
+open tasks, choose one from the list.
 
 **Automatic recall** can send matching passages from earlier user messages
 to the current provider. This can include other active chats originally
@@ -230,7 +235,7 @@ intact. Archive that chat to exclude it from future searches by the agent.
 
 | Client | How to attach one file | Image limit |
 | --- | --- | --- |
-| Desktop or web | Paste, drop or search for **Attach a file**. On touch devices use the paperclip. | PNG, JPEG or WebP up to 20 MB and 32 megapixels, resized to fit 1 MB |
+| Desktop or web | Click the paperclip, paste, drop or search for **Attach a file**. | PNG, JPEG or WebP up to 20 MB and 32 megapixels, resized to fit 1 MB |
 | Terminal | Use `/attach PATH` or drop a path. Check for **Attached**. Remove with `/detach`. | 1 MB |
 
 All clients accept UTF-8 text up to 16 KB and PDF or DOCX up to 10 MB.

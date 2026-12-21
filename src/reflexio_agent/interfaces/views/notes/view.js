@@ -1322,7 +1322,15 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     if (page.hidden || !session.workspace || session.view !== view || (expectedScope && scope !== expectedScope)) return;
     await edit(name);
   }
-  return {openLinked, access, addCapture, async open(path, scope) {
+  async function newNote() {
+    if (!session.workspace) return;
+    const previous = current;
+    if (page.hidden) await open.onclick();
+    if (page.hidden || !session.workspace || add.disabled || current !== previous) return;
+    if (current && !current.path) return path.focus();
+    await edit("");
+  }
+  return {openLinked, access, addCapture, newNote, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};

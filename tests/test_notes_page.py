@@ -507,3 +507,49 @@ def test_note_table_and_related_link(chat_page, tmp_path, monkeypatch):
     q("#noteRead").click()
     q("#noteReader a").filter(has_text=title).click()
     expect(q("#noteReader h1")).to_have_text("Linked")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_direct_workspace_drafts(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    q = page.locator
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'platform', {value: 'Linux'});"
+        "window.reflexioShortcuts = {setDictation: async () => true, onDictation() {}}"
+    )
+    page.reload()
+    draft = q("#chat textarea")
+    draft.fill("Keep this")
+    with page.expect_file_chooser() as picker:
+        q(".attach-tool").click()
+    picker.value.set_files({"name": "sample.txt", "mimeType": "text/plain", "buffer": b"hello"})
+    expect(q("#attachment")).to_be_visible()
+    q("#removeAttachment").click()
+
+    def choose(name):
+        page.keyboard.press("Control+k")
+        q("#searchQuery").fill(name)
+        page.get_by_role("option").filter(has_text=name).first.click()
+
+    choose("Add task")
+    expect(q("#taskName")).to_be_focused()
+    page.keyboard.press("Escape")
+    q("#openSessions").click()
+    choose("New note")
+    expect(q("#notesStatus")).to_contain_text("Choose a folder")
+    expect(q("#noteEditor")).to_be_hidden()
+    vault.configure("create")
+    q("#openSessions").click()
+    page.keyboard.press("Control+Shift+n")
+    expect(q("#notePath")).to_be_focused()
+    q("#notePath").fill("Unfinished")
+    q("#openSessions").click()
+    choose("New note")
+    expect(q("#notePath")).to_have_value("Unfinished")
+    page.keyboard.press("Control+Shift+a")
+    expect(q("#taskName")).to_be_focused()
+    page.keyboard.press("Escape")
+    q("#openSessions").click()
+    expect(draft).to_have_value("Keep this")

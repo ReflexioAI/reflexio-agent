@@ -722,8 +722,11 @@ desk.MacDisplay=Display
         )
         host = browser.new_page()
         host.goto(link)
-        host.locator("#chat textarea").fill("/remote")
-        host.locator("#chat textarea").press("Enter")
+        host.locator("#chat textarea").fill("Unsent")
+        host.locator("#openSearch").click()
+        host.locator("#searchQuery").fill("/remote")
+        host.get_by_role("option").filter(has_text="/remote").first.click()
+        expect(host.locator("#chat textarea")).to_have_value("Unsent")
         expect(host.locator("#devicesPage")).to_be_visible()
         before = host.evaluate("async () => (await (await api('/sharing')).json()).owner")
         assert before["devices"] == [] and "desktop" not in before

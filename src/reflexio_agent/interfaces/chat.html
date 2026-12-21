@@ -2933,6 +2933,12 @@
         }] : []),
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: viewHistory},
         {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
+        ...(workspace && taskView && features.task_host ? [{
+          section: "actions", id: "action:new-task", title: localize("Add task"), keywords: ["new task"], run: taskView.newTask,
+        }] : []),
+        ...(workspace && notesView ? [{
+          section: "actions", id: "action:new-note", title: localize("New note"), keywords: ["add note"], run: notesView.newNote,
+        }] : []),
         ...["dark", "light", "system"].map(theme => ({
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
@@ -2947,6 +2953,7 @@
           run: () => {
             showChat();
             if (canManageAlerts && command === "/notifications") { openChatAlerts(); return; }
+            if (command === "/remote") { privateDesktop.open(); return; }
             if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
@@ -3271,6 +3278,8 @@
         sidebar: () => { leaveSettings(); navToggle.click(); },
         sessions: viewHistory,
         settings: window.mountSettings ? () => el("#connectionNav").click() : null,
+        newTask: window.mountTasks && features.task_host && local ? () => taskView.newTask() : null,
+        newNote: window.mountNotes && local ? () => notesView.newNote() : null,
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
       dictation: local && !el("#dictate").hidden ? target => {

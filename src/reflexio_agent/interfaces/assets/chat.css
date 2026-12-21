@@ -966,7 +966,6 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #chat form > #composerStatus { grid-row: 3; }
 #chat form > #commandPending { grid-row: 4; }
 @media (hover: hover) and (pointer: fine) and (min-width: 701px) {
-  #chat form > .attach-tool { display: none; }
   article section[data-kind=assistant]:not(:hover,:focus-within) .reply-actions:not(:has([data-state=pause],[data-state=resume],[role=status]:not(:empty))) { opacity: 0; }
   body[data-local] #chat header:not(:hover,:focus-within) #agentHost:not(:has(+ :popover-open)) { opacity: 0; }
 }

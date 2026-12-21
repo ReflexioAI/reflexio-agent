@@ -46,6 +46,8 @@ function setupShortcuts({el, node, actions, dictation}) {
     ["search", "Navigation", "Open search", "K", "Find chats, settings and actions while Reflexio is in front."],
     ["sidebar", "Navigation", "Toggle sidebar", "Shift+S", "Show or hide the sidebar."],
     ["sessions", "Navigation", "View all chats", "Shift+H", "All chats, including archived"],
+    ["newTask", "Navigation", "Add task", "Shift+A", "Tasks"],
+    ["newNote", "Navigation", "New note", "Shift+N", "Files"],
     ["tasks", "Navigation", "Tasks", "Shift+T", "Open your task list."],
     ["settings", "Navigation", "Open settings", ",", "Manage your preferences."],
     ["voiceChat", "Voice", "New voice chat", "Shift+K", "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end."],
