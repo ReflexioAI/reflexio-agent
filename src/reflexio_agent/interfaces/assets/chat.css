@@ -276,7 +276,7 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
   margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
 }
 #chat .empty:has(#firstChat:not([hidden])) { flex-direction: column; gap: 10px; }
-#preferences.first-setup :is(#modelSettings, .settings-row:has(#showUsageBar)) { display: none; }
+#preferences.first-setup :is(#providerSummary, .settings-row:has(#showUsageBar)) { display: none; }
 #setupProvider { width: auto; max-width: 100%; min-height: 44px; font-size: 1rem; }
 #firstChat { width: 100%; text-align: center; color: var(--subtle); font-size: .9rem; }
 #firstChat p { max-width: 46ch; margin: 10px auto 16px; line-height: 1.5; text-wrap: balance; }
@@ -685,10 +685,6 @@ button.refresh-button:hover { color: var(--ink); background: var(--accent); }
 }
 .provider-card > :is(button, p) small { text-align: right; }
 .provider-card > button[aria-expanded=true] { background: var(--accent); }
-#accountEditor { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--divider); }
-#editingAccount { margin: 0; font-size: .875rem; font-weight: 600; }
-#accountEditor .settings-actions { margin-top: 14px; }
-#accountFeedback:not(:empty) { margin-top: 10px; }
 
 #viewRecents, #returnToChat, #toggleRecentSearch { background: transparent; border: 0; color: var(--subtle); }
 #viewRecents { width: 100%; text-align: left; }

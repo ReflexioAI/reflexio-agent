@@ -184,6 +184,10 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     function connectionStatus(id, key) {
       return state?.statuses?.[id]?.[key] || state?.connections[id] || "";
     }
+    function focusAccount() {
+      const target = [...editor.querySelectorAll("input, button, summary")].find(control => control.getClientRects().length);
+      (target || el("#connectionNav")).focus();
+    }
     function chooseAccount(next, id, add = false) {
       const closing = provider === next && slot === id && adding === add;
       provider = closing ? "" : next;
@@ -193,7 +197,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       el("#key").value = el("#accountName").value = accountFeedback.textContent = el("#feedback").textContent = "";
       const trigger = renderConnection(next, add);
       if (closing || !provider) trigger?.focus();
-      else el(add ? "#accountName" : "#editingAccount").focus();
+      else focusAccount();
     }
     const newProvider = el("#newProvider");
     const preferences = el("#preferences");
@@ -300,8 +304,6 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       const active = !state?.temporary_key && state?.provider === provider && slot === (state?.selected_accounts?.[provider] || "");
       const plan = provider === "chatgpt";
       const connecting = adding || replacing || status === "Not set up";
-      el("#editingAccount").textContent = adding ? localize("Add account")
-        : state?.accounts?.[provider]?.[slot] || localize(status === "Not set up" ? "Set up connection" : "System default");
       el("#nameField").hidden = !adding;
       el("#keyField").hidden = plan || !connecting;
       const hint = {
@@ -310,11 +312,11 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
         glm: "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.",
         kimi: "Use a Moonshot API key.",
       }[provider];
-      el("#providerKeyHint").hidden = !hint;
+      el("#providerKeyHint").hidden = !hint || !connecting;
       el("#providerKeyHint").textContent = hint ? localize(hint) : "";
       el("#applyConnection").hidden = !connecting;
-      el("#applyConnection").textContent = localize(plan
-        ? replacing ? "Sign in again and use" : "Continue with ChatGPT" : "Save key and use");
+      el("#applyConnection").textContent = localize(!plan ? "Save key and use"
+        : replacing ? "Sign in again and use" : setup.contains(editor) ? "Connect" : "Continue with ChatGPT");
       el("#selectConnection").hidden = !saved || active || replacing;
       el("#cancelConnection").hidden = !connecting;
       el("#connectionActions").hidden = !connecting && el("#selectConnection").hidden;
@@ -326,7 +328,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       for (const control of editor.querySelectorAll("button, input")) control.disabled = busy || editor.hidden;
       el("#activeConnection").textContent = state && (state.temporary_key ||
         state.connections[state.provider] === "Saved" || state.connections[state.provider]?.startsWith("CLI-managed"))
-        ? [localize("Active: ") + localize(labels[state.provider]), state.temporary_key ? localize("Temporary session key") : "", state.model, state.endpoint].filter(Boolean).join(" · ") : "";
+        ? [localize("Active: ") + localize(labels[state.provider]), state.temporary_key ? localize("Temporary session key") : "", el("#modelSettings").hidden ? state.model : "", state.endpoint].filter(Boolean).join(" · ") : "";
       return trigger;
     }
     async function loadSettings(initial) {
@@ -455,7 +457,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     el("#chromeChange").onclick = () => {
       showChromeSetup(true);
       el("#chromeManage").open = false;
-      el("#chromeSetup details").open = true;
+      el("#chromeProfileOptions").open = true;
       el("#chromeToken").focus();
     };
     el("#chromeCancel").onclick = () => {
@@ -623,7 +625,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     };
     function siteAction() {
       const empty = !el("#siteOrigin").value.trim();
-      el("#siteDecision").closest(".settings-choice").hidden = empty;
+      el("#siteDecision").hidden = empty;
       el("#addSiteRule button").hidden = empty;
     }
     el("#siteOrigin").oninput = siteAction;
@@ -1302,7 +1304,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       el("#connectionAccess").hidden = false;
       el("#refreshAccess").onclick = refreshDevices;
       el("#vaultManage").hidden = true;
-      el("#vaultPage .page-intro p").textContent = localize("Ask Reflexio about your notes in chat. Manage the folder on the server.");
+      el("#vaultPage .page-intro").append(node("p", localize("Ask Reflexio about your notes in chat. Manage the folder on the server.")));
     }
     el("#devicesNav").onclick = () => {
       if (session.captureBlocked()) return;
@@ -1785,7 +1787,6 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
         // Reuse the account controls so saved or managed accounts cannot be overwritten.
         if ([...newProvider.options].some(option => option.value === setup)) {
           chooseAccount(setup, "");
-          el(el("#keyField").hidden ? "#applyConnection" : "#key").focus();
         }
       }
       catch (err) { el("#feedback").textContent = err.message; }
@@ -1860,7 +1861,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       finally {
         busy = false;
         renderConnection();
-        if (!el("#preferences").hidden) el(provider ? "#editingAccount" : "#connectionNav").focus();
+        if (!el("#preferences").hidden) focusAccount();
       }
     }
     el("#applyConnection").onclick = () => changeConnection("connect");

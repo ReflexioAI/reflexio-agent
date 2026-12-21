@@ -77,6 +77,12 @@ Send submits the draft.
 
 ## Actions and state
 
+- Let the page title, current value and action explain a setting once. Combine
+  short controls into one row and wrap them in reading order on narrow screens.
+  Keep accessible names when removing visible labels. Show guidance when it
+  changes a decision, explains a consequence or helps someone recover.
+
+
 **First use ends when the user can talk to the agent.** Ask only for missing
 prerequisites. Offer providers equally, with no preselection. Configure the
 account once on the host and guide other devices through pairing. Return to

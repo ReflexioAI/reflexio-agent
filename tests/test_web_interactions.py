@@ -3248,6 +3248,10 @@ def test_pair_host_chrome(chat_page: Page):
         assert page.locator("#chromeHeading").is_visible() == (mode == "auto")
         assert page.locator("#sitePermissionsCard").is_visible() == (mode != "firefox")
         assert page.evaluate("() => post('/chrome',{action:'status'}).then(r => r.mode)") == mode
+    steps = page.locator("#chromeSetup .settings-steps")
+    expect(steps).to_be_hidden()
+    page.get_by_text("Set up connection", exact=True).click()
+    expect(steps).to_be_visible()
     token = page.get_by_label("Extension token")
     expect(page.locator("#chromeConnect")).to_be_hidden()
     token.fill("invalid")

@@ -421,7 +421,8 @@ def test_settings_page_intros_match_navigation(chat_page: Page):
     expect(page.locator("#profilePage .page-intro p")).to_have_count(0)
     page.locator("#generalNav").click()
     page.locator("#interfaceLanguage").select_option("es")
-    expect(page.locator("#generalPage .page-intro p")).to_contain_text("idioma")
+    expect(page.locator("#generalPage .page-intro p")).to_have_count(0)
+    expect(page.locator('label[for="interfaceLanguage"]')).to_have_text("Idioma")
     page.locator("#profileNav").click()
     expect(page.get_by_role("heading", level=1, name="Perfil")).to_be_visible()
 
