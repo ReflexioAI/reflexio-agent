@@ -3315,8 +3315,10 @@
       return remoteAlias && command === "/remote" ? "/devices" : command;
     }
     function navigateFromDraft(command) {
-      const open = destinations.get(canonicalCommand(command))?.open;
+      const destination = canonicalCommand(command);
+      const open = destinations.get(destination)?.open;
       if (!open) return false;
+      if (destination === "/devices" && session.captureBlocked()) return true;
       closeCommands();
       draft.value = "";
       draft.dispatchEvent(new Event("input"));

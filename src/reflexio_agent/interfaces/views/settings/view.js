@@ -1290,6 +1290,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       el("#vaultPage .page-intro p").textContent = localize("Ask Reflexio about your notes in chat. Manage the folder on the server.");
     }
     el("#devicesNav").onclick = () => {
+      if (session.captureBlocked()) return;
       showSettingsPage(devicesPage);
       void refreshHost();
       void loadSharing().then(() => refreshDevices());

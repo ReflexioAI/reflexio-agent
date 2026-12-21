@@ -650,7 +650,7 @@ web.serve(0,True,"",manage_sharing=True,on_ready=lambda _:print("ready",flush=Tr
                         assert not phone.evaluate("sessionStorage.access")
                         phone.get_by_role("button", name="Confirm", exact=True).click()
                         expect(phone.get_by_label("Message", exact=True)).to_be_visible()
-                        phone.locator("#sidebarDevices").click()
+                        phone.locator("#agentHost").click(timeout=5000)
                         expect(phone.locator("#machineStatus")).to_have_text("Connected")
                         expect(phone.locator("#shareNetwork")).to_be_hidden()
                         replay = browser.new_page()
