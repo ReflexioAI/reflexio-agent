@@ -79,9 +79,17 @@ def test_activity_follows_a_pinned_chat_while_reading_another(chat_page: Page, t
     draft.fill("Keep this draft")
     expect(link).to_have_attribute("aria-current", "false")
     link.focus()
+    revision = page.evaluate("titleRevision")
+    sid = link.get_attribute("data-id")
     (tmp_path / "delegate").touch()
     expect(link).to_have_attribute("aria-description", "Pinned · Waiting for subagents")
     expect(link.locator("svg")).to_have_attribute("data-state", "delegating")
+    # A transition is a small update to known rows, never another full history payload.
+    assert page.evaluate("titleRevision") == revision
+    poll = "async path => (await api(path)).json()"
+    path = f"/sidebar?title_revision={revision}&watch="
+    assert page.evaluate(poll, path + str(sid)) == {"activity": {sid: "delegating"}}
+    assert page.evaluate(poll, path + str(uuid4())) == {"activity": {}}
     expect(link).to_be_focused()
     (tmp_path / "finish").touch()
     expect(link).to_have_attribute("aria-description", "Pinned")

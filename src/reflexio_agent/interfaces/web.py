@@ -395,21 +395,25 @@ def serve(
         return pending_host(session, local) or browser_requests.current(session)
 
     activity_lock = threading.Lock()
+    sidebar_generation = 0
 
     def sidebar_activity(administer):
         # Take a snapshot before consulting the independent prompt and job locks.
         with activity_lock:
             active = active_chats.copy()
             locked = waiting_unlock.copy()
+            generation = sidebar_generation
         for sid in active:
             if pending_decision(sid, administer) or sid in locked:
                 active[sid] = "attention"
             elif desktop_control.provider_status(sid, None)[0] or waiting_for_credentials(sid):
                 active[sid] = "credentials"
+            elif active[sid] == "starting":
+                active[sid] = "working"
         if administer:
             for sid in terminals.running_sessions():
                 active.setdefault(sid, "background")
-        return active
+        return generation, active
 
     checking_tasks = False
     shutdown_action = ""
@@ -940,10 +944,16 @@ def serve(
                 pending = desktop_control.pending_sessions(self.owner_viewer) if self.remote else []
                 if pending:
                     revision += f".{digest(','.join(pending))}"
-                activity = sidebar_activity(access.administer)
-                if activity:
-                    revision += f".{digest(json.dumps(activity, sort_keys=True))}"
+                generation, activity = sidebar_activity(access.administer)
+                revision += f".{generation}"
                 if query.get("title_revision") == [revision]:
+                    # Only report rows the client already has. Tool transitions never
+                    # need to open the journals or transfer the conversation list.
+                    if watch := query.get("watch"):
+                        visible = set(watch[0].split(","))
+                        return self.reply(
+                            200, {"activity": {k: v for k, v in activity.items() if k in visible}}
+                        )
                     return self.reply(200, None)
                 rows = sidebar_sessions(include_updated=True)
                 known = {row["id"] for row in rows}
@@ -952,7 +962,7 @@ def serve(
                         rows.insert(0, {"id": sid, "pending": True})
                 for row in rows:
                     if state := activity.get(row["id"]):
-                        row["activity"] = "working" if state == "starting" else state
+                        row["activity"] = state
                 return self.reply(200, rows, title_revision=revision)
             if path == "/sessions":
                 return self.reply(200, sessions())
@@ -1639,7 +1649,10 @@ def serve(
                     apple_push.send(push, attention=True)
 
             def report_activity(phase):
+                nonlocal sidebar_generation
                 with activity_lock:
+                    if active_chats.get(s.id) == "starting":
+                        sidebar_generation += 1
                     active_chats[s.id] = phase
 
             capabilities = Capabilities(

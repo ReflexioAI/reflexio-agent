@@ -2785,15 +2785,28 @@
       if (description) link.setAttribute("aria-description", description);
       else link.removeAttribute("aria-description");
     }
-    let listRequest = 0, titleRevision = "";
+    let listRequest = 0, titleRevision = "", sidebarLinks = new Map();
     async function list(focusId, pollTitles = false) {
       const request = pollTitles ? listRequest : ++listRequest;
       const knownRevision = titleRevision;
-      const path = pollTitles ? "/sidebar?title_revision=" + encodeURIComponent(knownRevision) : "/sidebar";
+      const watched = sidebarLinks;
+      const path = pollTitles ? "/sidebar?title_revision=" + encodeURIComponent(knownRevision) +
+        "&watch=" + [...watched.keys()].join(",") : "/sidebar";
       const response = await api(path);
       if (!response.ok || request !== listRequest) return;
       const sessions = await response.json();
       if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
+      if (sessions.activity) {
+        // Leave the menu anchor, keyboard focus, scroll position and unchanged icons alone.
+        if (watched !== sidebarLinks) return;
+        for (const {link, s} of watched.values()) {
+          const state = sessions.activity[s.id];
+          if (s.activity === state) continue;
+          s.activity = state;
+          showActivity(link, s);
+        }
+        return;
+      }
       titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
       for (const s of sessions) {
         if (s.pending) s.title = localize("Waiting for provider access on the Mac.");
@@ -2806,25 +2819,18 @@
       ];
       el("#viewRecents").hidden = !sessions.length;
       const container = el("#recents");
-      // A live state change must not replace the menu anchor, keyboard focus or scroll position.
-      const links = container.querySelectorAll(".session-link");
-      if (pollTitles && preview.length === links.length && preview.every((s, i) =>
-        links[i].dataset.id === s.id && links[i].textContent === s.title &&
-        links[i].parentElement.querySelector("[aria-pressed]")?.ariaPressed === (s.pending ? undefined : String(s.pinned))
-      )) {
-        preview.forEach((s, i) => showActivity(links[i], s));
-        return;
-      }
       const focused = document.activeElement;
       const focusedRow = pollTitles && container.contains(focused) && focused.closest(".session-row");
       const focusedSession = focusedRow ? focusedRow.querySelector(".session-link").dataset.id : "";
       const focusedIndex = focusedRow ? Array.from(focusedRow.children).indexOf(focused) : -1;
       let restoredFocus;
+      sidebarLinks = new Map();
       const rows = preview.map(s => {
         const row = node("div", "");
         row.className = "session-row";
         const link = node("button", s.title);
         link.className = "session-link";
+        sidebarLinks.set(s.id, {link, s});
         showActivity(link, s);
         link.dataset.id = s.id;
         link.setAttribute("aria-current", String(s.id === id));
@@ -3716,8 +3722,11 @@
       if (!document.hidden) void refreshDevices();
     });
     setInterval(() => { if (!desktopMinimized) void update(); }, 600);
+    let pollingSidebar = false;
     setInterval(() => {
-      if (titleRevision && !desktopMinimized && !document.hidden) void list(undefined, true).catch(() => {});
+      if (!titleRevision || desktopMinimized || document.hidden || pollingSidebar) return;
+      pollingSidebar = true;
+      void list(undefined, true).catch(() => {}).finally(() => { pollingSidebar = false; });
     }, 1500);
   </script>
 </html>
