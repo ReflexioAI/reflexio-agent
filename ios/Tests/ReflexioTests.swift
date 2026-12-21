@@ -198,26 +198,34 @@ final class ReflexioTests: XCTestCase {
     }
 
     @MainActor func testLaunchWaitsForActionableSignIn() async throws {
+        final class SignInPage: NSObject, WKNavigationDelegate {
+            var finished: WKNavigation?
+            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+                finished = navigation
+            }
+        }
         let connection = Connection(.owner)
         let browser = connection.browser
-        browser.navigationDelegate = nil
+        let pageLoad = SignInPage()
+        browser.navigationDelegate = pageLoad
         let url = Server.owner.url.appendingPathComponent("owner")
         let page = """
             <button id="unlock" disabled>Connecting…</button>
             <script>window.resumeOwner = () => {};</script>
             """
         let navigation = try XCTUnwrap(browser.loadHTMLString(page, baseURL: url))
-        connection.begin(navigation)
-        // WebKit can publish the URL before the sign-in document is available.
-        let loaded = "document.getElementById('unlock')?.disabled === true && typeof window.resumeOwner === 'function'"
-        let deadline = ContinuousClock.now + .seconds(10)
-        while (try? await browser.evaluateJavaScript(loaded)) as? Bool != true {
+        // Wait for WebKit to commit the fixture before starting the sign-in check.
+        // Evaluating JavaScript during navigation can target the initial blank page.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while pageLoad.finished !== navigation {
             guard ContinuousClock.now < deadline else { return XCTFail("Sign-in page did not load") }
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(browser.url, url)
+        connection.begin(navigation)
         connection.webView(browser, didFinish: navigation)
-        _ = try await browser.evaluateJavaScript("document.getElementById('unlock').disabled")
+        let disabled = try await browser.evaluateJavaScript("document.getElementById('unlock').disabled")
+        XCTAssertEqual(disabled as? Bool, true)
         XCTAssertTrue(connection.loading)
         XCTAssertFalse(connection.ready)
         _ = try await browser.evaluateJavaScript("document.getElementById('unlock').disabled = false")

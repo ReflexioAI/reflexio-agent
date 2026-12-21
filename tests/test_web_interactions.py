@@ -151,8 +151,9 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     ask("app Calculator")
     expect(page.get_by_text("Calculator is blocked in Computer Use settings.")).to_be_visible()
     ask("chrome https://example.com")
+    replies = page.get_by_role("region", name="Assistant reply")
     expect(
-        page.get_by_text("Chrome website blocked in Settings: https://example.com")
+        replies.get_by_text("Chrome website blocked in Settings: https://example.com")
     ).to_be_visible()
     ask("chrome https://unlisted.example")
     expect(page.get_by_text("Approved https://unlisted.example", exact=True)).to_be_visible()
@@ -173,7 +174,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(blocked_site).to_have_value("block")
     page.get_by_role("button", name="Back to chat").click()
     expect(
-        page.get_by_text("Chrome website blocked in Settings: https://ask.example")
+        replies.get_by_text("Chrome website blocked in Settings: https://ask.example")
     ).to_be_visible()
     expect(conversation).to_have_count(0)
 
@@ -979,7 +980,8 @@ def test_sent_message_is_visible_before_request_and_journal_finish(chat_page: Pa
     expect(prompts).to_have_count(2 if follow_up else 1)
     expect(prompts.last).not_to_have_attribute("data-event-id", re.compile(".+"))
 
-    page.unroute(path, before_journal)
+    # Let an in-flight journal poll finish before the real journal takes over.
+    page.unroute_all(behavior="wait")
     expect(prompts.last).to_have_attribute("data-event-id", re.compile(".+"))
     expect(prompts).to_have_count(2 if follow_up else 1)
     expect(page.get_by_role("region", name="Assistant reply")).to_have_count(2 if follow_up else 1)
