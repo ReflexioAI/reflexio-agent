@@ -86,10 +86,12 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       const linked = new Set(Array.from(reader.querySelectorAll("[data-wiki]"), link => noteTitle(link.dataset.wiki)));
       function reference(name, related) {
         const title = noteTitle(name);
-        const open = button(title,() => edit(name,"read",entry.scope));
+        const open = button("",() => edit(name,"read",entry.scope));
+        open.textContent = name.endsWith(".md") ? title : name;
         open.className = "note-reference";
         // A wiki delimiter would silently redirect the inserted link.
-        if (!related || linked.has(title) || /[#|\[\]]/.test(title) || title.endsWith(".md") || title.length > 1020) return open;
+        if (!related || linked.has(title) || !name.endsWith(".md") || /[#|[\]]/.test(title) ||
+            /\.md$/i.test(title)) return open;
         const add = button("+",() => insert(wiki(name)));
         add.title = localize("Add link") + " · " + title;
         add.setAttribute("aria-label",add.title);
@@ -945,6 +947,11 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     frame.className = "note-table";
     table.replaceWith(frame);
     frame.append(table);
+    for (const cell of table.querySelectorAll("th,td")) {
+      // Keep normal words as intrinsic width constraints, but let long
+      // URLs and identifiers wrap instead of stretching the entire table.
+      if (/\S{32}/u.test(cell.textContent)) cell.classList.add("note-long-token");
+    }
     const headers = Array.from(table.tHead.rows[0].cells);
     const direction = () => getComputedStyle(table).direction === "rtl" ? -1 : 1;
     const minimum = 96;
