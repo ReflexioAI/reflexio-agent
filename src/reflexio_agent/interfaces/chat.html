@@ -3420,7 +3420,11 @@
         option.onclick = () => chooseCommand(option);
         return option;
       }));
-      highlightCommand([...commandMenu.children].find(row => row.dataset.command === selected) || commandMenu.firstElementChild);
+      // A complete skill name (e.g. /dev) wins over a longer built-in
+      // prefix (/devices), including when skills arrive after typing.
+      const options = [...commandMenu.children];
+      highlightCommand(options.find(row => row.dataset.command === canonicalCommand(query)) ||
+        options.find(row => row.dataset.command === selected) || options[0]);
     }
     async function filterCommands() {
       if (!/^\/[^\s/]*$/.test(draft.value)) { closeCommands(); return; }

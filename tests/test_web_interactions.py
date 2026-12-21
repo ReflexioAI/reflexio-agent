@@ -182,7 +182,12 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     page = chat_page
     page.route(
         "**/skills",
-        lambda route: route.fulfill(json=[{"name": "devices", "description": "Inventory"}]),
+        lambda route: route.fulfill(
+            json=[
+                {"name": "devices", "description": "Inventory"},
+                {"name": "dev", "description": "Development"},
+            ]
+        ),
     )
     draft = page.locator("#chat textarea")
     draft.fill("Keep this")
@@ -215,6 +220,13 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     expect(page.locator("#devicesPage")).to_be_visible()
     page.locator("#back").click()
     expect(draft).to_have_value("")
+    draft.fill("/de")
+    draft.press("v")
+    expect(menu.get_by_role("option", selected=True)).to_have_text("/dev")
+    with page.expect_request("**/send") as request:
+        draft.press("Enter")
+    assert request.value.post_data_json["text"] == "/dev"
+    expect(page.locator("#devicesPage")).to_be_hidden()
 
 
 def test_browser_agent_details_and_switch(chat_page: Page):
