@@ -56,6 +56,10 @@ Send submits the draft.
 - Give a page one title and a short explanation. Use sentence case, muted
   text and the item font size for sidebar section headings. Reserve icons
   for destinations and actions.
+- Prefer a familiar icon in a toolbar when context makes its action clear.
+  Give it a localized accessible name and matching tooltip. Keep a generous
+  touch target and visible keyboard focus. Keep words in menus and when
+  the outcome matters, such as disconnecting a device or stopping sharing.
 - Preserve the user's place, selection and drafts on refresh or navigation.
   Avoid moving the reading position while a reply streams. Show a way
   back to new messages.
