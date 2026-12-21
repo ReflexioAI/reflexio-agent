@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from reflexio_agent.configuration.permissions import PermissionRules
+    from reflexio_agent.secrets import ProviderRecovery
     from reflexio_agent.tools.device_alerts import Endpoint
     from reflexio_agent.tools.live_window import LiveTurn
     from reflexio_agent.tools.paired_chrome import Chrome
@@ -89,6 +90,8 @@ class Capabilities:
     companion: "PermissionRules | None" = None
     endpoint: "Endpoint | None" = None
     phone_time: str = ""
+    # Only the root turn's initial provider reads, before any model-directed tools.
+    provider_wait: "ProviderRecovery | None" = None
     desktop_access: str = ""  # Human-only viewer status, never an agent tool.
     notifications: bool = False
     task_access: bool = False
@@ -121,6 +124,7 @@ class Capabilities:
             phone_time="",
             notifications=False,
             desktop_access="",
+            provider_wait=None,
             workspace_interfaces=False,
             file_access=False,
             interface_commands=False,

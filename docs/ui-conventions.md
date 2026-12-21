@@ -63,6 +63,12 @@ decision it changes. Remove steps that only repeat a choice.
 - With no valid targets, show the reason or the next setup step. With one
   unambiguous target, open it directly. With several, let the user choose.
   Recheck the target, access and current view after a wait.
+- Give each destination one visible control in the current layout. Move it
+  when the sidebar closes. Keep former names searchable and accept old
+  commands as aliases where they lead to the same result. Show one result
+  across Search, the slash picker and buttons in replies for each intent.
+  Compare the actual outcome on each device. For example, inspecting the
+  server and starting remote desktop on a phone need separate controls.
 - A shortcut should call the same operation as the visible control. Keep
   validation, cancellation, draft recovery and permission checks in that
   operation. Avoid creating a separate path with broader permissions.
@@ -137,6 +143,12 @@ beside a single host switch. Verify the user on each connection and keep
 Disconnect visible.
 Name any cancellation in the action label. Never insert frames or keyboard
 input into chat, or resend an interrupted request on disconnect.
+In an approved chat, **Take control** starts passkey verification directly.
+Offer a manual retry if verification is canceled. Keep the setup screen for
+standalone access. Keep **Disconnect** separate from **Resume**.
+Show **Resume** only when the original lookup has finished. Wait for input
+to settle and a fresh view before returning control. Reconnect a lost view
+without replaying a gesture. Make uncertain outcomes explicit.
 
 ## Personal interfaces
 

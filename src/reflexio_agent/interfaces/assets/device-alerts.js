@@ -270,7 +270,7 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
   async function show(id) {
     editing = null;
     el("#alertFeedback").textContent="";
-    el("#hostDetails").hidePopover();
+    if (el("#hostDetails").matches(":popover-open")) el("#hostDetails").hidePopover();
     if (!dialog.open) dialog.showModal();
     await sync();
     if (state) drawList(id);

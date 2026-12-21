@@ -164,9 +164,15 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     delete_filtered = page.get_by_role("button", name="Delete filtered (1)")
     expect(delete_filtered).to_be_enabled()
     # Until the next result arrives, the shown count no longer describes the filters.
-    search.press("End")
-    search.type("x")
+    # Hold the response so even slow browser runs observe the pending state.
+    pending = []
+    route_pattern = "**/dashboard?kind=sessions*"
+    page.route(route_pattern, lambda route: pending.append(route), times=1)
+    with page.expect_request(route_pattern):
+        search.fill(first[:13] + "x")
     expect(delete_filtered).to_be_disabled()
+    pending.pop().continue_()
+    expect(rows).to_have_count(0)
     search.fill(first[:13])
     expect(delete_filtered).to_be_enabled()
     search.fill("Kyoto trip question 2")  # Later messages are searchable too.

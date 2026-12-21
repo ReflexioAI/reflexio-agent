@@ -25,7 +25,8 @@ if (process.argv.includes("--reflexio-notifications")) {
     review: async item => {
       try { return await ipcRenderer.invoke("reflexio:review-alert",item); }
       catch (error) {
-        throw Error(error.message.replace(/^Error invoking remote method 'reflexio:review-alert': (?:Error: )?/, ""));
+        const message = error.message.replace(/^Error invoking remote method 'reflexio:review-alert': (?:Error: )?/, "");
+        throw Error(message, { cause: error });
       }
     },
     schedule: item => ipcRenderer.invoke("reflexio:schedule",item),

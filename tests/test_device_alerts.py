@@ -289,11 +289,13 @@ def test_attention_is_separate_from_scheduled_work():
 def test_browser_alert_card(chat_page):
     page = chat_page
     page.set_viewport_size({"width": 375, "height": 760})
+    expect(page.locator("#sidebar")).to_be_hidden()
     page.locator("#agentHost").click()
     page.locator("#showDeviceAlerts").click()
     dialog = page.locator("#deviceAlerts")
     expect(dialog).to_contain_text("No device alerts")
     dialog.get_by_text("Done").click()
+    page.locator("#back").click()
     tab = parse(page.evaluate("deviceAlerts.header()"))
     (row,) = run(tab, "reminder")
     session = Session(str(uuid4()))
@@ -424,7 +426,7 @@ def test_alert_receipt_survives_reload(chat_page):
     page.unroute("**/device-alerts", lose_receipt)
     page.reload()
     page.wait_for_function("!sessionStorage.pendingAlertReceipts")
-    page.locator("#agentHost").click()
+    page.get_by_role("button", name="Devices", exact=True).click()
     page.locator("#showDeviceAlerts").click()
     expect(dialog).to_contain_text("Scheduled")
     assert len(sync(tab)) == 1

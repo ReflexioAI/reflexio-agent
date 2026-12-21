@@ -6,7 +6,7 @@
 
 Follow the [quickstart](../README.md) to start a local service. The CLI
 desktop launcher downloads and verifies Electron on first use. On Linux
-it can also open the browser. Use the computer icon beside the chat title
+it can also open the browser. Open **Devices** or type `/devices`
 to verify the host or **Switch agent**. Conversations and running work stay
 on the original host.
 
@@ -27,8 +27,9 @@ alerts on another device.
 
 A request is pending until confirmed on the destination. Open the app there
 to review it. **Scheduled** means the device accepted it. Volume, Focus and
-notification settings can still affect delivery. Look under **Agent details →
-Alarms & reminders** or ask in chat to review or cancel. Until the destination
+notification settings can still affect delivery. Look under **Devices →
+Alarms & reminders** or ask in chat to review or cancel. With Settings removed,
+use **Agent details → Alarms & reminders**. Until the destination
 accepts a change or cancellation, the earlier alert may still ring. Disconnecting
 a device or deleting a chat leaves confirmed alerts in place.
 
@@ -110,7 +111,7 @@ from private sources.
 
 **Installed Mac app**
 
-1. Click the QR icon beside Dashboard or open **Settings → Devices**. Enable **Allow connections on local network**.
+1. Click the laptop-and-phone icon beside Dashboard or open **Settings → Devices**. Enable **Allow connections on local network**.
    This persists across restarts. Turn it off before joining an untrusted network.
 2. In the iPhone app, tap **Scan QR code**. For browser access, use the phone camera. Confirm the matching
    number. Keep the single-use invitation private. It expires after five minutes.
@@ -203,7 +204,7 @@ The HTTPS listener uses port 8766 by default. Use `--https-port` to change it. I
 
 ## Model, effort and dictation
 
-Type `/model` or open **Agent details**. Select a model and supported effort.
+Type `/model` or click your avatar and select the current model. Select a model and supported effort.
 For custom OpenAI-compatible endpoints, supply the model ID. Switching
 accounts can send history to another provider. Only the host can switch providers.
 
@@ -339,7 +340,13 @@ The request expires after five minutes. If the site changes pages, ask
 Reflexio to inspect the current page and check the result before retrying.
 
 For the entire main display, see [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device).
-Use `/remote` on the Mac to open Devices, or on an approved phone to connect.
+Use `/devices` to see the server name, address, connection status and host
+command availability, or to switch agents. The Devices icon moves to the
+header when you collapse the desktop sidebar. With Settings removed, use
+the laptop icon for agent details.
+
+On a Mac with remote desktop support, `/remote` still opens Devices. On an
+approved phone, `/remote` opens the controls for starting a remote session.
 End active tasks and window sharing first.
 
 For an isolated tab, pairing is sufficient. Use a trusted network and prefer

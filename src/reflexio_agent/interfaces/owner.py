@@ -222,6 +222,15 @@ class Owner:
                 return self.record["devices"][identity].get("desktop")
             return None
 
+    def keeps_desktop(self, viewer, grant):
+        """A chat token may renew. A removed device or replaced grant ends its wait."""
+        with self.lock:
+            return any(
+                pair[0] == viewer
+                and self.record["devices"].get(identity, {}).get("desktop") == grant
+                for identity, pair in self.viewers.items()
+            )
+
     def verify_desktop(self, access, args, *, duration):
         """A resumed chat never proves user presence for a new desktop lease."""
         with self.lock:

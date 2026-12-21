@@ -201,6 +201,10 @@ def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch
     with page.expect_navigation():
         page.get_by_role("button", name="Apply", exact=True).click()
     expect(page.locator("#alertsNav")).to_have_count(0)
+    page.locator("#agentHost").click()
+    page.locator("#showDeviceAlerts").click()
+    expect(page.locator("#deviceAlerts")).to_be_visible()
+    page.locator("#deviceAlerts").get_by_text("Done").click()
     # A real watch receipt should offer the controls even if the reply omits the command.
     run = str(uuid4())
     session.add(run, "user", "Watch org/test")
@@ -535,6 +539,8 @@ def test_phone_push(clock, monkeypatch, tmp_path):
     clock.current += timedelta(hours=12)
     apple_push.send(token)
     assert calls == [{"aps": {"alert": "Reflexio has a chat update.", "sound": "default"}}]
+    apple_push.send(token, attention=True)
+    assert calls.pop()["aps"]["alert"] == "Reflexio needs your attention."
     apple_push.send(token, unlock=True)
     assert calls.pop()["aps"]["alert"] == "Unlock your Mac to continue Computer Use."
     apple_push._provider_token.cache_clear()
