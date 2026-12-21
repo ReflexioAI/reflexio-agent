@@ -446,30 +446,51 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let navigation, navigation === activeNavigation else { return }
-        finishLoading()
-        guard let url = webView.url, server.permits(url) else { return }
+        guard let url = webView.url, server.permits(url) else {
+            finishLoading()
+            return
+        }
         if url.path == "/owner" {
-            webView.evaluateJavaScript("typeof window.resumeOwner === 'function'") { [weak self] result, _ in
-                guard let self, !self.loading, self.browser.url == url else { return }
-                if result as? Bool == true { self.ready = true }
-                else { self.fail(String(localized: "Couldn’t load sign-in. Try again.")) }
+            // The owner page resumes asynchronously after didFinish. Keep the cover
+            // until it navigates to chat or needs an explicit passkey / retry tap.
+            webView.callAsyncJavaScript(Self.waitForSignIn, arguments: [:], in: nil, in: .page) { [weak self] result in
+                guard let self, navigation === self.activeNavigation else { return }
+                guard (try? result.get()) as? Bool == true else {
+                    self.fail(String(localized: "Couldn’t load sign-in. Try again."))
+                    return
+                }
+                self.ready = true
+                self.finishLoading()
             }
             return
         }
-        if url.path == "/pair" {
-            webView.evaluateJavaScript("document.querySelector('#code')?.readOnly === true") { [weak self] valid, _ in
-                guard let self, !self.loading, self.browser.url == url else { return }
-                if valid as? Bool != true { self.fail("Scan a fresh QR code from Devices on your Mac.") }
+        let pairing = url.path == "/pair"
+        let check = pairing ? "document.querySelector('#code')?.readOnly === true"
+            : "!!document.querySelector('#chat textarea') && !!document.querySelector('#phoneDisconnect')"
+        webView.evaluateJavaScript(check) { [weak self] found, _ in
+            guard let self, navigation === self.activeNavigation else { return }
+            if pairing && found as? Bool != true {
+                self.fail("Scan a fresh QR code from Devices on your Mac.")
+                return
             }
-            return
-        }
-        // Keep the native exit available if the service returned an unfamiliar page.
-        webView.evaluateJavaScript("!!document.querySelector('#chat textarea') && !!document.querySelector('#phoneDisconnect')") { [weak self] found, _ in
-            guard let self, !self.loading, self.browser.url == url else { return }
-            self.ready = found as? Bool == true
+            // Keep the native exit available on pairing and unfamiliar pages.
+            self.ready = !pairing && found as? Bool == true
+            self.finishLoading()
             if self.ready { Task { await self.flushAlerts() } }
         }
     }
+
+    private static let waitForSignIn = """
+        const button = document.getElementById("unlock");
+        if (!button || typeof window.resumeOwner !== "function") return false;
+        if (button.disabled) await new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                if (!button.disabled) { observer.disconnect(); resolve(); }
+            });
+            observer.observe(button, {attributeFilter: ["disabled"]});
+        });
+        return true;
+        """
 
     func decision(_ action: String, id: String, revision: String) async throws {
         guard ready, let url = browser.url, server.permits(url) else { throw URLError(.notConnectedToInternet) }

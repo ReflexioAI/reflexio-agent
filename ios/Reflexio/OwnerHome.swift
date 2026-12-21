@@ -17,9 +17,9 @@ struct OwnerHome: View {
                     .accessibilityHidden(phase != .active)
             }
             if clearing && phase == .active {
-                ProgressView("Disconnecting…")
+                LaunchSurface { Text("Disconnecting…").foregroundStyle(.secondary) }
             } else if phase != .active || session == nil {
-                Text("Reflexio").font(.largeTitle.bold())
+                LaunchSurface { EmptyView() }
             }
         }
         .alert("Couldn’t confirm disconnection", isPresented: $disconnectFailed) {
