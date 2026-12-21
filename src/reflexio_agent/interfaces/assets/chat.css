@@ -902,7 +902,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   button, select, .attach-tool, .compose-actions button { min-height: 44px; }
   .attach-tool, #chat button[type=submit], #stop { width: 44px; }
 }
-textarea::placeholder { color: var(--subtle); opacity: 1; }
+textarea::placeholder, .settings-page input::placeholder { color: var(--subtle); opacity: 1; }
 @media (max-width: 450px) {
   footer, .compose-actions { gap: 3px; }
 }
