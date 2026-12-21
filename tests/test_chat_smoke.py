@@ -106,6 +106,23 @@ def test_activity_follows_a_pinned_chat_while_reading_another(chat_page: Page, t
 
 
 @pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
+def test_activity_recovers_after_language_refresh_fails(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan a trip")
+    draft.press("Enter")
+    link = page.locator("#recents .session-link")
+    expect(link).to_have_attribute("aria-description", "Working…")
+    page.locator("#sidebarSettings").click()
+    page.locator("#generalNav").click()
+    page.route("**/sidebar", lambda route: route.fulfill(status=503), times=1)
+    with page.expect_response("**/sidebar") as failed:
+        page.locator("#interfaceLanguage").select_option("es")
+    assert failed.value.status == 503
+    expect(link).to_have_attribute("aria-description", "Trabajando…")
+
+
+@pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
 def test_background_completion_reorders_recents(chat_page: Page, tmp_path):
     page = chat_page
     (tmp_path / "delegate").touch()

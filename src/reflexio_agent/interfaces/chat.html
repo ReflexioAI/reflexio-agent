@@ -2931,8 +2931,9 @@
     window.addEventListener("focus", () => list());
     document.addEventListener("interface-language-change", () => {
       toggleNavigation(!el("#sidebar").hidden);
+      titleRevision = null;
       sidebarLinks.clear();
-      void list();
+      void list().catch(() => {});
       previous = "";
       void update();
     });
