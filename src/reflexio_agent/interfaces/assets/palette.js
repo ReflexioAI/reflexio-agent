@@ -30,6 +30,7 @@ function rankPaletteItem(item, query) {
   const title = paletteFold(item.title);
   const haystack = paletteFold([item.title, item.detail, ...(item.keywords || [])].join(" "));
   if (!item.matched && !words.every(word => haystack.includes(word))) return null;
+  if (item.section === "commands" && title === words.join(" ")) return -1;
   if (title.startsWith(words.join(" "))) return 0;
   const titleWords = title.split(/[^\p{L}\p{N}]+/u);
   if (words.every(word => titleWords.some(part => part.startsWith(word)))) return 1;
@@ -45,12 +46,12 @@ function formatPaletteAge(updated, now) {
   return hours < 48 ? hours + "h" : Math.floor(hours / 24) + "d";
 }
 
-function createSearchPalette({ dialog, input, list, status, scopes, searchChats, searchNotes, searchTasks, searchApps, localItems, openChat }) {
+function createSearchPalette({ dialog, input, list, status, scopes, refreshCommands, searchChats, searchNotes, searchTasks, searchApps, localItems, openChat }) {
   const mac = /Mac|iPhone|iPad/u.test(navigator.platform);
   // Until the user moves the selection, it follows the top result as results arrive.
   let scope = "all", expanded = {}, selectedId = "", options = [], moved = false;
   let chats = [], notes = [], tasks = [], apps = [], pending = 0, error = "";
-  let timer, request;
+  let timer, request, commandLookup;
 
   function highlight(text, query) {
     const fragment = document.createDocumentFragment();
@@ -316,7 +317,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     clearTimeout(timer);
     request?.abort();
   };
-  dialog.onkeydown = event => {
+  dialog.onkeydown = async event => {
     if (event.key === "Escape") { event.stopPropagation(); return; }
     const down = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n");
     if (down || event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
@@ -327,7 +328,18 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       move(event.key === "PageDown" ? 5 : -5, false);
     } else if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
-      choose(options.find(option => option.row.dataset.id === selectedId)?.row);
+      let target = selectedId;
+      const query = input.value.trim();
+      if (!moved && commandLookup && query.startsWith("/") && target?.startsWith("command:") &&
+          target !== "command:" + query) {
+        const current = request;
+        await commandLookup;
+        if (!dialog.open || moved || current !== request || input.value.trim() !== query) return;
+        // A newly arrived exact skill can supersede a prefix, never redirect
+        // the keystroke to an unrelated chat that arrived in the meantime.
+        if (options.some(option => option.row.dataset.id === "command:" + query)) target = "command:" + query;
+      }
+      choose(options.find(option => option.row.dataset.id === target)?.row);
     } else if (event.key === "Tab") {
       event.preventDefault();
       const keys = [...scopes.querySelectorAll("button")].filter(button => !button.hidden).map(button => button.dataset.scope);
@@ -345,6 +357,16 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       if (!dialog.open) dialog.showModal();
       input.focus();
       setScope(nextScope);
+      // Skill names don't depend on the query. Fetch once per opening so
+      // typing doesn't continually abort and restart discovery.
+      if (refreshCommands) {
+        const lookup = commandLookup = refreshCommands();
+        lookup.then(loaded => {
+          if (lookup !== commandLookup) return;
+          commandLookup = null;
+          if (loaded && dialog.open) render();
+        });
+      }
     },
   };
 }

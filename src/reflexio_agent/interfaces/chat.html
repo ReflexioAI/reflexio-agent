@@ -2909,9 +2909,9 @@
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
       searchNotes, searchTasks, searchApps: features.computer_use ? searchApps : null,
+      refreshCommands: loadSkillCommands,
       async searchChats(query, signal) {
-        // Refresh installed skills alongside chats so the Commands section lists them.
-        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
+        const response = await api("/search?q=" + encodeURIComponent(query), {signal});
         if (!response.ok) throw Error(localize("Could not search chats."));
         return response.json();
       },
@@ -3448,13 +3448,13 @@
       if (loaded) renderCommands();
     }
     let skillRequest = 0;
-    async function loadSkillCommands(signal) {
+    async function loadSkillCommands() {
       const request = ++skillRequest;
       try {
-        const response = await api("/skills", {signal});
+        const response = await api("/skills", {signal: AbortSignal.timeout(3000)});
         if (!response.ok) return false;
         const skills = await response.json();
-        if (signal?.aborted || request !== skillRequest) return false;
+        if (request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
           const collision = commands.some(([label]) => label.split(" ")[0] === canonicalCommand("/" + name));
           return [(collision ? "/skill:" : "/") + name, description, "skill"];

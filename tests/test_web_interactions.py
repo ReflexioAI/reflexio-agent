@@ -223,6 +223,13 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     expect(page.locator("#devicesPage")).to_be_visible()
     page.locator("#back").click()
     expect(draft).to_have_value("")
+    page.keyboard.press("Control+k")
+    query.fill("/dev")
+    expect(page.locator("#searchResults [aria-selected=true]")).to_have_attribute(
+        "data-id", "command:/dev"
+    )
+    query.press("Enter")
+    expect(draft).to_have_value("/dev ")
     draft.fill("/de")
     draft.press("v")
     expect(menu.get_by_role("option", selected=True)).to_have_text("/dev")
