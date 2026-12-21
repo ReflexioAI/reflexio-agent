@@ -4268,7 +4268,7 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     expect(stop).to_have_css("outline-style", "solid")
     page.emulate_media(forced_colors="active")
     assert stop.evaluate(
-        "b => getComputedStyle(b, '::before').backgroundColor !== getComputedStyle(b).backgroundColor"
+        "b=>getComputedStyle(b,'::before').backgroundColor!==getComputedStyle(b).backgroundColor"
     )
     page.emulate_media(forced_colors="none")
     guide = page.locator(".location-guide")
