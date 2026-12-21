@@ -756,6 +756,13 @@ def _invoke(env, task, context):
         observation_index = len(messages)
         builder.indices.append(observation_index)
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
+        # The card already has the resolved destination. Avoid a second model
+        # call that can repeat the previous device when a chat changes hands.
+        if action["tool"] == "notify" and action.get("final") is True:
+            result = observation["result"]
+            if result.get("type") == "device.alert" and result.get("next"):
+                if not redirect(finishing=True):
+                    return result["next"]
 
 
 def select_rules(catalog, budget=12000):

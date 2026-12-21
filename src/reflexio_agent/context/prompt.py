@@ -70,10 +70,13 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
     if endpoint := capabilities.endpoint:
         tools += (
             "\n\nOne-time device alerts. Choose the operation by user intent:\n"
-            'Wake me up / set an alarm → {"tool":"notify","args":{"op":"alarm",'
+            'Wake me up / set an alarm → {"tool":"notify","final":true,"args":{"op":"alarm",'
             '"message":"Wake up","at":"YYYY-MM-DDTHH:MM"}}\n'
-            'Remind me / notify me → {"tool":"notify","args":{"op":"reminder",'
+            'Remind me / notify me → {"tool":"notify","final":true,"args":{"op":"reminder",'
             '"message":"Water plants","at":"YYYY-MM-DDTHH:MM"}}\n'
+            "Use final:true only for a standalone alert request. This ends the turn with "
+            "the device's review instructions. Omit final for multi-part requests and use "
+            "the returned next step, never a previous turn's device. "
             "An alarm rings. A reminder is a notification. They are not interchangeable. "
             "Default to this turn's device. Only supply target if requested, using listed "
             "labels (comma-separated for multiple devices). Use destination local time. "

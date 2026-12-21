@@ -5,9 +5,10 @@ from uuid import uuid4
 import pytest
 from playwright.sync_api import expect
 
+from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.core.capabilities import Capabilities
-from reflexio_agent.core.engine import Environment
+from reflexio_agent.core.engine import Environment, invoke
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.tools import device_alerts as alerts
@@ -101,19 +102,37 @@ def test_origin_and_wall_clock():
 def test_chat_handoff_uses_each_turns_origin():
     session = Session(str(uuid4()))
 
-    def turn(device, op):
+    def turn(device, op, final=True):
+        decisions = iter(
+            [
+                {
+                    "tool": "notify",
+                    "final": final,
+                    "args": {"op": op, "message": "Private", "at": WHEN},
+                },
+                {"reply": "Additional answer"},
+            ]
+        )
         env = Environment(
             session,
             lambda kind, data: session.add(device.kind, kind, data),
-            SimpleNamespace(check=lambda: None, config={"otlp_endpoint": ""}),
-            None,
-            None,
+            SimpleNamespace(
+                check=lambda: None,
+                config={"otlp_endpoint": ""},
+                ask=lambda messages, purpose: next(decisions),
+                image=None,
+                left=3,
+            ),
+            SimpleNamespace(origins=set()),
+            Catalog({}, {}),
             capabilities=Capabilities(endpoint=device, workspace_interfaces=True),
         )
-        result = env.execute(
-            {"tool": "notify", "args": {"op": op, "message": "Private", "at": WHEN}}
-        )["result"]
-        (row,) = result["alerts"]
+        answer = invoke(env, "Set an alert", "")
+        if final:
+            assert answer == f"Review and confirm the {op} on your {device.kind}."
+        else:
+            assert answer == "Additional answer"
+        (row,) = [r for r in sync(device) if r["target"] == device.key]
         assert row["target"] == device.key and row["kind"] == op
         assert session.events()[-1]["data"]["result"]["alerts"] == [{"id": row["id"]}]
         return row
@@ -123,6 +142,7 @@ def test_chat_handoff_uses_each_turns_origin():
     second = turn(mac, "reminder")
     assert second["time"] - first["time"] == 17 * 3600
     assert [row["id"] for row in sync(phone)] == [first["id"], second["id"]]
+    assert turn(mac, "reminder", final=False)["id"] == second["id"]
     with notifications.store() as state:
         assert not state["jobs"]
 
@@ -369,7 +389,13 @@ def test_phone_and_desktop_confirmations(chat_page):
     expect(dialog).to_contain_text("Last confirmed")
     dialog.get_by_text("Decline").click()
     expect(second).to_contain_text("Scheduled")
-    page.evaluate("p=>window.phoneAlertDecision('removed',p.id,p.revision)", payload)
+    page.context.set_offline(True)
+    assert not page.evaluate(
+        "p=>window.phoneAlertDecision('removed',p.id,p.revision).catch(()=>false)", payload
+    )
+    expect(second).to_contain_text("Scheduled")
+    page.context.set_offline(False)
+    # The same page must retry on reconnect, without a second native interaction.
     expect(second).to_contain_text("Cancelled")
     assert len(sync(phone)) == 2
 

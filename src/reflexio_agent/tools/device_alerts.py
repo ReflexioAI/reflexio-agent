@@ -264,11 +264,18 @@ class Endpoint:
                 rows.remove(old)
             rows.extend(p for p in planned if p not in rows)
         result = dict(type="device.alert", alerts=[visible(item) for item in planned])
-        if any(item["action"] for item in planned):
-            result["next"] = (
-                "This is only a proposal. Ask the user to confirm on the named device. "
-                "Do not say it has been set, scheduled, changed or cancelled."
-            )
+        pending = [item for item in planned if item["action"]]
+        if len(pending) == 1:
+            item = pending[0]
+            where = f"on {item['label']}"
+            if item["target"] == self.key:
+                where = {"Browser": "in this tab", "Linux": "on your Linux desktop"}.get(
+                    self.kind, f"on your {self.kind}"
+                )
+            what = "cancellation" if item["action"] == "cancel" else item["kind"]
+            result["next"] = f"Review and confirm the {what} {where}."
+        elif pending:
+            result["next"] = "Review and confirm each pending alert on its destination device."
         return result
 
     def sync(self, args, shared):
