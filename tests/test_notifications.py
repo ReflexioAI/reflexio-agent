@@ -201,6 +201,10 @@ def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch
     with page.expect_navigation():
         page.get_by_role("button", name="Apply", exact=True).click()
     expect(page.locator("#alertsNav")).to_have_count(0)
+    page.locator("#agentHost").click()
+    page.locator("#showDeviceAlerts").click()
+    expect(page.locator("#deviceAlerts")).to_be_visible()
+    page.locator("#deviceAlerts").get_by_text("Done").click()
     # A real watch receipt should offer the controls even if the reply omits the command.
     run = str(uuid4())
     session.add(run, "user", "Watch org/test")

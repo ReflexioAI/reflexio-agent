@@ -9,6 +9,14 @@ struct PhoneAlert: Identifiable {
     var kind: Kind
     var title: String
     var date: Date
+    var revision: String?
+    var cancelling = false
+
+    // Keep receipt metadata only, never the server credential or notification text.
+    @MainActor static var receipts: [String: [String: String]] {
+        get { UserDefaults.standard.dictionary(forKey: "alertReceipts") as? [String: [String: String]] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "alertReceipts") }
+    }
 
     init(id: UUID = UUID(), kind: Kind = .alarm, title: String = "", date: Date? = nil) {
         self.id = id
@@ -23,6 +31,15 @@ struct PhoneAlert: Identifiable {
               let id = data["id"].map({ UUID(uuidString: $0) }) ?? UUID(),
               let title = data["title"], title.count <= 120, let at = data["at"] else { return nil }
         if at.isEmpty && data["id"] == nil { return PhoneAlert(id: id, kind: kind, title: title) }
+        if let revision = data["revision"] {
+            guard UUID(uuidString: revision) != nil, let action = data["action"],
+                  ["cancel", "set"].contains(action), let seconds = Int(data["time"] ?? ""),
+                  (1...253402300799).contains(seconds) else { return nil }
+            var item = PhoneAlert(id: id, kind: kind, title: title, date: Date(timeIntervalSince1970: Double(seconds)))
+            item.revision = revision
+            item.cancelling = action == "cancel"
+            return item
+        }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = .current
@@ -48,9 +65,12 @@ struct PhoneAlert: Identifiable {
         }
     }
 
-    func schedule() async throws {
+    @MainActor func schedule() async throws {
         guard date > .now else { throw Failure.past }
-        guard try await !Self.pending().contains(where: { $0.id == id }) else { throw Failure.duplicate }
+        if let existing = try await Self.pending().first(where: { $0.id == id }) {
+            guard revision != nil, kind == existing.kind else { throw Failure.duplicate }
+            if existing.date == date && existing.label == label { return }
+        }
         if kind == .alarm {
             guard #available(iOS 26, *) else { throw Failure.unsupported }
             try await scheduleAlarm()
@@ -100,6 +120,7 @@ struct PhoneAlert: Identifiable {
     }
 
     @MainActor static func pending() async throws -> [PhoneAlert] {
+        let before = receipts
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
         var result = requests.compactMap { request -> PhoneAlert? in
             guard let id = UUID(uuidString: request.identifier),
@@ -119,6 +140,21 @@ struct PhoneAlert: Identifiable {
                 }
             }
         }
+        let ids = Set(result.map { $0.id.uuidString })
+        for (id, record) in before where !ids.contains(id) && record["action"] == nil {
+            // A save may have replaced this schedule while inventory was in flight.
+            guard receipts[id] == record else { continue }
+            if let time = Double(record["time"] ?? ""), time <= Date.now.timeIntervalSince1970 {
+                receipts[id] = nil
+            } else {
+                // No alarm list is available after permission is revoked.
+                // An unreadable schedule isn't evidence of cancellation.
+                if record["kind"] == "alarm" {
+                    guard #available(iOS 26, *), AlarmManager.shared.authorizationState == .authorized else { continue }
+                }
+                receipts[id]?["action"] = "removed"
+            }
+        }
         return result.sorted { $0.date < $1.date }
     }
 
@@ -131,12 +167,14 @@ struct PhoneAlert: Identifiable {
         } else {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id.uuidString])
         }
+        Self.receipts[id.uuidString]?["action"] = "removed"
     }
 }
 
 struct PhoneAlerts: View {
     @Environment(\.scenePhase) private var phase
     @State var draft: PhoneAlert
+    var connection: Connection?
     @State private var pending: [PhoneAlert] = []
     @State private var busy = false
     @State private var error: String?
@@ -150,28 +188,23 @@ struct PhoneAlerts: View {
     var body: some View {
         Form {
             Section {
-                Picker("Type", selection: $draft.kind) {
-                    Text("Alarm").tag(PhoneAlert.Kind.alarm)
-                    Text("Reminder").tag(PhoneAlert.Kind.reminder)
-                }.pickerStyle(.segmented)
-                TextField("Label", text: $draft.title)
-                DatePicker("When", selection: $draft.date, displayedComponents: [.date, .hourAndMinute])
+                if draft.revision != nil {
+                    LabeledContent(draft.kind == .alarm ? "Alarm" : "Reminder", value: draft.label)
+                } else {
+                    Picker("Type", selection: $draft.kind) {
+                        Text("Alarm").tag(PhoneAlert.Kind.alarm)
+                        Text("Reminder").tag(PhoneAlert.Kind.reminder)
+                    }.pickerStyle(.segmented)
+                    TextField("Label", text: $draft.title)
+                    DatePicker("When", selection: $draft.date, displayedComponents: [.date, .hourAndMinute])
+                }
                 Text(draft.date.formatted(date: .complete, time: .shortened)).foregroundStyle(.secondary)
-                if draft.date <= .now {
+                if draft.date <= .now && !draft.cancelling {
                     Text("Choose a future time.").foregroundStyle(.red)
                 }
-                Button(draft.kind == .alarm ? "Set alarm" : "Set reminder") {
-                    busy = true
-                    Task {
-                        do {
-                            try await draft.schedule()
-                            saved = "Scheduled on this iPhone for \(draft.date.formatted(date: .abbreviated, time: .shortened))."
-                            draft = PhoneAlert(kind: draft.kind)
-                            await refresh()
-                        } catch { self.error = error.localizedDescription }
-                        busy = false
-                    }
-                }.disabled(!supported || draft.date <= .now || draft.title.count > 120)
+                Button(draft.cancelling ? "Confirm cancellation" : (draft.kind == .alarm ? "Set alarm" : "Set reminder")) {
+                    save()
+                }.disabled(!supported || (!draft.cancelling && draft.date <= .now) || draft.title.count > 120)
             } footer: {
                 if draft.kind == .alarm {
                     if #available(iOS 26, *) {
@@ -187,7 +220,7 @@ struct PhoneAlerts: View {
                 }
             }
             if let saved { Label(saved, systemImage: "checkmark.circle") }
-            if !pending.isEmpty {
+            if !pending.isEmpty && draft.revision == nil {
                 Section("Scheduled on this iPhone") {
                     ForEach(pending) { item in
                         HStack {
@@ -199,6 +232,7 @@ struct PhoneAlerts: View {
                             Button("Cancel", role: .destructive) {
                                 do {
                                     try item.cancel()
+                                    Task { await connection?.flushAlerts() }
                                     pending.removeAll { $0.id == item.id }
                                     saved = nil
                                 } catch { self.error = error.localizedDescription }
@@ -220,8 +254,49 @@ struct PhoneAlerts: View {
         } message: { Text(error ?? "") }
     }
 
+    private func save() {
+        busy = true
+        Task {
+            do {
+                if let revision = draft.revision {
+                    guard let connection else { throw URLError(.notConnectedToInternet) }
+                    let key = draft.id.uuidString
+                    let origin = connection.server.url.absoluteString
+                    let existing = try await PhoneAlert.pending().first { $0.id == draft.id }
+                    if existing != nil && PhoneAlert.receipts[key]?["origin"] != origin {
+                        throw PhoneAlert.Failure.duplicate
+                    }
+                    try await connection.decision("begin", id: key.lowercased(), revision: revision)
+                    do {
+                        if draft.cancelling { try existing?.cancel() }
+                        else { try await draft.schedule() }
+                    } catch {
+                        try? await connection.decision("release", id: key.lowercased(), revision: revision)
+                        throw error
+                    }
+                    PhoneAlert.receipts[key] = ["origin": origin, "revision": revision, "action": "confirm",
+                                                "cancel": draft.cancelling ? "1" : "0", "kind": draft.kind.rawValue,
+                                                "time": String(draft.date.timeIntervalSince1970)]
+                    await connection.flushAlerts()
+                    if connection.phoneAlert?.id == draft.id && connection.phoneAlert?.revision == revision {
+                        connection.phoneAlert = nil
+                    }
+                } else {
+                    try await draft.schedule()
+                    saved = "Scheduled on this iPhone for \(draft.date.formatted(date: .abbreviated, time: .shortened))."
+                    draft = PhoneAlert(kind: draft.kind)
+                    await refresh()
+                }
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+
     private func refresh() async {
-        do { pending = try await PhoneAlert.pending() }
+        do {
+            pending = try await PhoneAlert.pending()
+            await connection?.flushAlerts()
+        }
         catch { self.error = error.localizedDescription }
     }
 }

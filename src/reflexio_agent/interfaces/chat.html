@@ -129,8 +129,10 @@
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
         <strong id="machineName"></strong><small id="machineAddress"></small>
         <small id="machineCommands"></small>
+        <button id="showDeviceAlerts">Alarms &amp; reminders</button>
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
+      <button id="pendingAlerts" hidden></button>
       <div id="shortcuts">
         <button class="account-toggle header-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="header"><span class="avatar"></span></button>
       </div>
@@ -333,6 +335,11 @@
       <button data-theme="system" title="System" aria-label="System"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></svg></button>
     </div></div>
   </div>
+  <dialog id="deviceAlerts" aria-labelledby="deviceAlertsHeading">
+    <header><strong id="deviceAlertsHeading">Alarms &amp; reminders</strong><form method="dialog"><button>Done</button></form></header>
+    <p id="alertFeedback" role="status"></p>
+    <div id="deviceAlertList"></div>
+  </dialog>
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
@@ -343,6 +350,7 @@
     <div class="palette-footer" aria-hidden="true"><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span><kbd>↑↓</kbd> Move</span><span><kbd>Tab</kbd> Filter</span></div>
   </dialog>
   <script src="/assets/locales.js"></script>
+  <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
   <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
@@ -492,6 +500,7 @@
     async function api(path, options = {}, renewed = false) {
       if (launchExchange) await launchExchange;
       const headers = {...options.headers, Authorization: "Bearer " + sessionStorage.access};
+      if (["/device-alerts","/send","/retry"].includes(path)) headers["X-Reflexio-Alerts"] = await deviceAlerts.header();
       if (!local && sessionStorage.reflexioConnection) headers["X-Reflexio-Connection"] = sessionStorage.reflexioConnection;
       if (document.documentElement.hasAttribute("data-phone-alerts") && (path === "/send" || path === "/retry")) {
         const now = new Date();
@@ -591,6 +600,7 @@
         n.textContent = str;
         return n;
       };
+    const deviceAlerts = window.setupDeviceAlerts({post, node, el, desktop:desktopNotifications});
     async function post(path, body, onAccepted) {
       const watch = desktopNotifications && (path === "/send" || path === "/retry");
       const r = await api(path, {
@@ -1108,6 +1118,7 @@
         if (workspace && fileScope !== (state.file_scope || "")) {
           document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
         }
+        void deviceAlerts.sync();
         privateDesktop.presence(state);
         await settingsView?.presence(state);
       } catch (error) {
@@ -2205,6 +2216,10 @@
             working && lastRun?.kind === "started" && lastRun.run === e.run ? "In progress" :
               "No result recorded";
           transcript.append(activitySection(steps, unresolvedStatus, active));
+        }
+        if (e.kind === "tool_result" && e.data?.tool === "notify" && e.data.result?.type === "device.alert") {
+          deviceAlerts.append(transcript, e.data.result.alerts);
+          continue;
         }
         if (e.kind === "tool_result" && e.data?.tool === "notify" && e.data.result?.type === "iphone.alert") {
           const proposal = e.data.result;

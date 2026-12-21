@@ -381,13 +381,15 @@ def decision_id(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def handle(args, task_access, pending_decision=None):
+def handle(args, task_access, pending_decision=None, *, audience="all"):
     action = args["action"]
     now = datetime.now()
-    if action == "poll":
+    if action == "poll" and audience != "active":
         tick(now, task_access)
     with store() as state:
         prefs = state["prefs"]
+        if audience == "active" and prefs["enabled"]:
+            daily(state, now, task_access)
         if action == "save":
             update(prefs, args["changes"])
             if args["changes"].keys() & {"enabled", "checks", "brief", "quiet", "start", "end"}:
@@ -445,7 +447,17 @@ def handle(args, task_access, pending_decision=None):
                     and decision_id(current["token"]) == item.get("decision")
                 )
             ]
-            ready = [item for item in pending if item["interrupt"] or not quiet(prefs, now)]
+            # Explicit schedules and watches stay on the host. Only general updates
+            # can follow attention. Drain under the same lock as the host poll.
+            ready = [
+                item
+                for item in pending
+                if (item["interrupt"] or not quiet(prefs, now))
+                and (
+                    audience == "all"
+                    or (audience == "host") == (item["interrupt"] or item["kind"] == "watch")
+                )
+            ]
             state["pending"] = [item for item in pending if item not in ready]
             if len(ready) > 1:
                 ready = [dict(kind="digest", body=f"{len(ready)} updates", session="")]

@@ -169,6 +169,7 @@
 }
 #hostDetails #machineName, #hostDetails #machineAddress, #hostDetails #machineCommands { grid-column: 1; }
 #hostDetails #machineStatus { grid-area: 1 / 2; text-align: end; }
+#devicesPage #showDeviceAlerts { grid-column: 1 / -1; justify-self: start; }
 #hostDetails #switchAgent { grid-area: 2 / 2 / 4; justify-self: end; }
 @media (max-width: 680px) {
   #devicesPage #hostDetails { display: flex; flex-direction: column; align-items: start; }

@@ -42,6 +42,7 @@ from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
     desktop_apps,
+    device_alerts,
     executable,
     gmail,
     host,
@@ -151,6 +152,8 @@ class Environment:
             journal = {
                 "sources": [{"session": h["session"], "message": h["message"]} for h in value]
             }
+        if tool == "notify" and isinstance(value, dict) and "alerts" in value:
+            journal = device_alerts.journal(value)
         if tool == "tasks" and isinstance(value, dict) and "items" in value:
             journal = {"count": len(value["items"])}
         detail = {"tool": tool, "call": record["id"], "result": journal}
@@ -248,6 +251,28 @@ class Environment:
             raise ValueError("Companion can only control Mac apps through computer and open_app.")
         if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
             raise ValueError("Unavailable in parallel assignments.")
+        endpoint = self.capabilities.endpoint
+        if (
+            tool == "notify"
+            and endpoint
+            and endpoint.routes(args, self.capabilities.notifications, self.session.id)
+        ):
+
+            def check_alert():
+                self.requests.check()
+                endpoint.check()
+
+            check_alert()
+            result = endpoint.run(
+                self.session.id,
+                self.capabilities.workspace_interfaces,
+                args,
+                lambda target: self.review_action(tool, args, target),
+                check_alert,
+            )
+            if args["op"] == "list" and self.capabilities.notifications:
+                result.update(notifications.execute(self.session.id, args))
+            return result
         review_page = (
             tool == "browser"
             and self.judge.mode in ("ask", "automatic", "observe")
@@ -731,6 +756,13 @@ def _invoke(env, task, context):
         observation_index = len(messages)
         builder.indices.append(observation_index)
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
+        # The card already has the resolved destination. Avoid a second model
+        # call that can repeat the previous device when a chat changes hands.
+        if action["tool"] == "notify" and action.get("final") is True:
+            result = observation["result"]
+            if result.get("type") == "device.alert" and result.get("next"):
+                if not redirect(finishing=True):
+                    return result["next"]
 
 
 def select_rules(catalog, budget=12000):

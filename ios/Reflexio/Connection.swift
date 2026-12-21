@@ -78,12 +78,19 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let config = WKWebViewConfiguration()
         config.websiteDataStore = server == .owner ? .default() : .nonPersistent()
         // Seed the chat preference before its first render, without persisting the paired session.
+        // LAN web views have ephemeral storage. Keep only the per-server alert installation
+        // across connections. Pairing, workspace grants and push tokens stay independent.
+        let name = "alertInstallation." + server.url.absoluteString
+        let installation = UserDefaults.standard.string(forKey: name) ??
+            (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
+        UserDefaults.standard.set(installation, forKey: name)
         let showUsage = UserDefaults.standard.bool(forKey: "showUsageBar")
         config.userContentController.addUserScript(WKUserScript(
             source: "if (localStorage.showUsageBar == null) localStorage.showUsageBar = '\(showUsage)';",
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(WKUserScript(
-            source: Self.phoneLayout, injectionTime: .atDocumentEnd,
+            source: "document.documentElement.dataset.alertInstall = '\(installation)';" + Self.phoneLayout,
+            injectionTime: .atDocumentEnd,
             forMainFrameOnly: true, in: .defaultClient))
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
@@ -460,6 +467,31 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         webView.evaluateJavaScript("!!document.querySelector('#chat textarea') && !!document.querySelector('#phoneDisconnect')") { [weak self] found, _ in
             guard let self, !self.loading, self.browser.url == url else { return }
             self.ready = found as? Bool == true
+            if self.ready { Task { await self.flushAlerts() } }
+        }
+    }
+
+    func decision(_ action: String, id: String, revision: String) async throws {
+        guard ready, let url = browser.url, server.permits(url) else { throw URLError(.notConnectedToInternet) }
+        let ok = try await browser.callAsyncJavaScript(
+            "return await window.phoneAlertDecision(action,id,revision)",
+            arguments: ["action": action, "id": id, "revision": revision], in: nil, contentWorld: .page)
+        guard ok as? Bool == true else { throw URLError(.badServerResponse) }
+    }
+
+    func flushAlerts() async {
+        if !PhoneAlert.receipts.isEmpty { _ = try? await PhoneAlert.pending() }
+        for (id, entry) in PhoneAlert.receipts where entry["origin"] == server.url.absoluteString {
+            guard let action = entry["action"], let revision = entry["revision"] else { continue }
+            do {
+                try await decision(action, id: id.lowercased(), revision: revision)
+                guard PhoneAlert.receipts[id] == entry else { continue }
+                if action == "removed" || entry["cancel"] == "1" {
+                    PhoneAlert.receipts[id] = nil
+                } else {
+                    PhoneAlert.receipts[id]?.removeValue(forKey: "action")
+                }
+            } catch { /* Try again on reconnect. The OS schedule survives a missed reply. */ }
         }
     }
 
