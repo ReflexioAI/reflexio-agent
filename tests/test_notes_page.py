@@ -605,3 +605,22 @@ def test_creation_respects_later_navigation(chat_page, tmp_path, monkeypatch):
             expect(q("#newNote")).to_be_enabled()
             expect(q("[data-files=gallery]")).to_have_attribute("aria-pressed", "true")
             expect(q("#noteEditor")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_add_task_joins_active_refresh(chat_page):
+    p = chat_page
+    q = p.locator
+    pending = []
+    p.route("**/tasks", pending.append, times=1)
+    with p.expect_request("**/tasks"):
+        q("#openTasks").click()
+    q("#openSessions").click()
+    q("#openSearch").click()
+    q("[data-scope=actions]").click()
+    p.get_by_role("option").filter(has_text="Add task").first.click()
+    expect(q("#tasks")).to_be_visible()
+    pending[0].continue_()
+    expect(q("#taskName")).to_be_focused()
+    expect(q("#taskName")).to_have_value("")

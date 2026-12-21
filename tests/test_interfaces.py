@@ -763,3 +763,38 @@ complete.onclick=async () => {
     frame.locator("#list").click()
     accept.click()
     expect(frame.locator("output")).to_have_text("Unavailable")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_linked_task_rechecks_count_and_preserves_other_edits(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    q = page.locator
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Book trains")
+    first = tasks.execute({"op": "create", "title": "Outbound"}, session=session.id)
+    session.add(run, "tool_result", {"tool": "tasks", "result": first})
+    session.add(run, "assistant", "Added")
+    tasks.execute({"op": "create", "title": "Other"})
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    expect(q("#sessionTasks")).to_contain_text("(1)")
+    q("#openTasks").click()
+    q(".task-body").filter(has_text="Other").click()
+    q("#taskName").fill("Keep this edit")
+    q("#openSessions").click()
+    q("#sessionTasks").click()
+    expect(page.get_by_text("Finish your draft first.", exact=False)).to_be_visible()
+    page.keyboard.press("Escape")
+    q("#openTasks").click()
+    expect(q("#taskName")).to_have_value("Keep this edit")
+    q("#taskCancel").click()
+    q("#openSessions").click()
+    expect(q("#sessionTasks")).to_contain_text("(1)")
+    tasks.execute({"op": "create", "title": "Return"}, session=session.id)
+    q("#sessionTasks").click()
+    expect(q("#taskLinks button")).to_have_count(2)
+    q("#taskLinks button").filter(has_text="Return").click()
+    expect(q("#taskName")).to_have_value("Return")

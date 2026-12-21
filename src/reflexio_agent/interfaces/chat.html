@@ -2948,7 +2948,9 @@
         ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
-        ...[...commands, ...skillCommands].map(([command, description, type]) => ({
+        ...[...commands, ...skillCommands]
+          .filter(([name,, type]) => name !== "/remote" || type === "skill" || !session.capturing)
+          .map(([command, description, type]) => ({
           section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();

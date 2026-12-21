@@ -1203,7 +1203,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     setInterval(refreshSchedule, 5000);
 
     const taskOptions = el("#taskOptions");
-    let tasksLoading = false;
+    let tasksLoading;
     const taskAdd = el("#taskAdd");
     el("[data-scope=tasks]").hidden = !features.personal_access;
     openTasks.hidden = !features.task_host;
@@ -1223,18 +1223,22 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       openTasks.setAttribute("aria-current", "page");
       el("#tasksTitle").focus();
       if (taskEditor.open) el("#taskName").focus();
-      else {
-        const currentVisit = visit;
-        return await loadTasks() && visit === currentVisit && !tasks.hidden;
-      }
+      else return readyForTask(loadTasks());
+    }
+    async function readyForTask(load) {
+      const currentVisit = visit;
+      return await load && visit === currentVisit && !tasks.hidden;
+    }
+    function blockedByEdit(id) {
+      if (!taskEditor.open || (id && editingTask?.id === id)) return false;
+      void showMessagePopup(localize("Tasks") + " · " + localize("Finish your draft first."));
+      return true;
     }
     async function newTask() {
-      if (!session.workspace || openTasks.hidden || session.capturing) return;
-      if (taskEditor.open) {
-        void showMessagePopup(localize("Tasks") + " · " + localize("Finish your draft first."));
-        return;
-      }
-      if (tasks.hidden && !await openTaskPage()) return;
+      if (!session.workspace || openTasks.hidden || session.capturing || blockedByEdit()) return;
+      if (tasks.hidden) {
+        if (!await openTaskPage()) return;
+      } else if (tasksLoading && !await readyForTask(tasksLoading)) return;
       if (session.workspace && !session.capturing && !taskAdd.disabled && !el("#taskViews").hidden) editTask(null);
     }
     document.addEventListener("keydown", event => {
@@ -1509,11 +1513,14 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       await loadTasks(editingTask ? "edit" : "create",
         {item_id: editingTask?.id, title: title === editingTask?.title ? undefined : title, fields});
     };
+    function linkedTasks(items) {
+      return items.filter(item => item.session === session.id && !item.done && !item.archived);
+    }
     function renderTaskLinks(items) {
-      const linked = items.filter(item => item.session === session.id && !item.done && !item.archived);
+      const linked = linkedTasks(items);
       if (linked.length < 2) taskLinks.hidePopover();
       sessionTasks.popoverTargetElement = linked.length > 1 ? taskLinks : null;
-      sessionTasks.onclick = linked.length === 1 ? () => openLinkedTask(linked[0].id) : null;
+      sessionTasks.onclick = linked.length === 1 ? () => openLinkedTask(linked[0].id, true) : null;
       sessionTasks.title = linked.length === 1 ? linked[0].title : "";
       sessionTasks.hidden = !linked.length;
       sessionTasks.textContent = "☑ " + localize("Tasks") + " (" + linked.length + ")";
@@ -1525,12 +1532,19 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         taskLinks.append(button);
       }
     }
-    async function openLinkedTask(id) {
+    async function openLinkedTask(id, direct = false) {
       taskLinks.hidePopover();
       const source = session.id;
-      if (!session.workspace || session.capturing || !await openTaskPage()) return;
+      if (!session.workspace || session.capturing || blockedByEdit(id) || !await openTaskPage()) return;
       if (!session.workspace || session.capturing || session.id !== source) return;
-      const current = taskItems.find(task => task.id === id && task.session === source && !task.done && !task.archived);
+      const linked = linkedTasks(taskItems);
+      if (direct && linked.length > 1) {
+        showChat();
+        taskLinks.showPopover();
+        taskLinks.firstElementChild.focus();
+        return;
+      }
+      const current = linked.find(task => task.id === id);
       if (current) editTask(current);
     }
     async function refreshTaskLinks(active, view, revision) {
@@ -2368,11 +2382,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
       if (!items.length) body.append(node("p", localize("No tasks")));
     }
-    async function loadTasks(action = "read", fields = {}) {
-      if (tasksLoading) return;
+    function loadTasks(action = "read", fields = {}) {
+      // Reads can share the pending refresh. Never coalesce or replay a write.
+      if (tasksLoading) return action === "read" ? tasksLoading : undefined;
+      tasksLoading = refreshTasks(action, fields);
+      return tasksLoading;
+    }
+    async function refreshTasks(action, fields) {
       const status = el("#taskStatus"), body = el("#taskGroups");
       taskOptions.hidePopover();
-      tasksLoading = true;
       const priorStatus = status.textContent;
       taskSidebar.inert = layouts.inert = taskEditor.inert = taskAdd.inert = true;
       taskBack.disabled = taskKind.disabled = true;
@@ -2456,7 +2474,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         taskBack.disabled = taskKind.disabled = false;
         taskEditor.inert = taskAdd.inert = body.inert = false;
         if (action === "create" && !taskEditor.open && !tasks.hidden) taskAdd.focus();
-        tasksLoading = false;
+        tasksLoading = undefined;
       }
     }
 
@@ -2541,7 +2559,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           id: "task:" + item.id, section: "tasks", title: item.title, detail: item.content || item.due || "",
           keywords: [item.location, item.due, ...(item.tags || [])],
           run: async () => {
-            if (tasks.hidden || records !== taskItems) await openTaskPage();
+            if (session.capturing || blockedByEdit(item.id)) return;
+            if ((tasks.hidden || records !== taskItems) && !await openTaskPage()) return;
             const current = taskItems.find(task => task.id === item.id);
             if (current && !tasks.hidden && (!session.workspace || current.state !== "Running")) editTask(current);
             else if (current?.run) select(current.run);
