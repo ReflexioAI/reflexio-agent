@@ -3444,8 +3444,7 @@
       skillLookup = loadSkillCommands();
       const loaded = await skillLookup;
       if (session !== menuSession) return;
-      skillLookup = null;
-      if (loaded) renderCommands();
+      if (loaded) { skillLookup = null; renderCommands(); }
     }
     let skillRequest = 0;
     async function loadSkillCommands() {
@@ -3505,8 +3504,13 @@
             // An exact skill can still displace an implicit prefix. Never
             // act on a late result after editing, navigating or dismissing.
             const menu = menuSession;
-            await skillLookup;
+            const loaded = await skillLookup;
             if (menu !== menuSession || explicitCommand || edit !== commandEdit || draft.value !== text || commandMenu.hidden) return;
+            if (!loaded) {
+              commandDescription.textContent = localize("Could not load skills. Select a command or try again.");
+              positionDescription();
+              return;
+            }
             if (skillCommands.some(([name]) => name === text)) {
               closeCommands();
               draft.form.requestSubmit();

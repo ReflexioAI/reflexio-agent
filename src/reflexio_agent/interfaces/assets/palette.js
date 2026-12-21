@@ -334,8 +334,13 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       if (!moved && commandLookup && ["all", "commands"].includes(scope) &&
           query.startsWith("/") && options[0]?.rank !== -1) {
         const current = request;
-        await commandLookup;
+        const loaded = await commandLookup;
         if (!dialog.open || moved || current !== request || input.value.trim() !== query) return;
+        if (!loaded) {
+          error = "Could not load skills. Select a command or try again.";
+          render();
+          return;
+        }
         // A newly arrived exact skill can supersede a prefix, never redirect
         // the keystroke to an unrelated chat that arrived in the meantime.
         if (options[0]?.rank === -1) target = options[0].row.dataset.id;
@@ -364,8 +369,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
         const lookup = commandLookup = refreshCommands();
         lookup.then(loaded => {
           if (lookup !== commandLookup) return;
-          commandLookup = null;
-          if (loaded && dialog.open) render();
+          if (loaded) { commandLookup = null; if (dialog.open) render(); }
         });
       }
     },

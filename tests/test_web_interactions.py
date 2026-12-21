@@ -277,6 +277,24 @@ def test_search_waits_for_exact_skill_ahead_of_chat(chat_page: Page):
     expect(chat_page.locator("#chat textarea")).to_have_value("/dev ")
 
 
+def test_unavailable_skills_preserve_prefix_until_explicit_choice(chat_page: Page):
+    chat_page.route("**/skills", lambda route: route.abort())
+    chat_page.locator("#openSearch").click()
+    query = chat_page.locator("#searchQuery")
+    query.fill("/dev")
+    query.press("Enter")
+    expect(chat_page.locator("#searchStatus")).to_contain_text("Could not load skills")
+    expect(query).to_have_value("/dev")
+    query.press("Escape")
+    draft = chat_page.locator("#chat textarea")
+    draft.fill("/dev")
+    draft.press("Enter")
+    expect(chat_page.locator("#commandDescription")).to_contain_text("Could not load skills")
+    expect(draft).to_have_value("/dev")
+    draft.press("Tab")
+    expect(chat_page.locator("#devicesPage")).to_be_visible()
+
+
 def test_browser_agent_details_and_switch(chat_page: Page):
     page = chat_page
     page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
