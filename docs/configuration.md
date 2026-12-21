@@ -173,8 +173,10 @@ compromised, reset the owner credential. Keep the host keys private.
 On a passkey host, open **Devices** from the sidebar and choose **Create
 passkey**. On a provisioned Mac, approve the system sheet. If setup is
 interrupted, retry or choose **Use browser**. Other desktop builds use the
-browser. Sign in on another device using the address shown after setup.
-To disconnect a device, open **Manage connection** on its row.
+browser. Copy the address under **Passkey ready** to sign in on another device.
+Expand the computer name to see its local address and host command status.
+To disconnect a device, choose **…** (Manage connection) on its row, then
+**Disconnect**.
 
 For local recovery stop the service. From a host terminal with administrative
 access run `reflexio-agent reset-remote-access` against the intended profile.

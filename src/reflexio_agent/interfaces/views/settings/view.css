@@ -177,18 +177,51 @@
 #alertPreferences .settings-disclosure { margin-top: 0; padding-block: 10px; border-top: 1px solid var(--divider); }
 #noteMode { max-width: 100%; }
 
-#devicesPage #hostDetails {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: center;
-  overflow-wrap: anywhere;
+#devicesPage .settings-content { container-type: inline-size; }
+#devicesPage .settings-card { overflow-wrap: anywhere; }
+#devicesPage .settings-row { gap: 12px; }
+.device-info, .owner-device > div { flex: 1; min-width: 0; }
+#agentDetails summary, .owner-device summary { display: flex; align-items: center; list-style: none; cursor: pointer; }
+#agentDetails summary::-webkit-details-marker, .owner-device summary::-webkit-details-marker { display: none; }
+#agentDetails summary { gap: 6px; width: fit-content; }
+#agentDetails summary::after { content: ""; flex: none; width: 12px; height: 12px; background: var(--select-chevron) center/contain no-repeat; }
+#agentDetails[open] summary::after { transform: rotate(180deg); }
+#agentDetails small:not(:empty) { display: block; margin-block: 4px; user-select: text; }
+.device-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; }
+#machineStatus { display: inline-flex; align-items: center; gap: 6px; }
+#machineStatus::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+#machineStatus[data-state="connected"]::before { background: light-dark(hsl(140 50% 32%), hsl(140 45% 65%)); }
+#machineStatus[data-state="unavailable"] { color: var(--danger); }
+#showDeviceAlerts { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; border: none; padding: 4px 0; color: var(--subtle); background: none; }
+#showDeviceAlerts:hover { text-decoration: underline; color: var(--ink); }
+#passkeyLink p { user-select: text; }
+#passkeyLink button, .owner-device summary {
+  flex: none; display: grid; place-items: center; height: 36px; width: 36px;
+  border: 0; padding: 0; border-radius: 8px; color: var(--subtle); background: transparent;
 }
-#hostDetails #machineName, #hostDetails #machineAddress, #hostDetails #machineCommands { grid-column: 1; }
-#hostDetails #machineStatus { grid-area: 1 / 2; text-align: end; }
-#devicesPage #showDeviceAlerts { grid-column: 1 / -1; justify-self: start; }
-#hostDetails #switchAgent { grid-area: 2 / 2 / 4; justify-self: end; }
-@media (max-width: 680px) {
-  #devicesPage #hostDetails { display: flex; flex-direction: column; align-items: start; }
-  #hostDetails #switchAgent { margin-top: 6px; }
+#passkeyLink button:hover, .owner-device summary:hover, .owner-device details[open] summary { background: var(--accent); color: var(--ink); }
+#devicesPage .settings-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+#devicesPage .settings-row > svg { color: var(--subtle); }
+#devicesPage #showDeviceAlerts svg { width: 15px; height: 15px; }
+#devicesPage .owner-device summary svg { stroke-width: 3.5; }
+.owner-device code { display: inline-block; margin-inline-start: 8px; user-select: text; }
+.owner-device .settings-disclosure { margin: 0; }
+.owner-device .desktop-grant { min-height: 44px; cursor: pointer; }
+#devicesPage .owner-device { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; row-gap: 6px; }
+.owner-device summary { grid-column: 4; }
+.owner-device details { display: contents; }
+.owner-device details::details-content { grid-column: 1 / -1; justify-self: end; }
+.owner-device details button { color: var(--danger); grid-column: 1 / -1; justify-self: end; }
+@container (max-width: 440px) {
+  #agentRow { flex-wrap: wrap; }
+  #agentRow .device-info { flex-basis: calc(100% - 36px); }
+  #agentRow #switchAgent { margin-inline-start: 32px; }
+  #ownerDevices .settings-row:not(.owner-device) { flex-wrap: wrap; }
+  #devicesPage .owner-device { gap: 6px; }
+  .owner-device code { display: table; margin: 3px 0 0; }
+
+}
+@media (pointer: coarse) {
+  #agentDetails summary, #showDeviceAlerts, #devicesPage button { min-height: 44px; }
+  #passkeyLink button, .owner-device summary { height: 44px; width: 44px; }
 }

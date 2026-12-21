@@ -2,8 +2,25 @@
     <section class="settings-content">
       <header class="page-intro">
         <h1>Devices</h1>
-        <p id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
       </header>
+      <section class="settings-card settings-group" id="deviceOverview">
+        <div class="settings-row" id="agentRow">
+          <div class="device-info">
+            <details id="agentDetails">
+              <summary title="Agent details"></summary>
+            </details>
+            <div class="device-meta"></div>
+          </div>
+        </div>
+        <div class="settings-row" id="passkeyLink" hidden>
+          <div class="device-info">
+            <h2>Passkey ready</h2>
+            <p class="settings-hint"></p>
+          </div>
+          <span id="passkeyCopyStatus" class="settings-status" role="status"></span>
+        </div>
+      </section>
+      <p id="deviceListHint" class="settings-hint" hidden>Match the code in Settings → Devices on the other device before granting access.</p>
       <p id="deviceRefreshError" class="settings-status" role="status" hidden></p>
       <section id="ownerDevices" class="settings-card settings-group" hidden></section>
       <p class="settings-hint" id="externalService" hidden>Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.</p>

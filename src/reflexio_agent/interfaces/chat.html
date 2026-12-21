@@ -498,6 +498,7 @@
       const status = document.getElementById("machineStatus");
       const commands = document.getElementById("machineCommands");
       commands.textContent = "";
+      status.dataset.state = "checking";
       status.textContent = localize("Checking connection…");
       try {
         const response = await api("/host");
@@ -507,8 +508,13 @@
         document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
         if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
           ? localize("Host commands enabled") : localize("Host commands off · Restart the service without --no-host-commands to enable.");
+        status.dataset.state = "connected";
         status.textContent = localize("Connected");
-      } catch { if (request === hostRequest) status.textContent = localize("Unavailable"); }
+      } catch {
+        if (request !== hostRequest) return;
+        status.dataset.state = "unavailable";
+        status.textContent = localize("Unavailable");
+      }
     }
     document.getElementById("switchAgent").onclick = () => {
       if (hostDetails.matches(":popover-open")) hostDetails.hidePopover();

@@ -150,7 +150,12 @@ See the [interaction audit](interaction-audit.md) for examples.
   device that owns the permission and how to revoke it. Keep listening,
   screen sharing and delegated work visible and interruptible.
 - Use a laptop-and-phone icon for Devices so the shortcut stays recognizable
-  across connection methods. Opening Devices never starts sharing.
+  across connection methods. Opening Devices never starts sharing. Keep the
+  current host and connection status visible. Put technical details under
+  the host name. Show the matching code beside each device and keep its
+  switch in a consistent position. Distinguish an access grant, a last-seen
+  timestamp and a live connection. A time update must preserve focus and
+  open disclosures.
 - Start passkey creation with one action. Keep the action busy through system
   approval. If setup stops, leave retry available and offer the browser as
   an explicit alternative. After setup, show the sign-in address and place

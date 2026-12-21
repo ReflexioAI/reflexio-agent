@@ -22,13 +22,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   const resume = handoff.querySelector("button"), hint = handoff.querySelector("span");
   let recoveryTicket = "", ticket = "";
   let live, generation = 0, point, monitor, waiting, approved = false;
-  const scope = "Match the code in Remote desktop on your phone. Enabling a device lets it view and control this Mac, including other apps. Each connection requires your passkey.";
+  const scope = "Match the code on your phone before allowing it to view and control this Mac and its apps. Each connection requires your passkey.";
   function grantSwitch(state, device, status, refresh) {
     const toggle = node("input");
     toggle.type = "checkbox";
     toggle.className = "settings-switch";
     toggle.setAttribute("role", "switch");
     toggle.setAttribute("aria-label", localize("Remote desktop") + " · " + device.label);
+    if (refresh) toggle.setAttribute("aria-describedby", "desktopScope");
     toggle.checked = !!device.desktop;
     toggle.disabled = !toggle.checked && state.desktop !== "ready";
     toggle.onchange = async () => {
@@ -42,7 +43,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       } catch { status.textContent = localize("Could not update devices. Try again."); }
       finally { toggle.disabled = !toggle.checked && state.desktop !== "ready"; }
     };
-    const label = node("label", refresh ? localize("Remote desktop") : device.name + " · " + device.label);
+    const label = node("label", refresh ? "" : device.name + " · " + device.label);
     label.className = "desktop-grant";
     label.append(toggle);
     return label;
