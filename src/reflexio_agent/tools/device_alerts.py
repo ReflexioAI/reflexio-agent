@@ -31,6 +31,18 @@ def instant(at, zone):
 
 
 def change(item, args):
+    # A timeout lets the destination retry. It cannot tell us whether the OS
+    # accepted the previous request. Never withdraw or move that request locally.
+    if item.get("busy", 0) > time.time():
+        raise ValueError("The device is confirming this alert. Try again shortly.")
+    if item.get("busy") or item.get("unresolved"):
+        if args["op"] != "cancel":
+            raise ValueError("Check the destination device before changing this alert.")
+        if item["action"] == "cancel":
+            return dict(item)
+        return dict(
+            item, busy=0, unresolved=item["revision"], action="cancel", revision=str(uuid4())
+        )
     if args["op"] == "cancel":
         if not item.get("confirmed"):
             return dict(
@@ -55,7 +67,9 @@ def change(item, args):
 def remove_installation(row, revision, key):
     # A device can install and remove an alert offline after begin, before the
     # confirmation reaches us. Its final receipt supersedes both operations.
-    installing = row["action"] == "set" and row.get("busy") and row["revision"] == revision
+    installing = (
+        row["action"] == "set" and row.get("busy") and row["revision"] == revision
+    ) or row.get("unresolved") == revision
     if (
         row["target"] != key
         or not revision
@@ -68,6 +82,7 @@ def remove_installation(row, revision, key):
         row["status"] = "Pending"
     else:
         row.pop("busy", None)
+        row.pop("unresolved", None)
         row.update(installed=revision, action="", status="Cancelled")
 
 
@@ -81,6 +96,8 @@ def journal(value):
 
 def visible(item):
     result = {k: v for k, v in item.items() if k not in ("origin", "shared", "busy")}
+    if item.get("unresolved") or (item.get("busy") and item["busy"] <= time.time()):
+        result["awaitingSync"] = True
     previous = result.get("confirmed")
     if previous and previous["time"] <= time.time():
         result["status"] = "Scheduled time passed"
@@ -156,8 +173,6 @@ class Endpoint:
             )
             if not row or row.get("status") in ("Cancelled", "Declined"):
                 raise ValueError("No matching active device alert.")
-            if row.get("busy", 0) > time.time():
-                raise ValueError("The device is confirming this alert. Try again shortly.")
             if args.get("target") and args["target"] != row["label"]:
                 raise ValueError("Cancel the original alert before moving it.")
             return [change(row, args)]
@@ -286,6 +301,16 @@ class Endpoint:
                 revision = args.get("revision")
                 if action == "removed":
                     remove_installation(row, revision, self.key)
+                elif (
+                    action == "confirm"
+                    and revision
+                    and row.get("unresolved") == revision
+                    and row["target"] == self.key
+                ):
+                    # A late scheduling receipt leaves the cancellation pending.
+                    row.pop("unresolved")
+                    row["confirmed"] = {k: row[k] for k in ("title", "at", "time")}
+                    row.update(installed=revision, status="Scheduled")
                 elif row["revision"] != revision:
                     raise ValueError("Alert changed. Review the current schedule.")
                 elif (
@@ -298,9 +323,7 @@ class Endpoint:
                 elif row.get("closed"):
                     raise ValueError("This alert is closed.")
                 elif action in ("edit", "cancel"):
-                    if row.get("busy", 0) > now:
-                        raise ValueError("The device is confirming this alert. Try again shortly.")
-                    target = args.get("target")
+                    target = args.get("target") if action == "edit" else None
                     if target and target != row["target"]:
                         dest = self.destinations(state, shared).get(target)
                         if (
@@ -329,6 +352,8 @@ class Endpoint:
                     ):
                         raise ValueError("Reminders are off in Notifications.")
                     row["sound"] = prefs["sound"]
+                    if row.get("busy"):
+                        row["retrying"] = True
                     row["busy"] = now + 90
                 elif action == "confirm" and row["action"] and row.get("busy"):
                     if row["action"] == "set":
@@ -338,9 +363,20 @@ class Endpoint:
                         row.pop("confirmed", None)
                         row.update(action="", status="Cancelled")
                     row.pop("busy", None)
+                    row.pop("unresolved", None)
+                    row.pop("retrying", None)
                 elif action == "release":
-                    row.pop("busy", None)
-                elif action == "decline" and row["action"] and row.get("busy", 0) <= now:
+                    # Releasing a retry says nothing about the original installation.
+                    if row.pop("retrying", False):
+                        row["busy"] = 1
+                    else:
+                        row.pop("busy", None)
+                elif (
+                    action == "decline"
+                    and row["action"]
+                    and not row.get("busy")
+                    and not row.get("unresolved")
+                ):
                     previous = row.get("confirmed")
                     row.update(
                         previous or {},

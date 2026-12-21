@@ -242,14 +242,15 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
         button.dataset.phoneAlert = JSON.stringify({id,kind:item.kind,title:item.title,at:item.at,
           revision:item.revision,action:item.action,time:String(item.time)});
       } else control(card,title,() => confirm(item),true);
-      if (detail && (item.confirmed || !item.ownRequest)) control(card,"Decline",() => request("decline",item));
+      if (detail && !item.awaitingSync && (item.confirmed || !item.ownRequest)) control(card,"Decline",() => request("decline",item));
     }
     if (["Cancelled","Declined","Scheduled time passed"].includes(item.status)) return;
     if (!detail) control(card,"Manage",() => show(id));
     else {
-      control(card,"Edit",() => edit(item));
-      if (!cancel && (item.confirmed || !ours || item.ownRequest || item.status==="Request expired"))
-        control(card,item.confirmed ? "Request cancellation" : "Withdraw",() => request("cancel",item));
+      if (!item.awaitingSync) control(card,"Edit",() => edit(item));
+      const installed = item.confirmed || item.awaitingSync;
+      if (!cancel && (installed || !ours || item.ownRequest || item.status==="Request expired"))
+        control(card,installed ? "Request cancellation" : "Withdraw",() => request("cancel",item));
     }
   }
 

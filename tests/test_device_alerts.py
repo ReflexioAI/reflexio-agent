@@ -443,3 +443,30 @@ def test_device_panel_clears_on_revocation(chat_page):
     page.evaluate("document.dispatchEvent(new Event('interface-language-change'))")
     expect(dialog).to_be_hidden()
     expect(page.locator("#pendingAlerts")).to_be_hidden()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("via_chat", [True, False])
+def test_lost_confirmation_requires_destination_cancellation(monkeypatch, via_chat):
+    phone = parse(PHONE)
+    mac = parse(MAC)
+    (first,) = run(phone)
+    sync(phone, "begin", first)
+    now = alerts.time.time() + 91
+    monkeypatch.setattr(alerts.time, "time", lambda: now)
+    assert sync(mac)[0]["awaitingSync"]
+    with pytest.raises(ValueError):
+        sync(mac, "edit", first, message="Cannot retarget an uncertain installation")
+    with pytest.raises(ValueError):
+        sync(phone, "decline", first)
+    if via_chat:
+        (cancel,) = run(mac, "cancel", id=first["id"])
+    else:
+        sync(phone, "begin", first)
+        sync(phone, "release", first)
+        (cancel,) = sync(mac, "cancel", first)
+    assert cancel["status"] == "Cancellation pending"
+    assert cancel["revision"] != first["revision"]
+    assert sync(phone, "confirm", first)[0]["status"] == "Cancellation pending"
+    sync(phone, "begin", cancel)
+    assert sync(phone, "confirm", cancel)[0]["status"] == "Cancelled"
