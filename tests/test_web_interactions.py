@@ -238,6 +238,12 @@ def test_exact_skill_before_discovery_finishes(chat_page: Page):
     chat_page.route("**/skills", lambda route: pending.append(route))
     draft = chat_page.locator("#chat textarea")
     with chat_page.expect_request("**/skills"):
+        draft.fill("/s")
+    draft.press("ArrowDown")
+    draft.press("Enter")
+    pending.pop().fulfill(json=[{"name": "s", "description": "Short skill"}])
+    expect(draft).to_have_value("/summarize")
+    with chat_page.expect_request("**/skills"):
         draft.fill("/dev")
     draft.press("Enter")
     expect(chat_page.locator("#devicesPage")).to_be_hidden()

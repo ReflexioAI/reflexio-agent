@@ -3354,7 +3354,9 @@
       skill: "M5 3h12v13H8a3 3 0 0 0 0 5h10a3 3 0 0 0 3-3v-2h-4M5 3v15M8 7h6m-6 4h4",
     };
     let skillCommands = [], menuSession = 0, searching = false, skillLookup, commandEdit = 0;
+    let explicitCommand;
     function closeCommands() {
+      explicitCommand = null;
       searching = false;
       skillLookup = null;
       menuSession++;
@@ -3416,7 +3418,10 @@
         option.dataset.description = type === "skill" ? description : localize(description);
         option.setAttribute("role", "option");
         option.append(lineIcon(commandIcons[type || name.split(" ")[0]]), node("span", name));
-        option.onpointerenter = () => highlightCommand(option, false);
+        option.onpointermove = () => {
+          explicitCommand = name;
+          if (option.getAttribute("aria-selected") !== "true") highlightCommand(option, false);
+        };
         option.onmousedown = event => event.preventDefault();
         option.onclick = () => chooseCommand(option);
         return option;
@@ -3424,11 +3429,13 @@
       // A complete skill name (e.g. /dev) wins over a longer built-in
       // prefix (/devices), including when skills arrive after typing.
       const options = [...commandMenu.children];
-      highlightCommand(options.find(row => row.dataset.command === canonicalCommand(query)) ||
+      highlightCommand(options.find(row => row.dataset.command === explicitCommand) ||
+        options.find(row => row.dataset.command === canonicalCommand(query)) ||
         options.find(row => row.dataset.command === selected) || options[0]);
     }
     async function filterCommands() {
       commandEdit++;
+      explicitCommand = null;
       if (!/^\/[^\s/]*$/.test(draft.value)) { closeCommands(); return; }
       renderCommands();
       if (searching) return;
@@ -3485,19 +3492,21 @@
         const active = options.findIndex(row => row.getAttribute("aria-selected") === "true");
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
-          highlightCommand(options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]);
+          const next = options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length];
+          explicitCommand = next.dataset.command;
+          highlightCommand(next);
           return;
         }
         if (e.key === "Tab" || (e.key === "Enter" && draft.value !== options[active].dataset.command)) {
           e.preventDefault();
           const choice = options[active];
           const text = draft.value;
-          if (e.key === "Enter" && skillLookup && choice.dataset.command.startsWith(text)) {
+          if (e.key === "Enter" && skillLookup && !explicitCommand && canonicalCommand(text) !== choice.dataset.command) {
             // An exact skill can still displace an implicit prefix. Never
             // act on a late result after editing, navigating or dismissing.
             const menu = menuSession;
             await skillLookup;
-            if (menu !== menuSession || edit !== commandEdit || draft.value !== text || commandMenu.hidden) return;
+            if (menu !== menuSession || explicitCommand || edit !== commandEdit || draft.value !== text || commandMenu.hidden) return;
             if (skillCommands.some(([name]) => name === text)) {
               closeCommands();
               draft.form.requestSubmit();
