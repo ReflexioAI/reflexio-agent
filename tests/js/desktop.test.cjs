@@ -836,7 +836,13 @@ test("native alerts belong to a verified main frame and fire once, including aft
   assert.equal(await bridge.review(item),true);
   assert.equal(await bridge.schedule(item),true);
   assert.equal(await schedule(event,item),true);
+  assert.equal(await schedule(event,{...item,title:"Different alert"}),false);
+  assert.equal(await schedule(event,{...item,sound:false}),false);
   assert.equal(dialog.showMessageBox.mock.callCount(),1);
+  ipcRenderer.invoke.mock.mockImplementationOnce(async () => {
+    throw Error("Error invoking remote method 'reflexio:review-alert': Error: Review expired. Try again.");
+  });
+  await assert.rejects(bridge.review(item), {message:"Review expired. Try again."});
   assert.equal(await schedule(event,{...item,action:"cancel",revision:randomUUID()}),true);
   const time = Math.ceil(Date.now()/1000)+1;
   for (const kind of ["alarm","reminder"]) {

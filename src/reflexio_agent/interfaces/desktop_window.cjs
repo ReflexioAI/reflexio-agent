@@ -595,7 +595,8 @@ app.whenReady().then(async () => {
       const old = pending[key], cancel = item.action === "cancel";
       approved = undefined;
       if (!cancel && old?.revision === item.revision) {
-        approved = {frame, href:page.href, key, item, start:Date.now()};
+        if (old.time !== item.time || old.title !== item.title || old.kind !== item.kind) return false;
+        approved = {frame, href:page.href, key, item, start:Date.now(), existing:old};
         return true;
       }
       if (!cancel && !old && Object.keys(pending).length >= 64) throw Error("Too many pending alerts.");
@@ -613,7 +614,7 @@ app.whenReady().then(async () => {
         });
         if (response !== 0 || frame !== win.webContents.mainFrame || frame.url !== page.href) return false;
         if (Date.now()-start > 60000 || (!cancel && item.time*1000<=Date.now())) throw Error("Review expired. Try again.");
-        approved = {frame, href:page.href, key, item, start};
+        approved = {frame, href:page.href, key, item, start:Date.now()};
         return true;
       } finally { deciding = false; }
     });
@@ -626,6 +627,8 @@ app.whenReady().then(async () => {
           event.senderFrame !== review.frame || event.senderFrame.url !== review.href ||
           !item || !matches(item,review.item) || Date.now()-review.start > 60000 ||
           (item.action !== "cancel" && item.time*1000<=Date.now())) return false;
+      // Retrying an acknowledged revision may only verify the original schedule.
+      if (review.existing) return pending[review.key] === review.existing && item.sound === review.existing.sound;
       const next = {...pending};
       if (item.action === "cancel") delete next[review.key];
       else next[review.key] = {revision:item.revision, time:item.time, title:item.title, kind:item.kind, sound:item.sound};

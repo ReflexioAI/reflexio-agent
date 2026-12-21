@@ -77,6 +77,9 @@ def remove_installation(row, revision, key):
     ):
         raise ValueError("Alert changed. Review the current schedule.")
     row.pop("confirmed", None)
+    if row.get("unresolved") and not installing:
+        # Removing the old schedule says nothing about the in-flight replacement.
+        return
     if row["action"] == "set" and not installing:
         # The original was removed while a separate proposal awaited review.
         row["status"] = "Pending"

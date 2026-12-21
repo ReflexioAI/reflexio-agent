@@ -120,6 +120,7 @@ struct PhoneAlert: Identifiable {
     }
 
     @MainActor static func pending() async throws -> [PhoneAlert] {
+        let before = receipts
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
         var result = requests.compactMap { request -> PhoneAlert? in
             guard let id = UUID(uuidString: request.identifier),
@@ -140,7 +141,9 @@ struct PhoneAlert: Identifiable {
             }
         }
         let ids = Set(result.map { $0.id.uuidString })
-        for (id, record) in receipts where !ids.contains(id) && record["action"] == nil {
+        for (id, record) in before where !ids.contains(id) && record["action"] == nil {
+            // A save may have replaced this schedule while inventory was in flight.
+            guard receipts[id] == record else { continue }
             if let time = Double(record["time"] ?? ""), time <= Date.now.timeIntervalSince1970 {
                 receipts[id] = nil
             } else {
@@ -275,7 +278,9 @@ struct PhoneAlerts: View {
                                                 "cancel": draft.cancelling ? "1" : "0", "kind": draft.kind.rawValue,
                                                 "time": String(draft.date.timeIntervalSince1970)]
                     await connection.flushAlerts()
-                    connection.phoneAlert = nil
+                    if connection.phoneAlert?.id == draft.id && connection.phoneAlert?.revision == revision {
+                        connection.phoneAlert = nil
+                    }
                 } else {
                     try await draft.schedule()
                     saved = "Scheduled on this iPhone for \(draft.date.formatted(date: .abbreviated, time: .shortened))."

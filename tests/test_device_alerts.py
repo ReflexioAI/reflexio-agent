@@ -504,6 +504,26 @@ def test_device_panel_clears_on_revocation(chat_page):
 
 
 @pytest.mark.unit
+def test_old_removal_does_not_cancel_an_uncertain_replacement(monkeypatch):
+    phone, mac = parse(PHONE), parse(MAC)
+    (old,) = run(phone)
+    sync(phone, "begin", old)
+    sync(phone, "confirm", old)
+    (replacement,) = sync(mac, "edit", old, message="Replacement")
+    sync(phone, "begin", replacement)
+    now = alerts.time.time() + 91
+    monkeypatch.setattr(alerts.time, "time", lambda: now)
+    (cancel,) = sync(mac, "cancel", replacement)
+    (pending,) = sync(phone, "removed", old)
+    assert pending["status"] == "Cancellation pending"
+    assert pending["unresolved"] == replacement["revision"]
+    assert "confirmed" not in pending
+    assert sync(phone, "confirm", replacement)[0]["status"] == "Cancellation pending"
+    sync(phone, "begin", cancel)
+    assert sync(phone, "confirm", cancel)[0]["status"] == "Cancelled"
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("via_chat", [True, False])
 def test_lost_confirmation_requires_destination_cancellation(monkeypatch, via_chat):
     phone = parse(PHONE)

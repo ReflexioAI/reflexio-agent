@@ -903,6 +903,7 @@
     "What you receive": "알림 유형",
     "Morning brief": "아침 요약",
     "Due and overdue tasks when quiet hours end.": "방해 금지 시간이 끝나면 오늘 마감이거나 기한이 지난 할 일을 알려 드립니다.",
+    "Check-in": "후속 알림",
     "Check-ins": "후속 알림",
     "Get one alert for tasks that become due together. Unchanged deadlines stay silent.": "마감이 겹치는 작업은 한 번에 알려 드립니다. 마감이 바뀌지 않으면 다시 알리지 않습니다.",
     "Your tasks": "내 작업",

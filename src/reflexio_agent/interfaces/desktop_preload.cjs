@@ -22,7 +22,12 @@ if (process.argv.includes("--reflexio-notifications")) {
   contextBridge.exposeInMainWorld("reflexioNotifications", {
     platform: process.platform === "darwin" ? "Mac" : "Linux",
     installation: () => ipcRenderer.invoke("reflexio:alert-id"),
-    review: item => ipcRenderer.invoke("reflexio:review-alert",item),
+    review: async item => {
+      try { return await ipcRenderer.invoke("reflexio:review-alert",item); }
+      catch (error) {
+        throw Error(error.message.replace(/^Error invoking remote method 'reflexio:review-alert': (?:Error: )?/, ""));
+      }
+    },
     schedule: item => ipcRenderer.invoke("reflexio:schedule",item),
     show: (session, kind, options) => ipcRenderer.send("reflexio:notify", session, kind, options),
     onOpen: callback => {

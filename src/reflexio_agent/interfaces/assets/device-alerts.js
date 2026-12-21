@@ -41,9 +41,8 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
   }
 
   function apply(result, ticket) {
-    if (ticket !== version) return;
-    state = result;
-    el("#alertFeedback").textContent = "";
+    // A poll consumes its notices even if a newer action supersedes its snapshot.
+    if (ticket !== version && state?.me !== result.me) return;
     for (const kind of result.signals || []) {
       if (desktop) desktop.show("",kind);
       else {
@@ -61,6 +60,9 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
         setTimeout(() => notice.remove(),6000);
       }
     }
+    if (ticket !== version) return;
+    state = result;
+    el("#alertFeedback").textContent = "";
     if (result.devices[result.me]?.kind === "Browser") {
       for (const item of result.alerts) {
         if (item.target === result.me && item.confirmed && item.confirmed.time * 1000 > Date.now() && !timers.has(item.id))
