@@ -196,6 +196,21 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       else el(add ? "#accountName" : "#editingAccount").focus();
     }
     const newProvider = el("#newProvider");
+    const preferences = el("#preferences");
+    const firstProvider = el("#setupProvider");
+    function providerOptions(select, options) {
+      options.sort((a, b) => a.text.localeCompare(b.text, document.documentElement.lang));
+      select.replaceChildren(new Option(localize("Choose provider"), ""), ...options);
+    }
+    function firstProviderOptions() {
+      providerOptions(firstProvider, Object.entries(labels).map(([id, label]) => new Option(localize(label), id)));
+    }
+    firstProviderOptions();
+    document.addEventListener("interface-language-change", firstProviderOptions);
+    firstProvider.onchange = () => {
+      if (firstProvider.value) void openProviders(firstProvider.value);
+      firstProvider.value = "";
+    };
     newProvider.onchange = () => {
       if (newProvider.value) chooseAccount(newProvider.value, "");
       else chooseAccount(provider, slot, adding);
@@ -220,7 +235,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
         if (!accounts.length) {
           if (!defaultStatus && id !== state?.provider) continue;
           if (defaultStatus === "Keychain unavailable" && id !== state?.provider) continue;
-          if (defaultStatus === "Not set up" && id !== "chatgpt") {
+          if (defaultStatus === "Not set up" && (id !== "chatgpt" || preferences.classList.contains("first-setup"))) {
             if (editable) available.push(new Option(providerLabel, id));
             continue;
           }
@@ -265,7 +280,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       }
       const setup = el("#newConnection");
       setup.hidden = !available.length;
-      newProvider.replaceChildren(new Option(localize("Choose provider"), ""), ...available);
+      providerOptions(newProvider, available);
       newProvider.disabled = busy;
       if (available.some(option => option.value === provider)) {
         newProvider.value = provider;
@@ -1753,18 +1768,28 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     el("#chromeConnect").onclick = () => chromeSetting("connect");
     el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
     el("#modelSettings").hidden = !local;
-    el("#connectionNav").onclick = async () => {
+    el("#connectionNav").onclick = () => openProviders();
+    async function openProviders(setup = "") {
       if (!el("#preferences").hidden) return;
-      showSettingsPage(el("#preferences"));
+      preferences.classList.toggle("first-setup", Boolean(setup));
+      showSettingsPage(preferences);
       if (busy) return;
       el("#key").value = "";
       el("#feedback").textContent = accountFeedback.textContent = "";
       replacing = manageConnection.open = false;
       state = null;
       renderConnection();
-      try { await loadSettings(true); }
+      try {
+        await loadSettings(true);
+        if (!setup || preferences.hidden || !preferences.classList.contains("first-setup")) return;
+        // Reuse the account controls so saved or managed accounts cannot be overwritten.
+        if ([...newProvider.options].some(option => option.value === setup)) {
+          chooseAccount(setup, "");
+          el(el("#keyField").hidden ? "#applyConnection" : "#key").focus();
+        }
+      }
       catch (err) { el("#feedback").textContent = err.message; }
-    };
+    }
     // Return focus to whichever control opened Settings.
     let settingsOpener = null;
     const devices = el("#sidebarDevices"), headerDevices = el("#agentHost");
@@ -1827,6 +1852,10 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
           data.warning || localize(action === "remove" ? "Disconnected." : "Ready for your next message.");
         await models.loadModels();
         refreshUsage();
+        if (!preferences.hidden && preferences.classList.contains("first-setup") && !data.warning && action !== "remove") {
+          showChat();
+          el("#chat form textarea").focus();
+        }
       } catch (err) { accountFeedback.textContent = err.message; }
       finally {
         busy = false;
