@@ -176,4 +176,4 @@
 .note-resize:is(:hover,:focus-visible,:active)::before { background: var(--primary); height: 80%; }
 #noteConnections .note-reference-pair { display: inline-flex; align-items: center; max-width: 100%; }
 #noteConnections .note-reference { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
-#noteConnections .note-reference-pair button:last-child { font-size: 1.1rem; min-width: 32px; }
+#noteConnections .note-reference-pair button:last-child { font-size: 1.1rem; min-width: 44px; }

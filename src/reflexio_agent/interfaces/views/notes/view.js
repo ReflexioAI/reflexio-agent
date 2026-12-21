@@ -87,13 +87,15 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
       function reference(name, related) {
         const title = noteTitle(name);
         const open = button("",() => edit(name,"read",entry.scope));
-        open.textContent = name.endsWith(".md") ? title : name;
+        const label = items.find(item => item.path === name)?.title || title;
+        open.textContent = name.endsWith(".md") ? label : name;
+        open.title = name;
         open.className = "note-reference";
         // A wiki delimiter would silently redirect the inserted link.
         if (!related || linked.has(title) || !name.endsWith(".md") || /[#|[\]]/.test(title) ||
             /\.md$/i.test(title)) return open;
         const add = button("+",() => insert(wiki(name)));
-        add.title = localize("Add link") + " · " + title;
+        add.title = localize("Add link") + " · " + label;
         add.setAttribute("aria-label",add.title);
         const pair = node("span","");
         pair.className = "note-reference-pair";
@@ -947,10 +949,21 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     frame.className = "note-table";
     table.replaceWith(frame);
     frame.append(table);
-    for (const cell of table.querySelectorAll("th,td")) {
-      // Keep normal words as intrinsic width constraints, but let long
-      // URLs and identifiers wrap instead of stretching the entire table.
-      if (/\S{32}/u.test(cell.textContent)) cell.classList.add("note-long-token");
+    // Allow emergency wrapping only inside long URLs and identifiers.
+    const walker = document.createTreeWalker(table,NodeFilter.SHOW_TEXT);
+    const tokens = [];
+    while (walker.nextNode()) {
+      const leaf = walker.currentNode;
+      if (/\S{32}/u.test(leaf.data)) tokens.push(leaf);
+    }
+    for (const leaf of tokens) {
+      const fragments = leaf.data.split(/(\S{32,})/u);
+      leaf.replaceWith(...fragments.map((part,i) => {
+        if (i % 2 === 0) return part;
+        const span = node("span",part);
+        span.className = "note-long-token";
+        return span;
+      }));
     }
     const headers = Array.from(table.tHead.rows[0].cells);
     const direction = () => getComputedStyle(table).direction === "rtl" ? -1 : 1;
@@ -985,7 +998,10 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
         if (event.button !== 0) return;
         const initial = widths();
         handle.setPointerCapture(event.pointerId);
-        handle.onpointermove = move => resize(initial,index,direction() * (move.clientX - event.clientX));
+        handle.onpointermove = move => {
+          resize(initial,index,direction() * (move.clientX - event.clientX));
+          handle.scrollIntoView({block:"nearest",inline:"nearest"});
+        };
       };
       handle.onlostpointercapture = () => { handle.onpointermove = null; };
       handle.ondblclick = reset;
