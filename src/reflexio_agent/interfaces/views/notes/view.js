@@ -1,5 +1,5 @@
 /* global localize, showMessagePopup */
-window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
+window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
   const open = el("#openNotes"), page = el("#notesPage"), list = el("#noteList");
   const find = el("#findNotes"), folder = el("#noteFolder"), tag = el("#noteTag");
   const status = el("#notesStatus"), add = el("#newNote"), tabs = [...page.querySelectorAll("#noteFilters button")];
@@ -591,7 +591,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     }
   }
   for (const choice of fileViews) choice.onclick = () => showFiles(choice.dataset.files);
-  el("#refreshFiles").onclick = () => showFiles(fileMode);
+  bindRefresh(el("#refreshFiles"), () => showFiles(fileMode));
   fileQuery.oninput = fileSort.onchange = fileFolder.onchange = renderFiles;
   const importFile = el("#fileAdd");
   importFile.onclick = () => fileInput.click();
@@ -975,7 +975,7 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
       dialog.setAttribute("aria-label",doc.textContent);
       const output = node("p",localize("Loading…"));
       output.setAttribute("role","status");
-      dialog.append(row(node("strong",doc.textContent),button("Close",() => dialog.close())),output);
+      dialog.append(row(node("strong",doc.textContent),closeButton(dialog)),output);
       document.body.append(dialog);
       dialog.onclose = () => dialog.remove();
       dialog.showModal();

@@ -62,6 +62,10 @@ Send submits the draft.
   Use distinct shapes, localized descriptions and reduced-motion styles.
   Only show states the host can confirm. A question in a reply alone does
   not establish that a turn is waiting.
+- Prefer a familiar icon in a toolbar when context makes its action clear.
+  Give it a localized accessible name and matching tooltip. Keep a generous
+  touch target and visible keyboard focus. Keep words in menus and when
+  the outcome matters, such as disconnecting a device or stopping sharing.
 - Preserve the user's place, selection and drafts on refresh or navigation.
   Avoid moving the reading position while a reply streams. Show a way
   back to new messages.

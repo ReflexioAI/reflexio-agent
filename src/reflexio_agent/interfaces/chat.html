@@ -93,7 +93,7 @@
   <!-- tasks.page -->
   <!-- notes.page -->
   <dialog id="workspacePreview" aria-labelledby="workspaceName">
-    <div><h2 id="workspaceName"></h2><button id="workspaceClose">Close</button></div>
+    <div><h2 id="workspaceName"></h2><button id="workspaceClose" class="close-icon" aria-label="Close" title="Close"></button></div>
     <section id="workspaceContent"></section>
   </dialog>
   <!-- settings.options -->
@@ -164,7 +164,11 @@
       </div>
     </div>
     <article aria-live="polite" tabindex="0"></article>
-    <div class="transcript-jump"><button type="button" id="jumpToLatest" hidden>Jump to latest</button></div>
+    <div class="transcript-jump">
+      <button type="button" id="jumpToLatest" aria-label="Jump to latest" title="Jump to latest" hidden>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+      </button>
+    </div>
     <div id="previewDock" hidden>
       <button id="previewOpen" type="button" aria-haspopup="dialog" aria-label="Expand live preview">
         <img alt="">
@@ -214,7 +218,7 @@
         <div class="compose-actions">
           <button type="button" id="dictate" hidden aria-label="Start recording" title="Start recording"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3"/></svg></button>
           <button type="button" id="redirect">Redirect</button>
-          <button type="button" id="stop" hidden>Stop</button>
+          <button type="button" id="stop" aria-label="Stop" title="Stop" hidden></button>
           <button type="submit" aria-label="Send" title="Send message"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
         </div>
       </footer>
@@ -258,7 +262,7 @@
         <button type="button" id="pickEffort" aria-controls="choicePanel" aria-expanded="false" hidden>Effort <span id="levelName"></span></button>
       </div>
       <div class="picker-panel" id="choicePanel" hidden>
-        <button type="button" id="choiceBack" aria-label="Back to model and effort">‹ Back</button>
+        <button type="button" id="choiceBack" aria-label="Back to model and effort" title="Back to model and effort"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
         <strong id="choiceTitle"></strong>
         <div id="choiceList" role="group" aria-labelledby="choiceTitle"></div>
         <label id="customField" hidden>Model ID<input id="customModel" maxlength="256" autocomplete="off" /></label>
@@ -277,7 +281,7 @@
     <div><button value="save" type="submit">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form>
   </dialog>
   <dialog class="popup" id="chatAlerts" aria-labelledby="chatAlertsTitle" closedby="any">
-    <header><h2 id="chatAlertsTitle">Notifications</h2><form method="dialog"><button autofocus>Close</button></form></header>
+    <header><h2 id="chatAlertsTitle">Notifications</h2><form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form></header>
     <p>Keep Reflexio Desktop open or minimized to receive alerts.</p>
     <div role="status"></div>
     <button data-refresh hidden>Refresh</button>
@@ -409,6 +413,15 @@
       if (state === "chat") icon.classList.add("icon");
       icon.dataset.state = state;
       return icon;
+    }
+    function closeButton(dialog) {
+      const control = node("button", "");
+      control.className = "close-icon";
+      control.type = "button";
+      control.title = localize("Close");
+      control.setAttribute("aria-label", control.title);
+      control.onclick = () => dialog.close();
+      return control;
     }
     function bindRefresh(button, refresh) {
       const icon = lineIcon("M3 11a9 9 0 0 1 15-5.7L21 8m0-5v5h-5m5 5a9 9 0 0 1-15 5.7L3 16m0 5v-5h5");
@@ -1329,7 +1342,7 @@
     }
     el("#keepInterface button").onclick = () => el("#keepInterface").close();
     const personal = window.personalInterfaces({
-      api, post, local, workspace: () => workspace, node,
+      api, post, local, workspace: () => workspace, node, closeButton,
       resizePreview(frame, height, committed) {
         const first = !frame.style.height;
         const refit = committed && document.activeElement === frame &&
@@ -2032,7 +2045,7 @@
         actions.append(control);
         return control;
       }
-      button("Close", () => dialog.close());
+      actions.append(closeButton(dialog));
       button("Zoom", event => {
         const zoom = viewport.classList.toggle("zoom");
         event.currentTarget.textContent = localize(zoom ? "Fit" : "Zoom");
@@ -3773,7 +3786,7 @@
         }));
       }
     }
-    const notesView = window.mountNotes?.({ local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
+    const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
     const settingsView = window.mountSettings?.({ refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
