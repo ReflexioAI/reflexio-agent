@@ -727,14 +727,14 @@ def test_stop_during_credential_wait(chat_page: Page, newer):
 
     page.route("**/" + sid, transcript)
     page.route("**/stop", stop)
-    page.locator("#phoneRemoteDesktop").evaluate("button => button.dataset.available = 'true'")
+    page.evaluate("privateDesktop.presence({desktop: true})")
     draft = page.locator("#chat textarea")
     draft.fill("Check this call")
     stage_file(page, "call.png", "image/png", page.screenshot())
     expect(page.locator("#attachmentPreview")).to_be_visible()
     draft.press("Enter")
     expect(page.locator("#runActivity")).to_contain_text("Waiting for provider access")
-    expect(page.locator("#phoneRemoteDesktop")).to_be_visible()
+    expect(page.locator("#controlRecovery")).to_be_visible()
     button = page.locator("#stop")
     button.click()
     popup = page.locator(".message-popup")
@@ -746,7 +746,7 @@ def test_stop_during_credential_wait(chat_page: Page, newer):
     button.click()
     expect(button).to_be_disabled()
     expect(page.locator("#runActivity")).to_have_text("Stopping…")
-    expect(page.locator("#phoneRemoteDesktop")).to_be_hidden()
+    expect(page.locator("#controlRecovery")).to_be_hidden()
     rows.append(
         {"kind": "finished", "data": "InterruptedError: Run cancelled", "run": run, "id": "end"}
     )

@@ -79,6 +79,7 @@ class Owner:
         self.devices = devices
         self.lock = threading.RLock()
         self.pending: dict[str, tuple] = {}
+        self.desktop_checks: dict[str, tuple] = {}
         self.sessions: dict[str, tuple[str, float]] = {}
         # Each live device has one internal viewer and connection. Only short-lived
         # access tokens cross the wire as bearers. Renewal keeps pending handoffs.
@@ -119,7 +120,13 @@ class Owner:
                 origin=self.origin,
                 registered="credential" in self.record,
                 devices=[
-                    dict(id=k, label=k[:10].upper(), name=v["name"], seen=v["seen"])
+                    dict(
+                        id=k,
+                        label=k[:10].upper(),
+                        name=v["name"],
+                        seen=v["seen"],
+                        **({"desktop": True} if v.get("desktop") else {}),
+                    )
                     for k, v in self.record["devices"].items()
                 ],
             )
@@ -193,6 +200,54 @@ class Owner:
 
     def drop(self, access):
         self.sessions.pop(access)
+        self.desktop_checks.pop(access, None)
+
+    def set_desktop(self, identity, enabled):
+        """Only a local administrator can grant a remembered device desktop access."""
+        with self.lock:
+            devices = self.record["devices"].copy()
+            device = devices[identity].copy()
+            if enabled:
+                device["desktop"] = secrets.token_urlsafe(24)
+            else:
+                device.pop("desktop", None)
+            devices[identity] = device
+            self.save(devices=devices)
+
+    def desktop_grant(self, access):
+        # Bind to this exact device and generation, including after a revoke/regrant.
+        with self.lock:
+            if self.active(access):
+                identity = self.sessions[access][0]
+                return self.record["devices"][identity].get("desktop")
+            return None
+
+    def verify_desktop(self, access, args, *, duration):
+        """A resumed chat never proves user presence for a new desktop lease."""
+        with self.lock:
+            grant = self.desktop_grant(access)
+            if not grant:
+                raise PermissionError
+            credentials = [AttestedCredentialData(decode(self.record["credential"]))]
+            if args["action"] == "challenge":
+                deadline = time.monotonic() + 60
+                # Renew a nearly expired chat session before the user verifies
+                # presence. An active lease must stay bound to its original token.
+                if self.sessions[access][1] <= deadline + duration:
+                    return None
+                options, state = self.fido.authenticate_begin(
+                    credentials, user_verification=UserVerificationRequirement.REQUIRED
+                )
+                self.desktop_checks[access] = (deadline, grant, state)
+                return dict(options)
+            deadline, original, state = self.desktop_checks.pop(access)
+            if deadline <= time.monotonic() or original != grant:
+                raise PermissionError
+            response = AuthenticationResponse.from_dict(args["response"])
+            if response.response.user_handle not in (None, bytes.fromhex(self.record["id"])):
+                raise PermissionError
+            self.fido.authenticate_complete(state, credentials, response)
+            return grant
 
     def active(self, access):
         with self.lock:
@@ -293,7 +348,7 @@ class Owner:
             ),
             "Browser",
         )
-        known[identity] = {"name": name, "seen": int(time.time())}
+        known[identity] = {**known.get(identity, {}), "name": name, "seen": int(time.time())}
         self.save(devices=known, **changes)
         for token, (_, deadline) in list(self.sessions.items()):
             if deadline <= time.monotonic():

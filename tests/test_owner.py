@@ -15,15 +15,15 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def service(folder, origin, *flags):
+def service(folder, origin, *flags, setup="", demo=True):
     with subprocess.Popen(
         [
             sys.executable,
             "-c",
-            "from reflexio_agent.cli import agent_main; agent_main()",
+            setup + "\nfrom reflexio_agent.cli import agent_main; agent_main()",
             "service",
             "start",
-            "--demo",
+            *(["--demo"] if demo else []),
             "--port",
             "0",
             *flags,
@@ -395,13 +395,37 @@ def test_owner_access(tmp_path, endpoint, route):
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
         with service(tmp_path, origin, "--no-host-commands") as link:
+            page.route("**/owner/begin", lambda r: r.abort(), times=1)
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             assert page.evaluate("!hostCommandsEnabled && !features.task_host")
             expect(page.locator("#openTasks")).to_be_hidden()
             expect(page.locator("#terminalMode")).to_be_disabled()
             page.close()
             page = client.new_page()
+            # A dropped request or reply during resume must not make a
+            # remembered device sign in interactively or lose its draft.
+            page.add_init_script("""
+                if (location.pathname === "/owner" && !sessionStorage.lostReply) {
+                    const send = window.fetch;
+                    window.fetch = async (...args) => {
+                        const response = await send(...args);
+                        if (args[0] === "/owner/finish" && response.ok) {
+                            window.fetch = send;
+                            await response.arrayBuffer();
+                            sessionStorage.lostReply = "yes";
+                            throw new TypeError("Lost sign-in response");
+                        }
+                        return response;
+                    };
+                }
+            """)
             page.goto(origin + "/owner")
+            expect(page).to_have_url(origin + "/")
+            assert page.evaluate("sessionStorage.lostReply") == "yes"
+            page.route("**/owner/begin", lambda r: r.abort(), times=2)
+            page.goto(origin + "/owner")
+            expect(page.locator("#unlock")).to_have_text("Try again")
+            page.locator("#unlock").click()
             expect(page).to_have_url(origin + "/")
             expect(page.get_by_label("Message", exact=True)).to_have_value("Keep this unsent")
             expect(page.get_by_text("Offline demo: Hello from my phone", exact=True)).to_have_count(
@@ -441,6 +465,23 @@ def test_owner_access(tmp_path, endpoint, route):
             conn = http.client.HTTPSConnection(
                 "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
             )
+            # Invalid request lengths must close the tunnel before it can be reused.
+            for size in ("0", "32769", "02"):
+                conn.request(
+                    "POST",
+                    "/owner/begin",
+                    b"{}",
+                    {
+                        "Host": authority,
+                        "Origin": origin,
+                        "Content-Type": "application/json",
+                        "Content-Length": size,
+                    },
+                )
+                rejected = conn.getresponse()
+                assert rejected.status == 400
+                rejected.read()
+                assert conn.sock is None
             token = setup.evaluate("sessionStorage.access")
             alternate = browser.new_page(ignore_https_errors=True)
             alternate.goto(origin + "/owner")
@@ -496,6 +537,9 @@ def test_owner_access(tmp_path, endpoint, route):
             """)
             retry.goto(origin + "/owner")
             expect(retry.get_by_role("status")).to_contain_text("Check your connection")
+            expect(retry.locator("#unlock")).to_have_text("Try again")
+            retry.locator("#unlock").click()
+            expect(retry.locator("#unlock")).to_have_text("Connect with passkey")
             retry.locator("#unlock").click()
             expect(retry.get_by_role("status")).to_contain_text("Couldn’t sign in")
             assert retry.evaluate("window.opens") == 2
@@ -504,7 +548,7 @@ def test_owner_access(tmp_path, endpoint, route):
             busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
             busy.goto(origin + "/owner")
             expect(busy.get_by_role("status")).to_contain_text("Comprueba tu conexión")
-            expect(busy.locator("#unlock")).to_have_text("Conectar con clave de acceso")
+            expect(busy.locator("#unlock")).to_have_text("Reintentar")
             busy.close()
             expired = client.new_page()
             expired.goto(origin + "/owner#expired")
@@ -640,3 +684,367 @@ def test_bridge_unreachable_retries_without_creating_a_session(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(owner_bridge.slot("localhost", 0, None, None))
     assert waits == [1, 2, 4]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_private_desktop(tmp_path, endpoint, route):
+    """Real TLS, server, UI and WebAuthn. No access to the developer's display."""
+    from pathlib import Path
+
+    origin = endpoint
+    certificate(tmp_path)
+    icon = Path("src/reflexio_agent/interfaces/assets/app-icon.png")
+    fake = f"""
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from reflexio_agent.interfaces import owner, private_desktop as desk, web
+web.operating_system = lambda: "macOS"
+desk.mac_control.desktop_locked = lambda: False
+root = Path({str(tmp_path)!r})
+def owner_time():
+    return time.monotonic() + (600 if (root/"aged").exists() else 0)
+owner.time = SimpleNamespace(monotonic=owner_time, time=time.time)
+desk.readiness = lambda: "capture" if (root/"missing").exists() else "ready"
+class Display:
+    def check(self):
+        if (root/"interrupt").exists(): raise InterruptedError
+        if (root/"takeover").exists(): raise desk.ControlStopped("local")
+    def capture(self): return Path({str(icon.resolve())!r}).read_bytes()
+    def perform(self,command):
+        with (root/"input").open("a") as log: log.write(command["kind"]+"\\n")
+desk.MacDisplay=Display
+"""
+    with sync_playwright() as p, service(tmp_path, origin, "--host-commands", setup=fake) as link:
+        browser = p.chromium.launch(
+            args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
+        )
+        host = browser.new_page()
+        host.goto(link)
+        host.locator("#chat textarea").fill("/remote")
+        host.locator("#chat textarea").press("Enter")
+        expect(host.locator("#devicesPage")).to_be_visible()
+        before = host.evaluate("async () => (await (await api('/sharing')).json()).owner")
+        assert before["devices"] == [] and "desktop" not in before
+        enroll = host.evaluate('async () => (await post("/owner/setup",{})).url')
+        phone = browser.new_page(
+            ignore_https_errors=True,
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            user_agent="Mobile (iPhone)",
+        )
+        authenticate(phone)
+        requests = []
+        phone.on("request", lambda request: requests.append(request.resource_type))
+        sign_in = phone.goto(enroll)
+        assert sign_in and sign_in.headers["content-encoding"] == "gzip"
+        phone.locator("#unlock").click()
+        expect(phone).to_have_url(origin + "/")
+        phone.wait_for_function("() => typeof workspace !== 'undefined' && workspace")
+        assert "script" not in requests and "stylesheet" not in requests
+        async_status = """async args => (await api('/private-desktop',{
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)
+        })).status"""
+        assert host.evaluate(async_status, {"action": "start"}) == 400
+        assert phone.evaluate(async_status, {"action": "challenge"}) == 403
+        assert phone.evaluate(async_status, {"action": "start", "payload": "x" * 8192}) == 403
+        assert phone.evaluate(async_status, {"action": "grant", "enabled": True}) == 403
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        expect(phone.locator("#desktopCode")).to_be_visible()
+        expect(phone.locator("#connectDesktop")).to_be_hidden()
+        assert "requires a Mac" in phone.evaluate("""() => {
+            privateDesktop.presence({owner:'other'});
+            return document.querySelector("#desktopNotice").textContent;
+        }""")
+        phone.evaluate("refreshDevices()")
+        (tmp_path / "missing").touch()
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        expect(host.locator("#ownerDevices")).to_contain_text(
+            phone.locator("#desktopCode").inner_text()
+        )
+        expect(toggle).to_be_disabled()
+        expect(host.locator("#ownerDevices")).to_contain_text("Screen Recording")
+        (tmp_path / "missing").unlink()
+        host.locator("#devicesNav").click()
+        expect(toggle).to_be_enabled()
+        expect(toggle).not_to_be_checked()
+        toggle.click()
+        expect(toggle).to_be_checked()
+        expect(host.locator(".message-popup")).to_be_hidden()
+        expect(phone.locator("#desktopCode")).to_be_hidden()
+        frame = phone.locator("#desktopFrame")
+        connect = phone.locator("#connectDesktop")
+        expect(connect).to_have_text("Start remote desktop")
+        phone.route("**/private-desktop", lambda r: r.fulfill(status=403), times=1)
+        connect.click()
+        expect(phone.locator("#desktopNotice")).to_contain_text("Access denied")
+        # With less than a full lease left on the chat token, refresh the
+        # remembered device first, then request a single desktop passkey check.
+        (tmp_path / "aged").touch()
+        phone.evaluate("""() => {
+            const get = navigator.credentials.get.bind(navigator.credentials);
+            window.desktopChecks = 0;
+            navigator.credentials.get = args => { window.desktopChecks++; return get(args); };
+        }""")
+        with phone.expect_response("**/owner/finish") as renewed:
+            connect.click()
+            expect(frame).to_be_visible()
+        assert renewed.value.ok
+        assert phone.evaluate("window.desktopChecks") == 1
+        phone.locator("#exitDesktop").click()
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+        expect(phone).to_have_url(origin + "/")
+        assert phone.evaluate("async () => (await api('/models')).status") == 200
+        assert phone.evaluate("window.desktopChecks") == 1
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        expect(connect).to_be_visible()
+        # Lose a successful start reply, then reconnect immediately. No frame
+        # or user input reached the abandoned connection.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await send(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "start") {
+                    window.fetch = send;
+                    const started = response.ok && (await response.json()).lease;
+                    if (started) throw new TypeError("offline");
+                }
+                return response;
+            };
+        }""")
+        connect.click()
+        expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact")
+        expect(host.locator("#remoteActive")).to_be_visible()
+        connect.click()
+        expect(frame).to_be_visible()
+        # A stale mobile page must never forward this command to the model.
+        send = """async text => {
+            const id = await post("/new", {});
+            const res = await api("/send", {
+                method:"POST", headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({id, text})
+            });
+            return [res.status, (await res.json()).error];
+        }"""
+        status, error = phone.evaluate(send, "/remote")
+        assert status == 409 and "app switcher" in error
+        for client in (host, phone):
+            status, error = client.evaluate(send, "start a new task")
+            assert status == 409 and "End remote desktop" in error
+        assert (
+            host.evaluate("""async () => (await api("/window-share", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({action:"list"})
+        })).status""")
+            == 409
+        )
+        assert not phone.evaluate("document.documentElement.scrollWidth>innerWidth")
+        expect(host.locator("#remoteActive")).to_be_visible()
+        assert phone.evaluate(async_status, {"action": "start"}) == 403
+        assert phone.evaluate(async_status, {"action": "status"}) == 403
+        phone.locator("#desktopZoom").tap()
+        phone.mouse.move(100, 300)
+        phone.mouse.down()
+        phone.mouse.move(100, 332)
+        phone.mouse.up()
+        frame.dispatch_event("pointercancel")
+        phone.locator("#desktopZoom").tap()
+        frame.tap()
+        phone.locator("#desktopDouble").tap()
+        frame.tap()
+        phone.locator("#desktopInput").press("a")
+        phone.locator("#desktopInput").press("ArrowLeft")
+        phone.locator("[data-remote-key=backspace]").tap()
+        for _ in range(50):
+            if (tmp_path / "input").is_file() and "backspace" in (tmp_path / "input").read_text():
+                break
+            phone.wait_for_timeout(100)
+        assert (tmp_path / "input").read_text().splitlines() == [
+            "tap",
+            "double",
+            "text",
+            "left",
+            "backspace",
+        ]
+        host.route(
+            "**/private-desktop",
+            lambda r: (
+                r.fulfill(status=503)
+                if (r.request.post_data_json or {}).get("action") == "end"
+                else r.continue_()
+            ),
+        )
+        host.locator("#remoteActive button").click()
+        expect(host.locator(".message-popup")).to_contain_text("Couldn’t disconnect")
+        host.locator(".message-popup button").last.click()
+        host.unroute("**/private-desktop")
+        host.locator("#remoteActive button").click()
+        expect(frame).to_be_hidden()
+        expect(phone.locator("#desktopNotice")).to_contain_text("ended")
+        expect(connect).to_have_text("Reconnect")
+        connect.click()
+        expect(frame).to_be_visible()
+        (tmp_path / "takeover").touch()
+        expect(phone.locator("#desktopNotice")).to_contain_text("still signed in to chat")
+        expect(frame).to_be_hidden()
+        expect(connect).to_have_text("Reconnect")
+        assert phone.evaluate("async () => (await api('/models')).status") == 200
+        (tmp_path / "takeover").unlink()
+        connect.click()
+        expect(frame).to_be_visible()
+        (tmp_path / "interrupt").touch()
+        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        (tmp_path / "interrupt").unlink()
+        connect.click()
+        expect(frame).to_be_visible()
+        phone.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+        assert frame.get_attribute("src") is None
+        expect(host.locator("#remoteActive")).to_be_hidden()
+        # A failed provider turn offers recovery without re-entering the prompt.
+        phone.evaluate("privateDesktop.recover(true)")
+        phone.locator("#controlRecovery").click()
+        connect.click()
+        expect(frame).to_be_visible()
+        # A failed read gets a fresh frame. A lost input reply must stop
+        # control, even if the Mac applied the click successfully.
+        phone.route("**/private-desktop", lambda r: r.abort(), times=1)
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("refresh") is True
+            )
+        ) as refreshed:
+            expect(phone.locator("#desktopNotice")).to_contain_text("Reconnecting")
+        assert refreshed.value.json()["image"]
+        expect(frame).to_be_visible()
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await send(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                    window.fetch = send;
+                    await response.arrayBuffer();
+                    throw new TypeError("Lost click response");
+                }
+                return response;
+            };
+        }""")
+        frame.tap()
+        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        expect(host.locator("#remoteActive")).to_be_hidden()
+        assert (tmp_path / "input").read_text().splitlines().count("tap") == 2
+        connect.click()
+        expect(frame).to_be_visible()
+        phone.route("**/private-desktop", lambda r: r.abort(), times=2)
+        expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact")
+        expect(host.locator("#remoteActive")).to_be_hidden()
+
+        # Leaving the app during start must release a late lease without showing a frame.
+        delayed = []
+        phone.route(
+            "**/private-desktop",
+            lambda r: (
+                delayed.append(r)
+                if (r.request.post_data_json or {}).get("action") == "start"
+                else r.continue_()
+            ),
+        )
+        with phone.expect_request(
+            lambda req: (
+                req.url.endswith("/private-desktop")
+                and (req.post_data_json or {}).get("action") == "start"
+            )
+        ):
+            connect.click()
+        phone.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        for _ in range(30):
+            if delayed:
+                break
+            phone.wait_for_timeout(100)
+        with phone.expect_response(
+            lambda resp: (
+                resp.url.endswith("/private-desktop")
+                and (resp.request.post_data_json or {}).get("action") == "end"
+            )
+        ):
+            delayed[0].continue_()
+        phone.unroute("**/private-desktop")
+        assert frame.get_attribute("src") is None
+        phone.evaluate("privateDesktop.open()")
+        connect.click()
+        expect(frame).to_be_visible()
+        toggle.click()
+        expect(toggle).not_to_be_checked()
+        expect(frame).to_be_hidden()
+        phone.evaluate("refreshDevices()")
+        expect(connect).to_be_hidden()
+        expect(phone.locator("#desktopCode")).to_be_visible()
+        phone.locator("#exitDesktop").click()
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+
+        # The optional Settings interface can be removed without losing access controls.
+        host.locator("#back").click()
+        draft = host.locator("#chat textarea")
+        draft.fill("/interface remove settings")
+        draft.press("Enter")
+        with host.expect_navigation():
+            host.get_by_role("button", name="Apply", exact=True).click()
+        expect(host.locator("#devicesNav")).to_have_count(0)
+        draft.fill("/remote")
+        draft.press("Enter")
+        manager = host.locator("#desktopManager")
+        control = manager.get_by_role("switch")
+        control.click()
+        expect(control).to_be_checked()
+        control.click()
+        expect(control).not_to_be_checked()
+        manager.get_by_role("button", name="Close").click()
+        expect(manager).to_have_count(0)
+        browser.close()
+
+
+@pytest.mark.integration
+def test_desktop_defers_task_claim(tmp_path, endpoint, monkeypatch):
+    """Polling must leave queued work untouched while a person controls the Mac."""
+    monkeypatch.delenv("REFLEXIO_OWNER_UPLINK", raising=False)
+    certificate(tmp_path)
+    fake = f"""
+from pathlib import Path
+from reflexio_agent.interfaces import web
+from reflexio_agent.tools import calendar_accounts
+root = Path({str(tmp_path)!r})
+web.operating_system = lambda: "macOS"
+web.session_notes.review_recent = lambda *args: None
+calendar_accounts.watch = lambda stop: None
+def active(self, owner):
+    if (root/"connected").exists():
+        if web.threading.current_thread().name == "tasks":
+            (root/"checked").touch()
+        return True
+    return False
+web.private_desktop.PrivateDesktop.active = active
+def claim(perform):
+    (root/"claimed").touch()
+    perform("scheduled", {{}})
+web.tasks.work_once = claim
+web.perform_task = lambda *args: (root/"ran").touch()
+"""
+
+    def wait_for(name):
+        for _ in range(100):
+            if (tmp_path / name).exists():
+                return
+            time.sleep(0.1)
+        pytest.fail(f"Did not observe {name}")
+
+    (tmp_path / "connected").touch()
+    with service(tmp_path, endpoint, "--host-commands", setup=fake, demo=False):
+        wait_for("checked")
+        assert not (tmp_path / "claimed").exists()
+        (tmp_path / "connected").unlink()
+        wait_for("ran")

@@ -2830,7 +2830,7 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     pending = scenario == "pending"
 
     waiting = False
-    page.locator("#phoneRemoteDesktop").evaluate("button => button.dataset.available = 'true'")
+    page.evaluate("privateDesktop.presence({desktop: true})")
 
     def branch_poll(poll):
         rows = (
@@ -2887,10 +2887,10 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     expect(prompt).to_have_text("First prompt")
     waiting = True
     expect(page.locator("#runActivity")).to_contain_text("Waiting for provider access")
-    expect(page.locator("#phoneRemoteDesktop")).to_be_visible()
+    expect(page.locator("#controlRecovery")).to_be_visible()
     waiting = False
     expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
-    expect(page.locator("#phoneRemoteDesktop")).to_be_hidden()
+    expect(page.locator("#controlRecovery")).to_be_hidden()
     # Hold an empty response until a newer poll has already shown the regenerated reply.
     late_polls = []
     page.route(f"**/{branch}", lambda poll: late_polls.append(poll), times=1)

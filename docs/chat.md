@@ -306,6 +306,10 @@ Changing pages, losing the connection or revoking access can end control.
 The request expires after five minutes. If the site changes pages, ask
 Reflexio to inspect the current page and check the result before retrying.
 
+For the entire main display, see [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device).
+Use `/remote` on the Mac to open Devices, or on an approved phone to connect.
+End active tasks and window sharing first.
+
 For an isolated tab, pairing is sufficient. Use a trusted network and prefer
 HTTPS. HTTP sends images and gestures unencrypted. For a [connected browser](tools-and-memory.md#browser-access),
 use a paired HTTPS workspace connection. On the host, open **Settings → Devices**,

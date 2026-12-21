@@ -1168,3 +1168,39 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 #workspaceContent { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
 #workspaceContent :is(video,img,audio) { max-width:100%; max-height:60dvh; margin:auto; }
 #workspaceContent pre { white-space:pre-wrap; font:inherit; }
+
+/* The private display is outside the conversation and all generated content. */
+#desktopManager { width: min(420px, 94vw); padding: 20px; color: var(--ink); background: var(--page); }
+#desktopManager .desktop-grant { justify-content: space-between; padding-block: 12px; }
+#desktopManager button { display: block; margin: 12px 0 0 auto; }
+:is(#desktopManager, #ownerDevices) .desktop-grant { display: flex; align-items: center; gap: 10px; }
+#desktopCode { display: block; font-size: 1.35rem; letter-spacing: .08em; }
+#remoteActive {
+  position: fixed; z-index: 1000; top: 8px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px;
+  background: var(--card); border: 1px solid var(--primary); border-radius: 14px;
+  box-shadow: 0 4px 20px #0002; -webkit-app-region: no-drag;
+}
+#privateDesktop {
+  color: var(--ink); background: var(--page); margin: auto; padding: 0;
+  width: min(100%, 1140px); max-width: 100%; max-height: 100dvh; border: 0;
+}
+#privateDesktop[open] { display: flex; flex-direction: column; }
+#privateDesktop::backdrop { background: #000a; }
+#privateDesktop header, #desktopControls {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 10px 12px; flex: none; background: var(--card);
+}
+#privateDesktop button, #desktopInput { min-height: 44px; font-size: 16px; }
+#desktopStart { padding: 12px 24px 24px; max-width: 36em; margin: auto; }
+#desktopViewport { background: #151515; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+#desktopFrame { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+#desktopFrame.zoomed { width: max(200%, 1200px); max-width: none; touch-action: pan-x pan-y; }
+#desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+#desktopControls button { padding: 6px 10px; min-width: 44px; flex: 1 0 auto; }
+#desktopControls [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+#desktopInput { flex: 2 1 90px; width: 0; min-width: 82px; -webkit-text-security: disc; }
+@media (max-width: 760px) {
+  #privateDesktop { border-radius: 0; }
+  #privateDesktop header { padding-top: max(8px, env(safe-area-inset-top)); }
+}

@@ -86,6 +86,9 @@ in a row below it.
   approval. If setup stops, leave retry available and offer the browser as
   an explicit alternative. After setup, show the sign-in address and place
   Disconnect under **Manage connection**.
+- Keep connection recovery distinct from permission requests. Offer **Try
+  again** for a network error. When an action requires a fresh passkey check,
+  name the action on its button and explain the check beside it.
 
 ## Permissions
 
@@ -101,6 +104,13 @@ visible during interaction. Separate **Request control** while the agent is
 working from **Take control** once it pauses. Enable **Resume** after a live
 view arrives and all gestures finish. Closing the view must release held
 input without resuming the agent.
+
+For human-only desktop access, match the device code on both ends. Keep
+the device grant separate from an active connection. Explain the scope
+beside a single host switch. Verify the user on each connection and keep
+Disconnect visible.
+Name any cancellation in the action label. Never insert frames or keyboard
+input into chat, or resend an interrupted request on disconnect.
 
 ## Personal interfaces
 

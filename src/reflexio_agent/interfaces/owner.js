@@ -22,12 +22,17 @@
       db.close();
     });
   }
+  class ConnectionError extends Error {}
   async function exchange(path, data) {
-    const response = await fetch("/owner/"+path, {method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(data),signal:AbortSignal.timeout(12000),redirect:"error"});
+    let response;
+    try {
+      response = await fetch("/owner/"+path, {method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(data),signal:AbortSignal.timeout(12000),redirect:"error"});
+      if (response.ok) return await response.json();
+    } catch { throw new ConnectionError(); }
     if (response.status === 403) throw Error("Access unavailable");
-    if (!response.ok) throw Error("Service unavailable");
-    return response.json();
+    if (response.status >= 500 || response.status === 408) throw new ConnectionError();
+    throw Error("Service unavailable");
   }
   let pair;
   async function authorize(mode,ticket) {
@@ -54,8 +59,18 @@
     sessionStorage.ownerTheme = session.theme;
     document.dispatchEvent(new Event("owner-renewed"));
   }
+  // Start a fresh challenge after a network drop. Never repeat a passkey
+  // ceremony or reuse a signed response that may have reached the host.
+  async function resume() {
+    try { await authorize("resume"); }
+    catch (error) {
+      if (!(error instanceof ConnectionError)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      await authorize("resume");
+    }
+  }
   let renew;
-  window.resumeOwner = () => renew ??= authorize("resume").finally(()=>{renew=null;});
+  window.resumeOwner = () => renew ??= resume().finally(()=>{renew=null;});
   const button = document.getElementById("unlock");
   if (!button) return;
   setupLanguage();
@@ -64,18 +79,21 @@
   const notice = document.querySelector('[role="status"]');
   async function start(mode) {
     button.disabled = true;
+    if (mode === "resume") button.textContent = localize("Connecting…");
     notice.textContent = "";
     try {
-      await authorize(mode,ticket);
+      if (mode === "resume") await window.resumeOwner();
+      else await authorize(mode,ticket);
       location.replace("/");
     } catch (error) {
-      if (error.message==="Service unavailable") notice.textContent = localize("Check your connection and try again.");
+      const retry = mode !== "create" && (error instanceof ConnectionError ||
+        error.message === "Service unavailable" || (mode === "resume" && error.message !== "Access unavailable"));
+      if (retry) notice.textContent = localize("Check your connection and try again.");
       else if (mode==="create") notice.textContent = localize("Open Devices on the host to start setup again.");
       else if (mode==="sign") notice.textContent = localize("Couldn’t sign in. Try your Reflexio passkey again.");
-      else if (error.message !== "Access unavailable") notice.textContent = localize("Check your connection and try again.");
       button.disabled = false;
-      button.textContent = localize("Connect with passkey");
-      button.onclick = () => start("sign");
+      button.textContent = localize(retry ? "Try again" : "Connect with passkey");
+      button.onclick = () => start(retry ? "resume" : "sign");
     }
   }
   if (ticket) {

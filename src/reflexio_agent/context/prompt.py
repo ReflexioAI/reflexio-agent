@@ -76,6 +76,15 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "Tell the user to review and confirm on iPhone. Never say it is set: only iOS can "
             "confirm scheduling. Alarms require iOS 26. Ask for missing times."
         )
+    if capabilities.desktop_access:
+        tools += (
+            f"\n\nBuilt-in remote desktop ({capabilities.desktop_access}) is for the user only. "
+            "For setup or access questions offer /remote alone on a line between blank lines. "
+            "In Devices on the Mac, match the device code and enable Remote desktop. "
+            "Check Accessibility and Screen Recording in Permissions. On the approved device "
+            "the user verifies their passkey to control the awake, unlocked Mac. "
+            "Never request passwords, grant access or claim to see this private view."
+        )
     if capabilities.notifications:
         tools += (
             "\n\nMac desktop alerts require the local desktop app running or minimized. "

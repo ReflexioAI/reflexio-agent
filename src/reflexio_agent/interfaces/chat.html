@@ -13,6 +13,25 @@
     <button id="openSearch" aria-keyshortcuts="/" aria-label="Search" title="Search" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
     <button type="button" id="toolbarNewChat" aria-label="New chat" title="New chat" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg></button>
   </div>
+  <div id="remoteActive" role="status" hidden>
+    <strong>Remote desktop active</strong><button type="button">Disconnect</button>
+  </div>
+  <dialog id="privateDesktop" aria-labelledby="privateTitle">
+    <header><strong id="privateTitle">Mac · Main display</strong><button id="exitDesktop" type="button">Close</button></header>
+    <section id="desktopStart">
+      <strong id="desktopCode" hidden></strong>
+      <p id="desktopNotice" role="status"></p>
+      <button class="primary" id="connectDesktop" type="button">Start remote desktop</button>
+    </section>
+    <div id="desktopViewport" hidden><img id="desktopFrame" draggable="false" alt="Live Mac desktop"></div>
+    <div id="desktopControls" hidden>
+      <button id="desktopZoom" aria-pressed="false" type="button">Zoom</button>
+      <button id="desktopDouble" aria-pressed="false" type="button">Double-click</button>
+      <input id="desktopInput" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Remote keyboard" placeholder="Keyboard">
+      <button data-remote-key="backspace" aria-label="Backspace" type="button">⌫</button>
+      <button data-remote-key="return" aria-label="Return" type="button">↵</button>
+    </div>
+  </dialog>
   <aside id="sidebar">
     <button type="button" id="dismissSidebar" aria-label="Close sidebar" tabindex="-1"></button>
     <nav id="workspaceTabs" aria-label="Workspace">
@@ -22,6 +41,7 @@
     </nav>
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
+      <button id="openRemote" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg> Remote desktop</button>
       <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg> Companion</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
@@ -144,7 +164,7 @@
       <img alt="Latest task snapshot">
     </dialog>
     <div id="runActivity" role="status" hidden>Working…</div>
-    <button id="phoneRemoteDesktop" type="button" hidden>Remote desktop…</button>
+    <button id="controlRecovery" type="button" hidden>Remote desktop…</button>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
     <form>
@@ -327,6 +347,7 @@
   <script src="/assets/weather.js"></script>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
+  <script src="/assets/remote-desktop.js"></script>
   <script src="/assets/companion.js"></script>
   <script src="/assets/composer.js"></script>
   <script src="/assets/interfaces.js"></script>
@@ -1061,6 +1082,7 @@
         if (!sessionNotePage.hidden) showChat();
       }
     }
+    const privateDesktop = window.setupPrivateDesktop({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat});
     let checkingDevices = false;
     async function refreshDevices(retry = true) {
       if (checkingDevices) return;
@@ -1076,6 +1098,7 @@
         if (workspace && fileScope !== (state.file_scope || "")) {
           document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
         }
+        privateDesktop.presence(state);
         await settingsView?.presence(state);
       } catch (error) {
         // A missed presence read at launch would otherwise leave the workspace
@@ -1544,7 +1567,7 @@
       closeCommands();
       el("#commandPending").hidden = true;
       el("#runActivity").hidden = !pendingPrompt && (!retryPrompt || retryPrompt.failed);
-      el("#phoneRemoteDesktop").hidden = true;
+      privateDesktop.recover(false);
       renderHostApproval();
       composer.discard();
       if (!stay) showChat();
@@ -2124,8 +2147,9 @@
       activity.hidden = !working;
       const waitingForAccess = working && waiting === "credentials";
       const accessFailed = lastRun?.kind === "finished" && /^(NoKeychain:|KeyringLocked$)/.test(lastRun.data);
-      const remoteDesktop = el("#phoneRemoteDesktop");
-      remoteDesktop.hidden = !remoteDesktop.dataset.available || !!stopping || !(waitingForAccess || unlocking || accessFailed);
+      const remoteDesktop = el("#controlRecovery");
+      remoteDesktop.textContent = localize(working ? "Stop and take control" : "Take control");
+      privateDesktop.recover(!stopping && (waitingForAccess || accessFailed));
       // A retry can be waiting for credentials before its worker journals the prompt.
       const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
       const progress = stopping ? localize("Stopping…") : waitingForAccess ?
@@ -2494,6 +2518,11 @@
             const source = latestPreview;
             apply.onclick = () => runPageCommand(proposal, source);
             s.append(apply);
+          }
+          if ((window.resumeOwner || features.computer_use) && paragraphs.includes("/remote")) {
+            const remote = node("button", localize("Remote desktop"));
+            remote.onclick = privateDesktop.open;
+            s.append(remote);
           }
           if (canManageAlerts && (watches.has(e.run) || paragraphs.includes("/notifications"))) {
             const alerts = node("button", localize("Notifications"));
@@ -2948,12 +2977,13 @@
       draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
-    el("#stop").onclick = async () => {
+    el("#stop").onclick = stopChat;
+    async function stopChat() {
       companion?.silence();
       const button = el("#stop"), run = button.dataset.run;
       const request = stopping = {session: id, run};
       button.disabled = true;
-      el("#phoneRemoteDesktop").hidden = true;
+      privateDesktop.recover(false);
       el("#runActivity").textContent = localize("Stopping…");
       try {
         await post("/stop", {id, ...(run && {run})});
@@ -2962,9 +2992,13 @@
         stopping = null;
         button.disabled = false;
         void showMessagePopup(localize("Couldn’t confirm Stop. Check your connection and try again."));
+        if (id === request.session) void update();
+        return false;
       }
-      if (id === request.session) void update();
-    };
+      if (id !== request.session) return false;
+      void update();
+      return true;
+    }
     let sendingView = null;
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
@@ -3010,6 +3044,7 @@
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       const command = draft.value.trim();
+      if (command === "/remote" && (window.resumeOwner || features.computer_use)) return openPrivateDesktop();
       if (canManageAlerts && command === "/notifications") return submitChatAlerts();
       if (el("#chat button[type=submit]").disabled) return;
       if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
@@ -3247,7 +3282,14 @@
         composer.toggleDictation(target);
       } : null,
     });
+    function openPrivateDesktop() {
+      closeCommands();
+      draft.value = "";
+      draft.dispatchEvent(new Event("input"));
+      privateDesktop.open();
+    }
     const commands = [
+      ...(window.resumeOwner || features.computer_use ? [["/remote", "Remote desktop"]] : []),
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
       ["/model", "Choose model"],
@@ -3261,6 +3303,7 @@
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/remote": "M2 4h20v13H2zM12 17v4m-5 0h10",
       "/notifications": "M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21h4",
       "/model": "M3 6h18M3 18h18M8 3v6m8 6v6",
       "/summarize": "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
@@ -3310,6 +3353,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
+      if (option.dataset.command === "/remote") return openPrivateDesktop();
       if (canManageAlerts && option.dataset.command === "/notifications") return submitChatAlerts();
       if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
@@ -3491,7 +3535,7 @@
       }
     }
     const notesView = window.mountNotes?.({ local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

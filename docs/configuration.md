@@ -182,6 +182,10 @@ Confirm the reset and authenticate. This removes the registration and device
 access. Remove obsolete passkeys separately and enroll again from Devices.
 Keep an independent backup of the profile for recovery after loss of the host.
 
+A remembered phone retries sign-in once if the connection drops. If the
+Mac is still unreachable, choose **Try again** when the connection returns.
+**Connect with passkey** signs in a new or no longer remembered device.
+
 ### Keychain access while away
 
 While you are home, start the service as you usually do and send a short
@@ -191,35 +195,50 @@ offer [Always Allow for that item](https://support.apple.com/guide/mac-help/kych
 Leave unfamiliar requests denied. A locked keychain can still require your
 Mac password. A Reflexio passkey only signs you in to Reflexio.
 
-If you want to handle prompts while away, set up a trusted, encrypted remote
-desktop connection while you're still home. This grants control of the Mac
-beyond Reflexio. Restrict access to your own account.
+### Remote desktop from a passkey device
 
-1. Choose a client that can connect without someone accepting a request on
-   the Mac. For example, follow [Google's Mac setup](https://support.google.com/chrome/answer/1649523?co=GENIE.Platform%3DDesktop&hl=en)
-   and choose **Set up Remote Access**. A one-time support code needs
-   someone at the Mac to approve the connection.
-2. In iPhone Shortcuts, create **Open Reflexio Host**. Use **Open App** for
-   your remote desktop app. For [Chrome Remote Desktop in a browser](https://support.google.com/chrome/answer/1649523?co=GENIE.Platform%3DiOS&hl=en),
-   use [Open URLs](https://support.apple.com/guide/shortcuts/apdaf74d75a5/ios)
-   with `https://remotedesktop.google.com/access`. Keep PINs and passwords
-   out of the shortcut, URLs and chat.
-3. Leave the Mac awake and online. Turn off Wi-Fi on the iPhone and verify
-   that a new Reflexio message gets a reply over cellular. Run the shortcut
-   from Shortcuts, connect to the same Mac and check that you can interact
-   with its desktop. Disconnect and restore Wi-Fi. Check each connection
-   separately since they use different services.
+On a Mac with owner access, Reflexio includes a viewer for the main display.
+It uses the existing HTTPS owner connection. It gives you control over other
+apps too. Enable it only for devices you control. A local network pairing,
+an ordinary chat session or an agent's Computer Use approval is insufficient.
 
-When chat is waiting for provider access, tap **Remote desktop…** in the
-iPhone app and confirm **Run shortcut**. Connect to the computer in your
-remote desktop app and check the request there. Some system prompts require
-local interaction. Return to chat to see whether the turn continued. If it
-stopped before the message was recorded, review the restored draft and tap
-**Send**. Keep the same chat open while you switch apps. Reloading the page
-can discard a pending attachment.
+1. Sign in on your phone with your Reflexio passkey. On the Mac, open
+   **Devices** or type `/remote`. This command also manages access if you
+   removed Settings. Check **Permissions** if Accessibility or
+   Screen Recording is missing. Confirm any system requests yourself.
+2. Open **Remote desktop** in the phone sidebar. Match the code shown there
+   with the iPhone row on the Mac. Switch on **Remote desktop** for that
+   device. Access is effective immediately. Switch it off to revoke access.
+3. On the phone, open **Remote desktop** in the sidebar or type `/remote`
+   in chat. Choose **Start remote desktop** and verify your passkey again.
+   Tap to click, swipe vertically to scroll, or select **Double-click**
+   before tapping. Use **Zoom** to pan around the screen and **Keyboard**
+   for short text. Check the focused field before typing.
+4. Choose **Disconnect** to return to chat. Moving the pointer, clicking,
+   scrolling or typing on the Mac ends remote control immediately. Changing
+   displays also stops it. Chat stays signed in. Choose **Reconnect** and
+   verify your passkey to start a new desktop session. The desktop view and input are
+   separate from chat history and the model. Anyone looking at your Mac
+   can still see the display. Avoid capturing sensitive content in chat.
 
-**Stop** ends the waiting turn. It cannot dismiss a system prompt. Answering
-that prompt later won't send the cancelled message.
+If a screen update fails while you are watching, the viewer pauses input
+and requests a fresh image once. A lost reply to a tap or keystroke stops
+control. Reconnect and check what happened before repeating the action.
+
+If chat is waiting for provider access, **Stop and take control** cancels
+the turn. It does not dismiss a system prompt. Verify the Mac app and the
+requested item before responding. If the prompt closed, resolve access on
+the Mac first. When back in chat, review the restored draft and attachments
+and tap **Send** if appropriate. Check for any actions already taken. Keep
+the chat open while waiting, since reloading can discard an attachment.
+
+Test the connection before leaving home. Keep the Mac on, logged in,
+unlocked, awake and connected, with Reflexio running. **Settings → General
+→ Start at login** helps after you sign in. The device grant survives an
+app restart. The first frame has a 30-second connection window. A live session ends
+after five minutes or twelve seconds without contact. Reconnect with your passkey. Active chats, terminals and
+window sharing can prevent a connection. A locked screen or a protected
+system dialog may require someone at the Mac. Never put passwords in chat.
 
 ## Calendar availability
 
