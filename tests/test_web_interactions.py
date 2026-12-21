@@ -225,7 +225,8 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     expect(menu.get_by_role("option", selected=True)).to_have_text("/dev")
     with page.expect_request("**/send") as request:
         draft.press("Enter")
-    assert request.value.post_data_json["text"] == "/dev"
+    message = request.value.post_data_json
+    assert isinstance(message, dict) and message["text"] == "/dev"
     expect(page.locator("#devicesPage")).to_be_hidden()
 
 
