@@ -1323,11 +1323,16 @@ window.mountNotes = function ({ local, openWorkspaceFile, draft, el, node, openO
     await edit(name);
   }
   async function newNote() {
-    if (!session.workspace) return;
+    if (!session.workspace || session.capturing) return;
     const previous = current;
+    if (fileMode !== "notes") await showFiles("notes");
     if (page.hidden) await open.onclick();
-    if (page.hidden || !session.workspace || add.disabled || current !== previous) return;
-    if (current && !current.path) return path.focus();
+    if (page.hidden || fileMode !== "notes" || !session.workspace || session.capturing ||
+        add.disabled || current !== previous) return;
+    if (current && !current.path) {
+      if (matchMedia("(max-width: 700px)").matches && !sidebar.hidden) el("#dismissSidebar").click();
+      return path.focus();
+    }
     await edit("");
   }
   return {openLinked, access, addCapture, newNote, async open(path, scope) {

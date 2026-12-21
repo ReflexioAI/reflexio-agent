@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import notes
-from reflexio_agent.tools import vault
+from reflexio_agent.tools import tasks, vault
 
 
 @pytest.mark.integration
@@ -533,6 +533,14 @@ def test_direct_workspace_drafts(chat_page, tmp_path, monkeypatch):
         q("#searchQuery").fill(name)
         page.get_by_role("option").filter(has_text=name).first.click()
 
+    q("#dictate").click()
+    expect(q("#finishRecording")).to_be_enabled()
+    for key in ("Control+Shift+a", "Control+Shift+n"):
+        page.keyboard.press(key)
+        expect(q("#discardRecording")).to_be_visible()
+    q("#discardRecording").click()
+
+    tasks.execute({"op": "create", "title": "Existing"})
     choose("Add task")
     expect(q("#taskName")).to_be_focused()
     page.keyboard.press("Escape")
@@ -545,11 +553,55 @@ def test_direct_workspace_drafts(chat_page, tmp_path, monkeypatch):
     page.keyboard.press("Control+Shift+n")
     expect(q("#notePath")).to_be_focused()
     q("#notePath").fill("Unfinished")
+    q("#noteText").fill("Keep the note too")
+    q("[data-files=gallery]").click()
+    expect(q("#noteEditor")).to_be_hidden()
     q("#openSessions").click()
     choose("New note")
+    expect(q("#notePath")).to_be_focused()
+    expect(q("#noteText")).to_have_value("Keep the note too")
     expect(q("#notePath")).to_have_value("Unfinished")
     page.keyboard.press("Control+Shift+a")
     expect(q("#taskName")).to_be_focused()
     page.keyboard.press("Escape")
     q("#openSessions").click()
     expect(draft).to_have_value("Keep this")
+    q("#openTasks").click()
+    q(".task-body").filter(has_text="Existing").click()
+    q("#taskName").fill("Uncommitted edit")
+    q("#openSessions").click()
+    page.keyboard.press("Control+Shift+a")
+    expect(page.get_by_text("Finish your draft first.", exact=False)).to_be_visible()
+    expect(q("#chat")).to_be_visible()
+    expect(q("#taskName")).to_have_value("Uncommitted edit")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_creation_respects_later_navigation(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    vault.configure("create")
+    p = chat_page
+    q = p.locator
+    for endpoint, label in (("tasks", "Add task"), ("notes", "New note")):
+        pending = []
+        q("#openSearch").click()
+        q("#searchQuery").fill(label)
+        q("[data-scope=actions]").click()
+        p.route("**/" + endpoint, pending.append, times=1)
+        with p.expect_request("**/" + endpoint):
+            p.get_by_role("option").filter(has_text=label).first.click()
+        if endpoint == "tasks":
+            p.keyboard.press("Escape")
+            q("#openTasks").click()
+        else:
+            q("[data-files=gallery]").click()
+        pending[0].continue_()
+        if endpoint == "tasks":
+            expect(q("#taskStatus")).not_to_contain_text("Loading")
+            expect(q("#taskEditor")).to_be_hidden()
+            q("#openSessions").click()
+        else:
+            expect(q("#newNote")).to_be_enabled()
+            expect(q("[data-files=gallery]")).to_have_attribute("aria-pressed", "true")
+            expect(q("#noteEditor")).to_be_hidden()

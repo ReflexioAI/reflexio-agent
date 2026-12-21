@@ -6,7 +6,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (positionKey && !tasks.hidden)
         scrollPositions.set(positionKey, [tasks.scrollTop, groupsBody.scrollLeft, taskSidebar.scrollTop]);
     }
+    let visit = 0;
     function hideTasks() {
+      visit++;
       rememberPosition();
       positionKey = "";
       el("#taskOptions").hidePopover();
@@ -1221,12 +1223,19 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       openTasks.setAttribute("aria-current", "page");
       el("#tasksTitle").focus();
       if (taskEditor.open) el("#taskName").focus();
-      else return loadTasks();
+      else {
+        const currentVisit = visit;
+        return await loadTasks() && visit === currentVisit && !tasks.hidden;
+      }
     }
     async function newTask() {
-      if (!session.workspace || openTasks.hidden) return;
+      if (!session.workspace || openTasks.hidden || session.capturing) return;
+      if (taskEditor.open) {
+        void showMessagePopup(localize("Tasks") + " · " + localize("Finish your draft first."));
+        return;
+      }
       if (tasks.hidden && !await openTaskPage()) return;
-      if (!tasks.hidden && session.workspace && !taskAdd.disabled && !el("#taskViews").hidden) editTask(null);
+      if (session.workspace && !session.capturing && !taskAdd.disabled && !el("#taskViews").hidden) editTask(null);
     }
     document.addEventListener("keydown", event => {
       if (tasks.hidden || event.defaultPrevented || event.isComposing) return;
@@ -1519,7 +1528,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     async function openLinkedTask(id) {
       taskLinks.hidePopover();
       const source = session.id;
-      if (!session.workspace || !await openTaskPage() || tasks.hidden || !session.workspace || session.id !== source) return;
+      if (!session.workspace || session.capturing || !await openTaskPage()) return;
+      if (!session.workspace || session.capturing || session.id !== source) return;
       const current = taskItems.find(task => task.id === id && task.session === source && !task.done && !task.archived);
       if (current) editTask(current);
     }

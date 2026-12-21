@@ -2933,10 +2933,10 @@
         }] : []),
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: viewHistory},
         {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
-        ...(workspace && taskView && features.task_host ? [{
+        ...(workspace && taskView && features.task_host && !session.capturing && !el("#taskEditor").open ? [{
           section: "actions", id: "action:new-task", title: localize("Add task"), keywords: ["new task"], run: taskView.newTask,
         }] : []),
-        ...(workspace && notesView ? [{
+        ...(workspace && notesView && !session.capturing ? [{
           section: "actions", id: "action:new-note", title: localize("New note"), keywords: ["add note"], run: notesView.newNote,
         }] : []),
         ...["dark", "light", "system"].map(theme => ({
@@ -2953,7 +2953,10 @@
           run: () => {
             showChat();
             if (canManageAlerts && command === "/notifications") { openChatAlerts(); return; }
-            if (command === "/remote") { privateDesktop.open(); return; }
+            if (command === "/remote" && type !== "skill") {
+              if (!session.capturing) privateDesktop.open();
+              return;
+            }
             if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
@@ -3362,7 +3365,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
-      if (option.dataset.command === "/remote") return openPrivateDesktop();
+      if (option.dataset.command === "/remote" && (window.resumeOwner || features.computer_use)) return openPrivateDesktop();
       if (canManageAlerts && option.dataset.command === "/notifications") return submitChatAlerts();
       if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
@@ -3465,6 +3468,7 @@
       get view() { return chatView; },
       get workspace() { return workspace; },
       get accessVersion() { return accessVersion; },
+      get capturing() { return !el("#voiceBar").hidden || !el("#liveStrip").hidden || !!companion?.listening(); },
     };
     const dashboardView = window.mountDashboard?.({ openNote: window.mountNotes && ((name, scope) => notesView.openLinked(name,scope)), restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
