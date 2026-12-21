@@ -2158,7 +2158,7 @@
       // A retry can be waiting for credentials before its worker journals the prompt.
       const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
       const progress = stopping ? localize("Stopping…") : ticket ?
-        localize("Waiting for provider access. Check your Mac, then resume this chat.") : waitingForAccess ?
+        localize("Waiting for provider access. Check your Mac, then resume this chat.") : waitingForAccess || waiting === "provider" ?
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
       if (working && activity.textContent !== progress) activity.textContent = progress;

@@ -250,8 +250,8 @@ def test_only_intended_phone_can_resume(mac):
     owner.desktop_grant.return_value = "grant"
     pending = desktop.ProviderWait("phone", "grant")
     control.waiting["chat"] = pending
-    assert not control.ticket("chat", "other")
-    assert control.ticket("chat", "phone") == pending.ticket
+    assert control.provider_status("chat", "other") == (True, None)
+    assert control.provider_status("chat", "phone") == (True, pending.ticket)
 
     def connect(ticket=pending.ticket, viewer="phone", chats=("chat",)):
         return control.begin(owner, "access", "grant", chats=chats, ticket=ticket, viewer=viewer)
@@ -307,7 +307,7 @@ def test_wait_cleanup(mac, outcome):
                 "device",
                 "grant",
                 chats={"s"},
-                ticket=control.ticket("s", "phone"),
+                ticket=control.provider_status("s", "phone")[1],
                 viewer="phone",
             )
             assert control.active(owner)
@@ -315,7 +315,8 @@ def test_wait_cleanup(mac, outcome):
 
     def assist():
         try:
-            control.assist(owner, "s", "phone", "grant", check, lambda: outcome != "cancel", notify)
+            wait = control.provider_wait(owner, "s", "phone", "grant", notify)
+            wait(check, lambda: outcome != "cancel")
         finally:
             released.set()
         assert not started.is_set()
@@ -326,3 +327,21 @@ def test_wait_cleanup(mac, outcome):
         with pytest.raises(desktop.NoKeychain if outcome == "expired" else InterruptedError):
             assist()
     assert not control.waiting and not control.lease
+
+
+def test_second_provider_prompt_shares_the_first_deadline(monkeypatch):
+    control = desktop.PrivateDesktop()
+    now = 0
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: now)
+    wait = control.provider_wait(MagicMock(), "chat", "phone", "grant", None)
+
+    def finish():
+        nonlocal now
+        now = control.duration - 1
+        return True
+
+    wait(lambda: None, finish)
+    now += 2
+    with pytest.raises(desktop.NoKeychain, match="timed out"):
+        wait(lambda: None, lambda: True)
+    assert control.provider_status("chat", "phone") == (False, None)

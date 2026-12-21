@@ -917,11 +917,11 @@ def serve(
                     working = s.id in active_chats
                     waiting = "unlock" if s.id in waiting_unlock else None
                     if working:
-                        ticket = (
-                            desktop_control.ticket(s.id, self.owner_viewer) if self.remote else None
+                        paused, ticket = desktop_control.provider_status(
+                            s.id, self.owner_viewer if self.remote else None
                         )
-                        if ticket:
-                            waiting = f"desktop:{ticket}"
+                        if paused:
+                            waiting = f"desktop:{ticket}" if ticket else "provider"
                         elif waiting_for_credentials(s.id):
                             waiting = "credentials"
                     frame = frames.get(s.id)
@@ -1568,6 +1568,9 @@ def serve(
             desktop = DesktopWait(authorized, report_wait)
             apps = mac_apps and authorized()
             phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time):
+                phone_time = ""
+            push = self.registry.phone_push(key) if phone_time and scheme == "https" else ""
             desktop_access = ""
             desktop_grant = None
             if mac_apps and owner:
@@ -1584,21 +1587,18 @@ def serve(
                     owner
                     and self.registry.phone_push(key) == push
                     and owner.keeps_desktop(viewer, desktop_grant)
-                    and desktop_control.ticket(s.id, viewer)
+                    and desktop_control.provider_status(s.id, viewer)[1]
                 ):
                     apple_push.send(push, attention=True)
 
-            def assist(check, done):
-                desktop_control.assist(
-                    owner, s.id, viewer, desktop_grant, check, done, notify_wait if push else None
-                )
-
             capabilities = Capabilities(
-                provider_wait=assist if desktop_grant else None,
+                provider_wait=desktop_control.provider_wait(
+                    owner, s.id, viewer, desktop_grant, notify_wait if push else None
+                )
+                if desktop_grant
+                else None,
                 desktop_access=desktop_access,
-                phone_time=phone_time
-                if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
-                else "",
+                phone_time=phone_time,
                 html_preview=True,
                 live=live,
                 voice_task=handlers[mode](nonce) if voice_task else None,
@@ -1636,12 +1636,6 @@ def serve(
                 task_access=access.workspace and personal_host,
                 vault_access=access.workspace,
                 chat_recall=access.workspace,
-            )
-
-            push = (
-                self.registry.phone_push(key)
-                if capabilities.phone_time and self.scheme() == "https"
-                else ""
             )
 
             def work():

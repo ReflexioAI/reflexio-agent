@@ -1124,6 +1124,13 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         draft.press("Enter")
         take = phone.locator("#controlRecovery")
         expect(take).to_have_text("Take control", timeout=10000)
+        expect(take).to_be_visible(timeout=10000)
+        status = host.evaluate(
+            """async id => (await api('/' + id, {headers:{"X-Reflexio-Render":"markdown"}}))
+                .headers.get('X-Reflexio-Waiting')""",
+            phone.evaluate("localStorage.session"),
+        )
+        assert status == "provider"
         # A single tap starts verification. Cancellation leaves a manual retry
         # and must never open a screen or silently request verification twice.
         phone.evaluate("""() => {

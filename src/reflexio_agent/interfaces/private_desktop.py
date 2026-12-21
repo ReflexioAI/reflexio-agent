@@ -156,16 +156,26 @@ class PrivateDesktop:
                 self.close()
             return bool(self.lease)
 
-    def assist(self, owner, session, viewer, grant, check, done, notify):
-        pending = ProviderWait(viewer, grant)
-        deadline = time.monotonic() + self.duration
+    def provider_wait(self, owner, session, viewer, grant, notify):
+        """Give the turn one recovery window, including any pre-dispatch refresh."""
+        deadline = None
+
+        def assist(check, done):
+            nonlocal deadline
+            if deadline is None:
+                deadline = time.monotonic() + self.duration
+            self._assist(owner, session, ProviderWait(viewer, grant), check, done, notify, deadline)
+
+        return assist
+
+    def _assist(self, owner, session, pending, check, done, notify, deadline):
         with self.lock:
             self.waiting[session] = pending
         try:
             while True:
                 check()
                 with self.lock:
-                    if not owner.keeps_desktop(viewer, grant):
+                    if not owner.keeps_desktop(pending.viewer, pending.grant):
                         raise InterruptedError("Desktop access revoked.")
                     if time.monotonic() >= deadline:
                         raise NoKeychain("Provider access timed out. Check the Mac and try again.")
@@ -189,10 +199,13 @@ class PrivateDesktop:
         with self.lock:
             return [sid for sid, pending in self.waiting.items() if pending.viewer == viewer]
 
-    def ticket(self, session, viewer):
+    def provider_status(self, session, viewer):
+        """Anyone viewing the chat can see the wait. Only its sender gets a ticket."""
         with self.lock:
             pending = self.waiting.get(session)
-            return pending.ticket if pending and pending.viewer == viewer else None
+            if not pending:
+                return False, None
+            return True, pending.ticket if pending.viewer == viewer else None
 
     def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None):
         with self.lock:
