@@ -109,20 +109,28 @@ function createVoiceService(api) {
     return parts;
   }
 
-  function deviceVoice(locale, enhancedOnly = false) {
+  function canonical(tag) {
+    try { return new Intl.Locale(tag.replaceAll("_", "-")).maximize().baseName; }
+    catch { return ""; }
+  }
+
+  function deviceVoice(locale, enhancedOnly = false, exact = false) {
     const voices = synth?.getVoices?.() || [];
     const language = locale.split("-")[0].toLowerCase();
+    const target = exact && locale.includes("-") ? canonical(locale) : null;
+    if (target === "") return undefined;
     const quality = voice => /premium/i.test(voice.name) ? 3 :
       /enhanced|natural|neural/i.test(voice.name) ? 2 : 0;
     return voices.filter(v => v.localService && (!enhancedOnly || quality(v)) &&
-      v.lang.split(/[-_]/)[0].toLowerCase() === language).sort((a, b) =>
+      (target ? canonical(v.lang) === target
+        : v.lang.split(/[-_]/)[0].toLowerCase() === language)).sort((a, b) =>
       quality(b) - quality(a) || Number(b.default) - Number(a.default) ||
       Number(b.lang === locale) - Number(a.lang === locale))[0];
   }
 
-  async function fetchSpeech(engine, text, signal) {
+  async function fetchSpeech(engine, text, signal, lang) {
     const response = await api("/speech", {method: "POST", signal,
-      headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text, lang})});
     if (!response.ok) {
       const error = Error((await response.json()).error || "Speech unavailable");
       error.status = response.status;
@@ -134,7 +142,7 @@ function createVoiceService(api) {
   function playback(failed) {
     return createVoicePlayback({fetchSpeech, deviceVoice, passages, locale}, failed);
   }
-  return {microphone, pcm16, transcribe, locale, passages, deviceVoice, fetchSpeech, playback};
+  return {microphone, pcm16, transcribe, locale, passages, canonical, deviceVoice, fetchSpeech, playback};
 }
 
 // Companion never opts a user into sending automatic replies to a cloud voice.

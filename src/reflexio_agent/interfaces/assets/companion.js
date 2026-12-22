@@ -314,6 +314,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     const job = microphone;
     microphone = null;
     stage.hidden = true;
+    for (const button of document.querySelectorAll(".spoken-phrase button")) button.disabled = false;
     choose.hidden = !!selection;
     if (job) {
       notice(job);
@@ -584,6 +585,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       standalone, paused: false, companion: source === "companion"};
     stopReading();
     stage.hidden = false;
+    for (const button of document.querySelectorAll(".spoken-phrase button")) button.disabled = true;
     // Bringing a background window forward refocuses its last text field.
     // Keep that focus event distinct from a user switching to typing.
     if (standalone) el("#endVoice").focus({preventScroll: true});

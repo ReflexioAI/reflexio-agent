@@ -116,7 +116,7 @@ def _spoken_numbers(text: str) -> str:
     )
 
 
-def _pronounce(text: str, lexicon: set[str]) -> str:
+def _pronounce(text: str, lexicon: set[str], *, example=False) -> str:
     # Sherpa's multilingual Kokoro silently omits unknown tokens. Split product
     # names into known words, then spell anything the pack still cannot read.
     transliterate = str.maketrans(
@@ -149,6 +149,8 @@ def _pronounce(text: str, lexicon: set[str]) -> str:
             .decode()
         )
         parts = re.split(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", ascii_name)
+        if example and any(part.lower() not in lexicon for part in parts):
+            raise ValueError("Local voice may spell this out. Try Device voice in Settings.")
         return " ".join(part if part.lower() in lexicon else " ".join(part) for part in parts)
 
     text = text.replace("’", "'")
@@ -156,11 +158,13 @@ def _pronounce(text: str, lexicon: set[str]) -> str:
     return re.sub(r"[a-zA-ZÀ-ÖØ-öø-ÿŒœŁł]+(?:'[a-zA-Z]+)*", word, text)
 
 
-def synthesize(engine, text):
+def synthesize(engine, text, *, example=False):
     if not isinstance(text, str) or not text.strip() or len(text) > 600:
         raise ValueError("Choose a passage of up to 600 characters.")
     if engine not in ("local", "elevenlabs"):
         raise ValueError("Unknown speech engine.")
+    if example and engine == "local" and any(c.isnumeric() for c in text):
+        raise ValueError("Use Device voice for numbers in pronunciation examples.")
     if not _lock.acquire(blocking=False):
         raise BlockingIOError("Speech is busy. Try again shortly.")
     try:
@@ -182,7 +186,7 @@ def synthesize(engine, text):
         voice, lexicon = local_voice(internal(home(), "voices"))
         # Speaker IDs in the pinned multilingual pack: af_bella and zf_xiaoxiao.
         mandarin = len(re.findall(r"[\u3400-\u9fff]", text)) > len(re.findall(r"[a-zA-Z]+", text))
-        spoken = _pronounce(_spoken_numbers(text), lexicon)
+        spoken = _pronounce(text if example else _spoken_numbers(text), lexicon, example=example)
         audio = voice.generate(spoken, sid=47 if mandarin else 2, speed=0.96)
         if not len(audio.samples):
             raise ValueError("The local voice could not read this passage.")

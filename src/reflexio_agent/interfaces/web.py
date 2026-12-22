@@ -2596,7 +2596,9 @@ def serve(
 
                     # synthesize validates both fields, so a missing one is a 400, not a 503.
                     try:
-                        clip, mime = synthesize(args.get("engine"), args.get("text"))
+                        clip, mime = synthesize(
+                            args.get("engine"), args.get("text"), example=bool(args.get("lang"))
+                        )
                     except BlockingIOError as exc:
                         return self.reply(409, {"error": str(exc)})
                     except ValueError as exc:

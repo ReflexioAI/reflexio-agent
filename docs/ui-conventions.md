@@ -160,6 +160,9 @@ See the [interaction audit](interaction-audit.md) for examples.
 - Distinguish dictation into a draft from hands-free submission. Before
   listening starts, make clear when speech will be sent. Switching between
   Chat and Companion must never submit a draft or replay a request.
+- For a spoken example, put the speaker and the exact phrase in one button.
+  Use chat playback with pause, resume and visible errors. Keep generated
+  previews isolated from the voice service.
 - Label controls so people know whether they end voice, stop sharing or
   stop work. Acknowledge a stop or correction immediately for the current
   turn. Distinguish “Stopping…” from “Stopped”. Report any changes that

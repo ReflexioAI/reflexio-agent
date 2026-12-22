@@ -241,6 +241,9 @@ def test_preview_instructions_follow_access():
         return build_system_prompt(set(), Capabilities(html_preview=True, **options))
 
     guest = prompt()
+    assert "speech en-US" in guest
+    assert "speech en-US" not in prompt(spoken_reply=True)
+    assert "speech en-US" not in build_system_prompt(set(), Capabilities())
     assert "reflexio.remember" in guest
     assert "runs automatically inline" in guest
     assert "reflexio.invoke" not in guest and "/interface open" not in guest

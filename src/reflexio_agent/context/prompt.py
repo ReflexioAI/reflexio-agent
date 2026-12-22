@@ -317,6 +317,13 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "and apps, browser for web controls, connectors for APIs, interface for previews. "
             "Page by character offset as needed."
         )
+    if html_preview and not capabilities.spoken_reply:
+        stable += (
+            "\nFor pronunciation or spoken examples, include a playable phrase in the first "
+            "reply using a speech fence with the target language tag, e.g. "
+            "```speech en-US\nhello\n```. Use the original spelling on one line (max 160 "
+            "characters), separate from phonetics. Never implement speech in sandbox HTML."
+        )
     if capabilities.spoken_reply:
         stable += (
             "\nCompanion is reading your reply aloud. For actions, give one short spoken "
