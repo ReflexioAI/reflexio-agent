@@ -561,7 +561,10 @@ test("only local Mac chat can request a profile position", async () => {
     win.emit(event);
     assert.deepEqual(await hiding, {cancelled: true});
     assert.deepEqual(await bridge.profilePosition(), {cancelled: true});
-    win.emit("show");
+    if (event === "close") win.webContents.emit("will-prevent-unload");
+    else win.emit("show");
+    location.read.mock.mockImplementationOnce(() => JSON.stringify(result));
+    assert.deepEqual(await bridge.profilePosition(), result);
   }
   const closing = bridge.profilePosition();
   handlers.get("reflexio:profile-location-mode")(event, "off");

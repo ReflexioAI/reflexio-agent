@@ -627,7 +627,10 @@ app.whenReady().then(async () => {
   }
   win.on("close", hidePosition);
   win.on("hide", hidePosition);
-  win.on("show", () => { locationHidden = false; });
+  const restorePosition = () => { locationHidden = false; };
+  win.on("show", restorePosition);
+  // Unsaved notes can veto close without a subsequent show event.
+  win.webContents.on("will-prevent-unload", restorePosition);
   win.once("closed", () => cancelPosition?.());
   ipcMain.handle("reflexio:region", event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
