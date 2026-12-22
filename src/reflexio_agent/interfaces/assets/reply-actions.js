@@ -61,7 +61,9 @@ async function copyChatText(value, trigger) {
 // generated JS in chat or give a preview access to the speech service.
 function legacyPhrase(card) {
   const source = card.querySelector("pre").textContent;
-  if (!source.includes("SpeechSynthesisUtterance")) return null;
+  if (!source.includes("SpeechSynthesisUtterance") || /\bon\w+\s*=/i.test(
+    source.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+  )) return null;
   const template = document.createElement("template");
   template.innerHTML = source;
   const content = template.content;
@@ -232,7 +234,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       next();
     }
     if (lang && !voiceService.deviceVoice(lang, false, true)) {
-      current.pendingVoice = () => start();
+      current.pendingVoice = () => start(!current.cancelWait);
       status("Preparing voice…");
       const timer = setTimeout(() => start(true), 1000);
       const changed = () => start();

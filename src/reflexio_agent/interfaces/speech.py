@@ -163,6 +163,8 @@ def synthesize(engine, text, *, example=False):
         raise ValueError("Choose a passage of up to 600 characters.")
     if engine not in ("local", "elevenlabs"):
         raise ValueError("Unknown speech engine.")
+    if example and engine == "local" and any(c.isnumeric() for c in text):
+        raise ValueError("Use Device voice for numbers in pronunciation examples.")
     if not _lock.acquire(blocking=False):
         raise BlockingIOError("Speech is busy. Try again shortly.")
     try:
@@ -184,7 +186,7 @@ def synthesize(engine, text, *, example=False):
         voice, lexicon = local_voice(internal(home(), "voices"))
         # Speaker IDs in the pinned multilingual pack: af_bella and zf_xiaoxiao.
         mandarin = len(re.findall(r"[\u3400-\u9fff]", text)) > len(re.findall(r"[a-zA-Z]+", text))
-        spoken = _pronounce(_spoken_numbers(text), lexicon, example=example)
+        spoken = _pronounce(text if example else _spoken_numbers(text), lexicon, example=example)
         audio = voice.generate(spoken, sid=47 if mandarin else 2, speed=0.96)
         if not len(audio.samples):
             raise ValueError("The local voice could not read this passage.")
