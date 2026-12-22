@@ -827,3 +827,17 @@ def test_reply_formats_and_scheduling_follow_available_context():
     assert "Only book a preview after confirmation" in full
     assert "snapshot" in full and "undo_plan" in full
     assert "undo_plan" not in build_system_prompt(set(), Capabilities())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marker", ["```", "~~~"])
+def test_speech_delimiter_is_separate_from_playback_text(marker):
+    from reflexio_agent.interfaces.rich_reply import render_reply
+
+    opening = marker + "speech fr\n"
+    inline = render_reply(opening + "bonjour" + marker)
+    assert inline == render_reply(opening + "bonjour\n" + marker)
+    assert ">bonjour" + marker + "</span>" in render_reply(
+        opening + "bonjour" + marker + "\n" + marker
+    )
+    assert "spoken-phrase" not in render_reply(opening + marker)

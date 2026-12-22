@@ -162,7 +162,15 @@ class ReplyRenderer(RendererHTML):
         token = tokens[idx]
         language = next(iter(token.info.split()), "").lower()
         spoken = re.fullmatch(r"speech ([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)", token.info.strip())
-        phrase = token.content.strip()
+        source = token.content
+        # Markdown also accepts fences that run to the end of the reply.
+        lines = source.count("\n") + int(not source.endswith("\n"))
+        closed = token.map and token.map[1] - token.map[0] == lines + 2
+        phrase = source.strip()
+        if spoken and not closed:
+            # A trailing delimiter belongs to the playback markup. Preserve
+            # literal delimiters inside properly closed fences.
+            phrase = phrase.removesuffix(token.markup).rstrip()
         if spoken and 0 < len(phrase) <= SPEECH_LINE_LIMIT and "\n" not in phrase:
             return f'<span class="spoken-phrase" lang="{spoken[1]}">{escape(phrase)}</span>\n'
         document = language in {"html", "htm", "rich-html"} and re.match(
@@ -177,16 +185,11 @@ class ReplyRenderer(RendererHTML):
             return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
         if document or (drawing and language != "svg"):
             language = "html"
-        source = token.content
         label, code = _highlight_code(source, language)
         preview = ""
         if document or drawing:
-            # Markdown accepts fences that run to EOF. Require the document
-            # or its fence to be complete before running scripts.
-            lines = source.count("\n") + int(not source.endswith("\n"))
-            closed = source.rstrip().lower().endswith("</html>") or (
-                token.map and token.map[1] - token.map[0] == lines + 2
-            )
+            # Never run an incomplete document or script.
+            closed = closed or source.rstrip().lower().endswith("</html>")
             interactive = (
                 closed and document and re.search(r"<script\b|\son[\w-]+\s*=", source, re.I)
             )
