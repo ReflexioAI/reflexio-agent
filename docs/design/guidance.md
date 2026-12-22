@@ -22,6 +22,18 @@ work to the user, keeping it can be the simpler design.
 it meets the need. A private browser window may suffice while a person works
 alongside the agent. A host without a graphical desktop cannot use it.
 
+### Data locality
+
+*From [User sovereignty] and [Minimalism].* Move computation to the data
+whenever practical. Invoke or combine existing local tools and workflows
+to process and deliver information the model does not need to see. If they
+fall short, create the missing tool or workflow on demand. Give the model
+rich context when it improves reasoning. Preserve the user's choice to
+share more.
+
+A local search can return a document directly to the user. Explaining
+why two documents disagree may require the model to see both passages.
+
 ### Leverage
 
 *From [Minimalism].* When several features share a bottleneck, fix it once
