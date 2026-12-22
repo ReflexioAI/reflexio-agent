@@ -120,30 +120,40 @@ app.whenReady().then(async () => {
       event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url);
     const trusted = event => fromChat(event) && !overlay;
     // The pointer is a non-interactive native surface. No web or model content is loaded.
-    let pointer, timeout;
+    let pointer, timeout, shape;
     function clearPointer() {
       clearTimeout(timeout);
       if (pointer && !pointer.isDestroyed()) pointer.destroy();
       pointer = null;
     }
-    async function pointAt(x, y) {
+    async function pointAt(x, y, w, h) {
       if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return false;
+      const region = w !== undefined || h !== undefined;
+      if (region && ![w,h].every(n => Number.isSafeInteger(n) && n > 0 && n <= 8192)) return false;
+      const width = region ? w + 12 : 58, height = region ? h + 12 : 58;
+      const key = region ? width + "x" + height : "point";
+      if (shape !== key) clearPointer();
+      shape = key;
       if (!pointer) {
         const tip = pointer = new BrowserWindow({
-          width: 58, height: 58, transparent: true, frame: false, show: false,
+          width, height, transparent: true, frame: false, show: false,
           focusable: false, hasShadow: false, skipTaskbar: true,
           webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
         });
         tip.setIgnoreMouseEvents(true);
         tip.setAlwaysOnTop(true, "floating");
-        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="58" height="58">' +
+        const svg = region ?
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+          `<rect x="4" y="4" width="${w+4}" height="${h+4}" rx="16" fill="none" stroke="white" stroke-width="6"/>` +
+          `<rect x="4" y="4" width="${w+4}" height="${h+4}" rx="16" fill="none" stroke="#235aff" stroke-width="3"/></svg>` :
+          '<svg xmlns="http://www.w3.org/2000/svg" width="58" height="58">' +
           '<circle cx="29" cy="29" r="17" fill="none" stroke="white" stroke-width="6"/>' +
           '<circle cx="29" cy="29" r="17" fill="none" stroke="#235aff" stroke-width="3"/>' +
           '<path d="M29 29l6 26 6-7 7 8 5-5-8-7 8-5z" fill="#235aff" stroke="white" stroke-width="2"/></svg>';
         await tip.loadURL("data:image/svg+xml," + encodeURIComponent(svg));
         if (pointer !== tip) return false;
       }
-      pointer.setPosition(x - 29, y - 29);
+      pointer.setPosition(x - Math.round(width / 2), y - Math.round(height / 2));
       pointer.showInactive();
       clearTimeout(timeout);
       timeout = setTimeout(clearPointer, 1200);
@@ -167,7 +177,7 @@ app.whenReady().then(async () => {
       if (overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
       win.webContents.send("reflexio:companion-toggle");
     }
-    ipcMain.handle("reflexio:companion", async (event, action, x, y) => {
+    ipcMain.handle("reflexio:companion", async (event, action, x, y, w, h) => {
       if (action === "visible") return fromChat(event) && win.isVisible() && !win.isMinimized();
       if (!trusted(event) || selecting) return false;
       if (action === "present") {
@@ -198,7 +208,7 @@ app.whenReady().then(async () => {
       }
       if (action === "point" || action === "panel") {
         if (!original || !win.isVisible() || win.isMinimized()) return false;
-        if (action === "point") return pointAt(x, y);
+        if (action === "point") return pointAt(x, y, w, h);
         const box = win.getBounds();
         return [box.x, box.y, box.width, box.height, win.isFocused() ? process.pid : 0];
       }

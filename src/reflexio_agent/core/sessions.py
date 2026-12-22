@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -47,6 +48,13 @@ def _run_lock(folder: Path, **options) -> FileLock:
 
 
 class Session:
+    # Optional in-process wake-up. Other processes still read the same files.
+    on_change: Callable[[], None] | None = None
+
+    def changed(self):
+        if self.on_change:
+            self.on_change()
+
     def __init__(self, identity: str):
         self.id = str(UUID(identity))
         self.path = home() / "sessions" / self.id
@@ -94,6 +102,7 @@ class Session:
                 stream.write((json.dumps(item) + "\n").encode())
                 stream.flush()
                 os.fsync(stream.fileno())
+            self.changed()
             return item
 
     def run_lock(self) -> FileLock:
@@ -118,6 +127,7 @@ class Session:
         temp = self.path / "partial.tmp"
         temp.write_text(text)
         os.replace(temp, self.path / DRAFT_FILE)
+        self.changed()
 
     def draft(self) -> str | None:
         try:
@@ -127,6 +137,7 @@ class Session:
 
     def clear_draft(self):
         (self.path / DRAFT_FILE).unlink(missing_ok=True)
+        self.changed()
 
     def cancel_latest_run(self, expected: str | None = None):
         """A delayed Stop from another device must never cancel a newer turn."""

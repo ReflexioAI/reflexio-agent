@@ -143,6 +143,7 @@ class Browser:
         self.origins = set(origins)
         self.allowed = set(origins)
         self.paired: Callable | None = None
+        self.before_action: Callable | None = None
         self.remote = remote
         self.prompt = prompt
         if engine not in {"chromium", "webkit", "firefox"}:
@@ -300,6 +301,8 @@ class Browser:
             review(origin(page.url))
             if before != (page.url, page.locator("body").aria_snapshot(mode="ai")):
                 raise ValueError("Page changed during review. Inspect the page again.")
+        if self.before_action and op in ("open", "click", "fill", "scroll"):
+            self.before_action()
         if op == "open":
             page.goto(args["url"], wait_until="domcontentloaded")
         elif op == "click":

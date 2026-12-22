@@ -204,11 +204,17 @@ class Mac:
             and info["kCGWindowLayer"] == 0
             and dict(info["kCGWindowBounds"]) == bounds
         ]
+        # Chromium adds the app name to its Accessibility title while Quartz
+        # reports the bare tab title. Still require a unique PID and exact bounds.
+        info = matches[0] if len(matches) == 1 else {}
+        title, owner = info.get("kCGWindowName"), info.get("kCGWindowOwnerName")
+        titles = [title]
+        if owner in ("Google Chrome", "Google Chrome for Testing", "Chromium"):
+            titles.append(f"{title} - {owner}")
         if (
-            len(matches) != 1
-            or not matches[0].get("kCGWindowIsOnscreen")
-            or not matches[0].get("kCGWindowName")
-            or matches[0]["kCGWindowName"] != self.get(window, "Title")
+            not info.get("kCGWindowIsOnscreen")
+            or not title
+            or self.get(window, "Title") not in titles
             or self.get(window, "Minimized")
         ):
             raise ValueError("Show the window with unique bounds and inspect again.")

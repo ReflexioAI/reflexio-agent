@@ -4288,6 +4288,11 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
     guide.click()
     expect(guide).to_have_attribute("aria-expanded", "true")
+    session.add(run, "attachment", {"artifact": image.name})
+    session.add(run, "guide", [35, 40, 22, 31])
+    expect(page.locator(".location-guide .region")).to_have_attribute(
+        "style", "left: 35%; top: 40%; width: 22%; height: 31%;"
+    )
     draft.fill("/notifications")
     draft.press("Enter")
     expect(page.locator("#chatAlerts")).to_be_visible()
@@ -4344,7 +4349,7 @@ def test_live_companion_window(chat_page: Page):
                 json={
                     "revision": "a",
                     "image": "AQ==",
-                    "point": [50, 10],
+                    "point": [50, 10, 20, 8],
                     "bounds": [-200, 50, 100, 200],
                 }
             )
@@ -4355,7 +4360,9 @@ def test_live_companion_window(chat_page: Page):
     choose.click(timeout=3000)
     page.locator("#livePicker button[value=share]").click()
     expect(page.locator("#liveLabel")).to_contain_text("Example")
-    page.wait_for_function("calls.some(([a,x,y])=>a==='point' && x===-150 && y===70)")
+    page.wait_for_function(
+        "calls.some(([a,x,y,w,h])=>a==='point' && x===-150 && y===70 && w===20 && h===16)"
+    )
     assert page.evaluate("calls.filter(([a])=>a==='avoid').length") == 1
     page.wait_for_function("calls.some(([a])=>a==='clear')")
     assert requests[1] == {"action": "start", "key": "choice"}
@@ -4473,7 +4480,7 @@ def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: P
     with page.expect_request("**/dictation") as first:
         page.evaluate("blocks(2,.002); blocks(4,.007); blocks(7,0)")
     size = len(first.value.post_data_buffer or b"")
-    assert size == 13 * 2048 * 2
+    assert size == 10 * 2048 * 2  # Two onset, four speech and four quiet blocks.
     page.wait_for_function("voiceState === 'transcribing' && mic.enabled")
     page.evaluate("blocks(4,.04); blocks(7,0)")
     with page.expect_request("**/dictation") as resumed:

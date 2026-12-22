@@ -36,8 +36,35 @@ def test_selected_model_and_effort_reach_provider(monkeypatch, provider, model):
 
     monkeypatch.setattr(httpx, "stream", stream)
     with pytest.raises(httpx.ConnectError, match="payload checked"):
-        Requests(request, lambda *args: None, lambda: None).ask([], "chat")
+        client = Requests(request, lambda *args: None, lambda: None)
+        client.quick_reply = True
+        client.ask([], "chat")
     assert "effort" not in config
+
+
+@pytest.mark.integration
+def test_spoken_default_effort_applies_only_to_the_opening_call(monkeypatch):
+    sent = []
+
+    def stream(*args, json, **kwargs):
+        sent.append(json.get("reasoning_effort"))
+        raise httpx.ConnectError("payload checked")
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    config = dict(
+        provider="openai",
+        model="gpt-5-mini",
+        calls=3,
+        effort="default",
+        base_url="https://api.openai.com/v1",
+        otlp_endpoint="",
+    )
+    client = Requests(config, lambda *args: None, lambda: None)
+    client.quick_reply = True
+    for _ in range(2):
+        with pytest.raises(httpx.ConnectError, match="payload checked"):
+            client.ask([], "chat")
+    assert sent == ["low", None]
 
 
 @pytest.mark.unit

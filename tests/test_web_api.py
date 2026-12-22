@@ -275,6 +275,41 @@ def test_dictation_http_outcomes(host):
 
 
 @pytest.mark.parametrize("host", ["workers"], indirect=True)
+def test_reply_updates_reuse_only_unchanged_history(host, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    sessions = [host.post("/new", json={}).json() for _ in range(2)]
+    first, second = sessions
+    headers = {"X-Reflexio-Render": "markdown"}
+    try:
+        for sid in sessions:
+            assert host.post("/send", json={"id": sid, "text": "Test"}).is_success
+        snapshot = host.get("/" + first, headers=headers)
+        poll = {**headers, "X-Reply-Version": snapshot.headers["X-Reply-Version"]}
+        # Even identical empty histories from two simultaneous turns are distinct.
+        assert host.get("/" + second, headers=poll).json() == []
+        chat = Session(first)
+        chat.add("fixture", "assistant", "alpha")
+        refresh = host.get("/" + first, headers=poll)
+        assert refresh.json()[0]["data"] == "alpha"
+        poll["X-Reply-Version"] = refresh.headers["X-Reply-Version"]
+        chat.write_draft("beta")
+        with ThreadPoolExecutor(max_workers=2) as readers:
+            results = list(readers.map(lambda _: host.get("/" + first, headers=poll), range(2)))
+        for result in results:
+            assert [r["data"] for r in result.json()["updates"]] == ["beta"]
+        chat.log.write_bytes(chat.log.read_bytes().replace(b"alpha", b"gamma"))
+        replaced = host.get("/" + first, headers=poll)
+        assert [r["data"] for r in replaced.json()] == ["gamma", "beta"]
+        assert isinstance(host.get("/" + first).json(), list)
+    finally:
+        (tmp_path / "release").touch()
+
+
+@pytest.mark.parametrize("host", ["workers"], indirect=True)
 def test_activity_after_send_and_worker_failure(host, tmp_path):
     from time import monotonic, sleep
 
@@ -289,12 +324,20 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
     response = host.get("/" + session, headers=headers)
     assert response.headers["X-Reflexio-Working"] == "1"
     assert response.headers["X-Reflexio-Waiting"] == "credentials"
+    version = response.headers["X-Reply-Version"]
+    poll = {**headers, "X-Reply-Version": version}
+    assert host.get("/" + session, headers=poll).json() == {"updates": []}
     # An unpublished prompt has no row even though its worker is running.
     assert host.get("/sidebar").json() == []
     assert host.post("/stop", json={"id": session, "run": "old"}).status_code == 200
     correction = {"id": session, "text": "Consider this", "run": "fixture"}
     assert host.post("/steer", json={**correction, "run": "old"}).status_code == 409
+    from reflexio_agent.core.sessions import DRAFT_FILE
+
+    draft = tmp_path / "sessions" / session / DRAFT_FILE
+    draft.write_text("Superseded reply")
     assert host.post("/steer", json=correction).status_code == 200
+    assert not draft.exists()
     (tmp_path / "release").touch()
     deadline = monotonic() + 5
     while monotonic() < deadline:

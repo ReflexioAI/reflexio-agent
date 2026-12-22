@@ -59,6 +59,38 @@ from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
 from reflexio_agent.workflows import programs
 from reflexio_agent.workflows import steps as workflow_steps
 
+GUIDANCE = (
+    ' To circle or highlight, directly return {"box":[left,top,right,bottom],'
+    '"reply":"brief explanation"}. This is a display overlay. No tool call or drawing '
+    "is needed. Locate the requested item first. Use its tight bounding box in integer "
+    "coordinates from 0 to 1000 across the whole image, including toolbars. "
+    "For a paragraph, enclose the entire paragraph from its opening words to its end. "
+    "Verify quoted text is present. If the target is missing or ambiguous, ask for "
+    "clarification without a mark. Explain using the visible values or labels."
+)
+
+
+def guidance(action):
+    """Convert a model box to center and size percentages. A plain point keeps its format."""
+    box = action.get("box")
+    if (
+        isinstance(box, list)
+        and len(box) == 4
+        and all(type(v) is int for v in box)
+        and 0 <= box[0] < box[2] <= 1000
+        and 0 <= box[1] < box[3] <= 1000
+    ):
+        left, top, right, bottom = box
+        return [(left + right) / 20, (top + bottom) / 20, (right - left) / 10, (bottom - top) / 10]
+    point = action.get("point")
+    if (
+        isinstance(point, list)
+        and len(point) == 2
+        and all(type(v) is int and 0 <= v <= 100 for v in point)
+    ):
+        return point
+    return None
+
 
 def image_part(image: bytes) -> dict:
     return {
@@ -124,13 +156,21 @@ class Environment:
         self.requests.check()
         tool, args = action["tool"], action["args"]
         record = self.event("tool_started", tool)
+        steering = self.capabilities.steering
+        outer = steering and steering.executing
         try:
+            if steering:
+                steering.executing = True
+                steering.check_action()
             with span(self.requests.config["otlp_endpoint"], "tool.execute"):
                 value = self.dispatch(tool, args, record["id"])
         except InterruptedError:
             raise
         except (ValueError, KeyError, OSError, TypeError) as e:
             value = {"error": str(e)[:500]}
+        finally:
+            if steering:
+                steering.executing = bool(outer)
         journal = (
             {key: item for key, item in value.items() if key != "content"}
             if tool == "vault" and isinstance(value, dict)
@@ -245,6 +285,8 @@ class Environment:
             parallel=self.parallel,
             confirmed_by_source=confirmed_by_source,
         )
+        if self.capabilities.steering:
+            self.capabilities.steering.check_action()
 
     def dispatch(self, tool, args, source):
         if self.capabilities.companion and tool not in {"computer", "open_app"}:
@@ -308,7 +350,7 @@ class Environment:
                     args["content"],
                     check=self.requests.check,
                 )
-            return vault.execute(self.vault_root, args)
+            return vault.execute(self.vault_root, args, check=self.requests.check)
         if tool == "terminal" and self.capabilities.host_prompt and self.capabilities.terminals:
             return self.capabilities.terminals.execute(
                 self.session,
@@ -555,7 +597,10 @@ def _invoke(env, task, context):
         )
     if env.capabilities.voice_task:
         return env.capabilities.voice_task(env, task, context)
-    instructions = build_system_prompt(env.browser.origins, env.capabilities)
+    compact = env.capabilities.live or (env.attachment and builder.budget.window <= 8192)
+    instructions = build_system_prompt(
+        env.browser.origins, env.capabilities, references=builder.results.items if compact else None
+    )
     if getattr(env, "parallel", False):
         instructions += (
             "\nParallel worker. Only search, read, run_tool "
@@ -602,6 +647,7 @@ def _invoke(env, task, context):
             "percentages 0–100 from top left to "
             "the center of the control. This displays a marker only. Omit if uncertain."
         )
+        instructions += GUIDANCE
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
@@ -623,7 +669,8 @@ def _invoke(env, task, context):
                 env.host_review += "\nUser correction: " + change
         return bool(changes)
 
-    observation_index = len(messages) - 1
+    initial_count = len(messages)
+    observation_index = initial_count - 1
     while True:
         if steering:
             # Requests.ask may spend one more call recovering a malformed reply.
@@ -696,6 +743,8 @@ def _invoke(env, task, context):
                     ]
                 )
             content = earlier_views.pop()
+            if env.capabilities.html_preview and not env.depth:
+                content.append({"type": "text", "text": GUIDANCE})
             payload = [*payload, {"role": "user", "content": content}]
         offer = env.capabilities.browser_offer if env.capabilities.can_take_over else None
         if offer and (not env.browser.target or requests.left <= 1 or env.judge.mode == "read"):
@@ -703,6 +752,12 @@ def _invoke(env, task, context):
         if offer:
             offer(env.browser.target.site)
         try:
+            requests.quick_reply = bool(
+                env.capabilities.spoken_reply
+                and not env.depth
+                and len(messages) == initial_count
+                and not (live or env.attachment or requests.image)
+            )
             action = builder.ask(requests, payload, earlier_views=earlier_views)
         finally:
             takeover = offer and offer("")
@@ -718,14 +773,12 @@ def _invoke(env, task, context):
             continue
         requests.image = None
         if isinstance(reply, str):
-            point = action.get("point")
+            point = guidance(action)
             if (
                 env.capabilities.html_preview
                 and (env.attachment or live)
                 and not env.depth
-                and isinstance(point, list)
-                and len(point) == 2
-                and all(type(v) is int and 0 <= v <= 100 for v in point)
+                and point
             ):
                 if live:
                     live.mark(point)
@@ -910,7 +963,12 @@ def run(
                     if text.endswith(secret[:size]):
                         text = text[:-size]
                         break
-            session.write_draft(clean(text))
+            # An accepted correction and publication must not cross. Old
+            # provider chunks can arrive until the next decision boundary.
+            turn = capabilities.steering
+            with turn.lock if turn else nullcontext():
+                if not turn or not turn.pending:
+                    session.write_draft(clean(text))
 
         def event(kind, data):
             if kind in learning_evidence.USES:
@@ -930,6 +988,8 @@ def run(
                 capabilities.live.share.check()
             if session.cancelled(identity):
                 raise InterruptedError("Run cancelled")
+            if capabilities.steering:
+                capabilities.steering.check_action()
 
         chrome_pairing = None
         paired_chrome = capabilities.paired_chrome
@@ -953,6 +1013,7 @@ def run(
             engine=capabilities.browser_engine,
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
+        browser.before_action = check
         if paired_chrome:
             chrome_sites: set[str] = set()
             browser.paired = lambda args, **options: paired_chrome.act(

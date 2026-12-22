@@ -46,6 +46,11 @@ def test_frame_delta_and_stale_point(windows):
     turn.mark([25, 50])
     frame = windows.request("poll", key, revision=data["revision"])
     assert frame["point"] == [25, 50] and "image" not in frame
+    turn.mark([50, 50, 80, 40])
+    assert turn.share.visible_point() == [50, 50, 80, 40]
+    turn.share.panel = [-140, 90, 50, 50, 1]  # Covers the right edge, not the center.
+    assert turn.share.visible_point() is None
+    turn.share.panel = []
     mac = turn.share.mac
     mac.quartz.CGWindowListCopyWindowInfo.return_value[0]["kCGWindowNumber"] = 99
     assert not windows.request("poll", key)["point"]
@@ -168,14 +173,25 @@ def test_watch_bounded_and_revoked(windows):
     turn.observe()
     now = live.time.monotonic()
     for i in range(7):
-        turn.history.append((now - 7 + i, str(i), str(i).encode()))
+        turn.history.append((now - 6.8 + i, str(i), str(i).encode()))
     mac.pixels.return_value = b"final"
     views = turn.views(False, 3)
-    assert [data for _, data in views] == [b"4720", b"5720", b"6720", b"final"]
+    assert [data for _, data in views] == [b"0720", b"3720", b"6720", b"final"]
     with pytest.raises(InterruptedError), turn.tracking():
         mac.quartz.CGEventSourceCounterForEventType.return_value = 1
         turn.watch(1000, share.check)
     assert share.closed and not turn.history
+
+
+def test_motion_sampling_preserves_reveal_and_latest_without_unbounded_history(windows):
+    turn = windows.current(start(windows)).bind("motion")
+    turn.watching = True
+    for n in range(20):
+        turn.share.mac.pixels.return_value = bytes([n])
+        turn.due = 0
+        turn.tick()
+    assert len(turn.history) == 8
+    assert [turn.history[i][2] for i in (0, -1)] == [bytes([0]), bytes([19])]
 
 
 def test_preview_can_reuse_capture_but_never_for_actions(windows):

@@ -732,6 +732,11 @@ def test_turn_corrections_replace_stale_actions_and_validate_location():
     assert engine.invoke(env, "Help me", "") == "Here"
     assert env.event.call_args_list[-1].args == ("guide", [75, 25])
     assert env.host_review.endswith("Just point")
+    env.requests.ask = lambda *_: {"reply": "Table 3", "box": [100, 200, 600, 400]}
+    assert engine.invoke(env, "Circle it", "") == "Table 3"
+    assert env.event.call_args_list[-1].args == ("guide", [35, 30, 50, 20])
+    for invalid in ([1, 2, 1, 4], [False, 1, 4, 9], [1, 1, 1010, 12], "1234", [3, 4]):
+        assert engine.guidance({"box": invalid}) is None
     assert not steering.offer("this", "late")
     env.requests.ask = lambda *_: {"reply": "Unknown", "point": [-1, True]}
     env.event.reset_mock()
@@ -871,7 +876,8 @@ def test_live_companion_refreshes_each_decision():
     assert list(map(len, frames)) == [1, 1]
     assert "300 ms ago" in frames[0][0][0]["text"]
     assert "Current" in frames[0][0][2]["text"]
-    assert len(frames[1][0]) == 2
+    assert len(frames[1][0]) == 3
+    assert '"box"' in frames[1][0][-1]["text"]
     assert frames[0] != frames[1]
     turn.mark.assert_called_once_with([20, 30])
     assert all(call.args[0] != "guide" for call in env.event.call_args_list)
@@ -910,3 +916,37 @@ def test_browser_control_replaces_pending_click_and_forces_fresh_decision():
     assert engine.invoke(env, "Add one sample", "") == "Already done"
     env.execute.assert_called_once_with({"tool": "browser", "args": {"op": "verify"}})
     assert offers.available("chat", "phone") is None
+
+
+@pytest.mark.integration
+def test_correction_after_action_selected_blocks_pending_write(tmp_path, monkeypatch):
+    from reflexio_agent.core.capabilities import Steering
+    from reflexio_agent.tools import vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root is not None
+    steering = Steering()
+    steering.run = "turn"
+
+    def event(kind, data):
+        if kind == "tool_started":
+            assert steering.offer("turn", "Wait, cancel that.")
+        return {"id": str(uuid4())}
+
+    requests = SimpleNamespace(check=steering.check_action, config={"otlp_endpoint": ""})
+    env = engine.Environment(
+        Session(str(uuid4())),
+        event,
+        requests,
+        SimpleNamespace(origins=set()),
+        Catalog({}, {}),
+        vault_root=root,
+        capabilities=Capabilities(steering=steering, vault_access=True),
+    )
+    env.execute(
+        {"tool": "vault", "args": {"op": "create", "path": "Friday.md", "content": "Friday"}}
+    )
+    assert not (root / "Friday.md").exists()
+    assert steering.take() == ["Wait, cancel that."]
+    assert not steering.executing

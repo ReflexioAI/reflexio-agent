@@ -14,7 +14,7 @@ VOICE_CORRECTIONS = (
 )
 
 
-def build_system_prompt(browser_origins, capabilities: Capabilities):
+def build_system_prompt(browser_origins, capabilities: Capabilities, *, references=None):
     html_preview = capabilities.html_preview
     interactive_browser = bool(capabilities.browser_prompt)
     paired_chrome = bool(capabilities.paired_chrome)
@@ -295,7 +295,28 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
                 interface += " 'files.list' returns [{title,path}]."
         if capabilities.interface_commands:
             interface += " The user can choose Keep after review to save or replace a page."
-    stable = "\n\n".join((system, execution, tools, browser, connectors, interface))
+    if references is None:
+        stable = "\n\n".join((system, execution, tools, browser, connectors, interface))
+    else:
+        # A shared view needs the pixels on every decision. Page unrelated
+        # contracts through the same turn-local reader as long observations.
+        references.update(
+            execution=execution,
+            tools=tools,
+            browser=browser,
+            connectors=connectors,
+            interface=interface,
+        )
+        stable = system + (
+            "\nAnswer from visible evidence when possible. For Mac actions first read "
+            '{"tool":"computer","args":{"op":"help"}}. Respect denials and screen locks. '
+            "Never bypass permissions or human verification. Confirm outcomes before "
+            "reporting success and never repeat uncertain input. For other operations, "
+            'first consult {"tool":"read_result","args":{"ref":"tools","offset":0,"limit":3000}}. '
+            "Use ref tools for tasks, notes and workspace actions, execution for scripts "
+            "and apps, browser for web controls, connectors for APIs, interface for previews. "
+            "Page by character offset as needed."
+        )
     if capabilities.spoken_reply:
         stable += (
             "\nCompanion is reading your reply aloud. For actions, give one short spoken "

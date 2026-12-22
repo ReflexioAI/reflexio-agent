@@ -5,7 +5,7 @@ import importlib
 import sys
 import threading
 import time
-from collections import Counter, deque
+from collections import Counter
 from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 from uuid import uuid4
@@ -68,7 +68,7 @@ class Share:
         self.panel = []
         self.last_input = inputs(mac)
         self.point_until = 0.0
-        self.point = None
+        self.point: list[float] | None = None
         self.digest = ""
         self.changed = 0.0
         self.session = ""
@@ -142,16 +142,20 @@ class Share:
         number, b = self.identity
         x = b["X"] + self.point[0] * b["Width"] / 100
         y = b["Y"] + self.point[1] * b["Height"] / 100
-        if self.panel:
-            left, top, width, height = self.panel[:4]
-            if left <= x < left + width and top <= y < top + height:
-                return None
+        width, height = self.point[2:] or (0, 0)
+        dx, dy = width * b["Width"] / 200, height * b["Height"] / 200
+
+        def overlaps(left, top, w, h):
+            return x + dx >= left and x - dx < left + w and y + dy >= top and y - dy < top + h
+
+        if self.panel and overlaps(*self.panel[:4]):
+            return None
         q = self.mac.quartz
         for info in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0):
             if info["kCGWindowLayer"] != 0:
                 continue
             rect = info["kCGWindowBounds"]
-            if 0 <= x - rect["X"] < rect["Width"] and 0 <= y - rect["Y"] < rect["Height"]:
+            if overlaps(rect["X"], rect["Y"], rect["Width"], rect["Height"]):
                 if info["kCGWindowNumber"] == number:
                     return self.point
                 break
@@ -190,7 +194,7 @@ class LiveTurn:
     def __init__(self, share):
         self.share = share
         self.revision = ""
-        self.history = deque(maxlen=8)
+        self.history: list[tuple[float, str, bytes]] = []
         self.watching = False
         self.due = 0.0
         self.settle_until = 0.0
@@ -202,8 +206,16 @@ class LiveTurn:
         image, digest = self.share.sample()
         if self.watching and (not self.history or self.history[-1][1] != digest):
             self.history.append((time.monotonic(), digest, image))
-            while sum(len(f[2]) for f in self.history) > 12_000_000:
-                self.history.popleft()
+            # Preserve the reveal and the latest movement. Evict the least
+            # separated interior sample instead of losing the start of a watch.
+            frames = self.history
+            while len(frames) > 8 or sum(len(f[2]) for f in frames) > 12_000_000:
+                index = min(
+                    range(1, len(frames) - 1),
+                    key=lambda i: frames[i + 1][0] - frames[i - 1][0],
+                    default=0,
+                )
+                del frames[index]
         self.due = time.monotonic() + (0.12 if self.watching else 0.28)
 
     @contextmanager
@@ -267,7 +279,10 @@ class LiveTurn:
             until = frames[index + 1][0] if index + 1 < len(frames) else self.share.changed
             if until - at >= 0.1 and now - at <= 7:
                 recent.append((round((now - at) * 1000), pixels))
-        recent = recent[-limit:] if limit else []
+        if limit <= 1:
+            recent = recent[-1:] if limit else []
+        elif len(recent) > limit:
+            recent = [recent[round(i * (len(recent) - 1) / (limit - 1))] for i in range(limit)]
         size = 720 if len(recent) > 2 else 960
         views = [(age, scale(data, size) if edge > size else data) for age, data in recent]
         if not actionable and edge > 1440:
