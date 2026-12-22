@@ -660,7 +660,7 @@
         return n;
       };
     const deviceAlerts = window.setupDeviceAlerts({post, node, el, desktop:desktopNotifications});
-    async function post(path, body, onAccepted, signal) {
+    async function post(path, body, onAccepted, signal, messageHeaders) {
       const watch = desktopNotifications && (path === "/send" || path === "/retry");
       const r = await api(path, {
         method: "POST",
@@ -668,6 +668,7 @@
         ...(path === "/stop" && {signal: AbortSignal.timeout(10000)}),
         headers: {
           "Content-Type": "application/json",
+          ...(path === "/send" && messageHeaders),
           ...((watch || onAccepted) && {"X-Reflexio-Watch-Task": "1"}),
         },
         body: JSON.stringify(body),
@@ -3442,6 +3443,7 @@
         scrollToLatest();
       }
       try {
+        const messageHeaders = deviceAlerts.forMessage();
         const voiceTask = companion?.task();
         const computerOnly = companion?.computerOnly();
         const message = await attachments.message(text, sent);
@@ -3454,7 +3456,7 @@
         el("#runActivity").textContent = localize("Sending…");
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
-          sent ? after => { sent.after = after; } : undefined);
+          sent ? after => { sent.after = after; } : undefined, undefined, messageHeaders);
         // Admin commands can create a session without making a model request.
         const admin = ["/candidates", "/library", "/show", "/apply", "/undo"].includes(text.split(" ")[0]);
         models.sent(target, session, selection, !admin);

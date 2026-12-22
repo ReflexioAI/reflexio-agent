@@ -550,3 +550,174 @@ def test_lost_confirmation_requires_destination_cancellation(monkeypatch, via_ch
     assert sync(phone, "confirm", first)[0]["status"] == "Cancellation pending"
     sync(phone, "begin", cancel)
     assert sync(phone, "confirm", cancel)[0]["status"] == "Cancelled"
+
+
+@pytest.mark.unit
+def test_handoff_only_for_new_reviewed_local_set(monkeypatch):
+    token = "b" * 32
+    phone = alerts.Endpoint.parse(PHONE, handoff=token)
+    assert phone
+    mac = parse(MAC)
+    sync(mac)
+    sync(phone)
+    now = 1820213423
+    monkeypatch.setattr(alerts.time, "time", lambda: now)
+
+    def create(**args):
+        return phone.run(
+            "chat",
+            True,
+            {"op": "alarm", "message": "Wake", "after_seconds": 120, **args},
+            lambda target: True,
+            phone.check,
+        )
+
+    result = create()
+    row = result["alerts"][0]
+    assert row["time"] == now + 120
+    assert "handoff" not in row and "review" not in result["next"].lower()
+    assert "handoff" not in sync(mac)[0]
+    assert sync(phone)[0]["handoff"] == token
+    assert len(create()["alerts"]) == len(sync(phone)) == 1
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", row, handoff="c" * 32)
+    sync(phone, "begin", row, handoff=token)
+    sync(phone, "release", row)
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", row, handoff=token)
+    assert "handoff" not in sync(phone)[0]
+    remote = create(target="Mac")
+    assert "Review" in remote["next"]
+    assert "handoff" not in sync(mac)[1]
+    for invalid in (False, 0, -5, 3.5, 999999999):
+        with pytest.raises(ValueError, match="duration"):
+            create(after_seconds=invalid)
+    with pytest.raises(ValueError, match="duration"):
+        create(at=WHEN)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["alerts"], indirect=True)
+@pytest.mark.parametrize("client", ["phone", "desktop", "tab", "denied", "ambiguous"])
+def test_requested_alert_needs_no_review(chat_page, client):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 820})
+    page.add_init_script(
+        """
+      window.hits = 0;
+      const client = CLIENT;
+      if (client === "phone" || client === "denied") {
+        document.addEventListener("DOMContentLoaded", () => {
+          const root = document.documentElement;
+          root.dataset.alertInstall = 'b'.repeat(64);
+          root.dataset.phoneAlerts = '';
+          document.addEventListener('click', () => root.dataset.alertRequest='d'.repeat(32),true);
+          document.addEventListener("reflexio-schedule-alert", async () => {
+            window.hits++;
+            const item = JSON.parse(root.dataset.scheduleAlert);
+            const check = await window.phoneAlertDecision(
+              "begin",item.id,item.revision,item.handoff);
+            const denied = client === "denied";
+            await window.phoneAlertDecision(denied?"release":"confirm",check.id,check.revision);
+            if (denied) window.phoneAlertFailed(check.revision,"Access is off.");
+          });
+        });
+      } else if (client === "desktop") {
+        window.reflexioNotifications = {
+          platform:"Mac",onOpen(){},onMinimized(){},show(){},installation:async()=>'a'.repeat(64),
+          alertRequest:()=>'b'.repeat(32),review:async(item,auto)=>auto,
+          schedule:async()=>{window.hits++;return true;}
+        };
+      }
+    """.replace("CLIENT", repr(client))
+    )
+    page.reload()
+    page.get_by_role("textbox", name="Message").fill(
+        "What can a reminder do?"
+        if client == "ambiguous"
+        else "Set a reminder to pack bags in 2 minutes"
+    )
+    page.locator("#chat button[type=submit]").click()
+    card = page.locator("article [data-alert-id]")
+    if client in ("denied", "ambiguous"):
+        expect(card).to_contain_text(
+            "Access is off." if client == "denied" else "Awaiting confirmation"
+        )
+        expect(
+            card.get_by_role(
+                "button", name="Review reminder" if client == "denied" else "Set reminder"
+            )
+        ).to_be_visible()
+    else:
+        expect(card).to_contain_text("Scheduled")
+        expect(page.locator("#pendingAlerts")).to_be_hidden()
+        expect(page.locator("article")).not_to_contain_text("Review and confirm")
+    page.evaluate("deviceAlerts.sync()")
+    page.evaluate("deviceAlerts.sync()")
+    assert page.evaluate("window.hits") == int(client in ("phone", "denied", "desktop"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "mode,verdict",
+    [
+        ("standard", "allow"),
+        ("automatic", "allow"),
+        ("standard", "block"),
+        ("observe", "ask"),
+        ("standard", "malformed"),
+        ("ask", "ask"),
+        ("read", "allow"),
+    ],
+)
+def test_alert_handoff_respects_policy(mode, verdict):
+    from unittest.mock import Mock
+
+    from reflexio_agent.core.permission_judge import Judge
+
+    phone = parse(PHONE, lambda: None, "e" * 32)
+    session = Session(str(uuid4()))
+    model = Mock(left=10, secret="", config={"otlp_endpoint": ""}, image=None)
+    model.ask.return_value = {"decision": verdict}
+    prompt = Mock()
+    event = Mock()
+    env = Environment(
+        session,
+        event,
+        model,
+        SimpleNamespace(origins=set(), prompt=prompt),
+        Catalog({}, {}),
+        capabilities=Capabilities(endpoint=phone, workspace_interfaces=True),
+        judge=Judge(mode, "Remind me to pack bags in 2 minutes", event),
+    )
+    args = {"op": "reminder", "after_seconds": 120, "message": "Pack bags"}
+    if mode == "read" or verdict == "block":
+        with pytest.raises(ValueError, match="Read-only|blocked"):
+            env.dispatch("notify", args, None)
+        assert not sync(phone)
+        return
+    result = env.dispatch("notify", args, None)
+    assert prompt.call_count == int(mode == "ask")
+    assert model.ask.call_count == int(mode != "ask")
+    assert ("handoff" in sync(phone)[0]) == (mode == "ask" or verdict == "allow")
+    assert "handoff" not in result["alerts"][0]
+
+
+@pytest.mark.unit
+def test_handoff_not_reused_after_edit_or_revocation():
+    token = "f" * 32
+    phone = parse(PHONE, lambda: None, token)
+    (row,) = run(phone, "reminder", review=lambda _: True)
+    assert sync(phone)[0]["handoff"] == token
+    (edited,) = sync(phone, "edit", row, message="Replacement")
+    assert "handoff" not in edited
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", edited, handoff=token)
+
+    def revoked():
+        raise ValueError("Access revoked")
+
+    with pytest.raises(ValueError, match="Access revoked"):
+        sync(parse(PHONE, revoked), "begin", edited)
+    assert "busy" not in sync(phone)[0]

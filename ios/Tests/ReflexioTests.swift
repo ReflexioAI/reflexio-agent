@@ -75,6 +75,20 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(result as? [Int], [1, 0, 44, 0])
     }
 
+    @MainActor func testScriptedSubmitCannotArmAnAlert() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.body.innerHTML = '<main id="chat"><form><textarea></textarea><button type="submit">Send</button></form></main>';
+            const location = {protocol: 'https:'};
+            \(Connection.phoneLayout)
+            document.querySelector('form').onsubmit = event => event.preventDefault();
+            document.querySelector('button').click();
+            document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+            return !document.documentElement.dataset.alertRequest;
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
     func testPauseNeedsWordsAndContinuousQuiet() {
         var pause = DictationPause()
         XCTAssertFalse(pause.consume(rms: 0, duration: 5))

@@ -201,10 +201,35 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         const permissions = () => window.webkit.messageHandlers.phoneActions.postMessage('permissions');
         document.documentElement.setAttribute('data-phone-layout', '');
         document.documentElement.setAttribute('data-phone-alerts', '');
+        // Only the isolated script can register a real send and consume it
+        // once. Loading a transcript or clicking a task never arms an alert.
+        const alertSends = new Set();
+        const armAlert = event => {
+            if (!event.isTrusted) return;
+            if (event.type === 'click' ? !event.target.closest?.('#chat button[type=submit]')
+                : event.key !== 'Enter' || event.shiftKey || event.isComposing || event.target !== draft) return;
+            const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+            alertSends.add(key);
+            document.documentElement.dataset.alertRequest = key;
+            setTimeout(() => {
+                if (document.documentElement.dataset.alertRequest === key) delete document.documentElement.dataset.alertRequest;
+            }, 0);
+            setTimeout(() => alertSends.delete(key), 180000);
+        };
+        document.addEventListener('click', armAlert, true);
+        document.addEventListener('keydown', armAlert, true);
+        document.addEventListener('reflexio-schedule-alert', () => {
+            const data = JSON.parse(document.documentElement.dataset.scheduleAlert || '{}');
+            if (data.action === 'set' && alertSends.delete(data.handoff)) {
+                window.webkit.messageHandlers.phoneActions.postMessage(data);
+            }
+        });
         document.addEventListener('click', event => {
             const button = event.target.closest?.('button[data-phone-alert]');
             if (event.isTrusted && button) {
-                window.webkit.messageHandlers.phoneActions.postMessage(JSON.parse(button.dataset.phoneAlert));
+                const data = JSON.parse(button.dataset.phoneAlert);
+                delete data.handoff;
+                window.webkit.messageHandlers.phoneActions.postMessage(data);
             }
         });
         const general = document.querySelector('#generalNav') || document.querySelector('#switchAgent');
@@ -492,12 +517,35 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         return true;
         """
 
-    func decision(_ action: String, id: String, revision: String) async throws {
+    func decision(_ action: String, id: String, revision: String, automatic: (String, PhoneAlert)? = nil) async throws {
         guard ready, let url = browser.url, server.permits(url) else { throw URLError(.notConnectedToInternet) }
+        var args = ["action": action, "id": id, "revision": revision]
+        if let (handoff, _) = automatic { args["handoff"] = handoff }
         let ok = try await browser.callAsyncJavaScript(
-            "return await window.phoneAlertDecision(action,id,revision)",
-            arguments: ["action": action, "id": id, "revision": revision], in: nil, contentWorld: .page)
+            "return await window.phoneAlertDecision(action,id,revision,typeof handoff === 'string' ? handoff : undefined)",
+            arguments: args, in: nil, contentWorld: .page)
+        if let (_, draft) = automatic {
+            guard let data = ok as? [String: String], let current = PhoneAlert.proposal(data),
+                  !current.cancelling, current.id == draft.id, current.revision == revision,
+                  current.kind == draft.kind, current.title == draft.title, current.date == draft.date else {
+                throw URLError(.badServerResponse)
+            }
+            return
+        }
         guard ok as? Bool == true else { throw URLError(.badServerResponse) }
+    }
+
+    func scheduleRequestedAlert(_ draft: PhoneAlert, handoff: String) async {
+        guard let revision = draft.revision, !draft.cancelling else { return }
+        do {
+            try await install(draft, handoff: handoff)
+        } catch {
+            guard ready, let url = browser.url, server.permits(url) else { return }
+            _ = try? await browser.callAsyncJavaScript(
+                "window.phoneAlertFailed(revision,reason)",
+                arguments: ["revision": revision, "reason": error.localizedDescription],
+                in: nil, contentWorld: .page)
+        }
     }
 
     func flushAlerts() async {
@@ -591,7 +639,11 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
         guard connection.phoneAlert == nil, !connection.dictating else { return }
         if let data = message.body as? [String: String], connection.ready, !connection.importing, !connection.permissions {
             if let proposal = PhoneAlert.proposal(data) {
-                connection.phoneAlert = proposal
+                if let handoff = data["handoff"] {
+                    Task { await connection.scheduleRequestedAlert(proposal, handoff: handoff) }
+                } else {
+                    connection.phoneAlert = proposal
+                }
             } else {
                 connection.notice = "Check the date and time. This time may not exist in your time zone."
             }

@@ -171,6 +171,31 @@ struct PhoneAlert: Identifiable {
     }
 }
 
+extension Connection {
+    /// Manual and hands-free requests share the same revision check and offline receipt.
+    @MainActor func install(_ draft: PhoneAlert, handoff: String? = nil) async throws {
+        guard let revision = draft.revision else { throw URLError(.badServerResponse) }
+        let key = draft.id.uuidString
+        let origin = server.url.absoluteString
+        let existing = try await PhoneAlert.pending().first { $0.id == draft.id }
+        if existing != nil && (handoff != nil || PhoneAlert.receipts[key]?["origin"] != origin) {
+            throw PhoneAlert.Failure.duplicate
+        }
+        try await decision("begin", id: key.lowercased(), revision: revision, automatic: handoff.map { ($0, draft) })
+        do {
+            if draft.cancelling { try existing?.cancel() }
+            else { try await draft.schedule() }
+        } catch {
+            try? await decision("release", id: key.lowercased(), revision: revision)
+            throw error
+        }
+        PhoneAlert.receipts[key] = ["origin": origin, "revision": revision, "action": "confirm",
+                                    "cancel": draft.cancelling ? "1" : "0", "kind": draft.kind.rawValue,
+                                    "time": String(draft.date.timeIntervalSince1970)]
+        await flushAlerts()
+    }
+}
+
 struct PhoneAlerts: View {
     @Environment(\.scenePhase) private var phase
     @State var draft: PhoneAlert
@@ -260,24 +285,7 @@ struct PhoneAlerts: View {
             do {
                 if let revision = draft.revision {
                     guard let connection else { throw URLError(.notConnectedToInternet) }
-                    let key = draft.id.uuidString
-                    let origin = connection.server.url.absoluteString
-                    let existing = try await PhoneAlert.pending().first { $0.id == draft.id }
-                    if existing != nil && PhoneAlert.receipts[key]?["origin"] != origin {
-                        throw PhoneAlert.Failure.duplicate
-                    }
-                    try await connection.decision("begin", id: key.lowercased(), revision: revision)
-                    do {
-                        if draft.cancelling { try existing?.cancel() }
-                        else { try await draft.schedule() }
-                    } catch {
-                        try? await connection.decision("release", id: key.lowercased(), revision: revision)
-                        throw error
-                    }
-                    PhoneAlert.receipts[key] = ["origin": origin, "revision": revision, "action": "confirm",
-                                                "cancel": draft.cancelling ? "1" : "0", "kind": draft.kind.rawValue,
-                                                "time": String(draft.date.timeIntervalSince1970)]
-                    await connection.flushAlerts()
+                    try await connection.install(draft)
                     if connection.phoneAlert?.id == draft.id && connection.phoneAlert?.revision == revision {
                         connection.phoneAlert = nil
                     }

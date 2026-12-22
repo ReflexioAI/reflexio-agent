@@ -663,7 +663,7 @@ app.whenReady().then(async () => {
     clock.unref();
     let deciding = false, approved;
     const matches = (a,b) => ["id","action","title","kind","revision","time"].every(k => a[k] === b[k]);
-    ipcMain.handle("reflexio:review-alert", async (event,item) => {
+    ipcMain.handle("reflexio:review-alert", async (event,item,automatic=false) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return false;
       const frame = event.senderFrame, page = new URL(frame.url);
       if (page.protocol !== "http:" || page.pathname !== "/" || page.searchParams.get("client") !== "desktop" ||
@@ -680,6 +680,12 @@ app.whenReady().then(async () => {
         return true;
       }
       if (!cancel && !old && Object.keys(pending).length >= 64) throw Error("Too many pending alerts.");
+      if (automatic) {
+        if (!isLocalChat(frame.url) || cancel || old || !item.ownRequest || item.confirmed ||
+            !/^[a-f0-9]{32}$/.test(item.handoff) || item.time*1000<=Date.now()) return false;
+        approved = {frame, href:page.href, key, item, start:Date.now()};
+        return true;
+      }
       const current = cancel && old || item;
       const what = current.kind === "alarm" ? "alarm" : "reminder";
       const action = (cancel ? "Cancel " : "Set ") + what;

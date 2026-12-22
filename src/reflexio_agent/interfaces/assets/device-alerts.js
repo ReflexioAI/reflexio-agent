@@ -5,6 +5,23 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
   const dialog = el("#deviceAlerts"), list = el("#deviceAlertList"), badge = el("#pendingAlerts");
   const phone = () => document.documentElement.dataset.alertInstall;
   const receipts = new Map(), timers = new Map();
+  // Only a live send in this view can hand a new alert to this installation.
+  // History, retries, older shells and changes from another device stay manual.
+  const sends = new Set(), scheduling = new Set(), failures = new Map();
+  function forMessage() {
+    let key;
+    if (phone()) {
+      key = document.documentElement.dataset.alertRequest;
+      delete document.documentElement.dataset.alertRequest;
+    } else if (desktop?.schedule) {
+      if (location.hostname === "127.0.0.1") key = desktop.alertRequest?.();
+    }
+    else key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
+    if (!key) return {};
+    sends.add(key);
+    setTimeout(()=>sends.delete(key),180000);
+    return {"X-Reflexio-Alert-Request":key};
+  }
   const storage = desktop?.schedule ? localStorage : sessionStorage;
   const receiptKey = "pendingAlertReceipts";
   // A reload can interrupt a successful native confirmation. Persist just
@@ -69,11 +86,38 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
           scheduleTab({...item,...item.confirmed,action:"set"});
       }
     }
+    for (const item of result.alerts) {
+      if (item.action !== "set" || item.confirmed || item.awaitingSync || !item.ownRequest ||
+          item.target !== result.me || item.time*1000<=Date.now() || !sends.delete(item.handoff)) continue;
+      scheduling.add(item.revision);
+      if (phone()) {
+        const root = document.documentElement;
+        root.dataset.scheduleAlert = JSON.stringify({...proposal(item),handoff:item.handoff});
+        document.dispatchEvent(new Event("reflexio-schedule-alert"));
+        delete root.dataset.scheduleAlert;
+        setTimeout(()=>{ if (scheduling.has(item.revision)) finish(item); },90000);
+      } else {
+        void confirm(item,true).then(()=>finish(item),error=>finish(item,error.message));
+      }
+    }
+    redraw();
+  }
+
+  function finish(item,error) {
+    scheduling.delete(item.revision);
+    if (error) failures.set(item.revision,error);
+    previous = "";
+    if (state) redraw();
+  }
+
+  function redraw() {
+    const result = state;
     const signature = JSON.stringify([result.me,result.devices,result.alerts],(key,value) =>
       key === "sound" ? undefined : value);
     if (signature === previous) return;
     previous = signature;
-    const pending = result.alerts.filter(a => a.target === result.me && a.action && a.status !== "Request expired");
+    const pending = result.alerts.filter(a => a.target === result.me && a.action && !scheduling.has(a.revision) &&
+      !receipts.has(a.id) && a.status !== "Request expired");
     badge.hidden = !pending.length;
     badge.textContent = localize("Review alerts") + " · " + pending.length;
     if (dialog.open && !editing) drawList();
@@ -130,9 +174,9 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
     ring();
   }
 
-  async function confirm(item) {
-    if (desktop?.review && !await desktop.review(item)) return;
-    const result = await request("begin",item);
+  async function confirm(item,automatic=false) {
+    if (desktop?.review && !await desktop.review(item,automatic)) return;
+    const result = await request("begin",item,automatic ? {handoff:item.handoff} : {});
     const current = result.alerts.find(a => a.id === item.id);
     if (!current || current.revision !== item.revision || current.target !== result.me) throw Error("Alert changed. Try again.");
     let saved;
@@ -149,6 +193,11 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
       if (!saved) await request("release",item);
     }
     if (saved) await acknowledge("confirm",item);
+  }
+
+  function proposal(item) {
+    return {id:item.id,kind:item.kind,title:item.title,at:item.at,
+      revision:item.revision,action:item.action,time:String(item.time)};
   }
 
   function control(box, label, action, primary = false) {
@@ -203,7 +252,8 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
       list.append(choices,kind);
     } else list.append(node("small",item.label+" · "+item.zone));
     control(list,"Request change",async () => {
-      await request("edit",item,{message:label.value,at:when.value,
+      const unchanged = when.value === item.at && (item.confirmed || choices.value === item.target);
+      await request("edit",item,{message:label.value,...(!unchanged && {at:when.value}),
         ...(!item.confirmed && {target:choices.value,kind:kind.value})});
       editing = null;
       drawList();
@@ -224,25 +274,36 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
     const kind = localize(alarm ? "Alarm" : "Reminder");
     const format = time => new Date(time*1000).toLocaleString(undefined,{
       timeZone:item.zone, weekday:"short", month:"short", day:"numeric", year:"numeric",
-      hour:"numeric",minute:"2-digit",timeZoneName:"short",
+      hour:"numeric",minute:"2-digit",...(time%60 && {second:"2-digit"}),timeZoneName:"short",
     });
     const destination = ours ? localize("This device") : item.label;
+    const waiting = pending && receipts.has(id);
+    const saving = pending && scheduling.has(item.revision);
+    const failed = pending && failures.has(item.revision);
+    const status = waiting ? "Waiting for a connection" : saving ? "Scheduling…" : failed ? "Failed" : item.status;
     card.append(node("strong",kind+" · "+item.title),
       node("span",format(item.time)),
-      node("small",destination+" · "+localize(item.status)));
+      node("small",destination+" · "+localize(status)));
+    if (saving || waiting) return;
+    if (failed) {
+      const error = node("small",localize(failures.get(item.revision)));
+      error.setAttribute("role","status");
+      card.append(error);
+    }
     if (pending && item.confirmed) {
       card.append(node("small",localize("Last confirmed")+" · "+format(item.confirmed.time)));
     }
-    if (pending && ours && !receipts.has(id) && item.status !== "Request expired") {
-      const device = state.devices[state.me]?.kind;
-      if (device!=="iPhone" && !cancel) card.append(node("small",localize(device==="Browser"
+    const device = state.devices[state.me]?.kind;
+    if (ours && device!=="iPhone" && !cancel && (item.status==="Scheduled" || (pending && item.status!=="Request expired"))) {
+      card.append(node("small",localize(device==="Browser"
         ? "Keep this tab open. This reminder appears in the tab."
         : "Keep the app running and this computer awake.")));
+    }
+    if (pending && ours && item.status !== "Request expired") {
       const title = cancel ? "Confirm cancellation" : (alarm?"Set alarm":"Set reminder");
       if (device==="iPhone") {
         const button = control(card,cancel ? title : (alarm?"Review alarm":"Review reminder"),null,true);
-        button.dataset.phoneAlert = JSON.stringify({id,kind:item.kind,title:item.title,at:item.at,
-          revision:item.revision,action:item.action,time:String(item.time)});
+        button.dataset.phoneAlert = JSON.stringify(proposal(item));
       } else control(card,title,() => confirm(item),true);
       if (detail && !item.awaitingSync && (item.confirmed || !item.ownRequest)) control(card,"Decline",() => request("decline",item));
     }
@@ -286,17 +347,26 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
   setInterval(() => { if (dialog.open || state?.alerts.length) refresh(); },6000);
 
   // The native sheet calls this immediately before the OS action and on completion.
-  window.phoneAlertDecision = async (action,id,revision) => {
-    if (action==="begin") await request(action,{id,revision});
+  window.phoneAlertDecision = async (action,id,revision,handoff) => {
+    if (action==="begin") {
+      const result = await request(action,{id,revision},{handoff});
+      if (handoff) {
+        const current = result.alerts.find(a=>a.id===id && a.revision===revision && a.target===result.me && a.ownRequest && a.action==="set");
+        if (!current) throw Error("Alert changed. Try again.");
+        return proposal(current);
+      }
+    }
     else {
       // Retry offline removals in this WebView, just like confirmations. Keep
       // the native receipt across restarts until the installed revision matches.
       try { await acknowledge(action,{id,revision}); }
       catch (error) { if (action==="removed" || error.status !== 409) throw error; }
+      if (action==="confirm") scheduling.delete(revision);
     }
     return true;
   };
-  return {header,sync,append(parent,rows) {
+  window.phoneAlertFailed = (revision,error) => finish({revision},error);
+  return {header,forMessage,sync,append(parent,rows) {
     for (const item of rows) {
       const card = node("section");
       card.className = "device-alert";

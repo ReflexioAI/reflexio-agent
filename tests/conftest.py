@@ -32,6 +32,20 @@ def launch_link(tmp_path, request, web_setup):
     installed_at = time() - 8 * 24 * 60 * 60
     os.utime(marker, (installed_at, installed_at))
     setup = ""
+    if getattr(request, "param", None) == "alerts":
+        setup = """
+import json
+from reflexio_agent.models import Requests
+def alert(self, messages, purpose, **kw):
+    if purpose == "host_review":
+        request = json.loads(messages[-1]["content"])["request"]
+        return {"decision": "allow" if request.startswith("Set ") else "ask"}
+    if purpose != "chat":
+        return {"changes": []}
+    return {"tool":"notify", "final":True, "args":{"op":"reminder",
+            "message":"Pack bags", "after_seconds":120}}
+Requests.ask = alert
+"""
     if getattr(request, "param", None) == "delegation":
         setup = """
 from time import sleep

@@ -1,10 +1,11 @@
 """One-time alerts. Only the target can acknowledge a local scheduling decision."""
 
 import hashlib
+import math
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -31,6 +32,9 @@ def instant(at, zone):
 
 
 def change(item, args):
+    # A handoff belongs to exactly one newly requested revision.
+    item = dict(item)
+    item.pop("handoff", None)
     # A timeout lets the destination retry. It cannot tell us whether the OS
     # accepted the previous request. Never withdraw or move that request locally.
     if item.get("busy", 0) > time.time():
@@ -60,7 +64,16 @@ def change(item, args):
     if not isinstance(text, str) or not 0 < len(text.strip()) <= 120:
         raise ValueError("Choose a label of up to 120 characters.")
     at = args.get("at", item.get("at"))
-    when = instant(at, item["zone"])
+    if "after_seconds" in args:
+        delay = args["after_seconds"]
+        if "at" in args or type(delay) is not int or not 1 <= delay <= 31536000:
+            raise ValueError("Choose a duration in whole seconds or a local date and time.")
+        when = math.ceil(time.time()) + delay
+        at = datetime.fromtimestamp(when, ZoneInfo(item["zone"])).strftime("%Y-%m-%dT%H:%M")
+    elif "at" not in args and at and float(item.get("time", 0)) > time.time():
+        when = item["time"]
+    else:
+        when = instant(at, item["zone"])
     return dict(item, title=text.strip(), at=at, time=when, action="set", revision=str(uuid4()))
 
 
@@ -98,7 +111,7 @@ def journal(value):
 
 
 def visible(item):
-    result = {k: v for k, v in item.items() if k not in ("origin", "shared", "busy")}
+    result = {k: v for k, v in item.items() if k not in ("origin", "shared", "busy", "handoff")}
     if item.get("unresolved") or (item.get("busy") and item["busy"] <= time.time()):
         result["awaitingSync"] = True
     previous = result.get("confirmed")
@@ -119,6 +132,7 @@ class Endpoint:
     zone: str
     key: str
     check: Callable[[], None]
+    handoff: str = field(default="", repr=False)
 
     @staticmethod
     def routes(args, host, session):
@@ -139,7 +153,7 @@ class Endpoint:
         return f"{self.kind} · {self.key[:6]}"
 
     @classmethod
-    def parse(cls, header, check=lambda: None):
+    def parse(cls, header, check=lambda: None, handoff=""):
         if not header:
             return None
         parts = header.split()
@@ -150,7 +164,13 @@ class Endpoint:
             ZoneInfo(zone)
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError("Unknown device time zone.") from None
-        return cls(kind, zone, hashlib.sha256(secret.encode()).hexdigest(), check)
+        return cls(
+            kind,
+            zone,
+            hashlib.sha256(secret.encode()).hexdigest(),
+            check,
+            handoff if re.fullmatch("[0-9a-f]{32}", handoff) else "",
+        )
 
     def describe(self):
         return dict(label=self.label, kind=self.kind, zone=self.zone)
@@ -239,7 +259,7 @@ class Endpoint:
             originals = [
                 r for r in state.get("device_alerts", []) if r["id"] in {p["id"] for p in planned}
             ]
-        review([visible(item) for item in planned])
+        approved = review([visible(item) for item in planned])
         check()
         with store() as state:
             rows = state.setdefault("device_alerts", [])
@@ -263,6 +283,14 @@ class Endpoint:
                             break
                 if len(rows) + sum(p not in rows for p in planned) > LIMIT:
                     raise ValueError("Too many pending device alerts.")
+                if (
+                    approved
+                    and self.handoff
+                    and len(planned) == 1
+                    and planned[0]["target"] == self.key
+                    and planned[0] not in rows
+                ):
+                    planned[0]["handoff"] = self.handoff
             for old in originals:
                 rows.remove(old)
             rows.extend(p for p in planned if p not in rows)
@@ -276,7 +304,10 @@ class Endpoint:
                     self.kind, f"on your {self.kind}"
                 )
             what = "cancellation" if item["action"] == "cancel" else item["kind"]
-            result["next"] = f"Review and confirm the {what} {where}."
+            if self.handoff and item.get("handoff") == self.handoff:
+                result["next"] = f"I sent the {what} request to {where.split(' ', 1)[1]}."
+            else:
+                result["next"] = f"Review and confirm the {what} {where}."
         elif pending:
             result["next"] = "Review and confirm each pending alert on its destination device."
         return result
@@ -346,10 +377,13 @@ class Endpoint:
                         ):
                             raise ValueError("Choose a compatible destination before confirming.")
                         row.update(target=target, zone=dest["zone"], label=dest["label"])
+                    row.pop("handoff", None)
                     row.update(change(row, dict(args, op=action)))
                 elif row["target"] != self.key:
                     raise ValueError("Confirm on the destination device.")
                 elif action == "begin" and row["action"]:
+                    if args.get("handoff") and row.get("handoff") != args["handoff"]:
+                        raise ValueError("Alert changed. Review the current schedule.")
                     if row.get("busy", 0) > now:
                         raise ValueError("Already confirming this alert.")
                     if row["action"] == "set" and row["time"] <= now:
@@ -362,6 +396,7 @@ class Endpoint:
                     ):
                         raise ValueError("Reminders are off in Notifications.")
                     row["sound"] = prefs["sound"]
+                    row.pop("handoff", None)
                     if row.get("busy"):
                         row["retrying"] = True
                     row["busy"] = now + 90
@@ -402,7 +437,15 @@ class Endpoint:
                 me=self.key,
                 devices=self.destinations(state, shared),
                 alerts=[
-                    dict(visible(r), ownRequest=r["origin"] == self.key)
+                    dict(
+                        visible(r),
+                        ownRequest=r["origin"] == self.key,
+                        **(
+                            {"handoff": r["handoff"]}
+                            if r.get("handoff") and r["target"] == self.key
+                            else {}
+                        ),
+                    )
                     for r in rows
                     if self.can_read(r, shared)
                 ],
