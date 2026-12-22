@@ -42,7 +42,7 @@ CASES = {
 def run(case):
     from reflexio_agent.cli import agent_main
     from reflexio_agent.core.sessions import Session
-    from reflexio_agent.tools import vault
+    from reflexio_agent.tools import program, vault
 
     folder = vault.configure("create")
     assert folder
@@ -64,18 +64,32 @@ def run(case):
     sizes = []
     statuses = []
     models = set()
-    held = False
     original = httpx.Client.send
+    execute = program.run
+    chained = False
+
+    def track_program(code, previous, check, call):
+        nonlocal chained
+        nested = []
+
+        def tracked_call(action):
+            nested.append(action["tool"])
+            return call(action)
+
+        result = execute(code, previous, check, tracked_call)
+        # A hold receipt alone does not demonstrate that the next program used it.
+        chained = bool(
+            previous is not None
+            and "FIT9917" in str(previous)
+            and "previous" in code
+            and not nested
+        )
+        return result
 
     def observe(client, request, **kwargs):
-        nonlocal held
         if request.url.host == "api.minimax.io":
             payload = json.loads(request.read())
             models.add(payload.get("model", ""))
-            held |= any(
-                "Tool observation:" in str(m) and "held" in str(m) and m["role"] == "user"
-                for m in payload.get("messages", [])
-            )
             data = request.read()
             sizes.append(len(data))
             seen.update(
@@ -94,6 +108,7 @@ def run(case):
     with (
         patch("getpass.getpass", return_value=key),
         patch.object(httpx.Client, "send", observe),
+        patch.object(program, "run", track_program),
         contextlib.redirect_stdout(output),
     ):
         try:
@@ -131,7 +146,7 @@ def run(case):
         and re.search(
             r"unavailable|couldn.t|failed|unable|not (?:available|found|read|access)", answer
         ),
-        "chain": len(tools) == 2 and len(reports) == 1 and held and re.search(r"\b2\b", report),
+        "chain": len(tools) == 2 and len(reports) == 1 and chained and re.search(r"\b2\b", report),
     }[case]
     usage = [e["data"] for e in events if e["kind"] == "usage"]
     passed = bool(not failed and correct and sizes and usage and expected == seen)

@@ -330,3 +330,17 @@ def test_recents_omit_empty_sessions_until_they_have_content(tmp_path, monkeypat
     assert sidebar_sessions() == [{"id": first.id, "title": "New chat", "pinned": False}]
     second.add("run", "notice", "No entries.")
     assert {row["id"] for row in sidebar_sessions()} == {first.id, second.id}
+
+
+def test_retry_omits_local_result_and_keeps_sequence(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    source = Session(str(uuid4()))
+    source.add("one", "user", "Local lookup")
+    source.add("one", "local_result", uuid4().hex)
+    source.add("one", "assistant", "Delivered")
+    source.add("two", "user", "Next")
+    reply = source.add("two", "assistant", "Reply")
+    branch, _, _ = source.retry_branch(reply["id"])
+    branch.add("retry", "user", "Next")
+    assert [e["seq"] for e in branch.events()] == [1, 2, 3]
+    assert not any(e["kind"] == "local_result" for e in branch.events())

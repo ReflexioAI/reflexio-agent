@@ -25,15 +25,29 @@ def publish(env, record, check):
         raise
 
 
+def delivery_check(env, root, scope):
+    def check():
+        env.requests.check()
+        if env.capabilities.steering:
+            env.capabilities.steering.check_action()
+        if root and (not scope or vault.selected() != root or vault.folder_scope(root) != scope):
+            raise ValueError("Folder changed")
+
+    return check
+
+
 def notes(env, args):
     """Hand off matching notes directly without sending search hits to the model."""
     if not env.capabilities.local_results or env.depth or args.get("delivery") != "user":
         raise ValueError("Local delivery requires a chat on the host.")
     root = env.vault_root
     scope = vault.folder_scope(root)
+    check = delivery_check(env, root, scope)
     if args["op"] not in ("search", "read") or not scope:
         raise ValueError("Choose a connected note or search.")
-    data = vault.execute(root, args, check=env.requests.check)
+    check()
+    data = vault.execute(root, args, check=check)
+    check()
     matches = data["content"] if args["op"] == "search" else [data]
     # A filename query also matches the common "md" extension in full-text search.
     if args["op"] == "search" and args["query"].strip().casefold().endswith(".md"):
@@ -46,13 +60,11 @@ def notes(env, args):
         ]
     matches = {item["path"]: item for item in matches}
     for item in matches.values():
-        env.requests.check()
-        if env.capabilities.steering:
-            env.capabilities.steering.check_action()
+        check()
         publish(
             env,
             {"note": item["path"], "revision": item["revision"], "scope": scope},
-            env.requests.check,
+            check,
         )
     return Receipt(delivered=len(matches)) if matches else {"delivered": 0}
 
@@ -65,13 +77,7 @@ def run(env, args, source):
         raise ValueError("Choose user or hold for local delivery.")
     root = env.vault_root
     scope = vault.folder_scope(root)
-
-    def check():
-        env.requests.check()
-        if env.capabilities.steering:
-            env.capabilities.steering.check_action()
-        if root and (not scope or vault.selected() != root or vault.folder_scope(root) != scope):
-            raise ValueError("Folder changed")
+    check = delivery_check(env, root, scope)
 
     def read(action):
         # Never journal nested arguments, listings, exceptions or search matches.

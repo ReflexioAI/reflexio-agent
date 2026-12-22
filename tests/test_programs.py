@@ -348,3 +348,18 @@ def test_handoff_finishes_without_a_model_guess(env):
     )
     assert engine.invoke(env, "Hand me the note", "") == "Delivered locally on the agent host."
     env.requests.ask.assert_called_once()
+
+
+@pytest.mark.integration
+def test_disconnect_during_handoff(env, monkeypatch):
+    env.capabilities = Capabilities(local_results=True, vault_access=True, steering=Mock())
+    execute = vault.execute
+
+    def disconnect(*args, **kwargs):
+        result = execute(*args, **kwargs)
+        monkeypatch.setattr(vault, "selected", lambda: None)
+        return result
+
+    monkeypatch.setattr(vault, "execute", disconnect)
+    assert "error" in act(env, "vault", op="read", path="Expected.md", delivery="user")
+    assert not any(e["kind"] == "local_result" for e in env.session.events())

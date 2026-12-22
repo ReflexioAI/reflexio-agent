@@ -63,7 +63,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             system += (
                 " Inside local Python only Notes reads work. For named files skip search. "
                 'Start with text=call("vault",op="read",path="...")["content"]. '
-                "For CSV import csv and use rows=list(csv.DictReader(text.splitlines())). "
+                "For CSV import csv and use rows=list(csv.DictReader(text.splitlines(True))). "
                 "Validate column names. Never guess. For a local report do all work in Python "
                 "without direct vault calls outside the program."
             )
