@@ -50,6 +50,7 @@ class Computer:
         self.incomplete = False
         self.frame: visual.Frame | None = None
         self.drop_target: visual.DropTarget | None = None
+        self.page: mac_control.WebDocument | None = None
 
     def preview(self, row):
         parent = self.rows.get(row["parent"], {})
@@ -78,6 +79,22 @@ class Computer:
         self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
+        if (
+            op == "inspect"
+            and "window" not in args
+            and isinstance(args.get("app"), str)
+            and args["app"] in mac_control.BROWSERS
+        ):
+            # The ordinary window listing still performs all app and sharing checks.
+            choices = self.execute(
+                {"op": "windows", "app": args["app"]}, approve, check, review=review
+            )["windows"]
+            if len(choices) != 1:
+                return {
+                    "windows": choices,
+                    "next": "Choose the requested window by ID and inspect it.",
+                }
+            args = {**args, "window": next(iter(choices))}
         if op == "watch" or "watch_ms" in args:
             ms = args.get("watch_ms")
             if (
@@ -233,8 +250,34 @@ class Computer:
                 drop_check()
 
             check = check_both
+        page = None
+        if "window" in details and details["app"] in mac_control.BROWSERS:
+            if mark_drop or pair or op == "drag_between":
+                raise ValueError("Cross-window dragging is unavailable for browser pages.")
+            mac = mac_control.Mac()
+            page = (
+                mac_control.WebDocument(mac, self.windows[args["window"]][2])
+                if direct or op == "inspect"
+                else self.page
+            )
+            if not page:
+                raise ValueError(STALE)
+            details["site"] = page.site
+            app_check = check
+            site_check = approve("website", page.site, None)
+
+            def check_page():
+                app_check()
+                if not site_check:
+                    raise ValueError("Website access requires approval.")
+                site_check()
+                page.check(mac)
+
+            check = check_page
+            check()
+            page.check(mac, active=True)
         if review:
-            target = {key: details[key] for key in ("app", "window") if key in details}
+            target = {key: details[key] for key in ("app", "window", "site") if key in details}
             if "control" in details:
                 target["control"] = self.preview(details["control"])
             if op == "drag_between" and destination:
@@ -293,6 +336,9 @@ class Computer:
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
                 self.app, self.pid, self.window, self.title = app, pid, window, title
+                self.page = page
+                if page and not direct and app not in {"Safari", "Safari Technology Preview"}:
+                    mac.request_web_controls(pid)
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
                 if direct:
@@ -450,6 +496,8 @@ class Computer:
                 self.require_unique(self.rows[index])
                 if mac.get(item, "Enabled") is False:
                     raise ValueError(STALE)
+                if page and op == "press" and "AXPress" not in (mac.actions(item) or []):
+                    raise ValueError("Button does not support a native press. No input sent.")
                 # The refresh can take seconds. Re-read the live path just before delivery.
                 ancestor = index
                 while ancestor is not None:
@@ -472,6 +520,9 @@ class Computer:
             if self.live:
                 self.live.verify()
                 check()
+            if page:
+                page.check(mac, active=True)
+                check()
             mac.act(item, op, args.get("value"))
             result = {"delivered": True, "verification": "unverified"}
             try:
@@ -481,7 +532,15 @@ class Computer:
                         result["verification"] = (
                             "verified" if actual == args["value"] else "value_mismatch"
                         )
-                result.update(self.observe(mac, check, "", diff=True))
+                # Browser dispatch is asynchronous. Retry only the observation.
+                state = self.observe(mac, check, "", diff=True)
+                if page and op == "press":
+                    for delay in (0.15, 0.25, 0.4):
+                        if state.get("changes") != {} or state.get("truncated"):
+                            break
+                        time.sleep(delay)
+                        state = self.observe(mac, check, "", diff=True)
+                result.update(state)
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
@@ -554,7 +613,8 @@ class Computer:
         previous = {item: index for index, item in self.items.items()}
         items, rows = {}, {}
         visited = set()
-        pending: list[tuple[object, int | None]] = [(self.window, None)]
+        root = self.page.root if self.page else self.window
+        pending: list[tuple[object, int | None]] = [(root, None)]
         deadline = min(until, time.monotonic() + 4)
         size = 0
         clipped = False
@@ -564,6 +624,8 @@ class Computer:
             if item in visited:
                 continue
             visited.add(item)
+            if self.page and item != root and mac.get(item, "Role") == "AXWebArea":
+                continue  # Embedded documents require their own site approval.
             row = self.describe(mac, item)
             if not row:
                 continue
@@ -578,11 +640,15 @@ class Computer:
             clipped |= len(children) > 200 or bool(row.get("shortened"))
             pending.extend((child, index) for child in reversed(children[:200]))
         self.validate_window(mac, check)
+        if self.page:
+            self.page.check(mac, active=True)
         if pending and time.monotonic() >= until:
             return {"snapshot": self.snapshot, "truncated": True, "elements": {}}
         self.created = time.monotonic()
         self.snapshot = uuid4().hex[:12]
         result = {"snapshot": self.snapshot, "truncated": clipped or bool(pending)}
+        if self.page:
+            result["site"] = self.page.site
         if diff and rows.keys() == self.rows.keys():
             result["changes"] = {i: r for i, r in rows.items() if self.rows[i] != r}
         else:

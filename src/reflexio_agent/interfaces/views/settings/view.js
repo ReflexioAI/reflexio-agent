@@ -396,8 +396,11 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         : "Uses restricted networking. Cookies stay in this chat and browser.");
       el("#personalBrowserHint").hidden = !personal;
       const unsaved = el("#chromeToken").value || el("#chromeProfile").value !== chromeProfile;
-      el("#chromeHeading").closest("section").hidden = !automatic && !chromePaired && !unsaved;
-      el("#sitePermissionsCard").hidden = !local || (!automatic && !personal);
+      const installed = el("#browserInstall").hidden;
+      browserMode.closest("section").hidden = !installed;
+      el("#chromeHeading").closest("section").hidden = !chromePaired && (!installed || (!automatic && !unsaved));
+      el("#chromeTest").hidden = el("#chromeChange").hidden = !installed;
+      el("#sitePermissionsCard").hidden = !local;
     }
     browserMode.onchange = async () => {
       browserMode.disabled = true;
@@ -423,7 +426,10 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         if (action === "connect" || action === "test") el("#chromeStatus").textContent = localize("Checking Chrome…");
         const result = await post("/chrome", {action, token, profile: el("#chromeProfile").value.trim()});
         browserMode.value = selectedMode = result.mode || "auto";
-        browserMode.disabled = false;
+        el("#nativeBrowserHint").hidden = !features.computer_use;
+        el("#browserInstall").hidden = !result.install;
+        el("#browserInstall").textContent = result.install ? localize(result.install) : "";
+        browserMode.disabled = Boolean(result.install);
         chromePaired = Boolean(result.paired);
         chromeProfile = el("#chromeProfile").value = result.profile || "";
         el("#chromeSummary").textContent = [
@@ -431,10 +437,11 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           result.token_hint ? localize("Token ending in ••••") + result.token_hint : localize("Token hint unavailable"),
           localize("Profile: ") + (result.profile || localize("Automatic"))
         ].join(" · ");
+        if (action === "status" && (chromePaired || selectedMode !== "auto")) el("#browserAdvanced").open = true;
         showChromeSetup(!chromePaired);
         showBrowserMode();
         el("#chromeStatus").textContent = action === "connect" || action === "test"
-          ? localize("Chrome connection verified.") : result.paired || selectedMode !== "auto" ? "" : localize("Using the isolated browser.");
+          ? localize("Chrome connection verified.") : result.install || result.paired || selectedMode !== "auto" ? "" : localize("Using the isolated browser.");
       } catch (err) { el("#chromeStatus").textContent = err.message; }
       finally { buttons.forEach(button => { button.disabled = false; }); chromeAction(); }
     }
@@ -2184,7 +2191,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         ]),
         settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer", "server", "host", "connection status", "agent details", localize("Agent details"), ...(local && features.computer_use ? [localize("Remote desktop")] : [])], "#devicesNav"),
         ...(el("#browserNav").hidden ? [] : [
-          settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
+          settingsItem("browser", "Browser", "Website access and browser automation", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
         {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#sidebarSettings").click()},
       ],

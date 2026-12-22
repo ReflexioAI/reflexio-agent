@@ -2081,7 +2081,6 @@ dependencies = [
     { name = "numpy" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
-    { name = "playwright" },
     { name = "prompt-toolkit" },
     { name = "pydantic-core" },
     { name = "pygments" },
@@ -2107,6 +2106,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+browser = [
+    { name = "playwright" },
+]
 integrations = [
     { name = "mcp" },
 ]
@@ -2114,6 +2116,7 @@ integrations = [
 [package.dev-dependencies]
 dev = [
     { name = "deptry" },
+    { name = "playwright" },
     { name = "pre-commit" },
     { name = "pyright" },
     { name = "pytest" },
@@ -2141,7 +2144,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
-    { name = "playwright" },
+    { name = "playwright", marker = "extra == 'browser'" },
     { name = "prompt-toolkit", specifier = ">=3.0.53" },
     { name = "pydantic-core", specifier = ">=2.46.5,<3" },
     { name = "pygments", specifier = ">=2.19" },
@@ -2164,11 +2167,12 @@ requires-dist = [
     { name = "webrtcvad-wheels", specifier = ">=2.0.14" },
     { name = "zeroconf", specifier = ">=0.148" },
 ]
-provides-extras = ["integrations"]
+provides-extras = ["browser", "integrations"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "deptry", specifier = ">=0.25.1" },
+    { name = "playwright" },
     { name = "pre-commit", specifier = ">=4" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.1.1" },

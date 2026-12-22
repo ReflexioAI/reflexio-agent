@@ -1,6 +1,13 @@
 {
   "label": "日本語",
   "messages": {
+    "Website access and browser automation": "ウェブサイトへのアクセスとブラウザの自動操作",
+    "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "この Mac で開いているページについて、チャットやコンパニオンで質問できます。拡張機能は不要です。",
+    "Browser automation": "ブラウザの自動操作",
+    "Automation browser": "自動操作するブラウザ",
+    "Applies to open websites in Computer Use and connected browser windows. Each rule covers one website, including its protocol and port.": "コンピュータ操作で開いているサイトと接続済みのブラウザに適用されます。ルールはプロトコルとポートを含むサイトごとに設定します。",
+    "Allow Reflexio to use {site} in the open window?": "開いているウインドウで Reflexio が {site} を使用することを許可しますか？",
+    "Browser automation isn't installed. On the host, run ./install.sh --browser in the Reflexio checkout and restart the service.": "ブラウザの自動操作は未インストールです。ホストの Reflexio ソースディレクトリで ./install.sh --browser を実行し、サービスを再起動してください。",
     "Remove context": "コンテキストを解除",
     "Delegate": "任せる",
     "Reveal in Finder": "Finder に表示",
@@ -370,7 +377,6 @@
     "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.": "Z.AI の API キーを使用してください。Reflexio Agent は GLM Coding Plan の対応アプリに含まれていません。",
     "Use a Moonshot API key.": "Moonshot の API キーを使用してください。",
     "Connect Chrome": "Chrome を接続",
-    "Connect Chrome and manage website access": "Chrome を接続してウェブサイトへのアクセスを管理",
     "Connect to an agent": "エージェントに接続",
     "Connect to an agent · Reflexio": "エージェントに接続 · Reflexio",
     "Connected": "接続済み",

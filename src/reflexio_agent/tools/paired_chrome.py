@@ -14,13 +14,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from keyring.errors import KeyringError
-from playwright._impl._driver import compute_driver_executable
 
 from reflexio_agent.configuration.permissions import PermissionRules, website_origin
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.secrets import credential
 from reflexio_agent.tools import voice_mail
 from reflexio_agent.tools.browser import UncertainAction, display_available
+from reflexio_agent.tools.chromium import compute_driver_executable
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 

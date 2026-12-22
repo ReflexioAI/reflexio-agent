@@ -9,7 +9,6 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "keyring",
-    "playwright",
     "opentelemetry-sdk",
     "opentelemetry-exporter-otlp-proto-http",
     "filelock>=3.32.7",
@@ -53,6 +52,7 @@ dependencies = [
 reflexio-agent = "reflexio_agent.cli:agent_main"
 
 [project.optional-dependencies]
+browser = ["playwright"]
 integrations = [
     "mcp>=1.26,<2",
 ]
@@ -64,6 +64,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "deptry>=0.25.1",
+    "playwright",
     "pre-commit>=4",
     "pyright>=1.1.414",
     "pytest>=9.1.1",

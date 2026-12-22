@@ -101,8 +101,9 @@ from reflexio_agent.tools import (
     vault,
     voice_mail,
 )
+from reflexio_agent.tools.chromium import BROWSER_AVAILABLE, BROWSER_INSTALL
 from reflexio_agent.tools.host import operating_system
-from reflexio_agent.tools.paired_chrome import Chrome, ConnectedPage
+from reflexio_agent.tools.paired_chrome import Chrome, ConnectedPage, WebsiteApproval
 from reflexio_agent.tools.terminal import Terminals
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -1597,6 +1598,8 @@ def serve(
                 queue.request(s.id, details, check)
 
             opened_panes = set()
+            native_sites: set[str] = set()
+            native_pairing = chrome.pairing
 
             def approve_mac(action, target, check, pump):
                 if not permissions.mac_allowed(s.id):
@@ -1620,7 +1623,9 @@ def serve(
                             bounds,
                         )
 
-            def request_access(action, target, check, pump, *, pairing=None, page=None):
+            def request_access(
+                action, target, check, pump, *, pairing=None, page=None, native=False
+            ):
                 show_frame("", "", b"")
                 if action == "verify" and viewer and page is not None:
 
@@ -1655,6 +1660,35 @@ def serve(
                         if not permissions.gmail_allowed(s.id, account):
                             raise ValueError("Gmail access was revoked.")
                     return
+                if action == "website":
+
+                    def check_browser_grant():
+                        check()
+                        if not authorized(browser=True):
+                            raise ValueError(
+                                "Allow browser control on the host before using a browser window."
+                            )
+                        desktop.guard()
+
+                    def guard_site():
+                        check_browser_grant()
+                        chrome.check_pairing(native_pairing)
+                        chrome.authorize(s.id, target, native_sites)
+
+                    try:
+                        guard_site()
+                    except WebsiteApproval:
+                        request_access(
+                            "chrome",
+                            target,
+                            check_browser_grant,
+                            pump,
+                            pairing=native_pairing,
+                            native=True,
+                        )
+                        native_sites.add(target)
+                        guard_site()
+                    return guard_site
                 if action == "chrome":
 
                     def check_website():
@@ -1668,6 +1702,7 @@ def serve(
                             "site": target,
                             "pairing": pairing,
                             "personal_browser": chrome.mode.startswith("personal-"),
+                            **({"native_browser": True} if native else {}),
                         },
                         check_website,
                         pump,
@@ -1953,6 +1988,7 @@ def serve(
                     200,
                     {
                         "mode": chrome.mode,
+                        **({} if BROWSER_AVAILABLE else {"install": BROWSER_INSTALL}),
                         "paired": chrome.configure(
                             args["action"], args.get("token", ""), args.get("profile")
                         ),

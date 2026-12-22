@@ -86,6 +86,9 @@ def build(volume, identity=None, profile=None):
         "export",
         "--locked",
         "--no-dev",
+        # Keep the signed driver available for existing connections and offline upgrades.
+        "--extra",
+        "browser",
         "--no-emit-project",
         "--no-header",
         "--quiet",

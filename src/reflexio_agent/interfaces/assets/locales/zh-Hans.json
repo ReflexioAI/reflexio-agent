@@ -1,6 +1,13 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Website access and browser automation": "网站访问与浏览器自动化",
+    "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "在聊天或陪伴模式下，可以直接询问这台 Mac 上已打开的网页，无需安装扩展程序。",
+    "Browser automation": "浏览器自动化",
+    "Automation browser": "自动化使用的浏览器",
+    "Applies to open websites in Computer Use and connected browser windows. Each rule covers one website, including its protocol and port.": "适用于电脑操作中打开的网站和已连接的浏览器窗口。每条规则适用于一个网站，包括协议和端口。",
+    "Allow Reflexio to use {site} in the open window?": "允许 Reflexio 在已打开的窗口中使用 {site} 吗？",
+    "Browser automation isn't installed. On the host, run ./install.sh --browser in the Reflexio checkout and restart the service.": "尚未安装浏览器自动化功能。请在主机上的 Reflexio 源码目录中运行 ./install.sh --browser，然后重启服务。",
     "Remove context": "移除上下文",
     "Delegate": "委派",
     "Reveal in Finder": "在访达中显示",
@@ -370,7 +377,6 @@
     "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.": "使用 Z.AI API 密钥。GLM Coding Plan 的支持列表中没有 Reflexio Agent。",
     "Use a Moonshot API key.": "使用 Moonshot API 密钥。",
     "Connect Chrome": "连接 Chrome",
-    "Connect Chrome and manage website access": "连接 Chrome 并管理网站访问权限",
     "Connect to an agent": "连接到智能体",
     "Connect to an agent · Reflexio": "连接到智能体 · Reflexio",
     "Connected": "已连接",

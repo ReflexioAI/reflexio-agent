@@ -9,6 +9,7 @@ from reflexio_agent.configuration.permissions import (
     app_path,
     discover_apps,
     running_bundles,
+    website_origin,
 )
 
 BUNDLES = {
@@ -34,6 +35,65 @@ def validate_bundle(name):
             or metadata.get("CFBundleIdentifier") != BUNDLES[name]
         ):
             raise ValueError("Check the installed app and try again.")
+
+
+BROWSERS = {
+    "Google Chrome",
+    "Google Chrome Canary",
+    "Google Chrome for Testing",
+    "Chromium",
+    "Safari",
+    "Safari Technology Preview",
+    "Firefox",
+    "Brave Browser",
+    "Microsoft Edge",
+    "Arc",
+    "Vivaldi",
+    "Opera",
+    "Orion",
+    "Zen",
+}
+
+
+class WebDocument:
+    """Pin a visible browser document, never a tab inferred from its title."""
+
+    def __init__(self, mac, window):
+        self.window = window
+        self.url = str(mac.get(window, "Document") or "")
+        try:
+            self.site = website_origin(self.url)
+        except ValueError:
+            raise ValueError(
+                "Open an HTTP or HTTPS page in a normal browser window first."
+            ) from None
+        self.root = self.active_root(mac)
+        self.check(mac)
+
+    def active_root(self, mac):
+        # Find the displayed web area without reading tabs, address fields or page text.
+        pending = [self.window]
+        for _ in range(200):
+            if not pending:
+                break
+            item = pending.pop()
+            role = mac.get(item, "Role")
+            if role == "AXWebArea":
+                if str(mac.get(item, "URL")) == self.url:
+                    return item
+                continue
+            if role not in {"AXToolbar", "AXTabGroup", "AXMenu", "AXButton"}:
+                pending.extend(reversed((mac.get(item, "Children") or [])[:200]))
+        raise ValueError("Cannot verify the active browser page. Ask the user to show the page.")
+
+    def check(self, mac, *, active=False):
+        if (
+            str(mac.get(self.window, "Document")) != self.url
+            or str(mac.get(self.root, "URL")) != self.url
+            or mac.get(self.root, "Window") != self.window
+            or (active and self.active_root(mac) != self.root)
+        ):
+            raise ValueError("Browser page changed. Inspect the current page before continuing.")
 
 
 def desktop_locked():
@@ -95,6 +155,13 @@ class Mac:
     def windows(self, pid):
         app = self.ax.AXUIElementCreateApplication(pid)
         return list(self.get(app, "Windows") or [])[:32]
+
+    def request_web_controls(self, pid):
+        # Chromium's basic tree can report AXPress success without acting.
+        # Request its full accessibility tree. Check actual support before input.
+        app = self.ax.AXUIElementCreateApplication(pid)
+        if self.get(app, "EnhancedUserInterface") is False:
+            self.ax.AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface", True)
 
     def act(self, item, op, value):
         if op == "focus":

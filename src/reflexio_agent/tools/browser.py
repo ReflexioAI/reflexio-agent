@@ -8,10 +8,14 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 import httpx
-from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import sync_playwright
 
-from reflexio_agent.tools.chromium import ensure_chromium
+from reflexio_agent.tools.chromium import (
+    BROWSER_AVAILABLE,
+    BROWSER_INSTALL,
+    PlaywrightError,
+    ensure_chromium,
+    sync_playwright,
+)
 
 
 def origin(url):
@@ -162,6 +166,8 @@ class Browser:
         self.page = None
 
     def act(self, args, *, review=None):
+        if not BROWSER_AVAILABLE:
+            raise ValueError(BROWSER_INSTALL)
         op = args["op"]
         if self.uncertain and op not in {"inspect", "verify", "handoff"}:
             raise ValueError(

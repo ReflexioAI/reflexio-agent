@@ -212,3 +212,27 @@ def test_preview_can_reuse_capture_but_never_for_actions(windows):
     assert not turn.unchanged()
     share.close()
     assert share.latest is None
+
+
+@pytest.mark.parametrize("change", ["navigation", "block"])
+def test_shared_site_must_remain_authorized(windows, change):
+    mac = live.mac_control.Mac()
+    assert isinstance(mac, Mock)
+    mac.running.return_value = {"Safari": 1}
+    url = "https://shop.example/page"
+    attrs = {
+        "editor": {"Title": "Shop", "Document": url, "Children": ["page"]},
+        "page": {"Role": "AXWebArea", "URL": url, "Window": "editor"},
+    }
+    mac.get.side_effect = lambda item, key: attrs[item].get(key)
+    (choice,) = windows.request("list")
+    key = windows.request("start", choice["id"])["key"]
+    assert windows.request("poll", key)["image"]
+    captures = mac.pixels.call_count
+    if change == "navigation":
+        attrs["editor"]["Document"] = "https://other.example"
+    else:
+        windows.rules.website_decision.return_value = "block"
+    with pytest.raises(InterruptedError):
+        windows.request("poll", key)
+    assert mac.pixels.call_count == captures

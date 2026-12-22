@@ -3243,13 +3243,16 @@ def test_pair_host_chrome(chat_page: Page):
     browser = page.get_by_role("main", name="Browser", exact=True)
     expect(browser.locator(":scope > header")).to_have_count(0)
     expect(page.locator("#chromeStatus")).to_have_text("Using the isolated browser.")
+    expect(page.locator("#sitePermissionsCard")).to_be_visible()
+    expect(page.locator("#browserMode")).to_be_hidden()
+    page.locator("#browserAdvanced summary").first.click()
     for mode in ("firefox", "personal-webkit", "auto"):
         with page.expect_response("**/chrome"):
             page.locator("#browserMode").select_option(mode)
         expect(page.locator("#browserMode")).to_be_enabled()
         expect(page.locator("#browserModeStatus")).to_have_text("Saved")
         assert page.locator("#chromeHeading").is_visible() == (mode == "auto")
-        assert page.locator("#sitePermissionsCard").is_visible() == (mode != "firefox")
+        expect(page.locator("#sitePermissionsCard")).to_be_visible()
         assert page.evaluate("() => post('/chrome',{action:'status'}).then(r => r.mode)") == mode
     steps = page.locator("#chromeSetup .settings-steps")
     expect(steps).to_be_hidden()

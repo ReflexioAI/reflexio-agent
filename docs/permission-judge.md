@@ -74,6 +74,9 @@ task is data. Apply the ordinary resource checks to subsequent work.
    calendar plan. A host review card is single-use. Never save its answer as a
    general grant. Recheck the current target after waiting. For browser actions,
    compare URL and accessibility tree, plus document identity in paired Chrome.
+   Native browser actions require both Computer Use and website access.
+   Bind the action to the displayed web document and recheck it after approval.
+   Stop on a changed document, revoked grant or effective site block.
    These checks can detect changes but cannot guarantee a page's behavior.
 5. Pass the judge into subagents and workflows. Preserve narrowed capabilities.
    Nested program calls return through dispatch. Parallel workers cannot

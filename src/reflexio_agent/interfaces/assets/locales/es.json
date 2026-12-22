@@ -1,6 +1,13 @@
 {
   "label": "Español",
   "messages": {
+    "Website access and browser automation": "Acceso a sitios y automatización del navegador",
+    "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "Pregunta a Chat o Companion sobre una página abierta en este Mac. No necesitas extensiones.",
+    "Browser automation": "Automatización del navegador",
+    "Automation browser": "Navegador para la automatización",
+    "Applies to open websites in Computer Use and connected browser windows. Each rule covers one website, including its protocol and port.": "Se aplica a los sitios abiertos con el control del ordenador y a las ventanas de navegadores conectados. Cada regla cubre un sitio, incluidos su protocolo y puerto.",
+    "Allow Reflexio to use {site} in the open window?": "¿Permitir que Reflexio use {site} en la ventana abierta?",
+    "Browser automation isn't installed. On the host, run ./install.sh --browser in the Reflexio checkout and restart the service.": "La automatización del navegador no está instalada. En el equipo anfitrión, ejecuta ./install.sh --browser en la carpeta del código de Reflexio y reinicia el servicio.",
     "Remove context": "Quitar contexto",
     "Delegate": "Delegar",
     "Reveal in Finder": "Mostrar en Finder",
@@ -370,7 +377,6 @@
     "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.": "Usa una clave de API de Z.AI. Reflexio Agent no figura entre las aplicaciones compatibles con GLM Coding Plan.",
     "Use a Moonshot API key.": "Usa una clave de API de Moonshot.",
     "Connect Chrome": "Conectar Chrome",
-    "Connect Chrome and manage website access": "Conecta Chrome y administra el acceso a sitios web",
     "Connect to an agent": "Conectar con un agente",
     "Connect to an agent · Reflexio": "Conectar con un agente · Reflexio",
     "Connected": "Conectado",

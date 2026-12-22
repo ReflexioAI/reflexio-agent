@@ -926,6 +926,12 @@ def test_mac_provider(monkeypatch):
     api.AXUIElementCopyAttributeValue.return_value = (0, ["editor"])
     assert mac.windows(10) == ["editor"]
     api.AXUIElementSetAttributeValue.return_value = 0
+    api.AXUIElementCopyAttributeValue.return_value = (0, False)
+    mac.request_web_controls(10)
+    api.AXUIElementSetAttributeValue.assert_called_once_with(
+        api.AXUIElementCreateApplication.return_value, "AXEnhancedUserInterface", True
+    )
+    api.AXUIElementCopyAttributeValue.return_value = (0, ["editor"])
     mac.act("field", "insert_text", "abc")
     mac.act("field", "set_value", "abc")
     with pytest.raises(ValueError, match="AX error"):
@@ -1641,3 +1647,89 @@ def test_companion_uses_only_current_window_and_one_frame(pad, monkeypatch):
     actions = [dict(op="click", x=40, y=50), dict(op="click", x=60, y=80)]
     assert not run("batch", frame=frame, actions=actions)["delivered"]
     mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.fixture
+def web_desktop(desktop, monkeypatch):
+    from reflexio_agent.tools import computer
+
+    monkeypatch.setattr(computer, "discover_apps", lambda: {"Safari": "installed"})
+    run, mac, attrs, approve = desktop
+    mac.running.return_value = {"Safari": 10}
+    mac.actions.return_value = ["AXPress"]
+    url = "https://shop.example/product"
+    attrs["editor"].update(Document=url, Children=["toolbar", "page"])
+    attrs.update(
+        toolbar=dict(Role="AXToolbar", Children=["secret"]),
+        page=dict(Role="AXWebArea", URL=url, Window="editor", Children=["add", "frame"]),
+        add=dict(Role="AXButton", Title="Add one", Parent="page", Window="editor"),
+        frame=dict(Role="AXWebArea", URL="https://other.example", Children=["other"]),
+        other=dict(Role="AXStaticText", Value="private"),
+    )
+    return run, mac, attrs, approve
+
+
+@pytest.mark.unit
+def test_browser_inspection_in_chat_and_companion(web_desktop):
+    run, mac, attrs, approve = web_desktop
+    result = run("inspect", app="Safari")
+    assert result["site"] == "https://shop.example"
+    approve.assert_called_with("website", result["site"], None)
+    assert [r["Role"] for r in result["elements"].values()] == ["AXWebArea", "AXButton"]
+    index = max(result["elements"])
+    assert run("press", element=index)["delivered"]
+    mac.act.assert_called_once_with("add", "press", None)
+    mac.windows.return_value = ["editor", "editor"]
+    choices = run("inspect", app="Safari")
+    assert len(choices["windows"]) == 2
+    assert "elements" not in choices
+    window = next(iter(choices["windows"]))
+    with pytest.raises(ValueError, match="dragging"):
+        run("screenshot", window=window, drop_target=True)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "change", ["document", "page", "window", "same_url", "revocation", "no_guard", "unsupported"]
+)
+def test_native_browser_rechecks_before_input(web_desktop, change):
+    run, mac, attrs, approve = web_desktop
+    index = max(run("inspect", app="Safari")["elements"])
+
+    def during_review(action, *args):
+        if action != "website":
+            return Mock()
+        if change == "no_guard":
+            return None
+        if change == "document":
+            attrs["editor"]["Document"] += "?other"
+        if change == "page":
+            attrs["page"]["URL"] += "?other"
+        if change == "window":
+            attrs["page"]["Window"] = "replacement"
+        if change == "same_url":
+            attrs["another"] = attrs["page"].copy()
+            attrs["editor"]["Children"] = ["another"]
+        if change == "unsupported":
+            mac.actions.return_value = ["AXShowMenu"]
+        return Mock(side_effect=ValueError("revoked") if change == "revocation" else None)
+
+    approve.side_effect = during_review
+    with pytest.raises(ValueError, match="changed|revoked|approval|No input"):
+        run("press", element=index)
+    mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("change", ["missing", "different", "no_area"])
+def test_no_browser_inspection_without_verified_document(web_desktop, change):
+    run, mac, attrs, approve = web_desktop
+    if change == "missing":
+        del attrs["editor"]["Document"]
+    elif change == "different":
+        attrs["page"]["URL"] = "https://other.example"
+    else:
+        attrs["editor"]["Children"] = []
+    with pytest.raises(ValueError, match="HTTP|verify"):
+        run("inspect", app="Safari")
+    mac.capture.assert_not_called()

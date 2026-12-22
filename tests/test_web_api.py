@@ -695,6 +695,39 @@ def test_malformed_post_bodies_are_client_errors(host):
 
 
 @pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_visible_website_uses_existing_permissions_without_pairing(host):
+    session = host.post("/new", json={}).json()
+    site = "https://shop.example"
+
+    def ask():
+        wait_for(
+            lambda: host.post("/send", json={"id": session, "text": "website " + site}),
+            lambda response: response.is_success,
+        )
+        return wait_for(
+            lambda: host.get("/" + session, headers={"X-Reflexio-Render": "markdown"}).json(),
+            lambda rows: rows and rows[-1]["kind"] == "browser_request",
+        )[-1]["data"]
+
+    for allowed in (True, False):
+        request = ask()
+        assert request["site"] == site and request["native_browser"]
+        decision = {"id": session, "token": request["token"], "allow": True, "scope": "turn"}
+        if not allowed:
+            assert host.post(
+                "/access-rules", json={"group": "sites", "target": site, "decision": "block"}
+            ).is_success
+            assert host.post("/browser-decision", json=decision).status_code == 409
+            decision = {"id": session, "token": request["token"], "allow": False}
+        assert host.post("/browser-decision", json=decision).is_success
+        answer = wait_for(
+            lambda: host.get("/" + session).json(),
+            lambda rows: rows and rows[-1]["kind"] == "assistant",
+        )[-1]["data"]
+        assert (answer == "Approved " + site) == allowed
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
 def test_browser_permission_prompts_round_trip_through_http(host):
     session = host.post("/new", json={}).json()
     markdown = {"X-Reflexio-Render": "markdown"}
