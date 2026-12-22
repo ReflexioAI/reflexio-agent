@@ -247,9 +247,13 @@ conversation and screen sharing, see [Mac Companion](#mac-companion).
 ## Search
 
 Press **⌘⌥K** on Mac or **Ctrl+Alt+K** on other desktops to ask Reflexio
-from any app while Reflexio Desktop is running. Change or remove the shortcut
-in **Settings → Keyboard shortcuts**. In a browser the shortcut works in
-the active Reflexio tab. You can also choose **Ask Reflexio** in Search.
+from any app while Reflexio Desktop is running. In a browser the shortcut
+works in the active Reflexio tab. You can also choose **Ask Reflexio** in Search.
+
+In **Settings → Search**, click the keys beside **Ask Reflexio or search**
+or **Open search** and press a new combination. Use **+** to add a second
+shortcut. The desktop **Keyboard shortcuts** page edits these same bindings.
+Browsers may reserve some combinations.
 
 Type or dictate a question. **Enter** starts a new chat in the small window.
 Continue there or use **Open chat** to expand the same conversation.
@@ -260,6 +264,11 @@ Press **Tab** in an empty launcher to see keywords. Type a keyword and
 press **Tab** to select it. A chip confirms the scope. For example, type
 `find`, press **Tab**, then type `budget` to reveal a file in its folder.
 An ordinary sentence such as “find me a restaurant” stays a question.
+
+Under **Settings → Search → Commands**, choose **+** beside a keyword to
+give it an alias. For example, add `content` beside `in`, then type `content`
+and press **Tab** in Ask Reflexio to search inside files. Select an alias
+to rename or remove it. The original keyword still works.
 
 | Keyword | What it does |
 | --- | --- |

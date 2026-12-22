@@ -84,26 +84,32 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   // A pasted question can be longer than a local search. Never drop its ending.
   const skipSearch = query => compactView() || picking || query.length > searchLimit ||
     (command && ["ask","alias","learn"].includes(command.key));
-  function commands() {
+  const modes = [
+    ["chat","chats","Chats"], ["task","tasks","Tasks"], ["settings","settings","Settings"],
+    ["app","apps","Apps"], ["open","notes","Open a file"], ["in","notes","Search file contents"],
+    ["find","notes","Reveal in Files"], ["web","ask","Search the web"],
+    ["alias","alias","Manage aliases"], ["learn","learn","Personalize ranking"],
+  ];
+  const reserved = name => modes.some(([keyword]) => keyword === name);
+  function keywords(extra) {
     const enabled = key => scopes.querySelector('[data-scope="' + key + '"]:not([hidden])');
-    const modes = [
-      ["chat","chats","Chats"], ["task","tasks","Tasks"], ["settings","settings","Settings"],
-      ["app","apps","Apps"], ["open","notes","Open a file"], ["in","notes","Search file contents"],
-      ["find","notes","Reveal in Files"], ["web","ask","Search the web"],
-      ["alias","alias","Manage aliases"], ["learn","learn","Personalize ranking"],
-    ].filter(([name,key]) => (enabled(key) || ["ask","alias","learn"].includes(key)) &&
-      (name !== "find" || launcher.reveal));
-    const entries = modes.map(([name,key,label]) => ({name,key,label:localize(label)}));
-    for (const source of [...launcher.skills(), ...sources]) {
+    const entries = modes.filter(([name,key]) => (enabled(key) || ["ask","alias","learn"].includes(key)) &&
+      (name !== "find" || launcher.reveal))
+      .map(([name,key,label]) => ({name,key,label:localize(label)}));
+    for (const source of [...launcher.skills(), ...extra]) {
       const {kind,name} = source;
       let keyword = name;
-      if (entries.some(item => item.name === name)) keyword = kind + ":" + name;
+      if (reserved(name) || entries.some(item => item.name === name)) keyword = kind + ":" + name;
       entries.push({name:keyword,key:"ask",label:localize("Ask Reflexio") + " · " + kind + " / " + name,source});
     }
+    return entries;
+  }
+  function commands() {
+    const entries = keywords(sources);
     const result = [...entries];
     for (const [name,target] of Object.entries(preferences.aliases)) {
       const entry = entries.find(item => item.name === target);
-      if (entry && !entries.some(item => item.name === name)) result.push({...entry,alias:name});
+      if (entry && !reserved(name) && !entries.some(item => item.name === name)) result.push({...entry,alias:name});
     }
     return result;
   }
@@ -115,14 +121,49 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       return {aliases:saved.aliases || {}, learning:saved.learning === true, counts:saved.counts || {}};
     } catch { return {aliases:{}, counts:{}}; }
   }
-  function savePreferences() {
-    try { localStorage.setItem("launcherPreferences", JSON.stringify(preferences)); }
-    catch { error = "Could not save changes."; }
+  function savePreferences(next) {
+    try { localStorage.setItem("launcherPreferences", JSON.stringify(next)); }
+    catch { return "Could not save changes."; }
+    preferences = next;
+    return "";
+  }
+  function aliasError(entries, aliases, name, target, previous) {
+    if (!/^[\p{L}\p{N}_-]{1,32}$/u.test(name) || name === "__proto__") {
+      return "Use 1–32 letters, numbers, hyphens or underscores.";
+    }
+    if (reserved(name) || entries.some(item => item.name === name) ||
+        (name !== previous && Object.hasOwn(aliases, name))) return "Keyword already in use.";
+    if (!entries.some(item => item.name === target && !["learn","alias"].includes(item.key))) return "Unavailable";
+    return "";
+  }
+  function changeAlias(entries, target, name, previous) {
+    const next = readPreferences();
+    if (previous && next.aliases[previous] !== target) return "Could not save changes.";
+    if (name !== null) {
+      const problem = aliasError(entries, next.aliases, name, target, previous);
+      if (problem) return problem;
+      next.aliases[name] = target;
+    }
+    if (previous && previous !== name) delete next.aliases[previous];
+    const problem = savePreferences(next);
+    if (!problem && dialog.open) dialog.dispatchEvent(new Event("aliases-changed"));
+    return problem;
+  }
+  async function commandSettings() {
+    const [extra] = await Promise.all([launcher.sources(), refreshCommands()]);
+    const entries = keywords(extra);
+    return {
+      entries: entries.filter(item => !["learn","alias"].includes(item.key)),
+      aliases: () => readPreferences().aliases,
+      change: (target, name, previous) => changeAlias(entries, target, name, previous),
+    };
   }
   function remember(item) {
     if (!preferences.learning || !["actions","settings","commands","apps"].includes(item.section)) return;
-    preferences.counts[item.id] = Math.min(99, (preferences.counts[item.id] || 0) + 1);
-    savePreferences();
+    const next = readPreferences();
+    if (!next.learning) return;
+    next.counts[item.id] = Math.min(99, (next.counts[item.id] || 0) + 1);
+    error = savePreferences(next);
   }
   function enterMode(mode) {
     command = mode;
@@ -154,27 +195,29 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     if (command?.key === "learn") {
       return [{id:"learn", icon:"settings", title:localize(preferences.learning ?
         "Stop learning and reset ranking" : "Rank frequently used actions higher"), stay:true, run:() => {
-        preferences.learning = !preferences.learning;
-        preferences.counts = {};
-        savePreferences();
+        error = savePreferences({...readPreferences(), learning:!preferences.learning, counts:{}});
+        if (error) return render();
         enterMode(null);
       }}];
     }
     if (command?.key === "alias") {
       const pair = /^([\p{L}\p{N}_-]{1,32})\s*=\s*([\p{L}\p{N}:_-]+)$/u.exec(query.toLowerCase());
-      const choices = commands();
-      if (pair && choices.some(item => item.name === pair[2] && !["learn","alias"].includes(item.key)) &&
-          !choices.some(item => item.name === pair[1]) && pair[1] !== "__proto__") {
+      const choices = keywords(sources);
+      if (pair && !aliasError(choices, preferences.aliases, pair[1], pair[2])) {
         return [{id:"save-alias",icon:"command",title:localize("Save") + " · " + query,stay:true,run:() => {
-          preferences.aliases[pair[1]] = pair[2];
-          savePreferences();
+          error = changeAlias(choices, pair[2], pair[1]);
+          if (error) return render();
           input.value = "";
           refresh(0);
         }}];
       }
       return Object.entries(preferences.aliases).filter(([key]) => !query || key === query).map(([key,value]) =>
         ({id:"alias:"+key, icon:"command", title:key + " → " + value, badge:localize("Remove"), stay:true,
-          run:() => { delete preferences.aliases[key]; savePreferences(); refresh(0); }}));
+          run:() => {
+            error = changeAlias(choices, value, null, key);
+            if (error) return render();
+            refresh(0);
+          }}));
     }
     if (command || !query || scope !== "all" || query.startsWith("/")) return [];
     const hints = matches(query).filter(item => !query.includes(" ") || query.toLowerCase().startsWith((item.alias || item.name)+" "));
@@ -629,5 +672,5 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       // typing doesn't continually abort and restart discovery.
       if (refreshCommands) discoverCommands();
   }
-  return {open};
+  return {open, commandSettings};
 }

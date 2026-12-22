@@ -43,7 +43,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     ["focus", "Chats", "Focus message box", "Shift+O", "Return to the composer."],
     ["attach", "Chats", "Attach a file", "Shift+U", "Choose a file for this chat."],
     ["find", "Chats", "Find in this chat", "F", "Search the current conversation."],
-    ["launcher", "Navigation", "Ask Reflexio or search", "Alt+K", "Open from any app."],
+    ["launcher", "Navigation", "Ask Reflexio or search", "Alt+K", bridge ? "Open from any app." : "Open in this tab."],
     ["search", "Navigation", "Open search", "K", "Find chats, settings and actions while Reflexio is in front."],
     ["sidebar", "Navigation", "Toggle sidebar", "Shift+S", "Show or hide the sidebar."],
     ["sessions", "Navigation", "View all chats", "Shift+H", "All chats, including archived"],
@@ -54,19 +54,21 @@ function setupShortcuts({el, node, actions, dictation}) {
     ["voiceChat", "Voice", "New voice chat", "Shift+K", "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end."],
     ["dictation", "Voice", "Dictate to Reflexio", "Shift+Space", "Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review."],
   ];
+  const searchKeys = ["launcher", "search"];
   const items = [];
   for (const [id, group, title, suffix, hint] of definitions) {
+    if (!bridge && id !== "find" && !searchKeys.includes(id)) continue;
     if (id === "dictation" ? !bridge || !dictation : !actions[id]) continue;
-    if (id === "launcher" && !bridge?.setLauncher) continue;
+    if (id === "launcher" && bridge && !bridge.setLauncher) continue;
     if (id === "voiceChat" && !bridge?.setVoiceChat) continue;
     const storage = id === "dictation" ? "dictationShortcut" : "shortcut." + id;
     const initial = primary + suffix;
     // Keep existing single dictation shortcuts and the empty (disabled) preference.
-    const saved = bridge ? localStorage.getItem(storage) : null;
+    const saved = bridge || searchKeys.includes(id) ? localStorage.getItem(storage) : null;
     const keys = saved === null ? [initial] : saved.split(" ").filter(Boolean);
     items.push({id, group, title, hint, storage, initial, keys, custom: saved !== null});
   }
-  const globals = items.filter(item => ["dictation", "voiceChat", "launcher"].includes(item.id));
+  const globals = items.filter(item => bridge && ["dictation", "voiceChat", "launcher"].includes(item.id));
   const voice = globals.find(item => item.id === "dictation");
   const chat = globals.find(item => item.id === "voiceChat");
   // Saved choices, including legacy dictation bindings, outrank new defaults.
@@ -75,12 +77,13 @@ function setupShortcuts({el, node, actions, dictation}) {
     if (!item.custom && claimed.has(item.initial)) item.keys = [];
   }
   const active = new Map(globals.map(item => [item, []]));
-  let group = "All", recording = null;
+  let group = "All", recording = null, searchOnly = false;
   function busy(value) {
     list.inert = value;
     list.setAttribute("aria-busy", String(value));
   }
   function matches(item) {
+    if (searchOnly) return searchKeys.includes(item.id);
     const text = [localize(item.title), localize(item.hint), localize(item.group), ...item.keys,
       ...item.keys.map(key => key.split("+").map(part => keyLabels[part] || part).join("+"))].join(" ");
     return (group === "All" || group === item.group) &&
@@ -282,34 +285,38 @@ function setupShortcuts({el, node, actions, dictation}) {
       if (!event.repeat) actions.search();
       return;
     }
-    if (!bridge && actions.launcher && event.altKey && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === "KeyK") {
-      event.preventDefault();
-      if (!event.repeat) actions.launcher();
-      return;
+    let item = items.find(item => item.keys.includes(key));
+    // Retain Ctrl/Meta equivalents for default browser shortcuts on mixed keyboards.
+    if (!bridge && !item && !event.shiftKey && (event.ctrlKey || event.metaKey)) {
+      const fallback = primary + (event.altKey ? "Alt+" : "") + event.key.toUpperCase();
+      item = items.find(item => !item.custom && item.keys.includes(fallback));
     }
-    // Web search uses the typed letter on the current keyboard layout.
-    if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
-    const binding = bridge ? key : primary + event.key.toUpperCase();
-    const item = items.find(item => item.keys.includes(binding));
     if (!item || active.has(item)) return;
     // Within the palette preserve its navigation keys, including numbered results.
-    if (el("#chatSearch").open && !(item.id === "search" && binding === primary + "K")) return;
-    if (!bridge && !["find", "search"].includes(item.id)) return;
+    if (el("#chatSearch").open && (!searchKeys.includes(item.id) ||
+        /^(?:Enter|Tab|Escape|ArrowUp|ArrowDown|[1-9])$/.test(event.key))) return;
     if (["find", "attach"].includes(item.id) && el("#chat").hidden) return;
     if (item.id === "find" && !el("#chat article").childElementCount) return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) actions[item.id]();
   }, true);
-  if (bridge && list) {
-    el("#shortcutsNav").hidden = false;
+  if (list) {
+    el("#shortcutsNav").hidden = !bridge;
     search.oninput = filter;
-    el("#shortcutsNav").addEventListener("click", () => {
+    // Both pages use the same recorder, conflict checks and registration state.
+    function showBindings(onlySearch) {
+      searchOnly = onlySearch;
+      const parent = el(searchOnly ? "#searchBindings" : "#allBindings");
+      parent.append(status, list);
+      status.textContent = "";
       search.value = "";
       group = "All";
       filter();
-      el("#shortcutsPage").scrollTop = 0;
-    });
+      parent.closest("main").scrollTop = 0;
+    }
+    el("#shortcutsNav").addEventListener("click", () => showBindings(false));
+    el("#searchSettingsNav").addEventListener("click", () => showBindings(true));
     render();
     document.addEventListener("interface-language-change", () => { cancel(); render(); });
   }

@@ -1,6 +1,14 @@
 {
   "label": "日本語",
   "messages": {
+    "Open in this tab.": "このタブで開きます。",
+    "In Ask Reflexio, type a keyword or alias and press Tab.": "「Reflexio に質問」でキーワードまたは別名を入力し、Tab キーを押します。",
+    "Connected sources": "接続済みのソース",
+    "Alias": "別名",
+    "Add alias": "別名を追加",
+    "Edit alias": "別名を編集",
+    "Use 1–32 letters, numbers, hyphens or underscores.": "文字、数字、ハイフン、アンダースコアを使って 1〜32 文字で入力してください。",
+    "Keyword already in use.": "このキーワードはすでに使用されています。",
     "Use up to 256 characters for search.": "検索は256文字以内で入力してください。",
     "Ask Reflexio or search": "Reflexio に質問または検索",
     "Open from any app.": "どのアプリからでも開けます。",

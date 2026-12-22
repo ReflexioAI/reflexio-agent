@@ -1,6 +1,14 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Open in this tab.": "在当前标签页打开。",
+    "In Ask Reflexio, type a keyword or alias and press Tab.": "在「询问 Reflexio」中输入关键词或别名，然后按 Tab 键。",
+    "Connected sources": "已连接的来源",
+    "Alias": "别名",
+    "Add alias": "添加别名",
+    "Edit alias": "编辑别名",
+    "Use 1–32 letters, numbers, hyphens or underscores.": "请输入 1–32 个字符，可使用文字、数字、连字符或下划线。",
+    "Keyword already in use.": "该关键词已被使用。",
     "Use up to 256 characters for search.": "搜索内容不能超过 256 个字符。",
     "Ask Reflexio or search": "询问 Reflexio 或搜索",
     "Open from any app.": "从任何应用打开。",

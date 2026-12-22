@@ -1,6 +1,14 @@
 {
   "label": "Français",
   "messages": {
+    "Open in this tab.": "Ouvrir dans cet onglet.",
+    "In Ask Reflexio, type a keyword or alias and press Tab.": "Dans Demander à Reflexio, saisissez un mot-clé ou un alias et appuyez sur Tab.",
+    "Connected sources": "Sources connectées",
+    "Alias": "Alias",
+    "Add alias": "Ajouter un alias",
+    "Edit alias": "Modifier l’alias",
+    "Use 1–32 letters, numbers, hyphens or underscores.": "Utilisez 1 à 32 lettres, chiffres, tirets ou tirets bas.",
+    "Keyword already in use.": "Ce mot-clé est déjà utilisé.",
     "Use up to 256 characters for search.": "Limitez la recherche à 256 caractères.",
     "Ask Reflexio or search": "Demander à Reflexio ou rechercher",
     "Open from any app.": "Ouvrir depuis n’importe quelle application.",

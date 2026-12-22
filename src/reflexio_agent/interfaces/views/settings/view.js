@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1814,6 +1814,82 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       void listMicrophones();
     };
     el("#shortcutsNav").onclick = () => showSettingsPage(el("#shortcutsPage"));
+    const searchPage = el("#searchSettingsPage"), keywordList = el("#searchKeywords");
+    const sourceKeywords = el("#sourceKeywords");
+    let keywordRequest;
+    async function loadKeywords() {
+      const request = keywordRequest = commandSettings();
+      keywordList.replaceChildren(node("p", localize("Loading…")));
+      sourceKeywords.hidden = true;
+      const catalog = await request;
+      if (request !== keywordRequest) return;
+      renderKeywords(catalog);
+    }
+    function renderKeywords(catalog, focus) {
+      const extra = sourceKeywords.querySelector(".settings-group");
+      const aliases = Object.entries(catalog.aliases());
+      keywordList.replaceChildren();
+      extra.replaceChildren();
+      const entries = new Map(catalog.entries.map(item => [item.name, item]));
+      // A disconnected source's alias can still be removed.
+      for (const [,target] of aliases) if (!entries.has(target)) {
+        entries.set(target, {name:target, label:localize("Unavailable"), unavailable:true});
+      }
+      for (const {name,label,source,unavailable} of entries.values()) {
+        const row = node("div", ""), controls = node("div", "");
+        row.className = "settings-row";
+        controls.className = "keyword-controls";
+        row.append(node("span", label), controls);
+        controls.append(node("code", name));
+        (source ? extra : keywordList).append(row);
+        function trigger(previous) {
+          const button = node("button", previous || "");
+          if (!previous) button.append(el("#shortcutIcons").content.firstElementChild.cloneNode(true));
+          button.title = localize(previous ? "Edit alias" : "Add alias") + " · " + (previous || name);
+          button.setAttribute("aria-label", button.title);
+          button.onclick = () => editAlias(row, button, catalog, name, previous, unavailable);
+          controls.append(button);
+          if (name === focus && !previous) button.focus({preventScroll:true});
+        }
+        for (const [alias,target] of aliases) if (target === name) trigger(alias);
+        if (!unavailable) trigger();
+      }
+      sourceKeywords.hidden = !extra.childElementCount;
+    }
+    function editAlias(row, button, catalog, name, previous, unavailable) {
+      searchPage.querySelector(".alias-editor")?.remove();
+      const form = el("#aliasEditor").content.firstElementChild.cloneNode(true);
+      const field = form.querySelector("input"), [save, cancel, remove] = form.querySelectorAll("button");
+      field.value = previous || "";
+      field.disabled = save.hidden = Boolean(unavailable);
+      remove.hidden = !previous;
+      const status = form.querySelector("[role=alert]");
+      function change(value) {
+        const message = catalog.change(name, value, previous);
+        if (!message) return renderKeywords(catalog, name);
+        status.textContent = localize(message);
+        field.focus();
+      }
+      form.onsubmit = event => { event.preventDefault(); change(field.value.trim().toLowerCase()); };
+      field.oninput = () => { status.textContent = ""; };
+      remove.onclick = () => change(null);
+      cancel.onclick = () => { form.remove(); button.focus(); };
+      form.onkeydown = event => {
+        if (event.key === "Escape" && !event.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel.click();
+        }
+      };
+      row.append(form);
+      (unavailable ? remove : field).focus();
+    }
+    el("#searchSettingsNav").onclick = () => {
+      showSettingsPage(searchPage);
+      void loadKeywords();
+    };
+    document.addEventListener("interface-language-change", () => { if (!searchPage.hidden) void loadKeywords(); });
+    el("#chatSearch").addEventListener("aliases-changed", () => { if (!searchPage.hidden) void loadKeywords(); });
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
     el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
@@ -2081,6 +2157,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
           settingsItem("permissions", "Permissions", hostOS, ["privacy", "permissions", "microphone", "accessibility"], "#macPermissionsNav"),
         ]),
         settingsItem("voice", "Voice", "Dictation, microphone and read aloud", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio", "dictation", "microphone", "whisper"], "#voiceNav", "#speechEngine"),
+        settingsItem("search", "Search", "Manage aliases", ["launcher", "search shortcuts", "commands", "keywords", "aliases", "open", "in", "find"], "#searchSettingsNav", "#launcherShortcut"),
         ...(el("#shortcutsNav").hidden ? [] : [
           settingsItem("shortcuts", "Keyboard shortcuts", "Search shortcuts", ["keys", "bindings"], "#shortcutsNav", "#shortcutSearch"),
         ]),

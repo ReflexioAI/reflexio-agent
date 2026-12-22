@@ -116,7 +116,7 @@
 }
 .settings-page .app-rule > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .settings-page .app-rule small { color: var(--subtle); font-size: .8125rem; font-weight: 400; }
-#shortcutsPage .settings-content { container-type: inline-size; }
+:is(#shortcutsPage, #searchSettingsPage) .settings-content { container-type: inline-size; }
 #shortcutsPage #shortcutSearch { width: 100%; border-radius: 24px; padding-inline: 36px 12px; }
 .shortcut-search { position: relative; }
 .shortcut-search .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--subtle); pointer-events: none; }
@@ -137,8 +137,27 @@
 .shortcut-controls .icon { width: 15px; height: 15px; }
 .shortcut-keys { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 3px 7px; border-radius: 6px; background: var(--accent); color: var(--ink); font-size: .8125rem; }
 .shortcut-keys kbd { font-family: inherit; }
+#searchBindings #shortcutList { margin: 0; }
+#searchBindings .shortcut-row { grid-template-columns: minmax(0,1fr) auto; align-items: center; padding-block: 10px; border: 0; }
+#searchBindings .shortcut-row:not([hidden]) ~ .shortcut-row { border-top: 1px solid var(--divider); }
+#searchBindings .shortcut-row h2 { margin: 0; }
+#searchBindings .shortcut-controls { justify-content: flex-end; }
+#searchBindings .shortcut-controls button:last-child { margin-left: 0; }
+#searchSettingsPage .settings-row { flex-wrap: wrap; gap: 8px; font-size: .875rem; overflow-wrap: anywhere; }
+#searchSettingsPage .settings-row > span { flex: 1 1 120px; }
+#searchKeywords > .settings-row { border-top: 1px solid var(--divider); }
+.keyword-controls, .alias-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.keyword-controls { justify-content: flex-end; margin-inline-start: auto; max-width: 100%; }
+.keyword-controls button { min-width: 30px; min-height: 30px; padding: 3px 8px; font-size: .8125rem; }
+.keyword-controls button:has(svg) { display: grid; place-items: center; background: transparent; border-color: transparent; color: var(--subtle); }
+.keyword-controls button:hover { background: var(--accent); color: var(--ink); }
+.alias-editor { flex-basis: 100%; }
+.alias-editor input { flex: 1 1 120px; min-width: 0; }
+.alias-editor .settings-status { flex-basis: 100%; }
+#sourceKeywords summary { cursor: pointer; font-weight: 550; }
 @container (max-width: 570px) {
-  .shortcut-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .shortcut-row, #searchBindings .shortcut-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #searchBindings .shortcut-controls { justify-content: flex-start; }
 }
 #dictationUsage .shortcut-keys { vertical-align: middle; }
 @media (max-width: 560px) {
