@@ -65,7 +65,15 @@ def sign_app(bundle: Path, identity: str, profile=None):
         audio.write_bytes(
             plistlib.dumps({**runtime, "com.apple.security.device.audio-input": True})
         )
-        utility = bundle / "Contents/Frameworks/Electron Helper.app"
+        # Hardened Core Location clients need this entitlement to request consent.
+        location = Path(directory) / "location.plist"
+        location.write_bytes(
+            plistlib.dumps({"com.apple.security.personal-information.location": True})
+        )
+        grants = {
+            bundle / "Contents/Frameworks/Electron Helper.app": audio,
+            bundle / "Contents/Resources/Reflexio Location.app": location,
+        }
 
         def nested(path):
             sign(path, identity, jit if path.name == "node" else None)
@@ -75,7 +83,7 @@ def sign_app(bundle: Path, identity: str, profile=None):
         for container in sorted(containers, key=lambda path: -len(path.parts)):
             helper = container.name.startswith("Electron Helper")
             entitlements = jit if helper else None
-            sign(container, identity, audio if container == utility else entitlements)
+            sign(container, identity, grants.get(container, entitlements))
         if profile:
             source, certificates = profile
             shutil.copyfile(source, bundle / "Contents/embedded.provisionprofile")
