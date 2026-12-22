@@ -692,3 +692,34 @@ def test_launcher_demo_reveal_respects_newer_navigation(chat_page, folder, switc
         expect(q("#fileRows")).to_contain_text("Music.txt")
     expect(q("#fileQuery")).to_have_value("Music")
     expect(q("#fileFolder")).to_have_value("")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_launcher_reveal_respects_reset(chat_page, folder):
+    (folder / "Trip").mkdir()
+    (folder / "Trip/Rail.md").write_text("Valencia")
+    (folder / "Music.md").write_text("Playlist")
+    q = chat_page.locator
+    key = chat_page.keyboard.press
+    key("Control+Alt+k")
+    q("#searchQuery").fill("find Rail")
+    key("Tab")
+    expect(q("#searchResults")).to_contain_text("Rail")
+    pending = []
+
+    def intercept(route):
+        if route.request.post_data_json["op"] == "list":
+            pending.append(route)
+        else:
+            route.continue_()
+
+    chat_page.route("**/notes", intercept)
+    key("Enter")
+    expect(q("#notesStatus")).to_contain_text("Loading")
+    q("#noteFilter").click()
+    q("#noteReset").click()
+    pending[0].continue_()
+    expect(q("#newNote")).to_be_enabled()
+    expect(q("#noteList")).to_contain_text("Music")
+    expect(q("#noteFolder")).to_have_value("")

@@ -746,6 +746,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   filter.onclick = () => openOptions(optionsPanel, filter);
   el("#noteReset").onclick = () => {
+    navigation++;
     folder.value = tag.value = "";
     optionsPanel.hidePopover();
     render();
