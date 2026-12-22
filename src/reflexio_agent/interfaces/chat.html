@@ -468,6 +468,8 @@
     if (window.resumeOwner) document.documentElement.dataset.theme = sessionStorage.ownerTheme || "system";
     const features = {
       task_host: window.resumeOwner ? sessionStorage.ownerTasks === "true" : "{{task_host}}" === "true", personal_access: "{{personal_access}}" === "true",
+      native_search: "{{native_search}}" === "true",
+      semantic_search: "{{semantic_search}}" === "true",
       computer_use: "{{computer_use}}" === "true", mac_permissions: "{{mac_permissions}}" === "true",
       alert_host: "{{alert_host}}" === "true",
     };
@@ -3107,11 +3109,17 @@
       const byName = mode === "open" || mode === "find";
       const data = await post("/notes", {op:"list", query:byName ? "" : query}, null, signal);
       if (!workspace || signal.aborted) return {items:[]};
+      const matches = new Set(data.items.map(item => item.path));
+      if (features.semantic_search && !mode && query.length >= 2 && matches.size < 32) {
+        const library = await post("/notes", {op:"list"}, null, signal);
+        if (data.scope !== library.scope || signal.aborted) return {items:[]};
+        data.items.push(...library.items.filter(item => !matches.has(item.path)).slice(0,32));
+      }
       const hits = data.items.map(item => ({
         id: "note:" + item.path, section:"notes", title:item.title, detail:item.path,
-        matched:!byName, updated:item.modified * 1000,
+        absolute:data.folder + "/" + item.path, matched:!byName && matches.has(item.path), updated:item.modified * 1000,
         run: async () => {
-          if (mode === "find") return notesView.reveal(item.path, data.scope);
+          if (mode === "find" && notesView) return notesView.reveal(item.path, data.scope);
           if (notesView) return notesView.open(item.path, data.scope);
           try {
             const note = await post("/notes", {op:"read", path:item.path, scope:data.scope});
@@ -3126,8 +3134,8 @@
         if (signal.aborted || !workspace) return {items:[]};
         for (const file of files.items) hits.push({
           id:"file:"+file.path, section:"notes", title:file.title, detail:file.path,
-          matched:!byName, updated:file.modified * 1000,
-          run:() => mode === "find" ? notesView.reveal(file.path, data.scope) : openWorkspaceFile(file,data.scope),
+          absolute:data.folder + "/" + file.path, matched:!byName, updated:file.modified * 1000,
+          run:() => mode === "find" && notesView ? notesView.reveal(file.path, data.scope) : openWorkspaceFile(file,data.scope),
         });
         return {items:hits, truncated:files.truncated};
       }
@@ -3152,13 +3160,8 @@
         throw error;
       });
       return apps.filter(name => rules[name] !== "block").map(name => ({
-        section:"apps", id:"app:"+name, title:name, detail:localize("Draft a request"),
-        run:() => {
-          showChat();
-          draft.setRangeText(localize("Open app") + " " + JSON.stringify(name), draft.selectionEnd, draft.selectionEnd, "end");
-          draft.dispatchEvent(new Event("input",{bubbles:true}));
-          draft.focus();
-        },
+        section:"apps", id:"app:"+name, title:name, native:"app", badge:localize("Open"),
+        run:() => post("/launcher", {action:"app",target:name}),
       }));
     }
     el("[data-scope=apps]").hidden = !features.computer_use;
@@ -3195,7 +3198,24 @@
     }).observe(el("#chat"), {attributes:true,attributeFilter:["hidden"]});
     el("#searchMic").append(el("#dictate svg").cloneNode(true));
     const launcher = {
-      get reveal() { return !!notesView; },
+      get reveal() { return !!notesView || this.systemFiles; },
+      get systemFiles() {
+        try { return features.native_search && localStorage.launcherFiles !== "workspace"; }
+        catch { return false; }
+      },
+      async files(query, signal, mode) {
+        const rows = await post("/launcher", {action:mode === "in" ? "contents" : "files", target:query}, null, signal);
+        return rows.map(({title,path,token}) => {
+          const native = mode === "find" ? "reveal" : "open";
+          return {id:"system:"+path, section:"notes", title, detail:path, native, matched:true,
+            badge:localize(native === "open" ? "Open" : "Reveal in Finder"),
+            run:(action=native) => post("/launcher", {action,target:token})};
+        });
+      },
+      related:features.semantic_search ? (target,titles,signal) =>
+        post("/launcher", {action:"related",target,titles}, null, signal) : null,
+      delegate:local && features.task_host ? (title,content) =>
+        post("/tasks", {action:"create", title, fields:{owner:"reflexio",content}}) : null,
       canRecord: () => !el("#dictate").hidden,
       recording: () => composer.recording(),
       voice(input, feedback) { composer.recordTask(input, feedback); },
@@ -3231,7 +3251,8 @@
       },
       ask(query, command, full) {
         const source = command?.source;
-        const text = source?.command ? source.command + " " + query :
+        const text = command?.reference ? query + "\n\n" + command.reference :
+          source?.command ? source.command + " " + query :
           source ? "Search using " + source.kind + "/" + source.name + " for: " + query :
           command ? "Search the web for: " + query : query;
         if (full) endQuick(false);

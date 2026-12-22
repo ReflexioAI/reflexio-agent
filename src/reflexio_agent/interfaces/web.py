@@ -65,6 +65,7 @@ from reflexio_agent.core.sessions import (
 )
 from reflexio_agent.interfaces import (
     apple_push,
+    launcher,
     mac_privacy,
     notes,
     pages,
@@ -127,6 +128,7 @@ HOST_ONLY_POSTS = frozenset(
         "/browser-decision",
         "/chrome",
         "/access-rules",
+        "/launcher",
         "/vault",
         "/notifications",
         "/calendars",
@@ -141,6 +143,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/launcher": {"action": str, "target": str, "titles?": list},
     "/window-share": {"action": str, "key?": str, "panel?": list, "revision?": str},
     "/steer": {"id": str, "run": str, "text": str},
     "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
@@ -496,6 +499,7 @@ def serve(
     )
     chrome = Chrome(root)
     permissions = PermissionRules(root)
+    shortcuts = launcher.Launcher(permissions)
     windows = live_window.Windows(permissions)
     mac_host = operating_system() == "macOS"
     desktop_control = private_desktop.PrivateDesktop()
@@ -798,6 +802,20 @@ def serve(
                     )
                     .replace(
                         b"{{task_host}}", str(personal_host and not self.remote).lower().encode()
+                    )
+                    .replace(
+                        b"{{semantic_search}}",
+                        str(
+                            self.local()
+                            and not demo
+                            and launcher.config().get("launcher_semantic") is True
+                        )
+                        .lower()
+                        .encode(),
+                    )
+                    .replace(
+                        b"{{native_search}}",
+                        str(self.local() and mac_apps and not demo).lower().encode(),
                     )
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(
@@ -2409,6 +2427,28 @@ def serve(
                     ]
             return self.reply(200, result)
 
+        def launcher_request(self, args):
+            if not self.local() or demo:
+                return self.reply(403, {})
+            action, target = args["action"], args["target"]
+            if action == "related":
+                from reflexio_agent.context.embeddings import launcher_matches
+
+                titles = args.get("titles", [])
+                if len(titles) > 32 or not all(isinstance(t, str) for t in titles):
+                    return self.reply(400, {})
+                return self.reply(200, launcher_matches(launcher.config(), target, titles))
+            if not mac_apps:
+                return self.reply(403, {})
+            try:
+                if action in {"files", "contents"}:
+                    result = shortcuts.search(target, action == "contents")
+                else:
+                    result = shortcuts.perform(action, target, lambda: self.access().administer)
+            except (ValueError, OSError, RuntimeError):
+                return self.reply(409, {"error": "Unavailable. Search again or check permissions."})
+            return self.reply(200, result)
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -2571,6 +2611,8 @@ def serve(
                     return self.task_request(args)
                 if self.path == "/vault":
                     return self.change_vault(args)
+                if self.path == "/launcher":
+                    return self.launcher_request(args)
                 if self.path == "/access-rules":
                     return self.change_access_rules(args)
                 if self.path == "/mac-permissions":

@@ -258,15 +258,23 @@ or **Open search** and press a new combination. Use **+** to add a second
 shortcut. The desktop **Keyboard shortcuts** page edits these same bindings.
 Browsers may reserve some combinations.
 
-Type or dictate a question. **Enter** starts a new chat in the small window.
-Continue there or use **Open chat** to expand the same conversation.
-**Cmd/Ctrl+Enter** opens it full size. Use the arrows to choose a local
-result instead. **Escape** clears the query, exits a keyword, then closes.
+Look at the highlighted row before pressing **Enter**. Type `calc` to
+open Calculator directly on a Mac, or `(20 + 4) × 3` to copy 72. Type or
+dictate a question to start a small chat. **Cmd/Ctrl+Enter** chooses
+**Ask Reflexio** in the unfiltered launcher and opens full chat. You can
+also choose **Open chat** after an answer to continue the same session.
 
 Press **Tab** in an empty launcher to see keywords. Type a keyword and
 press **Tab** to select it. A chip confirms the scope. For example, type
 `find`, press **Tab**, then type `budget` to reveal a file in its folder.
 An ordinary sentence such as “find me a restaurant” stays a question.
+
+Use the arrows to highlight an app, file, chat or task. At the end of
+the query press **→** or click **…** for actions. **Tab** on a result
+attaches it to your next question. Check the chip, type instructions and
+press **Enter**. This sends a reference (including the title, ID or path
+and any task summary) to the agent. Opening or attaching a result grants
+no new access. **Escape** backs out of actions, text and scope in turn.
 
 Under **Settings → Search → Commands**, choose **+** beside a keyword to
 give it an alias. For example, add `content` beside `in`, then type `content`
@@ -276,16 +284,33 @@ to rename or remove it. The original keyword still works.
 | Keyword | What it does |
 | --- | --- |
 | `chat`, `task`, `settings` | Search one area of the workspace |
-| `open`, `find` | Open a result or show its location in Reflexio Files |
-| `in` | Search Markdown and, with file access, UTF-8 text, CSV, TSV and .markdown files in the connected folder. Text scanning stops at 16 MiB per search. |
-| `app` | Draft an app request on supported hosts |
+| `open`, `find` | Open a file or app, or reveal a file in Finder or Reflexio Files |
+| `in` | Search indexed contents on the Mac or text in the connected folder |
+| `app` | Open an installed app on the Mac |
+| `delegate` | Create a task assigned to Reflexio on the host. Follow its progress in Tasks. |
 | `web` or an available source | Ask the agent to search when you submit. Availability and permissions still apply. |
 | `alias` | Enter `w = web` to save a shortcut. Choose an existing alias to remove it. |
-| `learn` | Opt into ranking frequently used actions higher. Choose it again to turn it off and clear the counts. |
+| `learn` | Opt into local ranking. Choose it again to turn it off and forget ranking history. |
 
-Aliases and usage counts stay in this browser or desktop profile. The
-ranking preference stores action, app, setting and command identifiers.
-It does not keep your queries. Submitted questions use normal chat history.
+On the Mac host, **Settings → Search → Search this Mac** includes Spotlight
+results alongside workspace files. Indexing and macOS access determine
+what appears. Supported documents and regular folders can be opened,
+revealed or previewed. Search again after three minutes or if a file
+changes. Turn the switch off for connected-folder search only. There,
+`in` searches Markdown and, with file access, UTF-8 text, CSV, TSV and
+.markdown files up to 16 MiB per search.
+
+Aliases and usage counts stay in this browser or desktop profile. Learning
+stores action, app, setting and command identifiers and up to 32 app prefix
+lengths for 28 days. Queries and file paths stay out of ranking history.
+Submitted questions use normal chat history.
+
+For optional multilingual matching, set `launcher_semantic: true` and
+`memory_embedding_url` to a local multilingual E5 service (for example
+`http://127.0.0.1:8072/v1`) in the host profile's `config.yaml` and reload.
+Only literal loopback addresses 127.0.0.1 and ::1 are accepted. This
+compares the query with up to 32 note, task and chat titles. Text matches
+remain available if the local service is offline.
 
 Use Cmd/Ctrl+K to search across the app and Cmd/Ctrl+F to find text in a chat.
 This shortcut searches only. Use the filter button to browse before typing.
