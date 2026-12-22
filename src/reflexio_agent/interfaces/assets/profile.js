@@ -120,7 +120,7 @@ function setupProfileRegion(el, api, menu, available) {
     let message = "No nearby city found. Try again with a more accurate location.";
     pending = locate(current).catch(error => {
       if (error?.code === 1 && nativePosition) {
-        message = "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.";
+        message = "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.";
       } else if (error?.code === 3) {
         message = "Location timed out. Check your connection and retry.";
       } else {
@@ -182,6 +182,8 @@ function setupProfileRegion(el, api, menu, available) {
     retry.onclick = refresh;
     locationMode.onchange = async () => {
       const mode = locationMode.value;
+      // Saving a desktop mode cancels any outstanding native request.
+      if (desktopMode && pending) clear();
       applyMode(mode);
       if (desktopMode) {
         locationMode.disabled = true;

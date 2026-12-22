@@ -4115,7 +4115,7 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     page.locator("#profileCity").select_option("city")
     status = page.locator("#profileCityStatus")
     retry = page.locator("#profileCityRetry")
-    expect(status).to_contain_text("Allow Reflexio Location")
+    expect(status).to_contain_text("Allow Reflexio Agent")
     page.locator("#profileCity").select_option("weather")
     retry.click()
     expect(status).to_contain_text("timed out")

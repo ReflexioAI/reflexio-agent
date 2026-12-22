@@ -41,6 +41,9 @@ def prepare_mac_bundle(bundle: Path):
         NSLocationUsageDescription="Show a nearby city or answer a location request you approve.",
     )
     info.write_bytes(plistlib.dumps(metadata))
+    # Source installs without the Mac SDK can still use chat.
+    with suppress(OSError, subprocess.SubprocessError):
+        mac_location.prepare(bundle / "Contents/Resources")
     png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
     # ic09 stores a 512px PNG.
     icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
@@ -79,11 +82,7 @@ def electron_runtime() -> Path:
     binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
     root = internal(home(), "runtimes")
     root.mkdir(exist_ok=True)
-    release = root / f"electron-{VERSION}-{target}{'-reflexio-2' if mac else ''}"
-    if mac:
-        # Location is optional. A helper build failure must not prevent desktop launch.
-        with suppress(OSError, subprocess.SubprocessError), FileLock(str(root / "location.lock")):
-            mac_location.prepare(root)
+    release = root / f"electron-{VERSION}-{target}{'-reflexio-3' if mac else ''}"
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
             return release / binary

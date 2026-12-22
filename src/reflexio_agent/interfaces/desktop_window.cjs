@@ -561,6 +561,7 @@ app.whenReady().then(async () => {
   }
   desktopPreference("reflexio:updates", app.reflexioLauncher?.automaticUpdates);
   const fs = require("node:fs");
+  let cancelPosition;
   const locationFile = join(app.getPath("userData"), "profile-location-mode");
   const validMode = value => ["off", "city", "weather"].includes(value);
   function locationMode() {
@@ -572,6 +573,7 @@ app.whenReady().then(async () => {
     desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
     desktopPreference("reflexio:profile-location-mode", mode => {
       if (mode === undefined) return locationMode();
+      cancelPosition?.();
       fs.writeFileSync(locationFile, mode, {mode: 0o600});
       return mode;
     }, validMode);
@@ -588,15 +590,34 @@ app.whenReady().then(async () => {
     // An older service may still request weather using a port-specific opt-in.
     const mode = locationMode();
     if (mode === "off" || (mode === "city" && requested !== "city")) return {code: 1};
-    // The helper lives alongside the versioned Electron runtime directories.
-    const helper = app.reflexioLauncher ? join(process.resourcesPath, "Reflexio Location.app/Contents/MacOS/applet") : join(process.execPath, "../../../../../Reflexio Location.app/Contents/MacOS/applet");
+    cancelPosition?.();
     return new Promise(resolve => {
-      execFile(helper, [], {timeout: 65000, maxBuffer: 4096}, (error, output) => {
-        if (error) return resolve({code: 2});
-        try { resolve(JSON.parse(output)); } catch { resolve({code: 2}); }
-      });
+      let native, timer;
+      function finish(result) {
+        clearInterval(timer);
+        cancelPosition = undefined;
+        native?.cancel();
+        resolve(result);
+      }
+      try {
+        native = require(join(process.resourcesPath, "location.node"));
+        native.start();
+        cancelPosition = () => finish({code: 1});
+        const deadline = Date.now() + 60000;
+        timer = setInterval(() => {
+          try {
+            const result = native.read();
+            if (result) finish(JSON.parse(result));
+            else if (Date.now() >= deadline) finish({code: 3});
+          } catch { finish({code: 2}); }
+        }, 150);
+      } catch { finish({code: 2}); }
     });
   });
+  win.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) cancelPosition?.();
+  });
+  win.once("closed", () => cancelPosition?.());
   ipcMain.handle("reflexio:region", event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return "";

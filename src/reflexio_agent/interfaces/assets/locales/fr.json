@@ -399,7 +399,7 @@
     "Show weather in profile": "Afficher la météo dans le profil",
     "Requires nearby city. Sends the city center to Open-Meteo when you open your profile.": "Nécessite une ville à proximité. Les coordonnées du centre-ville sont envoyées à Open-Meteo à l’ouverture du profil.",
     "No nearby city found. Try again with a more accurate location.": "Aucune ville à proximité. Réessayez avec une localisation plus précise.",
-    "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.": "Autorisez Reflexio Location dans Réglages Système → Confidentialité et sécurité → Service de localisation.",
+    "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.": "Autorisez Reflexio Agent dans Réglages Système → Confidentialité et sécurité → Service de localisation.",
     "Location timed out. Check your connection and retry.": "Délai de localisation dépassé. Vérifiez votre connexion et réessayez.",
     "Region": "Région",
     "Device voice": "Voix de l’appareil",

@@ -55,6 +55,9 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
 const {app, BrowserWindow, Notification} = require("electron");
 app.whenReady().then(async () => {
   require(process.argv[3]);
+  const location = require(process.resourcesPath + "/location.node");
+  if (typeof location.start !== "function" || location.read() !== undefined) app.exit(1);
+  location.cancel();
   const win = new BrowserWindow({
     show: false,
     webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2],
@@ -263,22 +266,13 @@ def test_linux_fallback_prints_link_when_no_browser_opens(tmp_path, monkeypatch,
 
 
 @pytest.mark.unit
-def test_mac_location_helper_is_signed_and_reused(tmp_path, monkeypatch):
-    calls = []
-
+def test_mac_location_builds_in_process_module(tmp_path, monkeypatch):
     def run(args, **kwargs):
-        calls.append(args[0])
-        if args[0] == "/usr/bin/osacompile":
-            contents = args[4] / "Contents"
-            contents.mkdir(parents=True)
-            (contents / "Info.plist").write_bytes(plistlib.dumps({}))
-        else:
-            info = plistlib.loads((args[-1] / "Contents/Info.plist").read_bytes())
-            assert info["LSUIElement"]
-            assert info["CFBundleIdentifier"] == "ai.reflexio.agent.location"
-            assert info["NSLocationUsageDescription"]
+        assert args[:3] == ["/usr/bin/xcrun", "clang", "-fobjc-arc"]
+        assert "CoreLocation" in args
+        assert args[-3].name == "mac_location.m"
+        assert args[-1] == tmp_path / "location.node"
+        assert kwargs["check"]
 
     monkeypatch.setattr(desktop.subprocess, "run", run)
     desktop.mac_location.prepare(tmp_path)
-    desktop.mac_location.prepare(tmp_path)
-    assert calls == ["/usr/bin/osacompile", "/usr/bin/codesign"]

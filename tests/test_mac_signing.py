@@ -23,8 +23,6 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     renderer = utility.with_name("Electron Helper (Renderer).app")
     utility.mkdir(parents=True)
     renderer.mkdir()
-    location = bundle / "Contents/Resources/Reflexio Location.app"
-    location.mkdir(parents=True)
     node = bundle / "node"
     node.write_bytes(binary.read_bytes())
     commands = []
@@ -43,12 +41,12 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     signing["sign_app"](bundle, "test")
     targets = [cmd[-1] for cmd in commands]
     assert set(targets[:2]) == {binary, node}
-    assert set(targets[2:5]) == {utility, renderer, location}
-    assert targets[5:] == [helper, bundle, bundle]
+    assert set(targets[2:4]) == {utility, renderer}
+    assert targets[4:] == [helper, bundle, bundle]
     jit = {"com.apple.security.cs.allow-jit": True}
     audio = {**jit, "com.apple.security.device.audio-input": True}
-    assert entitlements.pop(location) == {"com.apple.security.personal-information.location": True}
-    assert entitlements == {node: jit, renderer: jit, utility: audio, bundle: audio}
+    main = {**audio, "com.apple.security.personal-information.location": True}
+    assert entitlements == {node: jit, renderer: jit, utility: audio, bundle: main}
     assert all("--timestamp" in cmd and "runtime" in cmd for cmd in commands[:-1])
     assert "--verify" in commands[-1]
     profile = tmp_path / "profile"
@@ -58,6 +56,7 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     signing["sign_app"](bundle, "test", (profile, [b"signer"]))
     assert (bundle / "Contents/embedded.provisionprofile").read_bytes() == b"profile"
     assert entitlements[utility] == audio
+    assert entitlements[bundle]["com.apple.security.personal-information.location"]
     assert entitlements[bundle]["com.apple.developer.associated-domains"] == [
         "webcredentials:relay.reflexio.ai"
     ]

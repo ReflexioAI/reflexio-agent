@@ -429,9 +429,9 @@ approval. It cannot undo changes already made.
   **Off** disables
   location lookup. **Nearby city** requests device location when enabled
   and when opening the account menu. It grants no chat access. On Mac desktop, allow
-  **Reflexio Location** when macOS asks. To change this later, open **System
+  **Reflexio Agent** when macOS asks. To change this later, open **System
   Settings → Privacy & Security → Location Services** and enable Reflexio
-  Location, then select **Retry** in Reflexio. The signed helper requests
+  Agent, then select **Retry** in Reflexio. The desktop app requests
   one Core Location fix and rounds coordinates to two decimals before
   returning them to the local desktop. The device matches
   coordinates against [GeoNames](https://www.geonames.org/) city centers

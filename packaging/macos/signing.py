@@ -65,15 +65,7 @@ def sign_app(bundle: Path, identity: str, profile=None):
         audio.write_bytes(
             plistlib.dumps({**runtime, "com.apple.security.device.audio-input": True})
         )
-        # Hardened Core Location clients need this entitlement to request consent.
-        location = Path(directory) / "location.plist"
-        location.write_bytes(
-            plistlib.dumps({"com.apple.security.personal-information.location": True})
-        )
-        grants = {
-            bundle / "Contents/Frameworks/Electron Helper.app": audio,
-            bundle / "Contents/Resources/Reflexio Location.app": location,
-        }
+        utility = bundle / "Contents/Frameworks/Electron Helper.app"
 
         def nested(path):
             sign(path, identity, jit if path.name == "node" else None)
@@ -83,11 +75,12 @@ def sign_app(bundle: Path, identity: str, profile=None):
         for container in sorted(containers, key=lambda path: -len(path.parts)):
             helper = container.name.startswith("Electron Helper")
             entitlements = jit if helper else None
-            sign(container, identity, grants.get(container, entitlements))
+            sign(container, identity, audio if container == utility else entitlements)
+        main = plistlib.loads(audio.read_bytes())
+        main["com.apple.security.personal-information.location"] = True
         if profile:
             source, certificates = profile
             shutil.copyfile(source, bundle / "Contents/embedded.provisionprofile")
-            main = plistlib.loads(audio.read_bytes())
             main.update(
                 {
                     "com.apple.application-identifier": "J3P9VN3GLW.ai.reflexio.agent",
@@ -95,8 +88,9 @@ def sign_app(bundle: Path, identity: str, profile=None):
                     "com.apple.developer.associated-domains": ["webcredentials:relay.reflexio.ai"],
                 }
             )
-            audio.write_bytes(plistlib.dumps(main))
-        sign(bundle, identity, audio)
+        app = Path(directory) / "app.plist"
+        app.write_bytes(plistlib.dumps(main))
+        sign(bundle, identity, app)
         if profile:
             prefix = Path(directory) / "signer-"
             subprocess.run(

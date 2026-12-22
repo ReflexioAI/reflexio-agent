@@ -119,9 +119,11 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
   }
   const electron = { screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const execFile = mock.fn();
-  const mainProcess = { pid: 1234, stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
+  const location = { start: mock.fn(), read: mock.fn(), cancel: mock.fn() };
+  const mainProcess = { pid: 1234, resourcesPath: "/app", stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
   function load(filename) {
     function importModule(id) {
+      if (id === "/app/location.node") return location;
       if (id === "electron") return electron;
       if (id === "node:child_process") return { execFile };
       if (id.startsWith(".")) return load(path.resolve(path.dirname(filename), id));
@@ -133,7 +135,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
   }
   load(path.join(root, "src/reflexio_agent/interfaces/desktop_window.cjs"));
   await startup;
-  return { app, dialog, shell, execFile, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
+  return { app, dialog, shell, location, execFile, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
 }
 
 function navigate(contents, url, kind = "will-navigate") {
@@ -498,7 +500,7 @@ test("local scheduled alerts support private or silent previews and open history
 });
 
 test("Mac profile location mode follows the app across local ports", async () => {
-  const { windows: [win], handlers, contextBridge, ipcRenderer, load, app, execFile } =
+  const { windows: [win], handlers, contextBridge, ipcRenderer, load, app, location } =
     await start(launch, { platform: "darwin" });
   const chat = win.webContents;
   const event = { sender: chat, senderFrame: chat.mainFrame };
@@ -519,11 +521,11 @@ test("Mac profile location mode follows the app across local ports", async () =>
   assert.equal(await mode("city"), "city");
   assert.deepEqual(await bridge.profilePosition(), {code: 1});
   assert.deepEqual(await bridge.profilePosition("weather"), {code: 1});
-  execFile.mock.mockImplementation(() => { throw Error("Location should stay off"); });
+  location.start.mock.mockImplementation(() => { throw Error("Location should stay off"); });
   assert.equal(await mode("off"), "off");
   await chat.loadURL(target);
   assert.deepEqual(await bridge.profilePosition(), {code: 1});
-  assert.equal(execFile.mock.callCount(), 0);
+  assert.equal(location.start.mock.callCount(), 0);
   fs.writeFileSync(file, "invalid");
   assert.equal(await mode(), "off");
   await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
@@ -534,7 +536,7 @@ test("Mac profile location mode follows the app across local ports", async () =>
 });
 
 test("only local Mac chat can request a profile position", async () => {
-  const { windows: [win], handlers, contextBridge, ipcRenderer, load, execFile } =
+  const { windows: [win], handlers, contextBridge, ipcRenderer, load, location } =
     await start(launch, { platform: "darwin" });
   const chat = win.webContents;
   const event = { sender: chat, senderFrame: chat.mainFrame };
@@ -544,18 +546,22 @@ test("only local Mac chat can request a profile position", async () => {
     .find(([name]) => name === "reflexioPrivacy");
   ipcRenderer.invoke.mock.mockImplementation(name => handlers.get(name)(event));
   assert.deepEqual(await handlers.get(channel)({...event, senderFrame: {}}), {code: 1});
-  assert.equal(execFile.mock.callCount(), 0);
+  assert.equal(location.start.mock.callCount(), 0);
   const result = {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
-  execFile.mock.mockImplementation((file, args, options, done) => {
-    assert.equal(file, "/runtime/Reflexio Location.app/Contents/MacOS/applet");
-    assert.deepEqual(args, []);
-    assert.ok(options.timeout > 0);
-    done(null, JSON.stringify(result));
-  });
+  location.read.mock.mockImplementation(() => JSON.stringify(result));
   assert.deepEqual(await bridge.profilePosition(), result);
-  execFile.mock.mockImplementation((...args) => args.at(-1)(null, ""));
+  assert.equal(location.cancel.mock.callCount(), 1);
+  location.read.mock.mockImplementation(() => undefined);
+  const pending = bridge.profilePosition();
+  win.webContents.emit("did-start-navigation", {}, "", false, true);
+  assert.deepEqual(await pending, {code: 1});
+  const closing = bridge.profilePosition();
+  handlers.get("reflexio:profile-location-mode")(event, "off");
+  assert.deepEqual(await closing, {code: 1});
+  handlers.get("reflexio:profile-location-mode")(event, "weather");
+  location.read.mock.mockImplementation(() => "invalid");
   assert.deepEqual(await bridge.profilePosition(), {code: 2});
-  execFile.mock.mockImplementation((...args) => args.at(-1)(Error()));
+  location.start.mock.mockImplementation(() => { throw Error("Module unavailable"); });
   assert.deepEqual(await bridge.profilePosition(), {code: 2});
   await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
   assert.deepEqual(await bridge.profilePosition(), {code: 1});

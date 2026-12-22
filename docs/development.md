@@ -147,6 +147,13 @@ the first. Signed builds and App Store distribution are separate from this CI jo
 
 ## Mac desktop preview
 
+Build the location module with the Mac SDK. A source checkout can still open
+chat without the SDK, but a packaged app must include `Contents/Resources/location.node`.
+Follow the [desktop permission guidance](ui-conventions.md#desktop-engineering-guidance).
+Verify that the signed main app alone has the location entitlement and that
+the OS records location access under `ai.reflexio.agent`. Use an isolated
+profile to test access, revocation, Retry, and turning profile location off.
+
 On a Mac with the Command Line Tools and uv, build for the current CPU with
 `uv run --managed-python --python 3.12 --locked python packaging/macos/build.py`.
 The builder packages the pinned Electron runtime, a copy of uv-managed Python,
