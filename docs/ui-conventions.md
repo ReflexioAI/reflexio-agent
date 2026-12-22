@@ -3,6 +3,8 @@
 Use the [shared styles](../src/reflexio_agent/interfaces/assets/chat.css)
 and [locale catalogs](development.md#interface-locales). Extend a pattern
 when several interactions share a need. Keep dimensions and labels in source.
+Follow the [record and interface invariants](design/invariants.md#records-and-interfaces)
+when adding or removing a view.
 
 ## Page width
 

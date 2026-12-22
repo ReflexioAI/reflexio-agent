@@ -1,8 +1,11 @@
 # Permission Judge
 
-## Principle
+<a name="principle"></a>
 
-Review what the agent is about to do in the context of the user's request.
+## Authority
+
+Apply the [action and permission invariants](design/invariants.md#actions-and-permissions)
+to the actual operation in the context of the user's request.
 A resource grant sets the outer boundary. A review can narrow it. Only the
 owner can expand it. A model verdict never grants credentials, a new origin,
 a Mac app, a file system scope, or a higher privilege.
