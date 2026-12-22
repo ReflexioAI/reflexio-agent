@@ -1853,6 +1853,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     el("#agentRow .device-meta").append(el("#machineStatus"), el("#showDeviceAlerts"));
     el("#showDeviceAlerts").prepend(el("#alertsNav svg").cloneNode(true));
     agentRow.prepend(headerDevices.firstElementChild);
+    el("#agentRow .device-info").append(el("#chatModel"));
     agentRow.append(el("#switchAgent"));
     details.className = "settings-card settings-group";
     const overview = el("#deviceOverview");

@@ -1290,5 +1290,4 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 }
 
 body:has(#sidebar:not([hidden]) #sidebarDevices:not([hidden])) #agentHost { display: none; }
-#chatModel { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; padding: 8px; }
-body:has(#chat[hidden]) #chatModel { display: none; }
+#chatModel { max-width: 100%; text-align: start; overflow-wrap: anywhere; }

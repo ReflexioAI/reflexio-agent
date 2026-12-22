@@ -602,8 +602,10 @@ function setupModels(api, post, current, local, refreshSettings) {
         draft.dispatchEvent(new Event("input"));
       }
       picker.close();
+      const fromDevices = byId("devicesPage")?.hidden === false;
       const fromSettings = byId("preferences")?.hidden === false;
-      if (fromSettings) byId("modelSettings").after(notice);
+      if (fromDevices) byId("chatModel").after(notice);
+      else if (fromSettings) byId("modelSettings").after(notice);
       else byId("sessionLinks").before(notice);
       announce(value, scope.selectedOptions[0].textContent, async () => {
         if (mode === "default") await changeDefault(old, compact(value));
@@ -617,7 +619,7 @@ function setupModels(api, post, current, local, refreshSettings) {
         }
       });
       sync();
-      if (!fromSettings) draft.focus();
+      if (!fromSettings && !fromDevices) draft.focus();
     } catch (err) { error.textContent = err.message; }
     finally { picker.inert = false; save.disabled = false; }
   }
@@ -709,7 +711,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     notice.hidden = true;
     sync();
   }
-  byId("chatModel").onclick = () => { byId("accountMenu").hidePopover(); void open(); };
+  byId("chatModel").onclick = () => void open();
   if (byId("modelSettingsButton")) byId("modelSettingsButton").onclick = () => void open("default");
   byId("cancelModel").onclick = () => picker.close();
   save.onclick = () => apply();

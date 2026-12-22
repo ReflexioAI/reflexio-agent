@@ -538,11 +538,11 @@ app.whenReady().then(async () => {
       ipcMain.removeHandler("reflexio:passkey");
     });
   }
-  function desktopPreference(channel, preference) {
+  function desktopPreference(channel, preference, valid = value => typeof value === "boolean") {
     if (!preference) return;
     ipcMain.handle(channel, (event, enabled) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
-          !isLocalChat(event.senderFrame.url) || (enabled !== undefined && typeof enabled !== "boolean")) {
+          !isLocalChat(event.senderFrame.url) || (enabled !== undefined && !valid(enabled))) {
         throw Error("Invalid desktop preference request");
       }
       return preference(enabled);
@@ -550,7 +550,21 @@ app.whenReady().then(async () => {
     win.once("closed", () => ipcMain.removeHandler(channel));
   }
   desktopPreference("reflexio:updates", app.reflexioLauncher?.automaticUpdates);
-  if (mac) desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
+  if (mac) {
+    desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
+    const fs = require("node:fs");
+    const file = join(app.getPath("userData"), "profile-location-mode");
+    const validMode = value => ["off", "city", "weather"].includes(value);
+    desktopPreference("reflexio:profile-location-mode", mode => {
+      if (mode !== undefined) {
+        fs.writeFileSync(file, mode, {mode: 0o600});
+        return mode;
+      }
+      if (!fs.existsSync(file)) return null;
+      const saved = fs.readFileSync(file, "utf8");
+      return validMode(saved) ? saved : "off";
+    }, validMode);
+  }
   ipcMain.handle("reflexio:choose-notes-folder", async event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return null;

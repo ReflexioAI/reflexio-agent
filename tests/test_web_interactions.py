@@ -198,7 +198,8 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     page.locator("#agentHost").click()
     expect(page.locator("#devicesPage #machineStatus")).to_have_text("Connected")
     page.get_by_role("button", name="Account menu").click()
-    expect(page.locator("#chatModel")).to_be_hidden()
+    expect(page.locator("#accountMenu #chatModel")).to_have_count(0)
+    expect(page.locator("#devicesPage #chatModel")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator("#back").click()
     expect(page.locator("#agentHost")).to_be_focused()
@@ -4049,6 +4050,46 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
                   });
             })"""
         )
+
+
+def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page):
+    page = chat_page
+    page.evaluate("localStorage.profileCity = localStorage.profileWeather = 'true'")
+    page.add_init_script("""
+        window.reflexioPrivacy = {
+          profileLocationMode: async mode => {
+            if (mode) sessionStorage.mode = mode;
+            return sessionStorage.mode ?? null;
+          },
+          profilePosition: async () => {
+            window.located = true;
+            return {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
+          }
+        };
+    """)
+    page.route("https://api.open-meteo.com/**", lambda route: route.abort())
+    mode = page.locator("#profileCity")
+    page.reload()
+    expect(mode).to_have_value("weather")
+    assert page.evaluate("sessionStorage.mode") == "weather"
+    page.evaluate("delete localStorage.profileCity; delete localStorage.profileWeather")
+    page.reload()
+    expect(mode).to_have_value("weather")
+    page.locator(".sidebar-account").click()
+    expect(page.locator("#deviceRegion")).to_contain_text("Sunnyvale")
+    page.keyboard.press("Escape")
+    page.locator("#sidebarSettings").click()
+    page.locator("#personalNav").click()
+    mode.select_option("off")
+    expect(mode).to_be_enabled()
+    assert page.evaluate("sessionStorage.mode") == "off"
+    page.evaluate("localStorage.profileCity = localStorage.profileWeather = 'true'")
+    page.reload()
+    expect(mode).to_be_enabled()
+    expect(mode).to_have_value("off")
+    page.locator(".sidebar-account").click()
+    expect(page.locator("#deviceRegion")).to_have_text("USA")
+    assert not page.evaluate("window.located")
 
 
 def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link):

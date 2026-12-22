@@ -497,6 +497,36 @@ test("local scheduled alerts support private or silent previews and open history
   assert.equal(notifications[1].options.body, "Open Reflexio Agent for details.");
 });
 
+test("Mac profile location mode follows the app across local ports", async () => {
+  const { windows: [win], handlers, contextBridge, ipcRenderer, load, app } =
+    await start(launch, { platform: "darwin" });
+  const chat = win.webContents;
+  const event = { sender: chat, senderFrame: chat.mainFrame };
+  const channel = "reflexio:profile-location-mode";
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioPrivacy");
+  ipcRenderer.invoke.mock.mockImplementation((name, value) => handlers.get(name)(event, value));
+  const mode = bridge.profileLocationMode;
+  assert.equal(await mode(), null);
+  assert.equal(await mode("weather"), "weather");
+  await chat.loadURL(target.replace("8765", "50316"));
+  assert.equal(await mode(), "weather");
+  const file = path.join(app.getPath("userData"), "profile-location-mode");
+  assert.equal(fs.readFileSync(file, "utf8"), "weather");
+  assert.throws(() => handlers.get(channel)({...event, senderFrame: {}}, "off"));
+  assert.throws(() => mode("unknown"));
+  assert.equal(await mode("city"), "city");
+  assert.equal(await mode("off"), "off");
+  fs.writeFileSync(file, "invalid");
+  assert.equal(await mode(), "off");
+  await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
+  assert.throws(() => mode());
+  assert.throws(() => mode("weather"));
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
+});
+
 test("only local Mac chat can request a profile position", async () => {
   const { windows: [win], handlers, contextBridge, ipcRenderer, load, execFile } =
     await start(launch, { platform: "darwin" });

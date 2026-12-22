@@ -211,7 +211,7 @@ The HTTPS listener uses port 8766 by default. Use `--https-port` to change it. I
 
 ## Model, effort and dictation
 
-Type `/model` or click your avatar and select the current model. Select a model and supported effort.
+Type `/model` or open **Devices** and select the model below the computer name. Select a model and supported effort.
 For custom OpenAI-compatible endpoints, supply the model ID. Switching
 accounts can send history to another provider. Only the host can switch providers.
 
@@ -422,7 +422,11 @@ approval. It cannot undo changes already made.
   Coordinates are rounded to two decimal places before sending. Browser and
   OS permissions still apply. If your desktop runtime has no location service,
   use the local browser link, a Mac shortcut, or type a city in chat.
-  **Profile location** has three choices on each device. **Off** disables
+  **Profile location** has three choices on each device. The Mac app remembers
+  the mode across local server port changes. It stores no coordinates or
+  weather in that preference. If a previous choice was saved only under
+  an old port, select it once in **Settings → Personal data**.
+  **Off** disables
   location lookup. **Nearby city** requests device location when enabled
   and when opening the account menu. It grants no chat access. On Mac desktop, allow
   **Reflexio Location** when macOS asks. To change this later, open **System

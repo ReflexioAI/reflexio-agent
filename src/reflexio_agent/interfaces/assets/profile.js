@@ -111,7 +111,7 @@ function setupProfileRegion(el, api, menu, available) {
     return nearbyCity(coords, cities);
   }
   async function refresh() {
-    if (locationMode.value === "off" || pending || (city && Date.now() < expires)) return;
+    if (!locationMode.value || locationMode.value === "off" || pending || (city && Date.now() < expires)) return;
     city = "";
     draw();
     const current = ++request;
@@ -137,27 +137,62 @@ function setupProfileRegion(el, api, menu, available) {
     retry.hidden = Boolean(city);
     draw();
   }
-  function sync() {
-    const enabled = available && localStorage.profileCity === "true";
-    locationMode.value = enabled ? localStorage.profileWeather === "true" ? "weather" : "city" : "off";
-    if (!enabled) clear();
+  const desktopMode = window.reflexioPrivacy?.profileLocationMode;
+  function browserMode() {
+    if (localStorage.profileCity !== "true") return "off";
+    return localStorage.profileWeather === "true" ? "weather" : "city";
+  }
+  function applyMode(mode) {
+    locationMode.value = mode;
+    if (mode === "off") clear();
     else draw();
   }
-  sync();
+  async function restoreMode() {
+    locationMode.disabled = true;
+    try {
+      const saved = await desktopMode();
+      // Only migrate a choice from this local chat when no app preference exists.
+      const mode = saved ?? browserMode();
+      if (saved === null && mode !== "off") await desktopMode(mode);
+      applyMode(mode);
+      if (opened || !el("#personalPage").hidden) void refresh();
+    } catch {
+      locationMode.selectedIndex = -1;
+      status.textContent = localize("Unavailable");
+    } finally {
+      locationMode.disabled = false;
+    }
+  }
+  applyMode(available && !desktopMode ? browserMode() : "off");
   if (available) {
+    if (desktopMode) void restoreMode();
     retry.onclick = refresh;
-    locationMode.onchange = () => {
-      // Keep preferences interoperable with clients that still use two switches.
-      const enabled = locationMode.value !== "off";
-      if (enabled) localStorage.profileWeather = String(locationMode.value === "weather");
-      else localStorage.removeItem("profileWeather");
-      localStorage.profileCity = String(enabled);
-      sync();
-      if (enabled && !status.textContent) void refresh();
+    locationMode.onchange = async () => {
+      const mode = locationMode.value;
+      applyMode(mode);
+      if (desktopMode) {
+        locationMode.disabled = true;
+        try {
+          await desktopMode(mode);
+        } catch {
+          applyMode("off");
+          locationMode.selectedIndex = -1;
+          status.textContent = localize("Could not save profile. Please try again.");
+          return;
+        } finally {
+          locationMode.disabled = false;
+        }
+      } else {
+        // Keep preferences interoperable with clients that still use two switches.
+        if (mode !== "off") localStorage.profileWeather = String(mode === "weather");
+        else localStorage.removeItem("profileWeather");
+        localStorage.profileCity = String(mode !== "off");
+      }
+      if (mode !== "off" && retry.hidden) void refresh();
     };
-    window.addEventListener("storage", event => {
+    if (!desktopMode) window.addEventListener("storage", event => {
       if (event.key === "profileWeather" || event.key === "profileCity" || event.key === null) {
-        sync();
+        applyMode(browserMode());
         if (opened || !el("#personalPage").hidden) void refresh();
       }
     });
