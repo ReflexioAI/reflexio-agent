@@ -109,13 +109,14 @@ function createVoiceService(api) {
     return parts;
   }
 
+  function canonical(tag) {
+    try { return new Intl.Locale(tag.replaceAll("_", "-")).maximize().baseName; }
+    catch { return ""; }
+  }
+
   function deviceVoice(locale, enhancedOnly = false, exact = false) {
     const voices = synth?.getVoices?.() || [];
     const language = locale.split("-")[0].toLowerCase();
-    function canonical(tag) {
-      try { return new Intl.Locale(tag.replaceAll("_", "-")).maximize().baseName; }
-      catch { return ""; }
-    }
     const target = exact && locale.includes("-") ? canonical(locale) : null;
     if (target === "") return undefined;
     const quality = voice => /premium/i.test(voice.name) ? 3 :
@@ -141,7 +142,7 @@ function createVoiceService(api) {
   function playback(failed) {
     return createVoicePlayback({fetchSpeech, deviceVoice, passages, locale}, failed);
   }
-  return {microphone, pcm16, transcribe, locale, passages, deviceVoice, fetchSpeech, playback};
+  return {microphone, pcm16, transcribe, locale, passages, canonical, deviceVoice, fetchSpeech, playback};
 }
 
 // Companion never opts a user into sending automatic replies to a cloud voice.

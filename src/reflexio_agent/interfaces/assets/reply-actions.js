@@ -65,7 +65,9 @@ function legacyPhrase(card) {
   const template = document.createElement("template");
   template.innerHTML = source;
   const content = template.content;
-  const script = content.querySelector("script")?.textContent || "";
+  if (content.querySelectorAll("script").length !== 1 ||
+      [...content.querySelectorAll("*")].some(node => [...node.attributes].some(attr => /^on/i.test(attr.name)))) return null;
+  const script = content.querySelector("script").textContent;
   const literal = script.match(/\b(?:const|let|var)\s+(\w+)\s*=\s*new SpeechSynthesisUtterance\((['"])([^'"\\\n]{1,160})\2\)\s*;\s*\1\.lang\s*=\s*['"]([a-z]{2,3}(?:-[a-z]{2,8})*)['"]/i);
   for (const extra of content.querySelectorAll("meta, script, style, p[role=status]:empty")) extra.remove();
   const button = content.querySelector("button");
@@ -129,11 +131,12 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
 
   function speak(id, text, feedback, lang) {
     if (reading?.id === id) {
-      if (reading.cancelWait) return stop();
       reading.paused = !reading.paused;
       if (reading.audio) {
         if (reading.paused) reading.audio.pause();
         else if (reading.url) { reading.status(""); void reading.audio.play().catch(reading.fail); }
+      } else if (reading.pendingVoice) {
+        if (!reading.paused) reading.pendingVoice();
       } else if (reading.paused) synth.pause();
       else synth.resume();
       updateButtons();
@@ -142,8 +145,8 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     stop();
     // Untagged neural voices infer language from spelling, even for numbers.
     // Use the English pack only where that inference is unambiguous.
-    const usePack = engineSelect.value === "local" && /^(en|en-US)$/i.test(lang) &&
-      !/\p{Script=Han}/u.test(text);
+    const usePack = lang && engineSelect.value === "local" &&
+      voiceService.canonical(lang) === "en-Latn-US" && /^[A-Za-z'’ -]+$/.test(text) && /[a-z]/i.test(text);
     const engine = lang ? (usePack ? "local" : "system") : engineSelect.value;
     const chunks = lang ? [text] : voiceService.passages(text, engine === "system" ? 180 : 500);
     feedback.textContent = "";
@@ -223,10 +226,13 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         stop();
         return status("Read aloud unavailable");
       }
+      if (current.paused) return;
+      current.pendingVoice = null;
       synth.resume();
       next();
     }
     if (lang && !voiceService.deviceVoice(lang, false, true)) {
+      current.pendingVoice = () => start();
       status("Preparing voice…");
       const timer = setTimeout(() => start(true), 1000);
       const changed = () => start();
