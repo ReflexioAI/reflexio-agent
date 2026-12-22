@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { instrument, originalCoverage, typed } = require("./instrument.cjs");
+const { instrument, compactCounters, originalCoverage, typed } = require("./instrument.cjs");
 const { createCoverageMap } = require("istanbul-lib-coverage");
 const { createContext } = require("istanbul-lib-report");
 const reports = require("istanbul-reports");
@@ -22,7 +22,8 @@ function copyTree(relative) {
       fs.mkdirSync(dest);
       copyTree(file);
     } else if (scriptExtension.test(file) && !/\.d\.[cm]?ts$/.test(file)) {
-      fs.writeFileSync(dest, instrument(map, fs.readFileSync(path.join(root, file), "utf8"), file));
+      const code = instrument(map, fs.readFileSync(path.join(root, file), "utf8"), file);
+      fs.writeFileSync(dest, compactCounters(code));
     } else if (file.endsWith(".html")) {
       const html = fs.readFileSync(path.join(root, file), "utf8");
       let inline = 0;
@@ -30,7 +31,7 @@ function copyTree(relative) {
         if (!body.trim() || /\bsrc\s*=/.test(open)) return tag;
         const prefix = "\n".repeat(html.slice(0, offset).split("\n").length - 1);
         const key = inline++ ? file + "#" + inline : file;
-        return open + instrument(map, prefix + body, key) + close;
+        return open + compactCounters(instrument(map, prefix + body, key)) + close;
       });
       fs.writeFileSync(dest, output);
     } else {
@@ -55,13 +56,23 @@ async function main() {
   copyTree("src");
   run("uv", ["run", "--locked", "pytest", "-m", "browser", "-p", "browser_coverage", "-q", ...process.argv.slice(2)]);
   run(process.execPath, ["--test", "tests/js/**/*.test.{js,cjs,mjs,ts,cts,mts}"]);
-  // Browser snapshots omit static metadata. Preserve the original counter IDs
-  // because Istanbul can renumber them when merging successive documents.
-  const inventory = new Map(map.files().map(file => [file, { ...map.fileCoverageFor(file).toJSON() }]));
+  // Every document runs the same instrumented copy. Add hits by counter ID
+  // without rebuilding and matching the same source maps for every page.
   for (const file of fs.readdirSync(data)) {
     const snapshot = JSON.parse(fs.readFileSync(path.join(data, file), "utf8"));
     for (const [name, hits] of Object.entries(snapshot)) {
-      map.addFileCoverage({ ...inventory.get(name), ...hits });
+      const target = map.fileCoverageFor(name);
+      for (const kind of ["s", "f"]) {
+        for (const id in hits[kind]) {
+          if (!Object.hasOwn(target[kind], id)) throw Error("Unknown counter in " + name);
+          target[kind][id] += hits[kind][id];
+        }
+      }
+      for (const id in hits.b) {
+        const counts = hits.b[id];
+        if (target.b[id].length !== counts.length) throw Error("Branch mismatch in " + name);
+        for (let i = 0; i < counts.length; i++) target.b[id][i] += counts[i];
+      }
     }
   }
   const original = await originalCoverage(map);

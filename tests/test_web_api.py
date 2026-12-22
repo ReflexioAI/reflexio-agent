@@ -17,7 +17,7 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def host(tmp_path, request, web_setup):
+def host(tmp_path, request, web_setup, start_web):
     if getattr(request, "param", None) in {"workers", "prompts", "privacy"}:
         (tmp_path / f"test-{request.param}").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
@@ -135,29 +135,15 @@ if (home() / "test-privacy").exists():
     mac_privacy.status = privacy_status
     mac_privacy.request = privacy_request
     mac_privacy.open_settings = privacy_settings
-web.serve(0, True, "")
 """
     )
-    with subprocess.Popen(
-        [sys.executable, "-c", program],
-        stdout=subprocess.PIPE,
-        text=True,
-        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
-    ) as proc:
-        try:
-            assert proc.stdout
-            origin, key = proc.stdout.readline().split()[-1].split("/#")
-            with httpx.Client(
-                base_url=origin,
-                headers={"Origin": origin},
-                trust_env=False,
-            ) as client:
-                result = client.post("/local-start", json={"code": key})
-                result.raise_for_status()
-                client.headers["Authorization"] = "Bearer " + result.json()["access"]
-                yield client
-        finally:
-            proc.terminate()
+    with start_web(program) as link:
+        origin, key = link.split("/#")
+        with httpx.Client(base_url=origin, headers={"Origin": origin}, trust_env=False) as client:
+            result = client.post("/local-start", json={"code": key})
+            result.raise_for_status()
+            client.headers["Authorization"] = "Bearer " + result.json()["access"]
+            yield client
 
 
 @pytest.mark.parametrize("host", ["privacy"], indirect=True)
