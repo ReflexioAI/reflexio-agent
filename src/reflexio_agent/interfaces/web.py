@@ -1,5 +1,6 @@
 import base64
 import gzip
+import hashlib
 import html
 import json
 import logging
@@ -328,6 +329,28 @@ def perform_task(identity, item, secret, *, turn_activity=None):
     return task_progress.outcome(answer, bool(events and run_completed(events[-1])), item)
 
 
+class ReplyUpdates:
+    """One wake-up per active turn. No retained messages or subscriber queues."""
+
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.turn = uuid4().hex
+        self.version = uuid4().hex
+        self.answered = False
+        self.released = threading.Event()
+
+    def wake(self, kind=""):
+        with self.condition:
+            if kind == "assistant":
+                self.answered = True
+            self.version = uuid4().hex
+            self.condition.notify_all()
+
+    def wait(self, after):
+        with self.condition:
+            self.condition.wait_for(lambda: self.version != after, timeout=0.5)
+
+
 class LiveFrame(NamedTuple):
     key: str
     app: str
@@ -375,6 +398,7 @@ def serve(
     pairing_lock = threading.Lock()
     invites = Invitations()
     active_chats: dict[str, str] = {}
+    replies: dict[str, ReplyUpdates] = {}
     waiting_unlock: set[str] = set()
     steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
@@ -434,10 +458,15 @@ def serve(
                 sidebar_generation += 1
             active_chats[sid] = phase
 
-    def finish_chat(sid):
+    def finish_chat(sid, reservation=None):
         nonlocal sidebar_generation
         with activity_lock:
+            if reservation is not None:
+                reservation.release()
             active_chats.pop(sid, None)
+            if updates := replies.pop(sid, None):
+                updates.released.set()
+                updates.wake()
             steering.pop(sid, None)
             frames.pop(sid, None)
             # The final journal write can move this chat ahead of a newer one.
@@ -569,6 +598,7 @@ def serve(
             title_revision=None,
             linked_note=False,
             desktop_frame=None,
+            reply_version=None,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             if self.remote and self.command == "GET" and content == "text/html; charset=utf-8":
@@ -583,6 +613,8 @@ def serve(
                 or ("Content-Length" in self.headers and self.command != "POST")
             ):
                 self.send_header("Connection", "close")
+            if reply_version:
+                self.send_header("X-Reply-Version", reply_version)
             if desktop_frame:
                 self.send_header("X-Reflexio-Sequence", str(desktop_frame["sequence"]))
                 self.send_header("X-Reflexio-Ready", "1" if desktop_frame["ready"] else "0")
@@ -1011,7 +1043,19 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                render = len(parts) == 1 and self.headers.get("X-Reflexio-Render") == "markdown"
+                previous = self.headers.get("X-Reply-Version", "") if render else ""
+                if previous:
+                    with activity_lock:
+                        updates = replies.get(s.id)
+                    if updates:
+                        updates.wait(previous.partition(".")[2])
+                        if not self.authenticated():
+                            return self.reply(401 if self.remote else 403, {})
+                        access = self.access()
                 with activity_lock:
+                    updates = replies.get(s.id)
+                    version = updates.version if updates and render else ""
                     working = s.id in active_chats
                     waiting = "unlock" if s.id in waiting_unlock else None
                     if working:
@@ -1078,6 +1122,17 @@ def serve(
                             "cache_read",
                         }:
                             row["data"] = None
+                    # Only reuse the exact public journal. Always regenerate drafts, approvals,
+                    # frames and other viewer-specific rows, even with unchanged history.
+                    reply_version = None
+                    reuse_history = False
+                    if updates and version:
+                        snapshot = json.dumps([updates.turn, access.value, rows]).encode()
+                        prefix = f"{len(rows)}-{hashlib.sha256(snapshot).hexdigest()}"
+                        reply_version = f"{prefix}.{version}"
+                        reuse_history = previous.partition(".")[0] == prefix
+                        if reuse_history:
+                            rows = []
                     if (draft := s.draft()) is not None:
                         rows.append({"kind": "draft", "data": draft})
                     if self.headers.get("X-Reflexio-Render") == "markdown":
@@ -1143,7 +1198,12 @@ def serve(
                                 if topics["pending"] or topics["links"]:
                                     rows.append({"kind": "topic_notes", "data": topics})
                         return self.reply(
-                            200, rows, working=working, waiting=waiting, linked_note=linked_note
+                            200,
+                            {"updates": rows} if reuse_history else rows,
+                            working=working,
+                            waiting=waiting,
+                            linked_note=linked_note,
+                            reply_version=reply_version,
                         )
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
@@ -1428,6 +1488,15 @@ def serve(
             return self.reply(200, {})
 
         def start_chat(self, s, args, document_size):
+            # An answer can reach the composer before the worker finishes cleanup.
+            # Wait only for that turn, before resolving permissions. Never retry a send.
+            if self.path == "/send":
+                with activity_lock:
+                    prior = replies.get(s.id)
+                if prior and prior.answered:
+                    prior.released.wait(timeout=1)
+                    if not self.authenticated():
+                        return self.reply(401 if self.remote else 403, {})
             endpoint = self.alert_endpoint()
             task_after = None
             terminal_mode = args.get("terminal_mode", "ask")
@@ -1702,7 +1771,7 @@ def serve(
                 voice_task=handlers[mode](nonce) if voice_task else None,
                 spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
                 companion=permissions if companion else None,
-                steering=Steering()
+                steering=Steering(s.clear_draft)
                 if not voice_task and access.administer and self.local()
                 else None,
                 show_frame=show_frame,
@@ -1758,8 +1827,7 @@ def serve(
                 except Exception as exc:
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
-                    finish_chat(s.id)
-                    reservation.release()
+                    finish_chat(s.id, reservation)
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
                 if not demo and capabilities.task_access and access.administer:
@@ -1775,6 +1843,8 @@ def serve(
                     # The first sidebar read may precede the user event. Its arrival
                     # must invalidate this snapshot even if the title stays unchanged.
                     active_chats[s.id] = "starting"
+                    replies[s.id] = updates = ReplyUpdates()
+                    s.on_change = updates.wake
                     if capabilities.steering:
                         steering[s.id] = capabilities.steering
             if stopping:
@@ -1789,8 +1859,7 @@ def serve(
                     task_after = len(s.events())
                 threading.Thread(target=work, daemon=True).start()
             except (RuntimeError, OSError):
-                finish_chat(s.id)
-                reservation.release()
+                finish_chat(s.id, reservation)
                 return self.reply(503, {"error": "Could not start the chat worker."})
             return self.reply(200, s.id, task_after=task_after)
 

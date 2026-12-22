@@ -60,8 +60,10 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       }
       if (frame.point) {
         const [x, y, width, height] = frame.bounds;
+        const size = frame.point.length === 4 ?
+          [Math.ceil(frame.point[2] * width / 100), Math.ceil(frame.point[3] * height / 100)] : [];
         await bridge.request("point", Math.round(x + frame.point[0] * width / 100),
-          Math.round(y + frame.point[1] * height / 100));
+          Math.round(y + frame.point[1] * height / 100), ...size);
       } else if (job.marked) await bridge.request("clear");
       job.marked = !!frame.point;
       if (active === job) job.timer = setTimeout(() => void poll(job), 420);
@@ -395,9 +397,11 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       resetTurn(job);
       job.discard = 7;
       notice(job, localize("Please pause between requests. No message was sent."));
-    } else if (job.quiet >= 7) {
+    } else if (job.quiet >= 4) {
       if (job.voiced < 2) return resetTurn(job);
-      job.boundary = {at: performance.now()};
+      // Overlap the last 384 ms of the pause with decoding. Keep the same
+      // earliest send time so a thinking pause can still become a correction.
+      job.boundary = {at: performance.now() + 3 * 128};
       if (!job.pending) void transcribe(job, job.boundary);
     } else if (loud && !job.pending && job.blocks.length % 12 === 0) void transcribe(job);
   }

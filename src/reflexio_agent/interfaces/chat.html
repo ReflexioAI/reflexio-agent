@@ -1659,6 +1659,8 @@
       if (!preserveDraft) attachments.clear();
       clearFrame();
       chatView++;
+      waitingForReply?.abort();
+      replyPage = null;
       if (s !== id) renderJobs(null, []);
       taskView?.reset();
       retryPrompt = retry || (s === id ? retryPrompt : null);
@@ -2142,11 +2144,26 @@
       void refresh();
     }
 
-    async function update() {
+    // At most one waiting read for the visible turn. Manual refreshes supersede it.
+    let replyPage, waitingForReply;
+    async function update(poll = false) {
       const active = id, view = chatView;
       if (!active) return;
+      const base = poll && replyPage?.view === view ? replyPage : null;
+      if (base && waitingForReply) return;
       const request = ++transcriptRequest;
-      const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
+      const headers = {"X-Reflexio-Render": "markdown"};
+      const controller = base ? new AbortController() : null;
+      if (base) {
+        headers["X-Reply-Version"] = base.version;
+        waitingForReply = controller;
+      }
+      const timeout = controller && setTimeout(() => controller.abort(), 2500);
+      const response = await api("/" + active, {headers, signal: controller?.signal}).catch(() => null);
+      let rows;
+      if (response?.ok) rows = await response.json().catch(() => null);
+      clearTimeout(timeout);
+      if (waitingForReply === controller) waitingForReply = null;
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       if (!response?.ok && frameKey) clearFrame();
       if (!response?.ok && !el("#runActivity").hidden) {
@@ -2159,10 +2176,25 @@
         await resetDeletedConversation({stay: el("#chat").hidden});
         return;
       }
-      if (!response.ok) return;
-      const rows = await response.json();
-      if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      if (!response.ok || !rows) return;
+      const version = response.headers.get("X-Reply-Version");
+      replyPage = null;
+      const prefix = version?.split(".")[0];
+      // A proxy may strip either header. A full transcript always replaces the
+      // cache, and a delta without its matching version needs a fresh snapshot.
+      const delta = !Array.isArray(rows);
+      if (delta) {
+        if (!base || base.prefix !== prefix || !Array.isArray(rows?.updates)) return;
+        rows = base.history.concat(rows.updates);
+      }
       latestTranscript = request;
+      if (version) {
+        const history = delta ? base.history : rows.slice(0, Number(prefix.split("-")[0]));
+        replyPage = {view, version, prefix, history};
+        setTimeout(() => {
+          if (view === chatView && request === latestTranscript && !desktopMinimized && !document.hidden) void update(true);
+        }, 0);
+      }
       const live = rows.find(e => e.kind === "live_frame");
       const bounds = live?.data?.bounds;
       if (bounds && bounds.join() !== targetBounds && !el("#companionBar").hidden) {
@@ -2576,7 +2608,25 @@
           photo.src = url;
           marker.style.left = e.data[0] + "%";
           marker.style.top = e.data[1] + "%";
-          figure.append(photo, marker);
+          if (e.data.length === 4) {
+            marker.className = "region";
+            marker.style.width = e.data[2] + "%";
+            marker.style.height = e.data[3] + "%";
+            // At phone width the image may already fill the column. Zoom the
+            // image and its mark together, keeping edge targets inside the crop.
+            const layer = node("span", "");
+            layer.className = "region-view";
+            const zoom = Math.max(1, Math.min(3, 85 / Math.max(e.data[2], e.data[3])));
+            const shift = center => Math.min(0, Math.max(100 - zoom * 100, 50 - center * zoom));
+            layer.style.setProperty("--focus-region",
+              `translate(${shift(e.data[0])}%, ${shift(e.data[1])}%) scale(${zoom})`);
+            layer.style.setProperty("--stroke", 3 / zoom + "px");
+            layer.append(photo, marker);
+            figure.append(layer);
+          } else {
+            marker.className = "pin";
+            figure.append(photo, marker);
+          }
           s.append(figure);
         } else if (e.kind !== "attachment" && e.kind !== "tool_result") {
           s.append(node("small", e.kind), node("pre",
@@ -3948,9 +3998,10 @@
     void refreshDevices();
     setInterval(() => { if (!desktopMinimized && !document.hidden) void refreshDevices(); }, 25000);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) void refreshDevices();
+      if (document.hidden) waitingForReply?.abort();
+      else { void refreshDevices(); void update(true); }
     });
-    setInterval(() => { if (!desktopMinimized) void update(); }, 600);
+    setInterval(() => { if (!desktopMinimized && !document.hidden) void update(true); }, 600);
     setInterval(() => {
       if (!desktopMinimized && !document.hidden) refreshSidebar();
     }, 1500);

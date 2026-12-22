@@ -18,13 +18,28 @@ class FramePreview(Protocol):
     ) -> None: ...
 
 
-class Steering:
-    """A single host turn accepts corrections up to its last model decision."""
+class ActionRedirected(InterruptedError):
+    """Interrupt the current action while leaving the turn open for a correction."""
 
-    def __init__(self):
+
+class Steering:
+    """One turn owns its corrections, including while an action is pending."""
+
+    def __init__(self, clear_draft: Callable[[], None] | None = None):
+        self.clear_draft = clear_draft
         self.lock = threading.Lock()
         self.run = ""
         self.pending: list[str] = []
+        self.executing = False
+
+    def check_action(self):
+        # Keep the correction queued for the next decision. A previous step of
+        # a multi-step tool may already have reached its destination.
+        with self.lock:
+            if self.executing and self.pending:
+                raise ActionRedirected(
+                    "The user changed direction. Verify any earlier effects before continuing."
+                )
 
     def offer(self, run, text):
         with self.lock:
@@ -35,6 +50,8 @@ class Steering:
                 or len(self.pending) >= 4
             ):
                 return False
+            if self.clear_draft:
+                self.clear_draft()
             self.pending.append(text.strip())
             return True
 

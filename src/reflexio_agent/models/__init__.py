@@ -87,6 +87,7 @@ class Requests:
         self.preview = preview
         self.tool_message: dict | None = None
         self.image: bytes | None = None
+        self.quick_reply = False
 
     def conversation_title(self, conversation):
         provider = self.config["provider"]
@@ -224,7 +225,12 @@ class Requests:
                 "effort", "medium" if self.config["provider"] in PROVIDERS else "default"
             )
         )
-        if (purpose in LEARNING or purpose == "search_rewrite") and "low" in MODELS.get(
+        # Spend less on the opening conversational response only. Corrections,
+        # recovery and tool follow-ups retain the configured reasoning budget.
+        quick = purpose == "chat" and self.quick_reply and effort == "default"
+        if purpose == "chat":
+            self.quick_reply = False
+        if (quick or purpose in LEARNING or purpose == "search_rewrite") and "low" in MODELS.get(
             self.config["provider"], {}
         ).get(model, ()):
             effort = "low"
