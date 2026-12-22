@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page
+from playwright.sync_api import Browser, BrowserContext, Error, Page
 
 
 def pytest_sessionstart():
@@ -72,7 +72,15 @@ def collect_browser_coverage(monkeypatch):
     # Explicit closes can skip pagehide. Capture the final counters before teardown.
     def flush(page):
         if page in seen and not page.is_closed():
-            page.evaluate("window.flushTestCoverage?.()")
+            try:
+                page.evaluate("window.flushTestCoverage?.()")
+            except Error as exc:
+                # A revoked tab can redirect while closing. The previous document
+                # has its own snapshots. Flush the replacement after navigation.
+                if "Execution context was destroyed" not in str(exc):
+                    raise
+                page.wait_for_load_state("domcontentloaded")
+                page.evaluate("window.flushTestCoverage?.()")
 
     def finish_page(page, *args, **kwargs):
         try:
