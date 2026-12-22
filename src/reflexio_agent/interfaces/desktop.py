@@ -80,11 +80,18 @@ def electron_runtime() -> Path:
     root = internal(home(), "runtimes")
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio-2' if mac else ''}"
-    if mac:
-        # Location is optional. A helper build failure must not prevent desktop launch.
-        with suppress(OSError, subprocess.SubprocessError), FileLock(str(root / "location.lock")):
-            mac_location.prepare(root)
     with FileLock(str(release) + ".lock"):
+        if mac:
+            # Keep optional development builds outside the signed Electron bundle.
+            # Retry after an SDK install without modifying the cached application.
+            module = root / f"{release.name}.node"
+            if not module.exists():
+                with (
+                    suppress(OSError, subprocess.SubprocessError),
+                    tempfile.TemporaryDirectory(dir=root) as tmp,
+                ):
+                    mac_location.prepare(Path(tmp))
+                    (Path(tmp) / "location.node").replace(module)
         if os.access(release / binary, os.X_OK):
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)

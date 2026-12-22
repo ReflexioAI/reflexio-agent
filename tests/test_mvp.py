@@ -387,10 +387,13 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 assert page.get_by_role("button", name="Start recording").is_visible()
                 model = page.locator("#pickModel")
                 effort = page.locator("#pickEffort")
-                page.get_by_role("button", name="Account menu").click()
-                control = page.locator("#chatModel")
+                page.locator("#sidebarDevices").click()
+                control = page.locator("#devicesPage #chatModel")
                 assert "GPT-4o mini" in control.inner_text()
                 control.click()
+                target = page.locator("#modelTarget")
+                target.wait_for()
+                assert target.inner_text() == page.locator("#chatTitle").text_content()
                 model.click()
                 page.get_by_role("button", name="GPT-5 mini", exact=True).click()
                 assert page.locator("#levelName").inner_text() == "Medium"
@@ -398,6 +401,8 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 assert page.get_by_role("button", name="Medium", pressed=True).is_visible()
                 page.get_by_role("button", name="High", exact=True).click()
                 page.locator("#saveModel").click()
+                page.locator("#devicesPage #undoModel").wait_for()
+                page.locator("#back").click()
                 with page.expect_request(lambda request: request.url.endswith("/send")) as sending:
                     page.get_by_label("Message", exact=True).fill("Use the selected model")
                     page.get_by_role("button", name="Send", exact=True).click()
@@ -406,12 +411,13 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 selected = body["selection"]
                 assert selected["model"] == "gpt-5-mini" and selected["effort"] == "high"
                 page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
-                page.get_by_role("button", name="Account menu").click()
+                page.locator("#sidebarDevices").click()
                 control.click()
                 model.click()
                 page.get_by_role("button", name="GPT-4o mini", exact=True).click()
                 assert effort.is_hidden()
                 page.keyboard.press("Escape")
+                page.locator("#back").click()
                 title = "Hello from the browser"
                 page.locator("#recents").get_by_role("button", name=title, exact=True).hover()
                 page.get_by_role("button", name=f"Pin {title}", exact=True).click()

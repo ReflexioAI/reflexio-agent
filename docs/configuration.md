@@ -12,6 +12,11 @@ The service computer stores your profile. Paired devices can view and edit
 it, so use HTTPS when connecting over Wi-Fi. Reflexio includes only **Name**
 and **About you** from your profile in chat prompts.
 
+On Mac, **Settings → Personal data → Profile location** is local to the
+desktop installation. The app stores only the chosen mode in
+`profile-location-mode` in its application data directory. Turning it off
+keeps an explicit Off choice so an older port cannot re-enable it.
+
 ## Choose how to pay for the model
 
 On the host, open **Settings → AI providers**. Use **Connect ChatGPT** for

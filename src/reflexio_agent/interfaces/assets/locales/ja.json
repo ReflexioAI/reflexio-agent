@@ -399,6 +399,7 @@
     "Show weather in profile": "プロフィールに天気を表示",
     "Requires nearby city. Sends the city center to Open-Meteo when you open your profile.": "近くの都市が必要です。プロフィールを開くと、都市中心部の座標を Open-Meteo に送信します。",
     "No nearby city found. Try again with a more accurate location.": "近くの都市が見つかりません。より正確な位置情報で再試行してください。",
+    "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.": "システム設定 → プライバシーとセキュリティ → 位置情報サービスで Reflexio Agent を許可してください。",
     "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.": "システム設定 → プライバシーとセキュリティ → 位置情報サービスで Reflexio Location を許可してください。",
     "Location timed out. Check your connection and retry.": "位置情報の取得がタイムアウトしました。接続を確認して再試行してください。",
     "Region": "地域",
