@@ -2,7 +2,9 @@
 
 [Live tests](#live-testing) · [Documentation](#maintaining-the-guides) · [Locales](#interface-locales) · [Mac preview](#mac-desktop-preview) · [Lean builds](#lean-builds)
 
-See [principles and capability boundaries](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
+Start with the [design guide](design.md) and [repository map](design.md#repository-map).
+Use Node.js 24, uv, and a running Docker daemon. Install the locked development
+dependencies and Chromium from the repository root.
 
 ```sh
 uv sync --locked
@@ -116,7 +118,7 @@ denial, revocation, cancellation and recovery. Distinguish device recordings
 from synthetic input. Check the result at its destination, especially for
 pointer automation, dictation and notifications.
 
-Test [changes in intent](design.md#follow-the-users-evolving-intent) at
+Test [changes in intent](design/guidance.md#follow-the-users-evolving-intent) at
 each stage the operation supports. Compare the destination with what the
 agent tells the user.
 
@@ -142,8 +144,14 @@ Keep installation and navigation in the [README](../README.md). Give each
 workflow one home and link to it. Document decisions, permissions, recovery
 and examples that a reader cannot get from `--help` or a source file.
 Keep plans, implementation designs, benchmark snapshots and live results outside
-the repository. A principle guides tradeoffs across implementations. An invariant
-states what must hold. Put strategies, thresholds and call sequences in code and tests.
+the repository. Keep thresholds and call sequences in code and tests.
+
+Use the [design guide](design.md) to place durable changes. Define a term
+once in [definitions](design/definitions.md). Before adding a [principle](design/principles.md),
+try to derive the recommendation from existing principles. State the conditions
+and a counterexample in [guidance](design/guidance.md). For a guarantee that
+must survive implementation changes, record the [invariant](design/invariants.md)
+and test its failure path.
 
 When behavior changes, check labels and commands against the running client.
 Follow relative links, including section anchors, after moving content.
