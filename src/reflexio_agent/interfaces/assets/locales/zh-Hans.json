@@ -1,6 +1,7 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "The connection timed out. Check what changed before asking Reflexio to continue.": "连接超时。请先确认已完成的操作，再让 Reflexio 继续。",
     "Website access and browser automation": "网站访问与浏览器自动化",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "在聊天或陪伴模式下，可以直接询问这台 Mac 上已打开的网页，无需安装扩展程序。",
     "Browser automation": "浏览器自动化",

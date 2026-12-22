@@ -1,6 +1,7 @@
 {
   "label": "日本語",
   "messages": {
+    "The connection timed out. Check what changed before asking Reflexio to continue.": "接続がタイムアウトしました。変更内容を確認してから、Reflexio に続行を依頼してください。",
     "Website access and browser automation": "ウェブサイトへのアクセスとブラウザの自動操作",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "この Mac で開いているページについて、チャットやコンパニオンで質問できます。拡張機能は不要です。",
     "Browser automation": "ブラウザの自動操作",

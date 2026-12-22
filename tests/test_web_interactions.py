@@ -2082,6 +2082,8 @@ def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
     ("reason", "guidance"),
     [
         ("Docker could not confirm sandbox cleanup", "Check Docker on the agent host"),
+        ("ReadTimeout", "Check what changed before asking Reflexio to continue."),
+        ("ConnectTimeout", "Check what changed before asking Reflexio to continue."),
         ("LimitsExceeded", "Verify their outcome before retrying."),
         ("Request budget exhausted", "Verify their outcome before retrying."),
     ],

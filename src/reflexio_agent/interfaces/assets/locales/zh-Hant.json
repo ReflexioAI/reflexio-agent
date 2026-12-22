@@ -1,6 +1,7 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "The connection timed out. Check what changed before asking Reflexio to continue.": "連線逾時。請先確認已完成的操作，再讓 Reflexio 繼續。",
     "Website access and browser automation": "網站存取和瀏覽器自動化",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "在聊天或陪伴模式中，直接詢問這部 Mac 上已開啟的網頁，無需安裝擴充功能。",
     "Browser automation": "瀏覽器自動化",

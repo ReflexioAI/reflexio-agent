@@ -1,6 +1,7 @@
 {
   "label": "Français",
   "messages": {
+    "The connection timed out. Check what changed before asking Reflexio to continue.": "La connexion a expiré. Vérifiez les changements avant de demander à Reflexio de continuer.",
     "Website access and browser automation": "Accès aux sites et automatisation du navigateur",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "Interrogez Chat ou Companion sur une page ouverte sur ce Mac. Aucune extension requise.",
     "Browser automation": "Automatisation du navigateur",

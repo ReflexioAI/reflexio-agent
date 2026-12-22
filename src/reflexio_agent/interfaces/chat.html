@@ -2622,6 +2622,8 @@
           const budgetReached = reason === "LimitsExceeded" || reason === "Request budget exhausted";
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
+            : reason === "ReadTimeout" || reason === "ConnectTimeout"
+            ? localize("The connection timed out. Check what changed before asking Reflexio to continue.")
             : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : localize(reason)));
           const promptId = retryId(e.run);
           if (e.id && promptId && !repliedRuns.has(e.run)) {
