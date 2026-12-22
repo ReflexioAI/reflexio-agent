@@ -8,9 +8,12 @@ Read the [README](README.md), [design guide](docs/design.md) and
 
 Identify the [owner of the record or action](docs/design/definitions.md#capability-guide).
 Distinguish what the model can interpret from what code must enforce.
-Use the [derived guidance](docs/design/guidance.md#engineering-decisions)
-to compare options. For each applicable [invariant](docs/design/invariants.md),
-identify the check and what happens if it fails.
+After drafting a feature design, [review it](docs/design.md#design-review)
+before presenting or implementing it. Revise the design where a simpler
+option meets the same need. Summarize the deciding tradeoff, the assumption
+that could change it and how to test it. For each applicable
+[invariant](docs/design/invariants.md), identify the check and what happens
+if it fails.
 
 | When changing… | Read and verify |
 | --- | --- |

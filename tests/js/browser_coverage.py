@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, BrowserContext, Error, Page
 
 
 def pytest_sessionstart():
@@ -23,6 +23,8 @@ def collect_browser_coverage(monkeypatch):
     seen = set()
     goto = Page.goto
     close = Browser.close
+    close_context = BrowserContext.close
+    close_page = Page.close
 
     def save(message):
         if message.text.startswith(prefix):
@@ -40,28 +42,68 @@ def collect_browser_coverage(monkeypatch):
                 (() => {
                     const bytes = crypto.getRandomValues(new Uint8Array(16));
                     const id = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+                    let previous;
                     function flush() {
                         const counters = window.__coverage__;
-                        if (counters) console.debug(PREFIX + id + ":" + JSON.stringify(counters));
+                        if (!counters) return;
+                        // The instrumentation step already has the source maps.
+                        const hits = {};
+                        for (const [file, {s, f, b}] of Object.entries(counters)) {
+                            hits[file] = {s, f, b};
+                        }
+                        const snapshot = JSON.stringify(hits);
+                        if (snapshot === previous) return;
+                        previous = snapshot;
+                        console.debug(PREFIX + id + ":" + snapshot);
                     }
                     window.flushTestCoverage = flush;
+                    // Navigation can discard the last console message from pagehide.
                     for (const event of ["click", "input", "keydown", "focusout"]) {
                         addEventListener(event, () => queueMicrotask(flush));
                     }
                     addEventListener("pagehide", flush);
                     addEventListener("load", flush);
-                    // Some tests terminate the browser driver without a pagehide event.
                     setInterval(flush, 500);
                 })();
             """.replace("PREFIX", json.dumps(prefix))
             )
         return goto(page, *args, **kwargs)
 
-    def finish(browser, *args, **kwargs):
-        for context in browser.contexts:
-            for page in context.pages:
+    # Explicit closes can skip pagehide. Capture the final counters before teardown.
+    def flush(page):
+        if page in seen and not page.is_closed():
+            try:
                 page.evaluate("window.flushTestCoverage?.()")
-        return close(browser, *args, **kwargs)
+            except Error as exc:
+                # A revoked tab can redirect while closing. The previous document
+                # has its own snapshots. Flush the replacement after navigation.
+                if "Execution context was destroyed" not in str(exc):
+                    raise
+                page.wait_for_load_state("domcontentloaded")
+                page.evaluate("window.flushTestCoverage?.()")
+
+    def finish_page(page, *args, **kwargs):
+        try:
+            flush(page)
+        finally:
+            close_page(page, *args, **kwargs)
+
+    def finish_context(context, *args, **kwargs):
+        try:
+            for page in context.pages:
+                flush(page)
+        finally:
+            close_context(context, *args, **kwargs)
+
+    def finish(browser, *args, **kwargs):
+        try:
+            for context in browser.contexts:
+                for page in context.pages:
+                    flush(page)
+        finally:
+            close(browser, *args, **kwargs)
 
     monkeypatch.setattr(Page, "goto", start)
+    monkeypatch.setattr(Page, "close", finish_page)
+    monkeypatch.setattr(BrowserContext, "close", finish_context)
     monkeypatch.setattr(Browser, "close", finish)

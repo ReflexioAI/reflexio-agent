@@ -2,7 +2,9 @@
 
 [Design guide](../design.md) · [Definitions](definitions.md) · [Derived guidance](guidance.md) · [Invariants](invariants.md)
 
-A principle guides a choice even when the model, interface or storage changes.
+A fundamental principle guides a choice even when the model, interface or
+storage changes. [Derived principles](../design.md#derived-principles) explain
+what follows under specific conditions.
 
 ## User sovereignty
 
@@ -12,9 +14,9 @@ Respect deliberate erasure.
 
 ## Minimalism
 
-Choose the simplest way to serve the user's purpose well over time. Count
-the effort of setup, everyday use, maintenance and recovery across the whole
-system, including work shifted to the user.
+Choose the simplest way to serve the user's purpose well over time. Keep
+what has continuing value and let temporary work end. Consider
+[whose effort changes](guidance.md#whole-system-optimization).
 
 ## Evidence
 
@@ -28,7 +30,7 @@ First rule out choices that violate the user's authority or a required
 outcome. If the simpler option might shift work elsewhere, identify what
 to measure before adopting it.
 
-Before adding a principle, name a recurring tradeoff the existing ones cannot
-resolve. If a recommendation follows from these principles under particular
-conditions, put the reasoning in [derived guidance](guidance.md). Test it
-against a case where those conditions change.
+Before adding a fundamental principle, name a recurring tradeoff the existing
+ones cannot resolve. If the choice follows from them, use the
+[derived guidance](guidance.md#derived-principles). Test the reasoning
+against a case where the conditions change.

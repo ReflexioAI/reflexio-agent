@@ -567,37 +567,42 @@ CAPABILITY_CONTRACTS = [
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("origins", [set(), {"https://example.org"}])
-@pytest.mark.parametrize("field,value,contract", CAPABILITY_CONTRACTS)
-def test_tool_instructions_reflect_client_capabilities(origins, field, value, contract):
+@pytest.mark.parametrize(
+    "field,origins",
+    [
+        (None, set()),
+        (None, {"https://example.org"}),
+        *((field, set()) for field, _, _ in CAPABILITY_CONTRACTS),
+        ("browser_prompt", {"https://example.org"}),
+        ("paired_chrome", {"https://example.org"}),
+    ],
+)
+def test_tool_instructions_reflect_client_capabilities(field, origins):
     ask = Mock(return_value={"reply": "Done"})
-
-    def instructions(capabilities):
-        env = SimpleNamespace(
-            instructions="",
-            requests=SimpleNamespace(ask=ask, image=None),
-            browser=SimpleNamespace(origins=origins),
-            catalog=Catalog({}, {}),
-            capabilities=capabilities,
-            attachment=None,
-        )
-        assert engine.invoke(env, "Look up a page", "") == "Done"
-        messages, purpose = ask.call_args.args
-        assert purpose == "chat"
-        assert [message["role"] for message in messages] == ["system", "user", "user"]
-        assert messages[-1]["content"] == "Look up a page"
-        return messages[0]["content"]
-
-    enabled = instructions(Capabilities(**{field: value}))
-    disabled = instructions(Capabilities())
-    assert contract in enabled and contract not in disabled
-    for text in (enabled, disabled):
-        assert "without network access" in text
-        assert ("fenced rich-html" in text) != ("HTML preview is unavailable" in text)
-    assert ("HTML preview is unavailable" in enabled) == (field != "html_preview")
-    assert ("unavailable in this execution context" in enabled) == (field != "host_prompt")
-    assert ("browser(op=" in disabled) == bool(origins)
-    assert ("https://example.org" if origins else "Browsing is disabled") in disabled
+    capabilities = Capabilities(**{k: v for k, v, _ in CAPABILITY_CONTRACTS if k == field})
+    env = SimpleNamespace(
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None),
+        browser=SimpleNamespace(origins=origins),
+        catalog=Catalog({}, {}),
+        capabilities=capabilities,
+        attachment=None,
+    )
+    assert engine.invoke(env, "Look up a page", "") == "Done"
+    messages, purpose = ask.call_args.args
+    assert purpose == "chat"
+    assert [message["role"] for message in messages] == ["system", "user", "user"]
+    assert messages[-1]["content"] == "Look up a page"
+    text = messages[0]["content"]
+    for name, _, contract in CAPABILITY_CONTRACTS:
+        assert (contract in text) == (name == field), name
+    assert "without network access" in text
+    assert ("HTML preview is unavailable" in text) == (field != "html_preview")
+    assert ("unavailable in this execution context" in text) == (field != "host_prompt")
+    browsing = bool(origins) or field in {"browser_prompt", "paired_chrome"}
+    assert ("browser(op=" in text) == browsing
+    assert ("Browsing is disabled" in text) != browsing
+    assert ("https://example.org" in text) == (bool(origins) and field != "paired_chrome")
 
 
 @pytest.mark.unit

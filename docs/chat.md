@@ -22,9 +22,11 @@ over a chat for details. The pin or chat bubble returns when work ends.
 Ask “Wake me up tomorrow at 8” or “Remind me to water the plants at 9 AM.”
 For a clear one-time request, keep chat open until the card shows **Scheduled**.
 Reflexio sets it on the device you asked from, even in a shared conversation.
-You can also say “Set an alarm for 2 minutes” or “Notify me 10 minutes before
-my 3 PM meeting.” Give the time if Reflexio can't see the event. A task or
-calendar entry alone doesn't request an alert.
+“Set a timer for twenty minutes” starts a one-time Reflexio alarm on your
+phone or desktop. It rings after the requested duration and does not add
+a timer to the Clock app. For a notification, try “Notify me 10 minutes
+before my 3 PM meeting.” Give the time if Reflexio can't see the event.
+A task or calendar entry alone doesn't request an alert.
 
 | Destination | What to expect |
 | --- | --- |

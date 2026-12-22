@@ -5,23 +5,54 @@ explain the tradeoff, then identify what would show the change works.
 
 | Read | Question | Topics |
 | --- | --- | --- |
-| [Definitions](design/definitions.md) | What owns the record or action? | <a name="capability-guide"></a>[Capabilities](design/definitions.md#capability-guide) · <a name="how-they-work-together"></a>[Collaboration](design/definitions.md#how-they-work-together) |
-| <a name="engineering-principles"></a>[Principles](design/principles.md) | What matters when goals compete? | User sovereignty · Minimalism · Evidence |
-| [Derived guidance](design/guidance.md) | Which conditions justify a choice? | <a name="engineering-decisions"></a>[Tradeoffs](design/guidance.md#engineering-decisions) · <a name="extend-an-existing-capability-first"></a>[Reuse](design/guidance.md#extend-an-existing-capability-first) · <a name="follow-the-users-evolving-intent"></a>[Corrections](design/guidance.md#follow-the-users-evolving-intent) · <a name="sessions-and-durable-knowledge"></a>[Notes](design/guidance.md#sessions-and-durable-knowledge) · <a name="personal-interfaces"></a>[Previews](design/guidance.md#personal-interfaces) |
+| [Definitions](design/definitions.md) | What owns the record or action? | <a name="capability-guide"></a>[Capabilities](design/definitions.md#capability-guide) · <a name="how-they-work-together"></a>[How capabilities work together](design/definitions.md#how-they-work-together) |
+| <a name="engineering-principles"></a>[Fundamental principles](design/principles.md) | What matters when goals compete? | [User sovereignty](design/principles.md#user-sovereignty) · [Minimalism](design/principles.md#minimalism) · [Evidence](design/principles.md#evidence) |
+| [Derived principles](design/guidance.md#derived-principles) | Which conditions justify a choice? | [Design review questions](#design-review) |
+| <a name="engineering-decisions"></a>[Engineering decisions](design/guidance.md#engineering-decisions) | How does the reasoning apply in practice? | <a name="extend-an-existing-capability-first"></a>[Reuse](design/guidance.md#extend-an-existing-capability-first) · <a name="follow-the-users-evolving-intent"></a>[Corrections](design/guidance.md#follow-the-users-evolving-intent) · <a name="sessions-and-durable-knowledge"></a>[Notes](design/guidance.md#sessions-and-durable-knowledge) · <a name="personal-interfaces"></a>[Previews](design/guidance.md#personal-interfaces) |
 | <a name="invariants"></a>[Invariants](design/invariants.md) | What must hold even if something fails? | [Actions](design/invariants.md#actions-and-permissions) · [Learning](design/invariants.md#learning-and-revisions) · [Views](design/invariants.md#records-and-interfaces) · <a name="local-ownership-and-remote-access"></a>[Devices](design/invariants.md#local-ownership-and-remote-access) |
 
-## Example decision
+## Design review
+
+Ask a coding agent to review a proposal, or use the same prompt on your own draft.
+
+> Compare this design with the simplest way to meet the same need.
+> Would you keep, simplify or drop the proposal? Explain the deciding
+> tradeoff and give a test that could change your mind.
+
+### Derived principles
+
+Use the questions that could change the decision. Distinguish what you
+observed from what you expect. A short answer can cover several questions.
+
+| Ask about the design | Principles to consult |
+| --- | --- |
+| **What gets better?** Walk through one real task today and with the feature. What problem remains if we ship nothing? | [Continuous improvement](design/guidance.md#continuous-improvement) |
+| **What can we leave out?** How far can we get by combining what the person, device and agent already have? Where does that fall short? | [Minimalism](design/principles.md#minimalism) · [Resourcefulness](design/guidance.md#resourcefulness) · [Composability](design/guidance.md#composability) |
+| **Where does the work go?** Could one change remove several workarounds? Who spends more time on setup, daily use, upkeep or recovery? | [Whole-system optimization](design/guidance.md#whole-system-optimization) · [Leverage](design/guidance.md#leverage) |
+| **Why keep it?** What evidence justifies making this permanent for everyone? Could it start on demand, stay personal or be replaced later? | [On-demand capabilities](design/guidance.md#on-demand-capabilities) · [Personal evolution](design/guidance.md#personal-evolution) · [Adaptability](design/guidance.md#adaptability) |
+| **Who stays in control?** What can the agent decide, and what happens if the person edits, stops or revokes access mid-action? | [User sovereignty](design/principles.md#user-sovereignty) · [Collaboration](design/guidance.md#collaboration) |
+| **What must survive?** How can the person recover if an operation fails halfway or runs twice? Which records and actions must remain available after removing the feature? | [Correctness](design/guidance.md#correctness) · [Recoverability](design/guidance.md#recoverability) |
+| **What would change your mind?** Which assumption matters most? What result on the same task would make you choose the alternative? | [Evidence](design/principles.md#evidence) |
+
+### Example decision
 
 Should a calendar view keep its own copy of every task?
 
-1. **Definition.** A task owns its deadline. A view presents it.
-2. **Principle.** Minimalism counts the cost of keeping copies in sync and
-   the work a person would do to resolve a disagreement.
-3. **Derived guidance.** When the calendar shows the same commitment, read
-   and edit the existing task. A separate appointment may have its own owner.
-4. **Invariant.** Removing the view must leave the task and its schedule
-   intact. Remove the page in a disposable profile, restart and check both
-   through chat.
+1. **[Definition](design/definitions.md#capability-guide).** A task owns its
+   deadline. A view presents it.
+2. **Fundamental principle.** [Minimalism](design/principles.md#minimalism)
+   asks which design takes less work over time.
+3. **Derived principle.** [Whole-system optimization](design/guidance.md#whole-system-optimization)
+   counts both the cost of keeping copies in sync and the work a person
+   would do to resolve a disagreement.
+4. **Decision.** Drop the calendar's copy. Read and edit the existing task.
+   Try moving its deadline in chat while the calendar is open. The person
+   should see one updated deadline without reconciling conflicting dates.
+   Reconsider if they need a meeting that can move independently of the
+   deadline. That meeting can have its own record.
+5. **[Invariant](design/invariants.md#records-and-interfaces).** Removing
+   the view must leave the task and its schedule intact. Remove the page
+   in a disposable profile, restart and check both through chat.
 
 ## Repository map
 

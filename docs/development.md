@@ -19,6 +19,20 @@ that **CI Full** and all applicable platform checks passed for the release
 commit. The [hosted runner fallback](#hosted-runner-capacity) applies only
 to development PRs.
 
+The signed Mac notification test and iPhone simulator share one
+`xcode-27` runner. Changes matching the paths in `iphone.yml` trigger this
+job directly. On pushes with the `ci-full` label, CI Full runs it once
+alongside the separate Intel test. Scheduled and manual full runs also
+test both Apple Silicon targets. Adding unrelated labels does not start
+another full suite.
+
+To reproduce the Apple Silicon job, run `./ios/check-apple.sh` in a clean,
+disposable checkout on an Apple Silicon Mac with macOS 27, Xcode 27, an
+iPhone simulator, uv, jq and XcodeGen. It prints the commit and platform,
+tests the signed desktop app, regenerates the iOS project, runs the
+simulator tests and checks the app build identity. See the hosted runner
+policy below before using local results for a development PR.
+
 Run the quality and coverage checks locally with these commands.
 
 ```sh
@@ -42,6 +56,8 @@ npm run coverage
 Tag new pytest cases with one test tier. Add the `evaluation` marker to offline behavioral scenarios such as profile personalization, tool selection, and nested-agent budgets. Evaluations also run in the full suite and use no provider credentials.
 
 ESLint checks browser scripts (including inline HTML), Electron entry points, and test code. Node's test runner exercises UI components with jsdom. The Python Playwright suite drives the shared chat UI against a temporary offline agent. `npm run test:e2e` runs its chat smoke tests.
+
+CI Full runs the browser suite once with both Python and JavaScript instrumentation. The Python job runs the complementary `not browser` selection. The Python coverage job combines both data files before enforcing the package and per-file thresholds. The chat smoke cases also run against the original web assets in `npm run check`. The local commands above let you check each language independently.
 
 The Python gate uses pytest-cov and coverage.py to measure statements and branches across the entire agent package, including service subprocesses. The combined score must be above 90% in each executable source file and at least 91% across the package. Use `uv run coverage html` to inspect the latest Python run.
 
@@ -161,11 +177,14 @@ Keep plans, implementation designs, benchmark snapshots and live results outside
 the repository. Keep thresholds and call sequences in code and tests.
 
 Use the [design guide](design.md) to place durable changes. Define a term
-once in [definitions](design/definitions.md). Before adding a [principle](design/principles.md),
-try to derive the recommendation from existing principles. State the conditions
-and a counterexample in [guidance](design/guidance.md). For a guarantee that
-must survive implementation changes, record the [invariant](design/invariants.md)
-and test its failure path.
+once in [definitions](design/definitions.md). Before adding a
+[fundamental principle](design/principles.md), check the
+[existing deductions](design.md#derived-principles). When a new recommendation
+recurs, [name it](design/guidance.md#derived-principles), link its foundations
+and give a counterexample. Keep specific applications under
+[Engineering decisions](design/guidance.md#engineering-decisions). Record
+guarantees that must survive implementation changes as
+[invariants](design/invariants.md) and test their failure paths.
 
 When behavior changes, check labels and commands against the running client.
 Follow relative links, including section anchors, after moving content.

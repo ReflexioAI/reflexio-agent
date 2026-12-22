@@ -348,3 +348,5 @@ def test_calendar_settings_and_editor(chat_page):
     panel.get_by_role("button", name="Cancel event").click()
     panel.wait_for(state="hidden")
     assert actions[-1]["operation"] == "cancel"
+    # Cancellation refreshes the plan. Drain route.fetch before disposing its response.
+    page.unroute_all(behavior="wait")
