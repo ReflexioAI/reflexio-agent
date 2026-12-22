@@ -4402,7 +4402,8 @@ def test_live_companion_window(chat_page: Page):
       window.calls = [];
       window.reflexioCompanion = {onToggle() {}, request: async (...args) => {
         calls.push(args);
-        return args[0] === "panel" ? [10, 20, 490, 420, 1234] : true;
+        if (args[0] === "panel" && window.panelGone) return false;
+        return args[0] === "panel" ? [10, 20, 510, 60, 1234] : true;
       }};
     """)
     page.reload()
@@ -4458,6 +4459,18 @@ def test_live_companion_window(chat_page: Page):
     page.locator("#liveEnd").click()
     expect(choose).to_be_visible()
     fail = False
+    choose.click()
+    page.locator("#livePicker button[value=share]").click()
+    expect(share_control).to_be_visible()
+    expect(share_control).to_be_enabled()
+    share_control.press("Shift+F10")
+    expect(page.locator("#shareActions")).to_be_visible()
+    # A poll can detect a hidden native window before the hide event arrives.
+    page.evaluate("window.panelGone = true")
+    expect(share_control).to_be_hidden()
+    expect(page.locator("#shareActions")).to_be_hidden()
+    expect(choose).to_be_enabled()
+    page.evaluate("window.panelGone = false")
     choose.click()
     page.locator("#livePicker button[value=share]").click()
     expect(share_control).to_be_visible()

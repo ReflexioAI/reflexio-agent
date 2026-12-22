@@ -93,6 +93,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
 
   function unshare(keepVoice = false) {
     selection = null;
+    if (actions.open) actions.close();
     suspend("", {keepVoice});
     strip.hidden = true;
     choose.hidden = false;
@@ -225,10 +226,9 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   pause.onclick = () => {
     actions.close();
     if (active) suspend("", {keepVoice: true});
-    else void start(selection);
+    else if (selection) void start(selection);
   };
-  el("#liveEnd").onclick = () => { actions.close(); unshare(); };
-
+  el("#liveEnd").onclick = () => unshare(!!active);
 
   const stage = el("#voiceStage"), speaker = el("#voiceSpeaker"), bars = el("#voiceBars");
   const status = el("#composerStatus");
@@ -334,7 +334,6 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   }
   function end() {
     if (picker.open) picker.close("cancel");
-    if (actions.open) actions.close();
     unshare();
   }
 
