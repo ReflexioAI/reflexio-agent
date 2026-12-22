@@ -854,7 +854,11 @@ def _invoke(env, task, context):
         builder.indices.append(observation_index)
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
         # The model cannot verify a result it never saw. Finish without guessing its contents.
-        if isinstance(observation.get("result"), delivery.Receipt) and not redirect(finishing=True):
+        if (
+            isinstance(observation, dict)
+            and isinstance(observation.get("result"), delivery.Receipt)
+            and not redirect(finishing=True)
+        ):
             return "Delivered locally on the agent host."
         # The card already has the resolved destination. Avoid a second model
         # call that can repeat the previous device when a chat changes hands.
