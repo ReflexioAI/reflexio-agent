@@ -494,7 +494,8 @@
     async function refreshHost() {
       const request = ++hostRequest;
       document.getElementById("machineAddress").textContent = location.origin;
-      document.getElementById("machineName").textContent = location.hostname;
+      const name = document.getElementById("machineName");
+      name.textContent ||= location.hostname;
       const status = document.getElementById("machineStatus");
       const commands = document.getElementById("machineCommands");
       commands.textContent = "";
@@ -505,7 +506,7 @@
         if (!response.ok) throw Error();
         const host = await response.json();
         if (request !== hostRequest) return;
-        document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
+        name.textContent = [host.name, host.os].filter(Boolean).join(" · ") || location.hostname;
         if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
           ? localize("Host commands enabled") : localize("Host commands off · Restart the service without --no-host-commands to enable.");
         status.dataset.state = "connected";

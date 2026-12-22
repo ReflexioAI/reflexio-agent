@@ -3673,6 +3673,23 @@ def test_devices_keep_phone_identity_and_focus_across_updates(chat_page):
     assert page.locator("#devicesPage").evaluate("el => el.scrollWidth === el.clientWidth")
 
 
+def test_devices_recheck_connection_after_interruption(chat_page):
+    page = chat_page
+    page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
+    page.locator("#sidebarDevices").click()
+    status = page.locator("#machineStatus")
+    expect(status).to_have_text("Connected")
+    page.wait_for_function("!checkingDevices")
+    page.route("**/device-presence", lambda route: route.abort(), times=1)
+    page.route("**/host", lambda route: route.abort(), times=1)
+    page.evaluate("refreshDevices(false)")
+    expect(status).to_have_text("Unavailable")
+    expect(page.locator("#machineName")).to_have_text("Office Mac")
+    page.evaluate("refreshDevices()")
+    expect(status).to_have_text("Connected")
+    expect(page.locator("#devicesStatus")).to_be_empty()
+
+
 def test_settings_displays_recent_devices(chat_page):
     chat_page.get_by_role("button", name="Open settings").click()
     chat_page.get_by_role("button", name="Devices", exact=True).click()

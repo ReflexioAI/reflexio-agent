@@ -1303,6 +1303,10 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     }
 
     async function presence(state) {
+        if (!devicesPage.hidden && el("#machineStatus").dataset.state === "unavailable") {
+          void refreshHost();
+          if (local && !ownerMode) await loadSharing();
+        }
         if (!local) {
           if (state.owner) {
             deviceHint.hidden = el("#refreshAccess").hidden = true;
@@ -1330,6 +1334,8 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     }
     function presenceError() {
       if (devicesPage.hidden) return;
+      // A failed device list alone doesn't establish that the host went offline.
+      if (el("#machineStatus").dataset.state === "connected") void refreshHost();
       if (ownerMode) {
         refreshError.textContent = localize("Could not load devices.");
         refreshError.hidden = false;

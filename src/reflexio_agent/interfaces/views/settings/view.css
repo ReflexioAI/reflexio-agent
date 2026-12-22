@@ -219,9 +219,9 @@
   #ownerDevices .settings-row:not(.owner-device) { flex-wrap: wrap; }
   #devicesPage .owner-device { gap: 6px; }
   .owner-device code { display: table; margin: 3px 0 0; }
-
 }
 @media (pointer: coarse) {
   #agentDetails summary, #showDeviceAlerts, #devicesPage button { min-height: 44px; }
+  .owner-device .desktop-grant { min-width: 44px; justify-content: center; }
   #passkeyLink button, .owner-device summary { height: 44px; width: 44px; }
 }
