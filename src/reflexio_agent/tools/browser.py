@@ -250,9 +250,14 @@ class Browser:
                     raise ValueError("Origin is outside configured browser scope")
                 self.prompt("allow", site, None)
                 self.allowed.add(site)
-        if not self.allowed:
+        if not self.allowed and not self.prompt:
             raise ValueError("Set browser_origins in config.yaml first")
         if self.page is None:
+            if op != "open":
+                raise ValueError(
+                    "No page is open. First use "
+                    '{"tool":"browser","args":{"op":"open","url":"..."}} with the requested URL.'
+                )
             from reflexio_agent.tools.mac_control import desktop_locked
 
             if self.visible and desktop_locked():

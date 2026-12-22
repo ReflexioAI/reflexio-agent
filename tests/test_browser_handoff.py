@@ -195,6 +195,18 @@ def test_paired_browser_receives_every_operation():
 
 
 @pytest.mark.unit
+def test_managed_browser_requires_a_page_before_interaction():
+    for browser in (Browser(["https://store.example"]), Browser([], prompt=lambda *args: None)):
+        try:
+            for args in ({"op": "inspect"}, {"op": "click", "ref": "e1"}):
+                with pytest.raises(ValueError, match="No page is open"):
+                    browser.act(args)
+            assert browser.driver is None and not browser.uncertain
+        finally:
+            browser.close()
+
+
+@pytest.mark.unit
 def test_inspect_snapshots_current_page_and_unknown_operations_fail():
     from unittest.mock import Mock
 

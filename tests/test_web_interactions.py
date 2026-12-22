@@ -3337,7 +3337,7 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     page.set_viewport_size({"width": 390, "height": 330})
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
-    assert page.locator("#preferences").evaluate("element => element.scrollTop > 0")
+    page.wait_for_function("document.querySelector('#preferences').scrollTop > 0")
     page.set_viewport_size({"width": 390, "height": 381})
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
@@ -4766,6 +4766,8 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     assert payload and payload["text"] == "Typed instead"
     assert "companion" not in payload and "spoken_reply" not in payload
     expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
+    # The answer can render before the turn releases its controls.
+    expect(page.locator("#stop")).to_be_hidden()
     page.locator("#openCompanion").click()
     expect(stage).to_have_attribute("data-state", "listening")
     page.evaluate("blocks(4,.05); blocks(7,0)")
