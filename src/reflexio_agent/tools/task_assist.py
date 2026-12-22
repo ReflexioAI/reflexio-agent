@@ -181,7 +181,7 @@ def automatic(enabled=None):
                 path.unlink(missing_ok=True)
             elif not path.exists():
                 # A new opt-in must not revive an earlier, in-flight review.
-                path.write_text(str(uuid4()))
+                tasks._save(path, str(uuid4()))
     return path.exists()
 
 

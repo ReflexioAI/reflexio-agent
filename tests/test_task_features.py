@@ -1262,3 +1262,16 @@ def test_chat_capture_revoked_before_dispatch(monkeypatch):
     with pytest.raises(InterruptedError):
         task_assist.review_chat(session, make_model)
     assert task_assist.inbox()["items"] == []
+
+
+@pytest.mark.integration
+def test_failed_opt_in_leaves_automatic_capture_off(monkeypatch):
+    import json
+
+    def fail_write(value, stream):
+        raise OSError("Disk full")
+
+    monkeypatch.setattr(json, "dump", fail_write)
+    with pytest.raises(OSError, match="Disk full"):
+        task_assist.automatic(True)
+    assert not task_assist.automatic()
