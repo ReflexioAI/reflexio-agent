@@ -179,6 +179,48 @@ def test_reconnect_before_sending_a_model_request(tmp_path, monkeypatch, purpose
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("before_headers", [True, False])
+def test_stop_releases_chat_during_silent_provider(tmp_path, monkeypatch, before_headers):
+    from threading import Event
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    waiting, release, closed = Event(), Event(), Event()
+
+    def delayed():
+        waiting.set()
+        assert release.wait(4)
+        yield b'data: {"choices":[{"delta":{"content":"late"}}]}\n'
+
+    @contextmanager
+    def stream(*args, **kwargs):
+        try:
+            if before_headers:
+                waiting.set()
+                assert release.wait(4)
+            yield httpx.Response(
+                200, request=httpx.Request("POST", "https://example.org"), content=delayed()
+            )
+        finally:
+            closed.set()
+
+    def check():
+        if waiting.is_set():
+            raise InterruptedError("Stopped")
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    drafts = []
+    calls = Requests({**settings(), "calls": 3}, lambda *_: None, check, preview=drafts.append)
+    try:
+        with pytest.raises(InterruptedError, match="Stopped"):
+            calls.ask([{"role": "user", "content": "Press once"}], "chat")
+        assert not closed.is_set()
+    finally:
+        release.set()
+    assert closed.wait(2)
+    assert not drafts and calls.left == 2
+
+
+@pytest.mark.unit
 def test_stop_during_connection_prevents_reconnect(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     stopped = False

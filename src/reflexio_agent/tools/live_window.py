@@ -62,6 +62,7 @@ class Share:
         self.app, self.pid, self.window = app, pid, window
         self.identity = identity
         self.title = title
+        self.page = mac_control.WebDocument(mac, window) if app in mac_control.BROWSERS else None
         self.lock = threading.RLock()
         self.closed = False
         self.expiry = time.monotonic() + 3
@@ -87,6 +88,14 @@ class Share:
     def validate(self):
         self.check()
         mac = self.mac
+        if self.page:
+            try:
+                self.page.check(mac, active=True)
+                if self.rules.website_decision(self.page.site) == "block":
+                    raise ValueError(EXPIRED)
+            except ValueError as exc:
+                self.close()
+                raise InterruptedError(EXPIRED) from exc
         state = mac.quartz.CGSessionCopyCurrentDictionary()
         access = mac_control.access()
         if (

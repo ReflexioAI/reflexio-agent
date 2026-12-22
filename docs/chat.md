@@ -401,7 +401,13 @@ what the agent retained or undo a change.
 
 ## Use a website
 
-For signed-in tabs, see [Connect Chrome](tools-and-memory.md#browser-access).
+For a page already open on your Mac, ask Chat or Companion about that window.
+For example, “In Chrome, what’s in my cart?” Computer Use can read page text
+and press supported buttons without a browser extension. Allow access to the
+app and the website when prompted. Keep the requested tab selected. If the
+page changes, Reflexio needs a fresh look before acting.
+
+For a separate task tab or isolated session, see [Browser access](tools-and-memory.md#browser-access).
 For Gmail searches and draft cards, see [Gmail in chat](#gmail).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.

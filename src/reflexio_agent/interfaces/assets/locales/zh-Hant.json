@@ -1,6 +1,14 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "The connection timed out. Check what changed before asking Reflexio to continue.": "連線逾時。請先確認已完成的操作，再讓 Reflexio 繼續。",
+    "Website access and browser automation": "網站存取和瀏覽器自動化",
+    "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "在聊天或陪伴模式中，直接詢問這部 Mac 上已開啟的網頁，無需安裝擴充功能。",
+    "Browser automation": "瀏覽器自動化",
+    "Automation browser": "自動化使用的瀏覽器",
+    "Applies to open websites in Computer Use and connected browser windows. Each rule covers one website, including its protocol and port.": "適用於電腦操作中開啟的網站和已連線的瀏覽器視窗。每條規則適用於一個網站，包括通訊協定和連接埠。",
+    "Allow Reflexio to use {site} in the open window?": "允許 Reflexio 在已開啟的視窗中使用 {site} 嗎？",
+    "Browser automation isn't installed. On the host, run ./install.sh --browser in the Reflexio checkout and restart the service.": "尚未安裝瀏覽器自動化功能。請在主機的 Reflexio 原始碼目錄中執行 ./install.sh --browser，然後重新啟動服務。",
     "Local result": "本機結果",
     "Remove context": "移除上下文",
     "Delegate": "委派",
@@ -371,7 +379,6 @@
     "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.": "使用 Z.AI API 金鑰。GLM Coding Plan 的支援清單中沒有 Reflexio Agent。",
     "Use a Moonshot API key.": "使用 Moonshot API 金鑰。",
     "Connect Chrome": "連線 Chrome",
-    "Connect Chrome and manage website access": "連線 Chrome 並管理網站訪問權限",
     "Connect to an agent": "連線到代理程式",
     "Connect to an agent · Reflexio": "連線到代理程式 · Reflexio",
     "Connected": "已連線",

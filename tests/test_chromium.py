@@ -7,6 +7,27 @@ from reflexio_agent.tools.chromium import ensure_chromium
 
 
 @pytest.mark.unit
+def test_install_without_automation(monkeypatch):
+    import importlib.util
+    import runpy
+
+    from reflexio_agent.tools import browser, chromium
+
+    spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda name: None if name == "playwright" else spec(name)
+    )
+    lean = runpy.run_path(chromium.__file__)
+    assert not lean["BROWSER_AVAILABLE"]
+    for name in ("compute_driver_executable", "sync_playwright"):
+        with pytest.raises(ValueError, match="--browser"):
+            lean[name]()
+    monkeypatch.setattr(browser, "BROWSER_AVAILABLE", False)
+    with pytest.raises(ValueError, match="--browser"):
+        browser.Browser([], prompt=pytest.fail).act({"op": "open", "url": "https://shop.example"})
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("partial", [False, True])
 def test_installs_once_in_active_environment(tmp_path, monkeypatch, partial):
     revision = tmp_path / "chromium-123"

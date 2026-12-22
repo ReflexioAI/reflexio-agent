@@ -4,9 +4,8 @@ import time
 from concurrent.futures import Future
 from queue import Empty, Full, Queue
 
-from playwright.sync_api import TimeoutError as FrameTimeout
-
 from reflexio_agent.tools.browser import ManagedPage, UncertainAction
+from reflexio_agent.tools.chromium import FrameTimeout
 from reflexio_agent.tools.paired_chrome import ConnectedPage
 
 

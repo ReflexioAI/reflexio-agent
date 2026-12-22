@@ -139,13 +139,22 @@ matches. Discovery excludes implementations and pending drafts.
 
 ## Browser access
 
-Chat can request [isolated browser access](chat.md#use-a-website) per site.
+Chat and Companion can [use an open website](chat.md#use-a-website) on a Mac
+through Computer Use. This uses the visible page and its current account.
+Accessibility inspection excludes browser controls and embedded documents.
+Window screenshots and explicit sharing include everything visible in the window.
+Switching pages ends that share. A private window still requires app and website
+permission for Computer Use.
+
+For separate task tabs, the Mac app includes browser automation. On a new
+source installation, run `./install.sh --browser` and restart the service
+to add it. Existing installations retain their automation support.
 Terminal browsing uses `browser_origins` in the profile. Include required
 resource origins.
 
 ### Choose a browser
 
-In **Settings → Browser → Chat browser**, choose which browser new turns use.
+In **Settings → Browser → Browser automation**, choose the engine for separate task tabs.
 **Automatic** uses connected Chrome when available and isolated Chromium
 otherwise. Choose an isolated engine explicitly to keep a Chrome connection
 saved but inactive.
@@ -168,7 +177,7 @@ of time, for example with `uv run --locked playwright install --with-deps firefo
 
 ### Connect Chrome
 
-1. On the host, open **Settings → Browser** and install the linked Playwright
+1. On the host, open **Settings → Browser → Browser automation** and install the linked Playwright
    extension in the signed-in profile.
 2. Copy the extension’s entire `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…` line.
    Paste it into Settings and choose **Connect Chrome**. The host tests the
@@ -178,7 +187,7 @@ of time, for example with `uv run --locked playwright install --with-deps firefo
 4. Keep the dedicated task tab selected and the window open during actions.
    Use **Manage connection → Disconnect Chrome** to return to isolated browsing.
 
-In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for connected Chrome and personal browser windows. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the browser connection changes. An effective block takes precedence over an earlier temporary approval.
+In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** for supported browser windows in Computer Use, connected Chrome and personal browser windows. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the browser connection changes. An effective block takes precedence over an earlier temporary approval.
 
 Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in a connected browser before Reflexio checks whether it can inspect or interact with it. Websites and their subresources use the connected browser’s normal networking.
 

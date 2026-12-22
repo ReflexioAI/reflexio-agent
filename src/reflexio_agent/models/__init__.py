@@ -1,7 +1,10 @@
 import json
 import time
 import unicodedata
+from contextlib import contextmanager
 from itertools import groupby
+from queue import Empty, Full, Queue
+from threading import BoundedSemaphore, Event, Thread
 
 import httpx
 from pydantic_core import from_json
@@ -16,6 +19,70 @@ from reflexio_agent.observability import span
 
 class InvalidProviderReply(ValueError):
     pass
+
+
+_stream_slots = BoundedSemaphore(16)
+
+
+@contextmanager
+def _interruptible(stream, check):
+    """Keep Stop responsive during a silent provider connection or stream."""
+    if not check:
+        with stream as response:
+            yield response, response.iter_lines()
+        return
+
+    # Only the HTTP reader can outlive a cancelled turn. It owns the response
+    # until close and never receives a callback into the conversation.
+    messages = Queue(maxsize=32)
+    stopped = Event()
+
+    def send(value):
+        while not stopped.is_set():
+            try:
+                messages.put(value, timeout=0.1)
+                return True
+            except Full:
+                continue
+        return False
+
+    def read():
+        try:
+            with stream as response:
+                if response.status_code in (400, 413, 422):
+                    response.read()
+                if send(response) and response.is_success:
+                    for line in response.iter_lines():
+                        if not send(line):
+                            return
+            send(None)
+        except BaseException as exc:
+            send(exc)
+        finally:
+            _stream_slots.release()
+
+    def receive():
+        while True:
+            try:
+                value = messages.get(timeout=0.1)
+            except Empty:
+                check()
+                continue
+            if isinstance(value, BaseException):
+                raise value
+            return value
+
+    if not _stream_slots.acquire(blocking=False):
+        raise RuntimeError("Too many pending model responses. Try again shortly.")
+    try:
+        Thread(target=read, daemon=True, name="provider-stream").start()
+    except RuntimeError:
+        _stream_slots.release()
+        raise
+    try:
+        yield receive(), iter(receive, None)
+    finally:
+        stopped.set()
 
 
 def _learning_format(shape):
@@ -312,7 +379,7 @@ class Requests:
             if purpose in {"session_note", "task_parse"}:
                 self.check()
             timeout = 8 if purpose in {"title", "host_review", "search_rewrite"} else 60
-            with httpx.stream(
+            stream = httpx.stream(
                 "POST",
                 endpoint + path,
                 headers=headers,
@@ -320,7 +387,11 @@ class Requests:
                 if purpose in {"chat", "host_review"}
                 else timeout,
                 json=payload,
-            ) as response:
+            )
+            with _interruptible(stream, self.check if purpose == "chat" else None) as (
+                response,
+                lines,
+            ):
                 observed = time.time()
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
@@ -349,7 +420,7 @@ class Requests:
                 claude_stop = None
                 finish = None
                 done = False
-                for line in response.iter_lines():
+                for line in lines:
                     self.check()
                     if not line.startswith("data:"):
                         continue

@@ -1,6 +1,14 @@
 {
   "label": "Français",
   "messages": {
+    "The connection timed out. Check what changed before asking Reflexio to continue.": "La connexion a expiré. Vérifiez les changements avant de demander à Reflexio de continuer.",
+    "Website access and browser automation": "Accès aux sites et automatisation du navigateur",
+    "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "Interrogez Chat ou Companion sur une page ouverte sur ce Mac. Aucune extension requise.",
+    "Browser automation": "Automatisation du navigateur",
+    "Automation browser": "Navigateur pour l’automatisation",
+    "Applies to open websites in Computer Use and connected browser windows. Each rule covers one website, including its protocol and port.": "S’applique aux sites ouverts avec le contrôle de l’ordinateur et aux fenêtres des navigateurs connectés. Chaque règle couvre un site, protocole et port compris.",
+    "Allow Reflexio to use {site} in the open window?": "Autoriser Reflexio à utiliser {site} dans la fenêtre ouverte ?",
+    "Browser automation isn't installed. On the host, run ./install.sh --browser in the Reflexio checkout and restart the service.": "L’automatisation du navigateur n’est pas installée. Sur l’hôte, exécutez ./install.sh --browser dans le dossier source de Reflexio et redémarrez le service.",
     "Local result": "Résultat local",
     "Remove context": "Retirer le contexte",
     "Delegate": "Déléguer",
@@ -371,7 +379,6 @@
     "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.": "Utilisez une clé API Z.AI. Reflexio Agent ne figure pas parmi les applications compatibles avec GLM Coding Plan.",
     "Use a Moonshot API key.": "Utilisez une clé API Moonshot.",
     "Connect Chrome": "Connecter Chrome",
-    "Connect Chrome and manage website access": "Connecter Chrome et gérer l’accès aux sites web",
     "Connect to an agent": "Se connecter à un agent",
     "Connect to an agent · Reflexio": "Se connecter à un agent · Reflexio",
     "Connected": "Connecté",
