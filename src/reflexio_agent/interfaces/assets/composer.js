@@ -546,6 +546,9 @@ function setupModels(api, post, current, local, refreshSettings) {
       localize("This provider will receive your messages and relevant chat history.");
   }
   function selectScope() {
+    const target = byId("modelTarget");
+    target.hidden = scope.value === "default" || byId("devicesPage")?.hidden !== false;
+    target.textContent = target.title = target.hidden ? "" : byId("chatTitle").textContent || localize("New chat");
     const choice = scope.value === "default" ? compact(snapshot) :
       scope.value === "session" ? stored(current()) || compact(snapshot) : selection();
     const available = menus[choice.provider];
@@ -663,6 +666,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     error.textContent = "";
     save.disabled = modelRow.disabled = true;
     scope.disabled = provider.disabled = true;
+    byId("modelTarget").hidden = true;
     picker.showModal();
     await loadModels();
     if (!picker.open || token !== opening) return;

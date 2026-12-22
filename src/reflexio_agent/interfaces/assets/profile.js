@@ -142,6 +142,12 @@ function setupProfileRegion(el, api, menu, available) {
     if (localStorage.profileCity !== "true") return "off";
     return localStorage.profileWeather === "true" ? "weather" : "city";
   }
+  function saveBrowserMode(mode) {
+    // Older renderers still read two switches on this origin.
+    if (mode !== "off") localStorage.profileWeather = String(mode === "weather");
+    else localStorage.removeItem("profileWeather");
+    localStorage.profileCity = String(mode !== "off");
+  }
   function applyMode(mode) {
     locationMode.value = mode;
     if (mode === "off") clear();
@@ -153,7 +159,8 @@ function setupProfileRegion(el, api, menu, available) {
       const saved = await desktopMode();
       // Only migrate a choice from this local chat when no app preference exists.
       const mode = saved ?? browserMode();
-      if (saved === null && mode !== "off") await desktopMode(mode);
+      if (saved === null && localStorage.profileCity !== undefined) await desktopMode(mode);
+      if (mode !== "weather" && localStorage.profileCity === "true") saveBrowserMode(mode);
       applyMode(mode);
       if (opened || !el("#personalPage").hidden) void refresh();
     } catch {
@@ -182,12 +189,8 @@ function setupProfileRegion(el, api, menu, available) {
         } finally {
           locationMode.disabled = false;
         }
-      } else {
-        // Keep preferences interoperable with clients that still use two switches.
-        if (mode !== "off") localStorage.profileWeather = String(mode === "weather");
-        else localStorage.removeItem("profileWeather");
-        localStorage.profileCity = String(mode !== "off");
       }
+      saveBrowserMode(mode);
       if (mode !== "off" && retry.hidden) void refresh();
     };
     if (!desktopMode) window.addEventListener("storage", event => {

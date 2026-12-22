@@ -391,6 +391,9 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                 control = page.locator("#devicesPage #chatModel")
                 assert "GPT-4o mini" in control.inner_text()
                 control.click()
+                target = page.locator("#modelTarget")
+                target.wait_for()
+                assert target.inner_text() == page.locator("#chatTitle").text_content()
                 model.click()
                 page.get_by_role("button", name="GPT-5 mini", exact=True).click()
                 assert page.locator("#levelName").inner_text() == "Medium"

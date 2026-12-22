@@ -448,6 +448,7 @@ footer { position: relative; }
 #chatAlerts summary { cursor: pointer; }
 #modelPicker { width: min(400px, calc(100vw - 32px)); padding: 20px; max-height: 90dvh; overflow: auto; }
 #modelPicker h2 { margin: 0 0 10px; font-size: 1.15rem; }
+#modelTarget { margin: 0 0 8px; color: var(--subtle); font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #modelPicker select { max-width: 65%; }
 #modelPicker footer { justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 #modelPicker #saveModel { background: var(--ink); color: var(--page); }

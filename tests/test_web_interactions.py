@@ -4052,9 +4052,11 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
         )
 
 
-def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page):
+@pytest.mark.parametrize("legacy", ["weather", "off"])
+def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page, legacy):
     page = chat_page
-    page.evaluate("localStorage.profileCity = localStorage.profileWeather = 'true'")
+    page.evaluate("enabled => localStorage.profileCity = String(enabled)", legacy == "weather")
+    page.evaluate("localStorage.profileWeather = 'true'")
     page.add_init_script("""
         window.reflexioPrivacy = {
           profileLocationMode: async mode => {
@@ -4070,19 +4072,22 @@ def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page
     page.route("https://api.open-meteo.com/**", lambda route: route.abort())
     mode = page.locator("#profileCity")
     page.reload()
-    expect(mode).to_have_value("weather")
-    assert page.evaluate("sessionStorage.mode") == "weather"
-    page.evaluate("delete localStorage.profileCity; delete localStorage.profileWeather")
-    page.reload()
-    expect(mode).to_have_value("weather")
-    page.locator(".sidebar-account").click()
-    expect(page.locator("#deviceRegion")).to_contain_text("Sunnyvale")
-    page.keyboard.press("Escape")
-    page.locator("#sidebarSettings").click()
-    page.locator("#personalNav").click()
-    mode.select_option("off")
     expect(mode).to_be_enabled()
-    assert page.evaluate("sessionStorage.mode") == "off"
+    expect(mode).to_have_value(legacy)
+    assert page.evaluate("sessionStorage.mode") == legacy
+    if legacy == "weather":
+        page.evaluate("delete localStorage.profileCity; delete localStorage.profileWeather")
+        page.reload()
+        expect(mode).to_have_value("weather")
+        page.locator(".sidebar-account").click()
+        expect(page.locator("#deviceRegion")).to_contain_text("Sunnyvale")
+        page.keyboard.press("Escape")
+        page.locator("#sidebarSettings").click()
+        page.locator("#personalNav").click()
+        mode.select_option("off")
+        expect(mode).to_be_enabled()
+        assert page.evaluate("sessionStorage.mode") == "off"
+        assert page.evaluate("localStorage.profileCity") == "false"
     page.evaluate("localStorage.profileCity = localStorage.profileWeather = 'true'")
     page.reload()
     expect(mode).to_be_enabled()
@@ -4090,6 +4095,8 @@ def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page
     page.locator(".sidebar-account").click()
     expect(page.locator("#deviceRegion")).to_have_text("USA")
     assert not page.evaluate("window.located")
+    assert page.evaluate("localStorage.profileCity") == "false"
+    assert page.evaluate("localStorage.profileWeather") is None
 
 
 def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link):
