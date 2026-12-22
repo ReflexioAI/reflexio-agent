@@ -1,5 +1,4 @@
 /* global bindRefresh, localize, showMessagePopup */
-/* exported createDashboard */
 // The dashboard: an overview of recent activity, and one filterable table per kind of saved data.
 function createDashboard({ api, post, openNote, confirmAction, openSession, sessionOptions, sessionsChanged, sessionsDeleted }) {
   const el = selector => document.querySelector(selector);

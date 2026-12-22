@@ -19,7 +19,7 @@ def configured():
 
 
 @lru_cache(maxsize=1)
-def _provider_token(period: int):
+def _provider_token(_period: int):  # Cache key rotates the token every 45 minutes.
     key = Path(os.environ["REFLEXIO_APNS_KEY_FILE"]).read_bytes()
     return jwt.encode(
         {"iss": os.environ["REFLEXIO_APNS_TEAM_ID"], "iat": int(time.time())},

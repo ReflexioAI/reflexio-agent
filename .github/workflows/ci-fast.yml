@@ -21,7 +21,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked --python 3.12
       - run: uv run --locked pre-commit run --all-files
-      - run: uv run --locked ruff check .
+      - run: make dead-code-python
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pyright --threads 4
       - run: uv run --locked pytest -q -rs -m '(unit or evaluation) and not (browser or docker)'
@@ -37,6 +37,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run lint
+      - run: make dead-code-web
       - run: npm run test:unit
       - run: npm run test:integration
