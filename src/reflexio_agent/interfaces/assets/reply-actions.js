@@ -66,18 +66,17 @@ function legacyPhrase(card) {
   template.innerHTML = source;
   const content = template.content;
   const script = content.querySelector("script")?.textContent || "";
-  const literal = script.match(/new SpeechSynthesisUtterance\((['"])([^'"\\\n]{1,160})\1\)/);
-  const lang = script.match(/\.lang\s*=\s*['"]([a-z]{2,3}(?:-[a-z]{2,8})*)['"]/i);
+  const literal = script.match(/\b(?:const|let|var)\s+(\w+)\s*=\s*new SpeechSynthesisUtterance\((['"])([^'"\\\n]{1,160})\2\)\s*;\s*\1\.lang\s*=\s*['"]([a-z]{2,3}(?:-[a-z]{2,8})*)['"]/i);
   for (const extra of content.querySelectorAll("meta, script, style, p[role=status]:empty")) extra.remove();
   const button = content.querySelector("button");
-  if (!literal || !lang || !button || button !== content.firstElementChild || content.querySelectorAll("*").length !== 1 ||
+  if (!literal || script.split("SpeechSynthesisUtterance").length !== 2 || !button || button !== content.firstElementChild || content.querySelectorAll("*").length !== 1 ||
       content.textContent.trim() !== button.textContent.trim() ||
-      !script.includes("speechSynthesis.speak(") ||
-      !["“”", '""', "‘’", "''"].some(pair => button.textContent.trim().endsWith(pair[0] + literal[2] + pair[1]))) return null;
+      !script.includes(`speechSynthesis.speak(${literal[1]})`) ||
+      !["“”", '""', "‘’", "''"].some(pair => button.textContent.trim().endsWith(pair[0] + literal[3] + pair[1]))) return null;
   const phrase = document.createElement("span");
   phrase.className = "spoken-phrase";
-  phrase.lang = lang[1];
-  phrase.textContent = literal[2];
+  phrase.lang = literal[4];
+  phrase.textContent = literal[3];
   return phrase;
 }
 
@@ -88,6 +87,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   let reading = null;
   function updateButtons(root = document) {
     for (const button of root.querySelectorAll("button[data-speech]")) {
+      if (button.closest(".spoken-phrase")) button.disabled = !!document.querySelector("#voiceStage:not([hidden])");
       button.hidden = !button.closest(".spoken-phrase") && engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
@@ -103,6 +103,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     if (!reading) { updateButtons(); return; }
     const current = reading;
     reading = null;
+    current.cancelWait?.();
     if (current.audio) {
       current.abort.abort();
       current.audio.onended = current.audio.onerror = null;
@@ -118,6 +119,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
 
   function speak(id, text, feedback, lang) {
     if (reading?.id === id) {
+      if (reading.cancelWait) return stop();
       reading.paused = !reading.paused;
       if (reading.audio) {
         if (reading.paused) reading.audio.pause();
@@ -163,7 +165,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         if (current.index === chunks.length) { stop(); return; }
         status(engine === "local" ? "Preparing local voice…" : "Preparing voice…");
         try {
-          const clip = await voiceService.fetchSpeech(engine, chunks[current.index++], current.abort.signal);
+          const clip = await voiceService.fetchSpeech(engine, chunks[current.index++], current.abort.signal, lang);
           if (reading !== current) return;
           current.url = URL.createObjectURL(clip);
           audio.src = current.url;
@@ -178,9 +180,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       return;
     }
     if (!synth || !window.SpeechSynthesisUtterance) return status("Read aloud unavailable");
-    const preferred = lang ? voiceService.deviceVoice(lang, false, true)
-      : voiceService.deviceVoice(voiceService.locale(text), true);
-    if (lang && !preferred) return status("Read aloud unavailable");
+    let preferred;
     const current = {id, paused: false, index: 0, utterance: null};
     reading = current;
     function next() {
@@ -203,8 +203,29 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       try { synth.speak(utterance); }
       catch { utterance.onerror(); }
     }
-    synth.resume();
-    next();
+    function start() {
+      if (reading !== current) return;
+      current.cancelWait?.();
+      preferred = lang ? voiceService.deviceVoice(lang, false, true)
+        : voiceService.deviceVoice(voiceService.locale(text), true);
+      if (lang && !preferred) {
+        stop();
+        return status("Read aloud unavailable");
+      }
+      synth.resume();
+      next();
+    }
+    if (lang && !synth.getVoices().length) {
+      status("Preparing voice…");
+      const timer = setTimeout(start, 1000);
+      synth.addEventListener("voiceschanged", start);
+      current.cancelWait = () => {
+        clearTimeout(timer);
+        synth.removeEventListener("voiceschanged", start);
+        current.cancelWait = null;
+        status("");
+      };
+    } else start();
     updateButtons();
   }
 
@@ -213,10 +234,11 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     const play = document.querySelector("#replyActions").content.querySelector("[data-speech]").cloneNode(true);
     play.dataset.speech = id;
     play.append(text);
-    play.disabled = !!document.querySelector("#voiceStage:not([hidden])");
     const status = document.createElement("small");
     status.setAttribute("role", "status");
-    play.onclick = () => speak(id, text, status, phrase.lang);
+    play.onclick = () => {
+      if (!document.querySelector("#voiceStage:not([hidden])")) speak(id, text, status, phrase.lang);
+    };
     phrase.replaceChildren(play, status);
     updateButtons(phrase);
   }
@@ -287,5 +309,8 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     section.append(row);
     updateButtons(section);
   }
-  return {add, stop, updateButtons, speak, preparePhrase};
+  function closePreview(card) {
+    if (reading && card.querySelector("[data-speech]")?.dataset.speech === reading.id) stop();
+  }
+  return {add, stop, updateButtons, speak, preparePhrase, closePreview};
 }

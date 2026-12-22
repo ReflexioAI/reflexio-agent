@@ -121,9 +121,9 @@ function createVoiceService(api) {
       Number(b.lang === locale) - Number(a.lang === locale))[0];
   }
 
-  async function fetchSpeech(engine, text, signal) {
+  async function fetchSpeech(engine, text, signal, lang) {
     const response = await api("/speech", {method: "POST", signal,
-      headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text, lang})});
     if (!response.ok) {
       const error = Error((await response.json()).error || "Speech unavailable");
       error.status = response.status;

@@ -1390,7 +1390,7 @@
       const rendered = card.querySelector(".rendered-code");
       const body = node("div", "");
       body.className = "code-preview-body";
-      const phrase = rendered?.classList.contains("interactive") && legacyPhrase(card);
+      const phrase = automatic && rendered?.classList.contains("interactive") && legacyPhrase(card);
       if (phrase) {
         const section = card.closest("section");
         const index = Array.from(section.querySelectorAll(".code-card")).indexOf(card);
@@ -1435,6 +1435,7 @@
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       } else if (button.dataset.code === "back") {
+        replyActions.closePreview(card);
         card.querySelector(".code-preview-body")?.remove();
         card.querySelector(".keep-interface")?.remove();
         card.classList.remove("previewing", "automatic-preview");

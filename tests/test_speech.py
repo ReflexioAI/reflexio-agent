@@ -52,7 +52,9 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
             ),
         ),
     )
-    clip, mime = speech.synthesize("local", "hello")
+    with pytest.raises(ValueError, match="spell this out"):
+        speech.synthesize("local", "unknown", example=True)
+    clip, mime = speech.synthesize("local", "hello", example=True)
     with wave.open(io.BytesIO(clip)) as audio:
         assert mime == "audio/wav" and audio.getnframes() == 2 and audio.getframerate() == 24000
     speech.synthesize("local", "Answer 114. Code 007. Total 1,250.65. Count 2000000000.")

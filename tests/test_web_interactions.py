@@ -5600,7 +5600,7 @@ def test_playable_phrases_and_saved_preview(chat_page, tmp_path, monkeypatch):
     page.route("**/speech", lambda route: route.fulfill(status=409, json={"error": "Busy"}))
     with page.expect_request("**/speech") as request:
         buttons.first.click()
-    assert request.value.post_data_json == {"text": "carousel", "engine": "local"}
+    assert request.value.post_data_json == {"text": "carousel", "engine": "local", "lang": "en-US"}
     expect(page.locator(".spoken-phrase small").first).to_have_text("Busy")
     expect(page.locator(".code-card > pre")).to_contain_text("SpeechSynthesisUtterance")
     page.evaluate("""() => {
@@ -5611,9 +5611,17 @@ def test_playable_phrases_and_saved_preview(chat_page, tmp_path, monkeypatch):
     expect(page.locator(".spoken-phrase small").last).to_have_text("Read aloud unavailable")
     page.evaluate("""() => {
       window.SpeechSynthesisUtterance = class {constructor(text) {this.text = text}};
-      speechSynthesis.getVoices = () => [{localService:true, lang:"fr-FR"}];
+      speechSynthesis.getVoices = () => [];
     }""")
     buttons.last.click()
+    page.evaluate("""() => {
+      speechSynthesis.getVoices = () => [{localService:true, lang:"fr-FR"}];
+      speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+    }""")
     assert page.evaluate("[sample.text, sample.lang]") == ["bonjour", "fr-FR"]
     page.evaluate("sample.onend()")
     expect(buttons.last).to_have_attribute("data-state", "read")
+    buttons.last.click()
+    page.locator(".code-card [data-code=back]").click()
+    page.locator(".code-card [data-code=preview]").click()
+    expect(page.frame_locator(".code-card iframe").locator("button")).to_be_visible()
