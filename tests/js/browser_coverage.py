@@ -60,19 +60,25 @@ def collect_browser_coverage(monkeypatch):
             page.evaluate("window.flushTestCoverage?.()")
 
     def finish_page(page, *args, **kwargs):
-        flush(page)
-        return close_page(page, *args, **kwargs)
+        try:
+            flush(page)
+        finally:
+            close_page(page, *args, **kwargs)
 
     def finish_context(context, *args, **kwargs):
-        for page in context.pages:
-            flush(page)
-        return close_context(context, *args, **kwargs)
-
-    def finish(browser, *args, **kwargs):
-        for context in browser.contexts:
+        try:
             for page in context.pages:
                 flush(page)
-        return close(browser, *args, **kwargs)
+        finally:
+            close_context(context, *args, **kwargs)
+
+    def finish(browser, *args, **kwargs):
+        try:
+            for context in browser.contexts:
+                for page in context.pages:
+                    flush(page)
+        finally:
+            close(browser, *args, **kwargs)
 
     monkeypatch.setattr(Page, "goto", start)
     monkeypatch.setattr(Page, "close", finish_page)
