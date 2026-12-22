@@ -562,11 +562,11 @@ app.whenReady().then(async () => {
       ipcMain.removeHandler("reflexio:passkey");
     });
   }
-  function desktopPreference(channel, preference) {
+  function desktopPreference(channel, preference, valid = value => typeof value === "boolean") {
     if (!preference) return;
     ipcMain.handle(channel, (event, enabled) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
-          !isLocalChat(event.senderFrame.url) || (enabled !== undefined && typeof enabled !== "boolean")) {
+          !isLocalChat(event.senderFrame.url) || (enabled !== undefined && !valid(enabled))) {
         throw Error("Invalid desktop preference request");
       }
       return preference(enabled);
@@ -574,25 +574,78 @@ app.whenReady().then(async () => {
     win.once("closed", () => ipcMain.removeHandler(channel));
   }
   desktopPreference("reflexio:updates", app.reflexioLauncher?.automaticUpdates);
-  if (mac) desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
+  const fs = require("node:fs");
+  let cancelPosition, locationHidden = false;
+  const locationFile = join(app.getPath("userData"), "profile-location-mode");
+  const validMode = value => ["off", "city", "weather"].includes(value);
+  function locationMode() {
+    if (!fs.existsSync(locationFile)) return null;
+    const saved = fs.readFileSync(locationFile, "utf8");
+    return validMode(saved) ? saved : "off";
+  }
+  if (mac) {
+    desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
+    desktopPreference("reflexio:profile-location-mode", mode => {
+      if (mode === undefined) return locationMode();
+      cancelPosition?.();
+      fs.writeFileSync(locationFile, mode, {mode: 0o600});
+      return mode;
+    }, validMode);
+  }
   ipcMain.handle("reflexio:choose-notes-folder", async event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return null;
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
     return canceled ? null : filePaths[0];
   });
-  ipcMain.handle("reflexio:profile-position", event => {
+  ipcMain.handle("reflexio:profile-position", (event, requested) => {
     if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return {code: 1};
-    // The helper lives alongside the versioned Electron runtime directories.
-    const helper = app.reflexioLauncher ? join(process.resourcesPath, "Reflexio Location.app/Contents/MacOS/applet") : join(process.execPath, "../../../../../Reflexio Location.app/Contents/MacOS/applet");
+    // An older service may still request weather using a port-specific opt-in.
+    const mode = locationMode();
+    if (mode === "off" || (mode === "city" && requested !== "city")) return {code: 1};
+    if (locationHidden || !win.isVisible()) return {cancelled: true};
+    cancelPosition?.();
     return new Promise(resolve => {
-      execFile(helper, [], {timeout: 65000, maxBuffer: 4096}, (error, output) => {
-        if (error) return resolve({code: 2});
-        try { resolve(JSON.parse(output)); } catch { resolve({code: 2}); }
-      });
+      let native, timer;
+      function finish(result) {
+        clearInterval(timer);
+        cancelPosition = undefined;
+        native?.cancel();
+        resolve(result);
+      }
+      try {
+        const bundled = join(process.resourcesPath, "location.node");
+        native = require(process.defaultApp && !fs.existsSync(bundled)
+          ? join(process.resourcesPath, "../../..") + ".node" : bundled);
+        native.start();
+        cancelPosition = () => finish({cancelled: true});
+        const deadline = Date.now() + 60000;
+        timer = setInterval(() => {
+          try {
+            const result = native.read();
+            if (result) finish(JSON.parse(result));
+            else if (Date.now() >= deadline) finish({code: 3});
+          } catch { finish({code: 2}); }
+        }, 150);
+      } catch { finish({code: 2}); }
     });
   });
+  win.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) cancelPosition?.();
+  });
+  // The packaged app intercepts close and animates the window into hiding.
+  function hidePosition() {
+    locationHidden = true;
+    cancelPosition?.();
+  }
+  win.on("close", hidePosition);
+  win.on("hide", hidePosition);
+  const restorePosition = () => { locationHidden = false; };
+  win.on("show", restorePosition);
+  // Unsaved notes can veto close without a subsequent show event.
+  win.webContents.on("will-prevent-unload", restorePosition);
+  win.once("closed", () => cancelPosition?.());
   ipcMain.handle("reflexio:region", event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return "";
@@ -623,7 +676,6 @@ app.whenReady().then(async () => {
     const notifications = new Set();
     // Desktop schedules live outside the renderer. The network and the visible
     // chat may disappear after approval. A closed app or sleeping OS cannot ring.
-    const fs = require("node:fs");
     const destination = join(app.getPath("userData"), "device-alerts.json");
     // A local service can start on a different loopback port after a restart.
     const installation = join(app.getPath("userData"), "local-alerts-id");

@@ -45,7 +45,8 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     assert targets[4:] == [helper, bundle, bundle]
     jit = {"com.apple.security.cs.allow-jit": True}
     audio = {**jit, "com.apple.security.device.audio-input": True}
-    assert entitlements == {node: jit, renderer: jit, utility: audio, bundle: audio}
+    main = {**audio, "com.apple.security.personal-information.location": True}
+    assert entitlements == {node: jit, renderer: jit, utility: audio, bundle: main}
     assert all("--timestamp" in cmd and "runtime" in cmd for cmd in commands[:-1])
     assert "--verify" in commands[-1]
     profile = tmp_path / "profile"
@@ -55,6 +56,7 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     signing["sign_app"](bundle, "test", (profile, [b"signer"]))
     assert (bundle / "Contents/embedded.provisionprofile").read_bytes() == b"profile"
     assert entitlements[utility] == audio
+    assert entitlements[bundle]["com.apple.security.personal-information.location"]
     assert entitlements[bundle]["com.apple.developer.associated-domains"] == [
         "webcredentials:relay.reflexio.ai"
     ]

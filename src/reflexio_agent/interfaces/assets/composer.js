@@ -514,7 +514,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     effortRow.hidden = reset.hidden = true;
     error.textContent = localize("Model unavailable");
   }
-  async function loadModels() {
+  async function loadModels({background = false} = {}) {
     const version = ++loading;
     try {
       const response = await api("/models");
@@ -525,6 +525,11 @@ function setupModels(api, post, current, local, refreshSettings) {
       if (!picker.open) setChoice(value, compact(value));
     } catch (err) {
       if (version !== loading) return;
+      // Reopening the picker retries the fetch. Keep an existing edit usable.
+      if (background && base) {
+        (picker.open ? error : byId("composerStatus")).textContent = err.message;
+        return;
+      }
       base = null;
       byId("modelName").textContent = localize("Model unavailable");
       unavailable();
@@ -545,7 +550,17 @@ function setupModels(api, post, current, local, refreshSettings) {
     byId("modelWarning").textContent = same(menu, picker.open ? snapshot : base) ? "" :
       localize("This provider will receive your messages and relevant chat history.");
   }
+  function updateTarget() {
+    const target = byId("modelTarget");
+    target.hidden = scope.value === "default" || byId("devicesPage")?.hidden !== false;
+    const title = current() ? byId("chatTitle").textContent || localize("Conversation") : localize("New chat");
+    target.textContent = target.title = target.hidden ? "" : title;
+  }
+  new MutationObserver(() => {
+    if (picker.open) updateTarget();
+  }).observe(byId("chatTitle"), {childList: true});
   function selectScope() {
+    updateTarget();
     const choice = scope.value === "default" ? compact(snapshot) :
       scope.value === "session" ? stored(current()) || compact(snapshot) : selection();
     const available = menus[choice.provider];
@@ -574,23 +589,37 @@ function setupModels(api, post, current, local, refreshSettings) {
       }
     };
   }
+  let submitted = 0, confirmed = 0;
   async function changeDefault(value, expected) {
+    const saveId = ++submitted;
+    const version = loading;
     const result = await post("/model-default", {base: expected, selection: value});
-    ++loading;
-    base = result;
+    // Keep the newest confirmed save if a concurrent reload fails. An older
+    // response must never replace a newer confirmed selection.
+    if (saveId > confirmed) {
+      confirmed = saveId;
+      base = result;
+    }
+    if (version !== loading) await loadModels({background: true});
+    else ++loading;
     if (byId("preferences")?.hidden === false) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
   }
   async function apply(clear = false) {
     if (save.disabled || !model.trim() || !snapshot || !base) return;
     picker.inert = true;
     save.disabled = true;
-    const id = current(), mode = scope.value;
+    const id = current(), mode = scope.value, token = opening;
+    const label = scope.selectedOptions[0].textContent;
     const old = compact(snapshot), prior = stored(id), pending = next.get(id);
     const value = clear ? old : {...compact(menu), model, effort};
     if (!clear && !same(menu, snapshot)) value.switchFrom = old;
     try {
       if (mode === "default") {
         await changeDefault(value, old);
+        if (!picker.open || token !== opening || id !== current()) {
+          sync();
+          return;
+        }
       } else if (mode === "once") next.set(id, value);
       else {
         if (clear) localStorage.removeItem(key(id));
@@ -602,10 +631,12 @@ function setupModels(api, post, current, local, refreshSettings) {
         draft.dispatchEvent(new Event("input"));
       }
       picker.close();
+      const fromDevices = byId("devicesPage")?.hidden === false;
       const fromSettings = byId("preferences")?.hidden === false;
-      if (fromSettings) byId("modelSettings").after(notice);
+      if (fromDevices) byId("chatModel").after(notice);
+      else if (fromSettings) byId("modelSettings").after(notice);
       else byId("sessionLinks").before(notice);
-      announce(value, scope.selectedOptions[0].textContent, async () => {
+      announce(value, label, async () => {
         if (mode === "default") await changeDefault(old, compact(value));
         else {
           if (pending) next.set(id, pending);
@@ -617,9 +648,12 @@ function setupModels(api, post, current, local, refreshSettings) {
         }
       });
       sync();
-      if (!fromSettings) draft.focus();
-    } catch (err) { error.textContent = err.message; }
-    finally { picker.inert = false; save.disabled = false; }
+      if (!fromSettings && !fromDevices) draft.focus();
+    } catch (err) {
+      if (token === opening) error.textContent = err.message;
+    } finally {
+      if (token === opening) { picker.inert = false; save.disabled = false; }
+    }
   }
 
   // Only standalone directives enter the picker. Ordinary prompts remain chat messages.
@@ -652,6 +686,7 @@ function setupModels(api, post, current, local, refreshSettings) {
   }
   async function open(mode = "session", text = "", suggest = true) {
     const token = ++opening;
+    picker.inert = false;
     closePanel();
     byId("modelWarning").textContent = "";
     byId("providerChoice").hidden = true;
@@ -661,6 +696,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     error.textContent = "";
     save.disabled = modelRow.disabled = true;
     scope.disabled = provider.disabled = true;
+    byId("modelTarget").hidden = true;
     picker.showModal();
     await loadModels();
     if (!picker.open || token !== opening) return;
@@ -709,7 +745,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     notice.hidden = true;
     sync();
   }
-  byId("chatModel").onclick = () => { byId("accountMenu").hidePopover(); void open(); };
+  byId("chatModel").onclick = () => void open();
   if (byId("modelSettingsButton")) byId("modelSettingsButton").onclick = () => void open("default");
   byId("cancelModel").onclick = () => picker.close();
   save.onclick = () => apply();

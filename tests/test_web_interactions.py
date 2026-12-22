@@ -198,7 +198,8 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     page.locator("#agentHost").click()
     expect(page.locator("#devicesPage #machineStatus")).to_have_text("Connected")
     page.get_by_role("button", name="Account menu").click()
-    expect(page.locator("#chatModel")).to_be_hidden()
+    expect(page.locator("#accountMenu #chatModel")).to_have_count(0)
+    expect(page.locator("#devicesPage #chatModel")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator("#back").click()
     expect(page.locator("#agentHost")).to_be_focused()
@@ -4051,15 +4052,67 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
         )
 
 
-def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link):
+@pytest.mark.parametrize("legacy", ["weather", "off"])
+def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page, legacy):
     page = chat_page
-    page.add_init_script("""let attempts = 0;
+    page.evaluate("enabled => localStorage.profileCity = String(enabled)", legacy == "weather")
+    page.evaluate("localStorage.profileWeather = 'true'")
+    page.add_init_script("""
+        window.reflexioPrivacy = {
+          profileLocationMode: async mode => {
+            if (mode) sessionStorage.mode = mode;
+            return sessionStorage.mode ?? null;
+          },
+          profilePosition: async () => {
+            window.located = true;
+            return {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
+          }
+        };
+    """)
+    page.route("https://api.open-meteo.com/**", lambda route: route.abort())
+    mode = page.locator("#profileCity")
+    page.reload()
+    expect(mode).to_be_enabled()
+    expect(mode).to_have_value(legacy)
+    assert page.evaluate("sessionStorage.mode") == legacy
+    if legacy == "weather":
+        page.evaluate("delete localStorage.profileCity; delete localStorage.profileWeather")
+        page.reload()
+        expect(mode).to_have_value("weather")
+        page.locator(".sidebar-account").click()
+        expect(page.locator("#deviceRegion")).to_contain_text("Sunnyvale")
+        page.keyboard.press("Escape")
+        page.locator("#sidebarSettings").click()
+        page.locator("#personalNav").click()
+        mode.select_option("off")
+        expect(mode).to_be_enabled()
+        assert page.evaluate("sessionStorage.mode") == "off"
+        assert page.evaluate("localStorage.profileCity") == "false"
+    page.evaluate("localStorage.profileCity = localStorage.profileWeather = 'true'")
+    page.reload()
+    expect(mode).to_be_enabled()
+    expect(mode).to_have_value("off")
+    page.locator(".sidebar-account").click()
+    expect(page.locator("#deviceRegion")).to_have_text("USA")
+    assert not page.evaluate("window.located")
+    assert page.evaluate("localStorage.profileCity") == "false"
+    assert page.evaluate("localStorage.profileWeather") is None
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link, legacy):
+    page = chat_page
+    page.add_init_script(
+        """let attempts = 0;
         window.reflexioPrivacy = {profilePosition: async () => {
             if (++attempts === 1) return {code: 1};
             if (attempts === 2) return {code: 3};
+            if (attempts === 3) return {cancelled: true};
             return {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
         }};
-    """)
+    """
+        + ("" if legacy else "window.reflexioPrivacy.profileLocationMode = async () => 'off';")
+    )
     page.goto("about:blank")
     page.goto(launch_link)
     page.locator("#sidebarSettings").click()
@@ -4067,10 +4120,13 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     page.locator("#profileCity").select_option("city")
     status = page.locator("#profileCityStatus")
     retry = page.locator("#profileCityRetry")
-    expect(status).to_contain_text("Allow Reflexio Location")
+    expect(status).to_contain_text("Allow Reflexio Location" if legacy else "Allow Reflexio Agent")
     page.locator("#profileCity").select_option("weather")
     retry.click()
     expect(status).to_contain_text("timed out")
+    retry.click()
+    expect(status).to_be_empty()
+    expect(retry).to_be_visible()
     retry.click()
     expect(status).to_have_text("Sunnyvale, CA, USA")
     expect(retry).to_be_hidden()
@@ -4197,6 +4253,113 @@ def test_phone_alarm_confirmation(chat_page, tmp_path, monkeypatch):
     button = chat_page.get_by_role("button", name=re.compile("Review alarm"))
     expect(button).to_be_visible()
     assert button.evaluate("el => JSON.parse(el.dataset.phoneAlert)") == proposal
+
+
+def test_devices_model_follows_chat(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+        window.reflexioNotifications = {
+            show() {}, onOpen(cb) { window.visit = cb; }, onMinimized() {}
+        };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Start a chat")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = page.evaluate("localStorage.session")
+    page.locator("#newChat").click()
+    page.locator("#sidebarDevices").click()
+    page.locator("#chatModel").click()
+    expect(page.locator("#modelTarget")).to_have_text("New chat")
+    page.evaluate("session => window.visit(session)", session)
+    expect(page.locator("#modelPicker")).to_be_hidden()
+    page.locator("#sidebarDevices").click()
+    page.locator("#chatModel").click()
+    page.locator("#modelScope").select_option("once")
+    # Read after mutation observers run and before the next transcript poll.
+    for title in ("", "Loaded title"):
+        target = page.locator("#chatTitle").evaluate(
+            """async (heading, title) => {
+                heading.textContent = title;
+                await Promise.resolve();
+                return document.querySelector("#modelTarget").textContent;
+            }""",
+            title,
+        )
+        assert target == (title or "Conversation")
+    page.locator("#saveModel").click()
+    expect(page.locator("#devicesPage #undoModel")).to_be_visible()
+    page.locator("#back").click()
+    expect(page.locator("#chat #undoModel")).to_be_visible()
+    page.locator("#undoModel").click()
+    expect(page.locator("#modelNotice")).to_be_hidden()
+
+
+@pytest.mark.parametrize("save_again", [True, False])
+def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_again):
+    page = chat_page
+    page.add_init_script("""
+        window.reflexioNotifications = {
+            show() {}, onOpen(cb) { window.visit = cb; }, onMinimized() {}
+        };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Start another chat")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = page.evaluate("localStorage.session")
+    page.locator("#newChat").click()
+    command = "Make GPT-5 mini my default model."
+    draft.fill(command)
+    draft.press("Enter")
+    # For overlapping saves, delay delivery of the first successful response.
+    # For a failed refresh, let the second picker load before the first write.
+    page.evaluate(
+        """delayResponse => {
+        const original = window.fetch;
+        const pause = () => new Promise(resolve => { window.releaseSave = resolve; });
+        window.fetch = async (url, options) => {
+            if (url !== "/model-default") return original(url, options);
+            window.fetch = original;
+            if (!delayResponse) await pause();
+            const response = await original(url, options);
+            if (delayResponse && response.ok) await pause();
+            return response;
+        };
+    }""",
+        save_again,
+    )
+    page.locator("#saveModel").click()
+    page.wait_for_function("typeof window.releaseSave === 'function'")
+    page.evaluate("session => window.visit(session)", session)
+    draft.fill("Make GPT-5 my default model." if save_again else command)
+    draft.press("Enter")
+    scope = page.locator("#modelScope")
+    if save_again:
+        page.locator("#saveModel").click()
+        expect(page.locator("#modelNotice")).to_contain_text("GPT-5 ·")
+        # The previous save already painted GPT-5. Require a fresh render.
+        page.locator("#chatModel").evaluate('el => { el.textContent = ""; }')
+        with page.expect_response("**/models") as refreshed:
+            page.evaluate("window.releaseSave()")
+        assert refreshed.value.ok
+        expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
+        page.locator("#sidebarDevices").click()
+        expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
+        return
+    scope.select_option("session")
+    page.locator("#pickModel").click()
+    page.route("**/models", lambda route: route.fulfill(status=503), times=1)
+    page.evaluate("window.releaseSave()")
+    expect(page.locator("#modelError")).to_contain_text("Could not load model choices.")
+    expect(page.locator("#chatModel")).to_contain_text("GPT-5 mini")
+    expect(page.locator("#choicePanel")).to_be_visible()
+    expect(page.locator("#saveModel")).to_be_enabled()
+    expect(scope).to_have_value("session")
+    expect(draft).to_have_value(command)
+    expect(page.locator("#modelNotice")).to_be_hidden()
 
 
 def test_model_scopes_and_provider_confirmation(chat_page: Page):

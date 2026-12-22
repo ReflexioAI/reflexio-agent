@@ -65,7 +65,8 @@ if (process.argv.includes("--reflexio-privacy")) {
     onToggle: callback => { ipcRenderer.on("reflexio:companion-toggle", () => callback()); },
   });
   contextBridge.exposeInMainWorld("reflexioPrivacy", {
-    profilePosition: () => ipcRenderer.invoke("reflexio:profile-position"),
+    profileLocationMode: mode => ipcRenderer.invoke("reflexio:profile-location-mode", mode),
+    profilePosition: mode => ipcRenderer.invoke("reflexio:profile-position", mode),
     microphone: () => ipcRenderer.invoke("reflexio:microphone-access", false),
     requestMicrophone: () => ipcRenderer.invoke("reflexio:microphone-access", true),
   });

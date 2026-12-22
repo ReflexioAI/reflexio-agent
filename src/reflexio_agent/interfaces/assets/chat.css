@@ -448,6 +448,7 @@ footer { position: relative; }
 #chatAlerts summary { cursor: pointer; }
 #modelPicker { width: min(400px, calc(100vw - 32px)); padding: 20px; max-height: 90dvh; overflow: auto; }
 #modelPicker h2 { margin: 0 0 10px; font-size: 1.15rem; }
+#modelTarget { margin: 0 0 8px; color: var(--subtle); font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #modelPicker select { max-width: 65%; }
 #modelPicker footer { justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 #modelPicker #saveModel { background: var(--ink); color: var(--page); }
@@ -1268,8 +1269,7 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 }
 
 body:has(#sidebar:not([hidden]) #sidebarDevices:not([hidden])) #agentHost { display: none; }
-#chatModel { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; padding: 8px; }
-body:has(#chat[hidden]) #chatModel { display: none; }
+#chatModel { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
 
 /* Companion keeps the current conversation and permission surfaces in the same window.
    Use content height, independent of the viewport the native window fits around it. */

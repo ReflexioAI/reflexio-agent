@@ -223,6 +223,15 @@ Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view
 without replaying a gesture. Make uncertain outcomes explicit.
 
+### Desktop engineering guidance
+
+Use one product identity for the OS permission experience. Request a device
+permission from the signed app the user opened. For example, run Core Location
+inside Reflexio Agent so the prompt, Settings instructions and macOS Location
+Services entry agree. Give each process only the entitlements it needs.
+Keep profile display choices separate from authorization for chat tools.
+Check the signed build on a real device, including denial and recovery.
+
 ## Personal interfaces
 
 Show a completed interactive document directly in the conversation. Wait

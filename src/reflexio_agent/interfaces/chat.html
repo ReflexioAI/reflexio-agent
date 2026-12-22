@@ -131,6 +131,7 @@
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
         <strong id="machineName"></strong><small id="machineAddress"></small>
         <small id="machineCommands"></small>
+        <button id="chatModel" class="text-button" title="Choose model"></button>
         <button id="showDeviceAlerts">Alarms &amp; reminders</button>
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
@@ -278,6 +279,7 @@
       <option value="session" selected>This chat</option>
       <option value="default">Default for all chats</option>
     </select></label>
+    <p id="modelTarget" hidden></p>
     <label class="settings-row" id="providerChoice">Provider<select id="modelProvider"></select></label>
     <div class="picker-panels compact">
       <div class="picker-panel picker-root">
@@ -365,7 +367,6 @@
       <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
       <span></span>
     </div>
-    <button id="chatModel" title="Choose model"></button>
     <div class="theme-row">Theme <div aria-label="Appearance" role="group">
       <button data-theme="dark" title="Dark" aria-label="Dark">☾</button>
       <button data-theme="light" title="Light" aria-label="Light">☼</button>
@@ -1091,6 +1092,8 @@
       }
     });
     function showChat() {
+      const modelNotice = el("#devicesPage #modelNotice");
+      if (modelNotice) el("#sessionLinks").before(modelNotice);
       taskView?.hide();
       el("#dashboardDrawer[open]")?.close();
       if (compact.matches) toggleNavigation(false);
@@ -1680,7 +1683,10 @@
       chatView++;
       waitingForReply?.abort();
       replyPage = null;
-      if (s !== id) renderJobs(null, []);
+      if (s !== id) {
+        el("#modelPicker[open]")?.close();
+        renderJobs(null, []);
+      }
       taskView?.reset();
       retryPrompt = retry || (s === id ? retryPrompt : null);
       starPrompt.hidden = true;

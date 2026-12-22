@@ -406,6 +406,7 @@
     "Show weather in profile": "프로필에 날씨 표시",
     "Requires nearby city. Sends the city center to Open-Meteo when you open your profile.": "주변 도시가 필요합니다. 프로필을 열면 도시 중심 좌표를 Open-Meteo에 보냅니다.",
     "No nearby city found. Try again with a more accurate location.": "주변 도시를 찾지 못했습니다. 더 정확한 위치로 다시 시도하세요.",
+    "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.": "시스템 설정 → 개인정보 보호 및 보안 → 위치 서비스에서 Reflexio Agent을 허용하세요.",
     "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.": "시스템 설정 → 개인정보 보호 및 보안 → 위치 서비스에서 Reflexio Location을 허용하세요.",
     "Location timed out. Check your connection and retry.": "위치 요청 시간이 초과되었습니다. 연결을 확인하고 다시 시도하세요.",
     "Region": "지역",

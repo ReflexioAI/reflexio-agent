@@ -406,6 +406,7 @@
     "Show weather in profile": "在个人资料中显示天气",
     "Requires nearby city. Sends the city center to Open-Meteo when you open your profile.": "需启用附近城市。打开个人资料时会将市中心坐标发送至 Open-Meteo。",
     "No nearby city found. Try again with a more accurate location.": "未找到附近城市。请使用更准确的位置重试。",
+    "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.": "请在系统设置 → 隐私与安全性 → 定位服务中允许 Reflexio Agent。",
     "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.": "请在系统设置 → 隐私与安全性 → 定位服务中允许 Reflexio Location。",
     "Location timed out. Check your connection and retry.": "定位超时。请检查网络连接并重试。",
     "Region": "地区",

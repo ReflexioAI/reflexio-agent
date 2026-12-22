@@ -20,6 +20,7 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     monkeypatch.delenv("ELECTRON_RUN_AS_NODE", raising=False)
     executable = desktop.electron_runtime()
     bundle = executable.parents[2]
+    location = Path(str(bundle.parent) + ".node")
     subprocess.run(
         ["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle],
         check=True,
@@ -27,9 +28,14 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     )
     # Launch Services can keep an exited foreground app in the Dock while its
     # process coalition is still alive. Give the hidden smoke test its own identity.
-    if not bundle.is_relative_to(tmp_path):
-        bundle = shutil.copytree(bundle, tmp_path / bundle.name, symlinks=True)
-        executable = bundle / "Contents/MacOS/Electron"
+    smoke_bundle = tmp_path / "Reflexio Desktop Smoke Test.app"
+    if bundle.is_relative_to(tmp_path):
+        bundle.rename(smoke_bundle)
+    else:
+        shutil.copytree(bundle, smoke_bundle, symlinks=True)
+    bundle = smoke_bundle
+    executable = bundle / "Contents/MacOS/Electron"
+    shutil.copy2(location, bundle / "Contents/Resources/location.node")
     installer = runpy.run_path(str(Path(__file__).parents[1] / "packaging/macos/installer.py"))
     addon = bundle / "Contents/Resources/app/installer.node"
     addon.parent.mkdir(exist_ok=True)
@@ -55,6 +61,9 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
 const {app, BrowserWindow, Notification} = require("electron");
 app.whenReady().then(async () => {
   require(process.argv[3]);
+  const location = require(process.resourcesPath + "/location.node");
+  if (typeof location.start !== "function" || location.read() !== undefined) app.exit(1);
+  location.cancel();
   const win = new BrowserWindow({
     show: false,
     webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2],
@@ -81,7 +90,11 @@ app.whenReady().then(async () => {
 def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
-    monkeypatch.setattr(desktop.mac_location, "prepare", lambda root: None)
+
+    def sdk_missing(resources):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(desktop.mac_location, "prepare", sdk_missing)
     monkeypatch.setattr(desktop.platform, "machine", lambda: "arm64")
     payload = b"fixture"
     downloads = []
@@ -125,7 +138,11 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
 
     monkeypatch.setitem(desktop.DIGESTS, "darwin-arm64", hashlib.sha256(payload).hexdigest())
     desktop.open_window("private-url")
+    monkeypatch.setattr(
+        desktop.mac_location, "prepare", lambda root: (root / "location.node").touch()
+    )
     desktop.open_window("private-url")
+    assert Path(str(desktop.electron_runtime().parents[3]) + ".node").exists()
     assert len(downloads) == 2
     assert len(commands) == 4
     assert "darwin-arm64.zip" in downloads[-1]
@@ -263,22 +280,13 @@ def test_linux_fallback_prints_link_when_no_browser_opens(tmp_path, monkeypatch,
 
 
 @pytest.mark.unit
-def test_mac_location_helper_is_signed_and_reused(tmp_path, monkeypatch):
-    calls = []
-
+def test_mac_location_builds_in_process_module(tmp_path, monkeypatch):
     def run(args, **kwargs):
-        calls.append(args[0])
-        if args[0] == "/usr/bin/osacompile":
-            contents = args[4] / "Contents"
-            contents.mkdir(parents=True)
-            (contents / "Info.plist").write_bytes(plistlib.dumps({}))
-        else:
-            info = plistlib.loads((args[-1] / "Contents/Info.plist").read_bytes())
-            assert info["LSUIElement"]
-            assert info["CFBundleIdentifier"] == "ai.reflexio.agent.location"
-            assert info["NSLocationUsageDescription"]
+        assert args[:3] == ["/usr/bin/xcrun", "clang", "-fobjc-arc"]
+        assert "CoreLocation" in args
+        assert args[-3].name == "mac_location.m"
+        assert args[-1] == tmp_path / "location.node"
+        assert kwargs["check"]
 
     monkeypatch.setattr(desktop.subprocess, "run", run)
     desktop.mac_location.prepare(tmp_path)
-    desktop.mac_location.prepare(tmp_path)
-    assert calls == ["/usr/bin/osacompile", "/usr/bin/codesign"]

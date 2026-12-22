@@ -76,10 +76,11 @@ def sign_app(bundle: Path, identity: str, profile=None):
             helper = container.name.startswith("Electron Helper")
             entitlements = jit if helper else None
             sign(container, identity, audio if container == utility else entitlements)
+        main = plistlib.loads(audio.read_bytes())
+        main["com.apple.security.personal-information.location"] = True
         if profile:
             source, certificates = profile
             shutil.copyfile(source, bundle / "Contents/embedded.provisionprofile")
-            main = plistlib.loads(audio.read_bytes())
             main.update(
                 {
                     "com.apple.application-identifier": "J3P9VN3GLW.ai.reflexio.agent",
@@ -87,8 +88,9 @@ def sign_app(bundle: Path, identity: str, profile=None):
                     "com.apple.developer.associated-domains": ["webcredentials:relay.reflexio.ai"],
                 }
             )
-            audio.write_bytes(plistlib.dumps(main))
-        sign(bundle, identity, audio)
+        app = Path(directory) / "app.plist"
+        app.write_bytes(plistlib.dumps(main))
+        sign(bundle, identity, app)
         if profile:
             prefix = Path(directory) / "signer-"
             subprocess.run(
