@@ -20,7 +20,13 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
 
 
 def match_catalog(
-    catalog: Catalog, requests: Requests, query: object, conversation=(), *, preview=True
+    catalog: Catalog,
+    requests: Requests,
+    query: object,
+    conversation=(),
+    *,
+    preview=True,
+    rewrite=True,
 ):
     """Reformulate for local retrieval while retaining the original terms."""
     if not isinstance(query, str):
@@ -34,7 +40,7 @@ def match_catalog(
         and key
         and not any(key in {name, f"{kind}-{name}"} for kind, name in entries)
     ):
-        if entries and requests.left > 3:
+        if rewrite and entries and requests.left > 3:
             expansion = _rewrite(requests, query, conversation)
         matches = semantic_matches(entries, query, requests, expansion=expansion)
     return catalog.select(

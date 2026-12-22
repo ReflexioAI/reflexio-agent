@@ -1452,6 +1452,9 @@ def run(
                         requests,
                         message,
                         [(conversation_role(e), e["data"]) for e in recent],
+                        # Keep direct retrieval on the voice path. An explicit
+                        # catalog search can still ask the model to expand it.
+                        rewrite=not capabilities.spoken_reply,
                     )
                     output = invoke(
                         env,

@@ -2523,10 +2523,18 @@ def serve(
                 if self.path == "/dictation-prepare":
                     from reflexio_agent.interfaces.dictation import prepare
 
+                    live = args.get("live") is True and self.local() and bool(mac_apps)
                     try:
-                        prepare(live=args.get("live") is True and self.local() and bool(mac_apps))
+                        prepare(live=live)
                     except Exception:
                         return self.reply(503, {"error": "Check your local speech model in Voice."})
+                    if live and args.get("localVoice") is True:
+                        from reflexio_agent.interfaces.speech import prepare_local
+
+                        # Playback has its own fallback. A missing or broken
+                        # voice must never prevent the microphone from opening.
+                        with suppress(Exception):
+                            prepare_local()
                     return self.reply(200, {})
                 if self.path == "/window-share":
                     if not self.local() or not mac_apps:

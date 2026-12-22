@@ -170,6 +170,10 @@ decision it changes. Remove steps that only repeat a choice.
 - Distinguish dictation into a draft from hands-free submission. Before
   listening starts, make clear when speech will be sent. Switching between
   Chat and Companion must never submit a draft or replay a request.
+- In hands-free conversation, count recognition time toward the pause
+  after speech. Give unfinished phrases longer than complete questions.
+  Speak complete sentences as they arrive and discard queued audio when
+  the user interrupts.
 - Label controls so people know whether they end voice, stop sharing or
   stop work. Acknowledge a stop or correction immediately for the current
   turn. Distinguish “Stopping…” from “Stopped”. Report any changes that

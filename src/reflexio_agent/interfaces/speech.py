@@ -49,11 +49,24 @@ def model_files(root: Path):
     return folder
 
 
-@cache
 def local_voice(root: Path):
+    return _load_voice(model_files(root))
+
+
+def prepare_local():
+    """Warm an installed voice only. Leave downloads to actual playback."""
+    folder = internal(home(), "voices") / MODEL
+    if folder.is_dir() and _lock.acquire(blocking=False):
+        try:
+            _load_voice(folder)
+        finally:
+            _lock.release()
+
+
+@cache
+def _load_voice(folder: Path):
     import sherpa_onnx as sherpa
 
-    folder = model_files(root)
     model = sherpa.OfflineTtsKokoroModelConfig(
         model=str(folder / "model.int8.onnx"),
         voices=str(folder / "voices.bin"),

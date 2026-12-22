@@ -101,6 +101,10 @@ def resolve(current, selection, *, host):
         # Resolve the latest model without letting a stale page silently change accounts.
         menu = choices(current)
         selection = {**selection, "model": menu["model"], "effort": menu["effort"]}
+        if "effort" not in current:
+            # Preserve the distinction between the menu default and a saved
+            # preference for the first spoken reply.
+            current = {**current, "implicit_effort": True}
     return for_turn(current, selection)
 
 

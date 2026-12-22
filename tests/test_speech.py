@@ -34,6 +34,22 @@ def test_download_verification_and_cached_install(tmp_path, monkeypatch):
     assert speech.model_files(tmp_path) == folder and stream.call_count == 2
 
 
+def test_preparation_only_loads_an_installed_idle_voice(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    load = Mock()
+    monkeypatch.setattr(speech, "_load_voice", load)
+    monkeypatch.setattr(speech, "model_files", Mock(side_effect=AssertionError("download")))
+    speech.prepare_local()
+    load.assert_not_called()
+    folder = speech.internal(speech.home(), "voices") / speech.MODEL
+    folder.mkdir(parents=True)
+    with speech._lock:
+        speech.prepare_local()
+    load.assert_not_called()
+    speech.prepare_local()
+    load.assert_called_once_with(folder)
+
+
 def test_local_and_cloud_speech(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     voice = Mock()

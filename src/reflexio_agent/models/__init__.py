@@ -234,7 +234,11 @@ class Requests:
         )
         # Spend less on the opening conversational response only. Corrections,
         # recovery and tool follow-ups retain the configured reasoning budget.
-        quick = purpose == "chat" and self.quick_reply and effort == "default"
+        quick = (
+            purpose == "chat"
+            and self.quick_reply
+            and (effort == "default" or self.config.get("implicit_effort"))
+        )
         if purpose == "chat":
             self.quick_reply = False
         if (quick or purpose in LEARNING or purpose == "search_rewrite") and "low" in MODELS.get(
