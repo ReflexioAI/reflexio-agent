@@ -5567,3 +5567,37 @@ def test_launcher_dictation_is_reviewable_and_private(chat_page: Page):
     expect(page.locator("#chat article [data-kind=user]")).to_have_count(0)
     page.locator("#closeSearch").click()
     expect(page.locator("#chat textarea")).to_have_value("")
+
+
+def test_playable_phrases_and_saved_preview(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```speech en-US\ncarousel\n```\n\nStress the first syllable.\n\n"
+        "```html\n<!doctype html><html><button>🔊 Play “bonjour”</button>"
+        '<p role="status"></p><script>const s=new SpeechSynthesisUtterance("bonjour");'
+        "s.lang='fr-FR';speechSynthesis.speak(s)</script></html>\n```",
+    )
+    page = chat_page
+    page.evaluate(
+        "(id) => {localStorage.session = id; localStorage.speechEngine='local'}", session.id
+    )
+    page.reload()
+    buttons = page.locator(".spoken-phrase button")
+    expect(buttons).to_have_count(2)
+    page.route("**/speech", lambda route: route.fulfill(status=409, json={"error": "Busy"}))
+    with page.expect_request("**/speech") as request:
+        buttons.first.click()
+    assert request.value.post_data_json == {"text": "carousel", "engine": "local"}
+    expect(page.locator(".spoken-phrase small").first).to_have_text("Busy")
+    page.evaluate("speechSynthesis.speak = u => window.sample = u")
+    buttons.last.click()
+    assert page.evaluate("[sample.text, sample.lang]") == ["bonjour", "fr-FR"]
+    page.evaluate("sample.onend()")
+    expect(buttons.last).to_have_attribute("data-state", "read")

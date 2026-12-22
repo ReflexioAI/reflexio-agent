@@ -1,4 +1,4 @@
-/* exported previewText, copyChatText, createReplyActions */
+/* exported previewText, copyChatText, legacyPhrase, createReplyActions */
 // Sandboxed documents have no accessible live DOM. Extract labels for Find
 // and Read Aloud without mounting the markup or loading its resources.
 function previewText(card) {
@@ -57,6 +57,30 @@ async function copyChatText(value, trigger) {
   }
 }
 
+// Recover old single-button speech demos from their visible label. Never run
+// generated JS in chat or give a preview access to the speech service.
+function legacyPhrase(card) {
+  const source = card.querySelector("pre").textContent;
+  if (!source.includes("SpeechSynthesisUtterance")) return null;
+  const template = document.createElement("template");
+  template.innerHTML = source;
+  const content = template.content;
+  const script = content.querySelector("script")?.textContent || "";
+  const literal = script.match(/new SpeechSynthesisUtterance\((['"])([^'"\\\n]{1,160})\1\)/);
+  const lang = script.match(/\.lang\s*=\s*['"]([a-z]{2,3}(?:-[a-z]{2,8})*)['"]/i);
+  for (const extra of content.querySelectorAll("meta, script, style, p[role=status]:empty")) extra.remove();
+  const button = content.querySelector("button");
+  if (!literal || !lang || !button || content.childElementCount !== 1 ||
+      content.textContent.trim() !== button.textContent.trim() ||
+      !script.includes("speechSynthesis.speak(") ||
+      !["“”", '""', "‘’", "''"].some(pair => button.textContent.trim().endsWith(pair[0] + literal[2] + pair[1]))) return null;
+  const phrase = document.createElement("span");
+  phrase.className = "spoken-phrase";
+  phrase.lang = lang[1];
+  phrase.textContent = literal[2];
+  return phrase;
+}
+
 function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
@@ -64,11 +88,11 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   let reading = null;
   function updateButtons(root = document) {
     for (const button of root.querySelectorAll("button[data-speech]")) {
-      button.hidden = engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
+      button.hidden = !button.closest(".spoken-phrase") && engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
       const label = localize({read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state]);
-      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-label", button.closest(".spoken-phrase") ? label + " " + button.textContent : label);
       if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
       if (state !== "read" && reading.message !== undefined) {
         button.parentElement.querySelector('[role="status"]').textContent = localize(reading.message);
@@ -92,7 +116,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   }
   window.addEventListener("pagehide", stop);
 
-  function speak(id, text, feedback) {
+  function speak(id, text, feedback, lang) {
     if (reading?.id === id) {
       reading.paused = !reading.paused;
       if (reading.audio) {
@@ -104,9 +128,12 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       return;
     }
     stop();
-    const chunks = voiceService.passages(text, engineSelect.value === "system" ? 180 : 500);
+    // The local pack supports US English and Mandarin only.
+    const engine = lang && engineSelect.value === "local" && !/^(en(-US)?|zh(-CN)?)$/i.test(lang)
+      ? "system" : engineSelect.value;
+    const chunks = lang ? [text] : voiceService.passages(text, engine === "system" ? 180 : 500);
+    feedback.textContent = "";
     if (!chunks.length) return;
-    const engine = engineSelect.value;
     const status = message => {
       const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
       if (reading?.id === id) reading.message = message;
@@ -148,7 +175,8 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       void nextClip();
       return;
     }
-    const preferred = voiceService.deviceVoice(voiceService.locale(text), true);
+    if (!synth || !window.SpeechSynthesisUtterance) return status("Read aloud unavailable");
+    const preferred = lang ? null : voiceService.deviceVoice(voiceService.locale(text), true);
     const current = {id, paused: false, index: 0, utterance: null};
     reading = current;
     function next() {
@@ -159,6 +187,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         return;
       }
       const utterance = new SpeechSynthesisUtterance(chunks[current.index++]);
+      if (lang) utterance.lang = lang;
       if (preferred) utterance.voice = preferred;
       current.utterance = utterance;
       utterance.onend = next;
@@ -167,7 +196,8 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         stop();
         status("Read aloud unavailable");
       };
-      synth.speak(utterance);
+      try { synth.speak(utterance); }
+      catch { utterance.onerror(); }
     }
     synth.resume();
     next();
@@ -201,6 +231,18 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         setTimeout(() => { feedback.textContent = ""; }, 1800);
       };
       const voice = row.querySelector("[data-speech]");
+      let index = 0;
+      for (const phrase of section.querySelectorAll(".spoken-phrase")) {
+        const text = phrase.textContent;
+        const play = voice.cloneNode(true);
+        const id = event.id + ":phrase:" + index++;
+        play.dataset.speech = id;
+        play.append(text);
+        const status = document.createElement("small");
+        status.setAttribute("role", "status");
+        play.onclick = () => speak(id, text, status, phrase.lang);
+        phrase.replaceChildren(play, status);
+      }
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
@@ -208,7 +250,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
         for (const controls of content.querySelectorAll(
-          ".reply-actions, .code-toolbar, .previewing > pre, template"
+          ".reply-actions, .spoken-phrase small, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         const text = content.textContent.trim();
@@ -236,7 +278,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       tip.hidden = true;
     }
     section.append(row);
-    updateButtons(row);
+    updateButtons(section);
   }
   return {add, stop, updateButtons, speak};
 }

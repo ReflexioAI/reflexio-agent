@@ -159,6 +159,10 @@ class ReplyRenderer(RendererHTML):
     def fence(self, tokens, idx, options, env):
         token = tokens[idx]
         language = next(iter(token.info.split()), "").lower()
+        spoken = re.fullmatch(r"speech ([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)", token.info.strip())
+        phrase = token.content.strip()
+        if spoken and 0 < len(phrase) <= 160 and "\n" not in phrase:
+            return f'<span class="spoken-phrase" lang="{spoken[1]}">{escape(phrase)}</span>\n'
         document = language in {"html", "htm", "rich-html"} and re.match(
             r"\s*(?:<!doctype\s+html\b|<html(?:\s|>))", token.content, re.I
         )
