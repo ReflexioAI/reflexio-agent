@@ -68,6 +68,10 @@ if (home() / "test-workers").exists():
     web.threading.Thread.start = start_worker
     def delayed(*args, **kwargs):
         kwargs["capabilities"].steering.run = "fixture"
+        if args[1] == "answer then clean up":
+            args[0].add("fixture", "assistant", "Ready")
+            time.sleep(0.4)
+            return
         while not (home() / "release").exists():
             time.sleep(.01)
         raise OSError("worker failed")
@@ -272,6 +276,22 @@ def test_dictation_http_outcomes(host):
         )
         assert response.status_code == status
         assert response.json().get("text") == ("hello" if status == 200 else None)
+
+
+@pytest.mark.parametrize("host", ["workers"], indirect=True)
+def test_follow_up_after_visible_answer_waits_for_worker_release(host, tmp_path):
+    from time import monotonic
+
+    sid = host.post("/new", json={}).json()
+    try:
+        assert host.post("/send", json={"id": sid, "text": "answer then clean up"}).is_success
+        deadline = monotonic() + 5
+        while not host.get("/" + sid).json():
+            assert monotonic() < deadline
+        assert host.post("/send", json={"id": sid, "text": "Follow up"}).is_success
+        assert host.post("/send", json={"id": sid, "text": "Overlapping"}).status_code == 409
+    finally:
+        (tmp_path / "release").touch()
 
 
 @pytest.mark.parametrize("host", ["workers"], indirect=True)

@@ -336,9 +336,13 @@ class ReplyUpdates:
         self.condition = threading.Condition()
         self.turn = uuid4().hex
         self.version = uuid4().hex
+        self.answered = False
+        self.released = threading.Event()
 
-    def wake(self):
+    def wake(self, kind=""):
         with self.condition:
+            if kind == "assistant":
+                self.answered = True
             self.version = uuid4().hex
             self.condition.notify_all()
 
@@ -454,11 +458,14 @@ def serve(
                 sidebar_generation += 1
             active_chats[sid] = phase
 
-    def finish_chat(sid):
+    def finish_chat(sid, reservation=None):
         nonlocal sidebar_generation
         with activity_lock:
+            if reservation is not None:
+                reservation.release()
             active_chats.pop(sid, None)
             if updates := replies.pop(sid, None):
+                updates.released.set()
                 updates.wake()
             steering.pop(sid, None)
             frames.pop(sid, None)
@@ -1468,6 +1475,15 @@ def serve(
             return self.reply(200, {})
 
         def start_chat(self, s, args, document_size):
+            # An answer can reach the composer before the worker finishes cleanup.
+            # Wait only for that turn, before resolving permissions. Never retry a send.
+            if self.path == "/send":
+                with activity_lock:
+                    prior = replies.get(s.id)
+                if prior and prior.answered:
+                    prior.released.wait(timeout=1)
+                    if not self.authenticated():
+                        return self.reply(401 if self.remote else 403, {})
             endpoint = self.alert_endpoint()
             task_after = None
             terminal_mode = args.get("terminal_mode", "ask")
@@ -1798,8 +1814,7 @@ def serve(
                 except Exception as exc:
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
-                    finish_chat(s.id)
-                    reservation.release()
+                    finish_chat(s.id, reservation)
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
                 if not demo and capabilities.task_access and access.administer:
@@ -1831,8 +1846,7 @@ def serve(
                     task_after = len(s.events())
                 threading.Thread(target=work, daemon=True).start()
             except (RuntimeError, OSError):
-                finish_chat(s.id)
-                reservation.release()
+                finish_chat(s.id, reservation)
                 return self.reply(503, {"error": "Could not start the chat worker."})
             return self.reply(200, s.id, task_after=task_after)
 

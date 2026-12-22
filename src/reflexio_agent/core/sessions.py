@@ -49,11 +49,11 @@ def _run_lock(folder: Path, **options) -> FileLock:
 
 class Session:
     # Optional in-process wake-up. Other processes still read the same files.
-    on_change: Callable[[], None] | None = None
+    on_change: Callable[[str], None] | None = None
 
-    def changed(self):
+    def changed(self, kind="draft"):
         if self.on_change:
-            self.on_change()
+            self.on_change(kind)
 
     def __init__(self, identity: str):
         self.id = str(UUID(identity))
@@ -102,7 +102,7 @@ class Session:
                 stream.write((json.dumps(item) + "\n").encode())
                 stream.flush()
                 os.fsync(stream.fileno())
-            self.changed()
+            self.changed(kind)
             return item
 
     def run_lock(self) -> FileLock:
