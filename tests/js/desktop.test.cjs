@@ -100,6 +100,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
       this.focus = mock.fn();
       this.isDestroyed = () => false;
       this.isMinimized = () => false;
+      this.isVisible = () => true;
       this.webContents = new Contents(failWindow);
       this.contentView = { addChildView: mock.fn(), removeChildView: mock.fn() };
       this.size = [1120, 780];
@@ -555,9 +556,13 @@ test("only local Mac chat can request a profile position", async () => {
   const pending = bridge.profilePosition();
   win.webContents.emit("did-start-navigation", {}, "", false, true);
   assert.deepEqual(await pending, {cancelled: true});
-  const hiding = bridge.profilePosition();
-  win.emit("hide");
-  assert.deepEqual(await hiding, {cancelled: true});
+  for (const event of ["close", "hide"]) {
+    const hiding = bridge.profilePosition();
+    win.emit(event);
+    assert.deepEqual(await hiding, {cancelled: true});
+    assert.deepEqual(await bridge.profilePosition(), {cancelled: true});
+    win.emit("show");
+  }
   const closing = bridge.profilePosition();
   handlers.get("reflexio:profile-location-mode")(event, "off");
   assert.deepEqual(await closing, {cancelled: true});

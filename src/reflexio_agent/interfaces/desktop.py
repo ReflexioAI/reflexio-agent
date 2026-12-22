@@ -41,9 +41,6 @@ def prepare_mac_bundle(bundle: Path):
         NSLocationUsageDescription="Show a nearby city or answer a location request you approve.",
     )
     info.write_bytes(plistlib.dumps(metadata))
-    # Source installs without the Mac SDK can still use chat.
-    with suppress(OSError, subprocess.SubprocessError):
-        mac_location.prepare(bundle / "Contents/Resources")
     png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
     # ic09 stores a 512px PNG.
     icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
@@ -82,19 +79,20 @@ def electron_runtime() -> Path:
     binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
     root = internal(home(), "runtimes")
     root.mkdir(exist_ok=True)
-    release = root / f"electron-{VERSION}-{target}{'-reflexio-3' if mac else ''}"
+    release = root / f"electron-{VERSION}-{target}{'-reflexio-2' if mac else ''}"
     with FileLock(str(release) + ".lock"):
+        if mac:
+            # Keep optional development builds outside the signed Electron bundle.
+            # Retry after an SDK install without modifying the cached application.
+            module = root / f"{release.name}.node"
+            if not module.exists():
+                with (
+                    suppress(OSError, subprocess.SubprocessError),
+                    tempfile.TemporaryDirectory(dir=root) as tmp,
+                ):
+                    mac_location.prepare(Path(tmp))
+                    (Path(tmp) / "location.node").replace(module)
         if os.access(release / binary, os.X_OK):
-            # A source checkout may have acquired the Mac SDK since first launch.
-            if mac:
-                bundle = release / binary.parents[2]
-                resources = bundle / "Contents/Resources"
-                if not (resources / "location.node").exists():
-                    with suppress(OSError, subprocess.SubprocessError):
-                        mac_location.prepare(resources)
-                        subprocess.run(
-                            ["/usr/bin/codesign", "--force", "--sign", "-", bundle], check=True
-                        )
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
         asset = f"electron-v{VERSION}-{target}.zip"

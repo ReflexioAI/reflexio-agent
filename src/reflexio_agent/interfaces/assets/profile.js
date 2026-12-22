@@ -134,7 +134,11 @@ function setupProfileRegion(el, api, menu, available) {
     const result = await pending;
     if (current !== request) return;
     pending = null;
-    if (result === null) return clear();
+    if (result === null) {
+      clear();
+      retry.hidden = false;
+      return;
+    }
     city = result;
     expires = Date.now() + lifetime;
     status.textContent = city.name || localize(message);

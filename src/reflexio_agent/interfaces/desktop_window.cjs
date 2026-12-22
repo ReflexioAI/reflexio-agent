@@ -561,7 +561,7 @@ app.whenReady().then(async () => {
   }
   desktopPreference("reflexio:updates", app.reflexioLauncher?.automaticUpdates);
   const fs = require("node:fs");
-  let cancelPosition;
+  let cancelPosition, locationHidden = false;
   const locationFile = join(app.getPath("userData"), "profile-location-mode");
   const validMode = value => ["off", "city", "weather"].includes(value);
   function locationMode() {
@@ -590,6 +590,7 @@ app.whenReady().then(async () => {
     // An older service may still request weather using a port-specific opt-in.
     const mode = locationMode();
     if (mode === "off" || (mode === "city" && requested !== "city")) return {code: 1};
+    if (locationHidden || !win.isVisible()) return {cancelled: true};
     cancelPosition?.();
     return new Promise(resolve => {
       let native, timer;
@@ -600,7 +601,9 @@ app.whenReady().then(async () => {
         resolve(result);
       }
       try {
-        native = require(join(process.resourcesPath, "location.node"));
+        const bundled = join(process.resourcesPath, "location.node");
+        native = require(process.defaultApp && !fs.existsSync(bundled)
+          ? join(process.resourcesPath, "../../..") + ".node" : bundled);
         native.start();
         cancelPosition = () => finish({cancelled: true});
         const deadline = Date.now() + 60000;
@@ -617,7 +620,14 @@ app.whenReady().then(async () => {
   win.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
     if (mainFrame && !inPlace) cancelPosition?.();
   });
-  win.on("hide", () => cancelPosition?.());
+  // The packaged app intercepts close and animates the window into hiding.
+  function hidePosition() {
+    locationHidden = true;
+    cancelPosition?.();
+  }
+  win.on("close", hidePosition);
+  win.on("hide", hidePosition);
+  win.on("show", () => { locationHidden = false; });
   win.once("closed", () => cancelPosition?.());
   ipcMain.handle("reflexio:region", event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||

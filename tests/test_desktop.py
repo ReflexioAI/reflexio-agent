@@ -20,6 +20,7 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     monkeypatch.delenv("ELECTRON_RUN_AS_NODE", raising=False)
     executable = desktop.electron_runtime()
     bundle = executable.parents[2]
+    location = Path(str(bundle.parent) + ".node")
     subprocess.run(
         ["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle],
         check=True,
@@ -34,6 +35,7 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
         shutil.copytree(bundle, smoke_bundle, symlinks=True)
     bundle = smoke_bundle
     executable = bundle / "Contents/MacOS/Electron"
+    shutil.copy2(location, bundle / "Contents/Resources/location.node")
     installer = runpy.run_path(str(Path(__file__).parents[1] / "packaging/macos/installer.py"))
     addon = bundle / "Contents/Resources/app/installer.node"
     addon.parent.mkdir(exist_ok=True)
@@ -140,9 +142,9 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
         desktop.mac_location, "prepare", lambda root: (root / "location.node").touch()
     )
     desktop.open_window("private-url")
-    assert (desktop.electron_runtime().parents[1] / "Resources/location.node").exists()
+    assert Path(str(desktop.electron_runtime().parents[3]) + ".node").exists()
     assert len(downloads) == 2
-    assert len(commands) == 5
+    assert len(commands) == 4
     assert "darwin-arm64.zip" in downloads[-1]
 
 

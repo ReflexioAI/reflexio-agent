@@ -4102,7 +4102,6 @@ def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page
 @pytest.mark.parametrize("legacy", [True, False])
 def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link, legacy):
     page = chat_page
-    page.route("https://api.open-meteo.com/**", lambda route: route.abort())
     page.add_init_script(
         """let attempts = 0;
         window.reflexioPrivacy = {profilePosition: async () => {
@@ -4127,9 +4126,8 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     expect(status).to_contain_text("timed out")
     retry.click()
     expect(status).to_be_empty()
-    expect(retry).to_be_hidden()
-    page.locator("#back").click()
-    page.locator(".sidebar-account").click()
+    expect(retry).to_be_visible()
+    retry.click()
     expect(status).to_have_text("Sunnyvale, CA, USA")
     expect(retry).to_be_hidden()
     expect(page.locator("#profileCity")).to_have_value("weather")
