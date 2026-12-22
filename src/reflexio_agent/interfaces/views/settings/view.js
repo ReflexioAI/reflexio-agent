@@ -1816,8 +1816,23 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
     el("#shortcutsNav").onclick = () => showSettingsPage(el("#shortcutsPage"));
     const searchPage = el("#searchSettingsPage"), keywordList = el("#searchKeywords");
     const sourceKeywords = el("#sourceKeywords");
+    const systemSearch = el("#systemSearch");
+    el("#systemSearchRow").hidden = !features.native_search;
+    systemSearch.onchange = () => {
+      try { localStorage.launcherFiles = systemSearch.checked ? "system" : "workspace"; }
+      catch {
+        systemSearch.checked = !systemSearch.checked;
+        keywordList.prepend(node("p",localize("Could not save changes.")));
+        return;
+      }
+      loadKeywords();
+    };
     let keywordRequest;
     async function loadKeywords() {
+      if (features.native_search) {
+        try { systemSearch.checked = localStorage.launcherFiles !== "workspace"; }
+        catch { systemSearch.checked = false; }
+      }
       const request = keywordRequest = commandSettings();
       keywordList.replaceChildren(node("p", localize("Loading…")));
       sourceKeywords.hidden = true;

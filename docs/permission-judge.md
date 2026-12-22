@@ -42,6 +42,16 @@ Manual mode still asks, workspace mode disables host commands, and interactive
 terminal input still requires its own revision-bound approval. Manage blocked
 apps in **Computer Use → App exceptions**. Search to add another exception.
 
+## Host launcher
+
+The authenticated local user can directly open an installed app or
+select a Spotlight document. The host rechecks the canonical app against
+blocks and verifies the launch target. Document actions use a short-lived
+result handle and recheck the path and revision. Neither action creates
+an agent grant. Keep native dispatch unavailable to paired clients,
+demo sessions and model tools. A reference passed to chat or a delegated
+task is data. Apply the ordinary resource checks to subsequent work.
+
 ## Implementation contract
 
 1. Capture the request and host policy version in the engine. Exclude appended

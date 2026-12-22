@@ -83,9 +83,14 @@ Send submits the draft.
 - Start with a focused field. Grow downward from a stable top edge. Show
   recent items on request and keep the current scope visible as a chip.
 - Keep **Search** predictable. Pressing Enter there opens the selected
-  result. In **Ask Reflexio**, keep the question selected until an explicit
-  click or keyboard choice. A late result or a stationary pointer must
-  never change what Enter sends. Respect IME composition.
+  result. In **Ask Reflexio**, lead with the question for prose. A short
+  app match or calculation can lead with a visible direct action. Keep
+  Cmd/Ctrl+Enter available to ask about an unscoped query. Preserve an
+  explicit keyboard selection as results arrive. Ignore stationary pointers
+  and respect IME composition.
+- Use Tab to attach a selected result and → or **…** for its actions.
+  Keep context visible and removable. Delegation requires a labeled
+  assignment action and goes through Tasks. Never submit while typing.
 - A keyword becomes active on Tab or selection. Ordinary prose can start
   with the same word. Let the user review a transcript before submitting.
 - **Settings → Search** and **Keyboard shortcuts** share the same recorder.

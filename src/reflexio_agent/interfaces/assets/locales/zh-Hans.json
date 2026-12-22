@@ -1,6 +1,18 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Remove context": "移除上下文",
+    "Delegate": "委派",
+    "Reveal in Finder": "在访达中显示",
+    "Copy result": "复制结果",
+    "Assign to Reflexio": "交给 Reflexio",
+    "Unavailable. Search again or check permissions.": "暂不可用，请重新搜索或检查权限。",
+    "Check Tasks before trying again.": "请先查看任务，再重试。",
+    "Assigned to Reflexio. Follow progress in Tasks.": "已交给 Reflexio，可在任务中查看进度。",
+    "Spotlight search unavailable.": "无法使用聚焦搜索。",
+    "Search this Mac": "搜索这台 Mac",
+    "Copy path": "复制路径",
+    "Open a file or app": "打开文件或应用",
     "Open in this tab.": "在当前标签页打开。",
     "In Ask Reflexio, type a keyword or alias and press Tab.": "在「询问 Reflexio」中输入关键词或别名，然后按 Tab 键。",
     "Connected sources": "已连接的来源",

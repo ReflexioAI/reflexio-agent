@@ -170,3 +170,22 @@ def semantic_matches(entries, query, requests, *, expansion=""):
     except (*PROVIDER_ERRORS, OSError, sqlite3.Error) as exc:
         logger.info("Catalog semantic search unavailable (%s)", type(exc).__name__)
         return []
+
+
+def launcher_matches(config, query, titles):
+    """Optional second pass over visible workspace titles. No hosted fallback or disk cache."""
+    base = config.get("memory_embedding_url")
+    if not (config.get("launcher_semantic") is True and isinstance(base, str) and titles):
+        return []
+    try:
+        endpoint = _endpoint(base)
+        if urlsplit(endpoint).hostname not in {"127.0.0.1", "::1"}:
+            return []
+        texts = [f"query: {query[:256]}", *(f"passage: {text[:180]}" for text in titles[:32])]
+        with httpx.Client(timeout=2, trust_env=False) as client:
+            vectors = _embed(client, endpoint, config.get("memory_embedding_model", MODEL), texts)
+        # A title lacks the context of a passage. Discard weak neighbours.
+        scores = vectors[1:] @ vectors[0]
+        return [int(i) for i in np.argsort(-scores)[:4] if scores[i] >= 0.84]
+    except PROVIDER_ERRORS:
+        return []

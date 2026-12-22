@@ -1,6 +1,18 @@
 {
   "label": "한국어",
   "messages": {
+    "Remove context": "컨텍스트 제거",
+    "Delegate": "위임",
+    "Reveal in Finder": "Finder에서 보기",
+    "Copy result": "결과 복사",
+    "Assign to Reflexio": "Reflexio에 맡기기",
+    "Unavailable. Search again or check permissions.": "사용할 수 없습니다. 다시 검색하거나 권한을 확인하세요.",
+    "Check Tasks before trying again.": "다시 시도하기 전에 작업을 확인하세요.",
+    "Assigned to Reflexio. Follow progress in Tasks.": "Reflexio에 맡겼습니다. 작업에서 진행 상황을 확인하세요.",
+    "Spotlight search unavailable.": "Spotlight 검색을 사용할 수 없습니다.",
+    "Search this Mac": "이 Mac 검색",
+    "Copy path": "경로 복사",
+    "Open a file or app": "파일 또는 앱 열기",
     "Open in this tab.": "이 탭에서 엽니다.",
     "In Ask Reflexio, type a keyword or alias and press Tab.": "Reflexio에 질문하기에서 키워드나 별칭을 입력하고 Tab을 누르세요.",
     "Connected sources": "연결된 소스",

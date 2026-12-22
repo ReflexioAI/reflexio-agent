@@ -221,6 +221,31 @@ def scripted(self, messages, purpose, **kw):
     return {"reply": "First reply"} if purpose == "chat" else {"changes": []}
 Requests.ask = scripted
 """
+    if getattr(request, "param", None) == "launcher":
+        # Native lookups and launches only use synthetic results on CI.
+        first_run = True
+        setup += """
+web.operating_system = lambda: "macOS"
+from pathlib import Path
+from reflexio_agent.configuration import home
+from reflexio_agent.context import embeddings
+from reflexio_agent.interfaces import launcher
+(home()/"config.yaml").write_text("launcher_semantic: true\\n")
+web.installed_apps = lambda: ("Notes","Calculator","Calendar","Passwords")
+def perform(self, action, target, check):
+    assert check()
+    if target == "expired": raise ValueError("Expired")
+    if action == "app" and self.permissions.read()["apps"].get(target) == "block":
+        raise ValueError("Blocked")
+    (home()/"opened").write_text(action+" "+target)
+    return {"ok":True}
+launcher.Launcher.perform = perform
+launcher.Launcher.search = lambda self,query,contents: [
+    dict(title="Report.txt", path="/Downloads/Report.txt",
+         token="expired" if query=="gone" else "result")
+] if query in {"Report","inside","gone"} else []
+embeddings.launcher_matches = lambda config,q,titles: [titles.index("Travel")] if q=="旅行" else []
+"""
     if getattr(request, "param", None) in {"permissions", "computer_privacy"}:
         # These scripted approval dialogs simulate an available Mac, even
         # when the test host is locked. No real desktop actions run here.

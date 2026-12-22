@@ -403,7 +403,7 @@ def test_search_without_workspace_pages(chat_page, folder):
 @pytest.mark.browser
 @pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
-def test_search_apps_stages_a_draft(chat_page, folder, launch_link):
+def test_search_apps_preserves_a_draft(chat_page, folder, launch_link):
     from reflexio_agent.configuration.permissions import PermissionRules
 
     PermissionRules(folder.parent).set("apps", "Notes", "block")
@@ -418,8 +418,11 @@ def test_search_apps_stages_a_draft(chat_page, folder, launch_link):
     expect(q("#searchResults")).to_contain_text("Calculator")
     expect(q("#searchResults")).not_to_contain_text("Notes")
     q("#searchQuery").fill("Calculator")
+    # An offline demo can discover simulated apps but must never launch them.
     q("#searchResults [role=option]").first.click()
-    expect(q("#chat textarea")).to_have_value('Open app "Calculator"')
+    expect(q("#searchStatus")).to_contain_text("Unavailable")
+    q("#closeSearch").click()
+    expect(q("#chat textarea")).to_have_value("")
     expect(q("#chat article [data-kind=user]")).to_have_count(0)
 
 
@@ -885,3 +888,176 @@ def test_search_settings_desktop_shared_recorder_and_command_lifecycle(chat_page
     expect(q(".alias-editor button[type=submit]")).to_be_hidden()
     q(".alias-editor button").last.click()
     assert page.evaluate("JSON.parse(localStorage.launcherPreferences).aliases") == {"w": "web"}
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
+def test_launcher_local_actions_and_recovery(chat_page, folder):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    query = q("#searchQuery")
+    selected = q("#searchResults [aria-selected=true]")
+    opened = folder.parent / "opened"
+    q("#chat textarea").fill("keep this")
+    key("Control+Alt+k")
+    query.fill("Passwoards")
+    expect(selected).to_have_attribute("data-id", "app:Passwords")
+    key("Enter")
+    expect(query).to_be_hidden()
+    assert opened.read_text() == "app Passwords"
+    expect(q("#chat textarea")).to_have_value("keep this")
+    key("Control+Alt+k")
+    query.fill("calc")
+    expect(selected).to_have_attribute("data-id", "app:Calculator")
+    PermissionRules(folder.parent).set("apps", "Calculator", "block")
+    key("Enter")
+    expect(q("#searchStatus")).to_contain_text("Unavailable")
+    assert opened.read_text() == "app Passwords"
+    query.fill("find Report")
+    key("Tab")
+    expect(selected).to_contain_text("Report.txt")
+    key("ArrowRight")
+    expect(q('[data-id="do:preview"]')).to_be_visible()
+    key("Escape")
+    expect(selected).to_contain_text("Report.txt")
+    key("ArrowRight")
+    q('[data-id="do:preview"]').click()
+    expect(query).to_be_hidden()
+    assert opened.read_text() == "preview result"
+    key("Control+Alt+k")
+    query.fill("in inside")
+    key("Tab")
+    expect(selected).to_contain_text("Report.txt")
+    selected.locator("button").click()
+    expect(q(".palette-back")).to_contain_text("Report.txt")
+    expect(q("#searchResults .palette-detail")).to_have_count(0)
+    q(".palette-back").click()
+    expect(selected).to_contain_text("Report.txt")
+    key("ArrowRight")
+    q('[data-id="do:reveal"]').click()
+    expect(query).to_be_hidden()
+    assert opened.read_text() == "reveal result"
+    key("Control+Alt+k")
+    query.fill("open gone")
+    key("Tab")
+    expect(selected).to_contain_text("Report.txt")
+    key("Enter")
+    expect(q("#searchStatus")).to_contain_text("Unavailable")
+    query.fill("Report")
+    expect(selected).to_contain_text("Report.txt")
+    key("Tab")
+    expect(q("#searchMode")).to_contain_text("Report.txt")
+    query.fill("Check this")
+    key("Enter")
+    expect(q("#searchVoice")).to_contain_text("Finish this draft")
+    key("Escape")
+    key("Escape")
+    key("Escape")
+    expect(q("#chat textarea")).to_have_value("keep this")
+    key("Control+k")
+    query.fill("aliases")
+    q("[data-id='settings:search']").click()
+    q("#systemSearch").uncheck()
+    key("Control+Alt+k")
+    query.fill("open Report")
+    key("Tab")
+    expect(q("#searchStatus")).to_contain_text("No results")
+    expect(q("#chat article [data-kind=user]")).to_have_count(0)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
+def test_launcher_semantic_learning_calculator_and_delegate(chat_page, folder):
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    query = q("#searchQuery")
+    selected = q("#searchResults [aria-selected=true]")
+    (folder / "Travel.md").write_text("Book hotels")
+    key("Control+Alt+k")
+    query.fill("旅行")
+    note = q('[data-id="note:Travel.md"]')
+    expect(note).to_be_visible()
+    note.locator("button").click()
+    q('[data-id="do:delegate"]').click()
+    expect(q("#searchMode")).to_contain_text("Travel")
+    query.fill("Summarize this note")
+    expect(selected).to_contain_text("Assign to Reflexio")
+    key("Escape")
+    key("Escape")
+    assert not tasks.sidebar("read")["items"]
+    query.fill("learn")
+    key("Tab")
+    key("Enter")
+    query.fill("ca")
+    q('[data-id="app:Calendar"]').click()
+    expect(query).to_be_hidden()
+    page.reload()
+    expect(q("#chat textarea")).to_be_visible()
+    key("Control+Alt+k")
+    query.fill("ca")
+    expect(selected).to_have_attribute("data-id", "app:Calendar")
+    saved = page.evaluate("JSON.parse(localStorage.launcherPreferences)")
+    assert set(saved["pins"][0]) == {"id", "length", "until"}
+    query.fill("learn")
+    key("Tab")
+    key("Enter")
+    assert "pins" not in page.evaluate("JSON.parse(localStorage.launcherPreferences)")
+    query.fill("(10 + 2) × 3.5 - 4/2")
+    expect(selected).to_contain_text("40")
+    for term in ["2/0", "2 +", "2*(3", "(1);fetch()", "-1"]:
+        query.fill(term)
+        expect(q('[data-id="answer"]')).to_have_count(0)
+    query.fill("delegate")
+    key("Tab")
+    query.fill("Summarize my reading")
+    expect(selected).to_contain_text("Assign to Reflexio")
+    # Observe submission without starting a real scheduled job in the test profile.
+    page.route("**/tasks", lambda route: route.fulfill(json={"created": "synthetic"}))
+    with page.expect_request("**/tasks") as submitted:
+        key("Enter")
+    assert submitted.value.post_data_json["fields"]["owner"] == "reflexio"
+    expect(q("#searchStatus")).to_contain_text("Assigned to Reflexio")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
+def test_launcher_keeps_selection_on_late_results_and_explicit_open(chat_page, folder):
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    query = q("#searchQuery")
+    selected = q("#searchResults [aria-selected=true]")
+    page.evaluate("""
+    () => {
+      const prior = window.fetch;
+      window.fetch = async (url, opts) => {
+        if (String(url).endsWith("/launcher") && JSON.parse(opts.body).action === "files") {
+          await new Promise(resolve => { window.finishFiles = resolve; });
+          return Response.json(Array.from({length: 12}, (_,i) =>
+            ({title:"calc" + i, path:"/Downloads/calc" + i,token:"result"})));
+        }
+        return prior(url,opts);
+      };
+    }
+    """)
+    key("Control+Alt+k")
+    query.fill("calc")
+    expect(selected).to_have_attribute("data-id", "app:Calculator")
+    key("ArrowDown")
+    expect(selected).to_have_attribute("data-id", "ask")
+    page.wait_for_function("!!window.finishFiles")
+    page.evaluate("window.finishFiles()")
+    expect(q('[data-id="system:/Downloads/calc0"]')).to_be_visible()
+    expect(selected).to_have_attribute("data-id", "ask")
+    query.fill("open Calendar")
+    key("Tab")
+    expect(selected).to_have_attribute("data-id", "app:Calendar")
+    key("ArrowRight")
+    expect(selected).to_have_attribute("data-id", "do:open")
+    key("Enter")
+    expect(query).to_be_hidden()
+    assert (folder.parent / "opened").read_text() == "app Calendar"
