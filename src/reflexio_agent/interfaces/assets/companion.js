@@ -17,6 +17,59 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   const offscreen = () => document.hidden || el("#chat").hidden ||
     (!microphone?.standalone && el("#companionBar").hidden);
 
+  // Keep the original composer, transcript and approval controls. Only their
+  // presentation changes when the same window floats above another app.
+  const chat = el("#chat"), bar = el("#companionBar"), dismiss = el("#dismissReply");
+  const activity = el("#runActivity"), placeholder = draft.placeholder;
+  let dismissed, lastHeight;
+  function fit() {
+    if (bar.hidden) return;
+    const height = dialogOpen() || document.querySelector(":popover-open") ? 490 :
+      Math.ceil(chat.getBoundingClientRect().height) + (el("#commandMenu").hidden ? 0 : 260);
+    if (height !== lastHeight || innerHeight > height) {
+      lastHeight = height;
+      void bridge.request("fit", height);
+    }
+  }
+  const size = new ResizeObserver(fit), layers = new MutationObserver(fit);
+  function showTurn(run, pending) {
+    if (bar.hidden) return;
+    chat.classList.toggle("show-turn", !!pending || (!!run && run !== dismissed));
+    choose.disabled = !el("#stop").hidden || !!selection;
+    choose.title = localize(el("#stop").hidden ? "Share" : "Finish the current task, recording or attachment first.");
+    dismiss.hidden = !!pending;
+  }
+  dismiss.onclick = () => {
+    dismissed = el("#stop").dataset.run;
+    chat.classList.remove("show-turn");
+    void bridge.request("clear");
+  };
+  function panel(open) {
+    size.disconnect();
+    layers.disconnect();
+    document.removeEventListener("toggle", fit, true);
+    window.removeEventListener("resize", fit);
+    document.body.classList.toggle("companion", open);
+    bar.hidden = el("#expandChat").hidden = !open;
+    draft.placeholder = open ? localize("Ask Reflexio") + "…" : placeholder;
+    if (open) {
+      draft.before(stage, activity);
+      dismissed = el("#stop").hidden ? el("#stop").dataset.run : undefined;
+      showTurn(el("#stop").dataset.run, chat.querySelector('[data-kind=browser_request] button:enabled'));
+      lastHeight = 0;
+      size.observe(chat);
+      layers.observe(document.body, {subtree: true, attributeFilter: ["open", "popover"]});
+      layers.observe(el("#commandMenu"), {attributeFilter: ["hidden"]});
+      document.addEventListener("toggle", fit, true);
+      window.addEventListener("resize", fit);
+    } else {
+      el("#chatFind").before(stage);
+      el("#controlRecovery").before(activity);
+      dismiss.hidden = true;
+      chat.classList.remove("show-turn");
+    }
+  }
+
   function suspend(reason = "", {keepVoice = false} = {}) {
     const previous = active;
     active = null;
@@ -28,18 +81,23 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     image.removeAttribute("src");
     image.hidden = true;
     pause.textContent = localize("Resume");
-    label.textContent = reason || localize("Sharing paused");
-    label.title = label.textContent;
+    label.textContent = localize("Paused");
+    el("#shareReason").textContent = reason || localize("Sharing paused");
+    strip.title = el("#shareReason").textContent;
+    strip.setAttribute("aria-haspopup", "dialog");
+    strip.setAttribute("aria-label", strip.title);
     strip.dataset.state = "paused";
     if (keepVoice && microphone) updateStage(microphone);
     else stopVoice();
   }
 
-  function unshare() {
+  function unshare(keepVoice = false) {
     selection = null;
-    suspend();
+    if (actions.open) actions.close();
+    suspend("", {keepVoice});
     strip.hidden = true;
-    choose.hidden = !canShare;
+    choose.hidden = false;
+    choose.disabled = !el("#stop").hidden;
   }
 
   async function poll(job) {
@@ -75,8 +133,10 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   }
 
   async function start(windowChoice) {
-    pause.disabled = true;
+    choose.disabled = strip.disabled = true;
     selection = windowChoice;
+    el("#shareTitle").textContent = windowChoice.title;
+    if (microphone) updateStage(microphone);
     try {
       const {key} = await request("start", {key: windowChoice.id});
       if (selection !== windowChoice || offscreen()) {
@@ -87,11 +147,17 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       choose.hidden = true;
       strip.hidden = false;
       strip.dataset.state = "live";
-      label.textContent = localize("Sharing") + " · " + windowChoice.title;
-      label.title = label.textContent;
+      // macOS lists “App — Document - App”. Put the document in the short label.
+      const [app, ...parts] = windowChoice.title.split(" — ");
+      const title = parts.join(" — ");
+      label.textContent = (title.endsWith(" - " + app) ? title.slice(0, -app.length - 3) : title) || app;
+      el("#shareReason").textContent = "";
+      strip.removeAttribute("aria-haspopup");
+      strip.title = localize("Stop sharing") + " · " + windowChoice.title;
+      strip.setAttribute("aria-label", strip.title);
       pause.textContent = localize("Pause");
       if (overlay) suspend("", {keepVoice: true});
-      else await poll(active);
+      else void poll(active);
     } catch (error) {
       if (selection === windowChoice) {
         if (microphone) {
@@ -102,31 +168,67 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
         void showMessagePopup(error.message);
       }
     } finally {
-      pause.disabled = false;
+      choose.disabled = !el("#stop").hidden;
+      strip.disabled = false;
     }
   }
-  choose.hidden = !canShare;
+  const actions = el("#shareActions"), confirm = picker.querySelector('[value="share"]');
+  let listing;
   choose.onclick = async () => {
     if (occupied()) return showMessagePopup(localize("Finish the current recording or attachment first."));
-    choose.disabled = true;
+    const token = listing = {};
+    confirm.disabled = true;
+    confirm.hidden = el("#liveWindows").hidden = !canShare;
+    options.replaceChildren(new Option(localize("Loading…")));
+    options.disabled = true;
+    el("#shareError").textContent = "";
+    el("#shareOnce").hidden = !!microphone;
+    picker.querySelector('[value="dictate"]').hidden = el("#dictate").hidden;
+    picker.returnValue = "";
+    picker.showModal();
+    if (!canShare) return;
     try {
       const choices = await request("list");
-      if (offscreen()) return;
-      if (!choices.length) return showMessagePopup(localize("Open a supported Mac app with a visible, titled window first."));
+      if (listing !== token || !picker.open || offscreen()) return;
+      if (!choices.length) throw new Error(localize("Open a supported Mac app with a visible, titled window first."));
       options.replaceChildren(...choices.map(item => new Option(item.title, item.id)));
-      picker.returnValue = "";
-      picker.onclose = () => {
-        if (picker.returnValue === "share" && !offscreen()) void start(choices[options.selectedIndex]);
-      };
-      picker.showModal();
+      options.disabled = confirm.disabled = false;
     } catch (error) {
-      void showMessagePopup(error.message);
-    } finally {
-      choose.disabled = false;
+      if (listing !== token) return;
+      options.replaceChildren();
+      el("#shareError").textContent = error.message;
     }
   };
-  pause.onclick = () => active ? suspend() : start(selection);
-  el("#liveEnd").onclick = unshare;
+  picker.onclose = () => {
+    listing = null;
+    if (picker.returnValue === "share" && !confirm.disabled && !offscreen()) {
+      void start({id: options.value, title: options.selectedOptions[0].text});
+    }
+  };
+  function manageShare(event) {
+    event.preventDefault();
+    if (selection) actions.showModal();
+  }
+  actions.querySelector(".close-icon").onclick = () => actions.close();
+  strip.oncontextmenu = manageShare;
+  strip.onkeydown = event => {
+    if (event.shiftKey && event.key === "F10") manageShare(event);
+  };
+  strip.onclick = event => {
+    if (!active) return manageShare(event);
+    // Speech begun while looking at a window cannot become an unscoped command.
+    if (microphone) {
+      if (microphone.blocks.length) microphone.discard = 7;
+      resetTurn(microphone);
+    }
+    unshare(true);
+  };
+  pause.onclick = () => {
+    actions.close();
+    if (active) suspend("", {keepVoice: true});
+    else if (selection) void start(selection);
+  };
+  el("#liveEnd").onclick = () => unshare(!!active);
 
   const stage = el("#voiceStage"), speaker = el("#voiceSpeaker"), bars = el("#voiceBars");
   const status = el("#composerStatus");
@@ -195,6 +297,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     stage.dataset.state = display;
     if (paused !== job.paused) {
       job.paused = paused;
+      voiceButton(true, paused);
       // Discard speech straddling an approval, including pending transcripts.
       resetTurn(job);
       for (const track of job.stream.getTracks()) track.enabled = !job.paused;
@@ -211,8 +314,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     const job = microphone;
     microphone = null;
     stage.hidden = true;
-    el("#openCompanion").setAttribute("aria-pressed", "false");
-    choose.hidden = !canShare || !!active;
+    choose.hidden = !!selection;
     if (job) {
       notice(job);
       cancelBoundary(job);
@@ -226,8 +328,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       job.processor?.disconnect();
       void job.context?.close();
     }
-    voice.textContent = localize("Voice chat");
-    voice.setAttribute("aria-pressed", "false");
+    voiceButton(false);
     caption.hidden = true;
     caption.textContent = "";
   }
@@ -295,7 +396,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     if (job.mode?.exit.test(text)) {
       job.mode = null;
       caption.textContent = listeningLabel(job);
-      choose.hidden = !canShare;
+      choose.hidden = false;
       return;
     }
     draft.value = text;
@@ -486,10 +587,8 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     // Bringing a background window forward refocuses its last text field.
     // Keep that focus event distinct from a user switching to typing.
     if (standalone) el("#endVoice").focus({preventScroll: true});
-    el("#openCompanion").setAttribute("aria-pressed", String(job.companion));
     job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
-    voice.textContent = localize("End voice");
-    voice.setAttribute("aria-pressed", "true");
+    voiceButton(true);
     caption.hidden = false;
     caption.removeAttribute("data-interim");
     updateStage(job);
@@ -540,6 +639,13 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       }
     }
   }
+  function voiceButton(on, paused = false) {
+    voice.querySelector("span").textContent = localize(on ? (paused ? "Paused" : "Mic on") : "Voice");
+    voice.setAttribute("aria-pressed", String(on));
+    voice.title = localize(on ? "End voice" : "Start voice chat");
+    voice.setAttribute("aria-label", voice.title);
+  }
+  voiceButton(false);
   voice.onclick = () => startVoice();
   el("#endVoice").onclick = () => { stopVoice(); draft.focus(); };
   function useKeyboard() {
@@ -556,7 +662,13 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       stopVoice();
     }
   });
-  new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
+  new MutationObserver(() => {
+    if (offscreen()) end();
+    if (chat.hidden && !bar.hidden) {
+      panel(false);
+      void bridge.request("close");
+    }
+  }).observe(chat, {attributes:true, attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
   bridge.onHidden?.(end);
   bridge.onOverlay?.(shown => {
@@ -565,7 +677,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     if (microphone) updateStage(microphone);
   });
   window.addEventListener("pagehide", end);
-  return {end, silence, submissionError, dialogOpen, confirmShortcut: () => confirmVoice(true),
+  return {panel, showTurn, end, silence, submissionError, dialogOpen, confirmShortcut: () => confirmVoice(true),
     startShortcut: () => startVoice("shortcut"), startCompanion: () => startVoice("companion"),
     computerOnly: () => !!microphone?.companion,
     task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};

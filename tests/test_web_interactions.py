@@ -4466,11 +4466,13 @@ def test_companion_stages_selection_and_restores_chat(chat_page: Page):
     draft.fill("Where is Apply?")
     open_floating_chat(page)
     expect(page.locator("#sidebar")).to_be_hidden()
+    page.locator("#liveChoose").click()
     page.locator("#captureArea").click()
     expect(page.locator("#attachment")).to_be_visible()
     expect(page.locator("article")).to_be_empty()
     page.locator("#removeAttachment").click()
     page.evaluate("window.cancelCapture = true")
+    page.locator("#liveChoose").click()
     page.locator("#captureArea").click()
     expect(page.locator("#attachment")).to_be_hidden()
     page.evaluate("window.toggle()")
@@ -4563,7 +4565,8 @@ def test_live_companion_window(chat_page: Page):
       window.calls = [];
       window.reflexioCompanion = {onToggle() {}, request: async (...args) => {
         calls.push(args);
-        return args[0] === "panel" ? [10, 20, 490, 420, 1234] : true;
+        if (args[0] === "panel" && window.panelGone) return false;
+        return args[0] === "panel" ? [10, 20, 510, 60, 1234] : true;
       }};
     """)
     page.reload()
@@ -4603,24 +4606,42 @@ def test_live_companion_window(chat_page: Page):
     page.wait_for_function("calls.some(([a])=>a==='clear')")
     assert requests[1] == {"action": "start", "key": "choice"}
     assert requests[3]["revision"] == "a"
+    share_control = page.locator("#liveStrip")
+    share_control.click(button="right")
+    expect(page.locator("#liveImage")).to_be_visible()
     pause = page.locator("#livePause")
     pause.click()
     expect(pause).to_have_text("Resume")
     expect(page.locator("#liveImage")).to_be_hidden()
     fail = True
+    share_control.click()
     pause.click()
-    expect(page.locator("#liveLabel")).to_have_text("Window moved")
+    expect(share_control).to_have_attribute("title", "Window moved")
+    share_control.click()
+    expect(page.locator("#shareReason")).to_have_text("Window moved")
     page.locator("#liveEnd").click()
     expect(choose).to_be_visible()
     fail = False
     choose.click()
     page.locator("#livePicker button[value=share]").click()
-    expect(page.locator("#liveImage")).to_be_visible()
+    expect(share_control).to_be_visible()
+    expect(share_control).to_be_enabled()
+    share_control.press("Shift+F10")
+    expect(page.locator("#shareActions")).to_be_visible()
+    # A poll can detect a hidden native window before the hide event arrives.
+    page.evaluate("window.panelGone = true")
+    expect(share_control).to_be_hidden()
+    expect(page.locator("#shareActions")).to_be_hidden()
+    expect(choose).to_be_enabled()
+    page.evaluate("window.panelGone = false")
+    choose.click()
+    page.locator("#livePicker button[value=share]").click()
+    expect(share_control).to_be_visible()
     page.evaluate("document.querySelector('#newChat').click()")
     expect(page.locator("#liveStrip")).to_be_hidden()
     choose.click()
     page.locator("#livePicker button[value=share]").click()
-    expect(page.locator("#liveImage")).to_be_visible()
+    expect(share_control).to_be_visible()
     with page.expect_request(
         lambda req: (
             req.url.endswith("/window-share") and (req.post_data_json or {}).get("action") == "stop"
@@ -4632,7 +4653,7 @@ def test_live_companion_window(chat_page: Page):
     page.route("**/window-share", lambda route: route.fulfill(status=409, json={"error": "Denied"}))
     choose.click()
     expect(page.get_by_text("Denied", exact=True).filter(visible=True)).to_be_visible()
-    page.locator("dialog[open] button").last.click()
+    page.keyboard.press("Escape")
     page.route(
         "**/window-share",
         lambda route: (
@@ -4650,7 +4671,8 @@ def test_live_companion_window(chat_page: Page):
 def prepare_voice(page):
     page.add_init_script("""
       localStorage.speechEngine = "system";
-      window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
+      window.reflexioCompanion = {onToggle(fn) {window.voiceShortcut = fn},
+        onHidden(fn){window.hidePanel=fn},
         onOverlay(fn){window.switcher=fn},
         request: async () => true};
       Object.defineProperty(window, 'voiceState', {get: () => {
@@ -4688,6 +4710,42 @@ def prepare_voice(page):
     page.reload()
 
 
+def test_compact_companion_states(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.set_viewport_size({"width": 510, "height": 60})
+    page.evaluate("document.querySelector('#openCompanion').click()")
+    draft = page.locator("#chat form textarea")
+    share = page.locator("#liveChoose")
+    voice = page.locator("#liveVoice")
+    expect(draft).to_have_attribute("placeholder", "Ask Reflexio…")
+    expect(page.locator("#chat .empty")).to_be_hidden()
+    assert page.evaluate("!window.mic && document.querySelector('#chat').scrollHeight === 60")
+    left, right = share.bounding_box(), voice.bounding_box()
+    assert left and right and left["y"] == right["y"]
+    page.set_viewport_size({"width": 390, "height": 490})
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    page.wait_for_function("voiceState === 'listening'")
+    expect(page.locator("#voiceSpeaker")).to_have_text("Listening…")
+    expect(page.locator("#voiceSpeaker")).to_have_css("clip-path", "inset(50%)")
+    expect(page.locator("#liveCaption")).to_be_hidden()
+    expect(voice).to_have_accessible_name("End voice")
+    narrow = voice.bounding_box()
+    assert narrow and narrow["x"] + narrow["width"] < 390
+    page.keyboard.type("First")
+    expect(draft).to_have_value("First")
+    assert page.evaluate("window.stopped")
+    draft.press("Enter")
+    answer = page.locator("article [data-kind=assistant]").last
+    expect(answer).to_be_visible()
+    page.locator("#dismissReply").click()
+    expect(answer).to_be_hidden()
+    page.locator("#expandChat").click()
+    expect(answer).to_be_visible()
+    expect(page.locator("#voiceStage")).to_be_hidden()
+
+
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: Page):
     page = chat_page
@@ -4710,7 +4768,7 @@ def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: P
             sent.append((r.post_data_json or {})["text"]) if r.url.endswith("/send") else None
         ),
     )
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("voiceState === 'listening'")
     # Soft onset, then a thinking pause. Keep capturing while recognition is in flight.
     with page.expect_request("**/dictation") as first:
@@ -4764,7 +4822,7 @@ def test_companion_uses_recent_topic_in_clarification(chat_page: Page, tmp_path,
     prepare_voice(page)
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Transit pass")
     page.route("**/dictation", lambda route: route.fulfill(json={"text": ""}))
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("voiceState === 'listening'")
     with page.expect_request("**/dictation") as request:
         page.evaluate("blocks(15,.004); blocks(2,.014); blocks(7,.004)")
@@ -4790,7 +4848,7 @@ def test_companion_neural_default_and_fallback(chat_page: Page):
     }""")
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read aloud."}))
     page.route("**/speech", lambda route: route.fulfill(body=b"audio", content_type="audio/wav"))
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("voiceState === 'listening'")
     with page.expect_request("**/speech") as neural:
         page.evaluate("blocks(4,.04); blocks(7,0)")
@@ -4811,17 +4869,16 @@ def test_companion_neural_default_and_fallback(chat_page: Page):
 def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     page = chat_page
     prepare_voice(page)
-    start = page.locator("#openCompanion")
     draft = page.locator("#chat form textarea")
     draft.fill("Unsent")
-    start.click()
+    page.evaluate("void voiceShortcut()")
     expect(page.locator("dialog[open]:visible")).to_contain_text("Finish your draft")
     page.keyboard.press("Escape")
     expect(draft).to_have_value("Unsent")
     draft.fill("")
     words = iter(["Open Gmail.", "Return to chat."])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
-    start.click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("window.voiceState === 'listening'")
     expect(page.locator("#companionBar")).to_be_hidden()
     stage = page.locator("#voiceStage")
@@ -4877,7 +4934,7 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
       navigator.mediaDevices.getUserMedia = () => new Promise(resolve =>
         window.grant = () => resolve({getTracks:()=>[{stop:()=>window.stopped=true}]}));
     }""")
-    start.click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("!!window.grant")
     draft.click()
     page.evaluate("grant()")
@@ -4896,7 +4953,7 @@ def test_companion_retry_silences_playback_before_the_new_chat_opens(chat_page: 
     retry = page.get_by_role("button", name="Retry in a new chat")
     expect(retry).to_be_visible()
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read this."}))
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("voiceState === 'listening'")
     page.evaluate("blocks(4,.05); blocks(7,0)")
     page.wait_for_function("voiceState === 'speaking'")
@@ -4924,13 +4981,13 @@ def test_voice_requires_visible_controls_and_keeps_the_wave_above_chat(chat_page
         document.activeElement.dispatchEvent(new FocusEvent('focus'));
         return !!window.canPresent;
       };
-      document.querySelector('#openCompanion').click();
+      void voiceShortcut();
     }""")
     page.wait_for_function("window.presentFocus === 'endVoice'")
     expect(page.locator("#voiceStage")).to_be_hidden()
     assert not page.evaluate("!!window.proc")
     draft.focus()
-    page.evaluate("window.canPresent = true; document.querySelector('#openCompanion').click()")
+    page.evaluate("window.canPresent = true; void voiceShortcut()")
     stage = page.locator("#voiceStage")
     expect(stage).to_have_attribute("data-state", "listening")
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "A long chat. " * 90}))
@@ -4976,7 +5033,7 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
         pause() { this.paused = true }
       }
     }""")
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     stage = page.locator("#voiceStage")
     expect(stage).to_have_attribute("data-state", "listening")
     with page.expect_request("**/speech") as fallback:
@@ -4997,7 +5054,7 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
     # The answer can render before the turn releases its controls.
     expect(page.locator("#stop")).to_be_hidden()
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     expect(stage).to_have_attribute("data-state", "listening")
     page.evaluate("blocks(4,.05); blocks(7,0)")
     expect(stage).to_have_attribute("data-state", "speaking")
@@ -5007,7 +5064,7 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     expect(stage).to_be_hidden()
     expect(draft).to_be_focused()
     # No late clip may play after an exit while waiting on the host.
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     expect(stage).to_have_attribute("data-state", "listening")
     page.route(
         "**/speech", lambda route: route.fulfill(status=409, json={"error": "Busy"}), times=1
@@ -5030,7 +5087,7 @@ def test_companion_voice_failure_is_visible(chat_page: Page):
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Hello there."}))
     page.route("**/speech", lambda route: route.fulfill(status=503, json={"error": "No model"}))
     page.evaluate("() => {speechSynthesis.speak = u => u.onerror()}")
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     expect(page.locator("#voiceStage")).to_have_attribute("data-state", "listening")
     page.evaluate("blocks(4,.05); blocks(7,0)")
     expect(page.get_by_text("Audio playback failed", exact=True)).to_be_visible()
@@ -5048,7 +5105,7 @@ def test_companion_recovers_after_dialog_switcher_and_rejected_send(chat_page: P
     words = iter(["Discard this.", "First request.", "Fresh request."])
     page.route("**/dictation", lambda r: r.fulfill(json={"text": next(words)}))
     page.route("**/send", lambda r: r.fulfill(status=503, json={"error": "Offline"}), times=1)
-    page.locator("#openCompanion").click()
+    page.evaluate("void voiceShortcut()")
     page.wait_for_function("voiceState === 'listening'")
     page.evaluate("blocks(4,.03);blocks(7,0)")
     expect(page.locator("#liveCaption")).to_have_text("Discard this.")
@@ -5143,13 +5200,18 @@ def test_shared_microphone_keeps_heartbeat_and_converts_audio(chat_page: Page):
         lambda r: r.fulfill(status=409, json={"error": "Window unavailable"}),
         times=1,
     )
+    page.locator("#liveStrip").click()
     page.locator("#livePause").click()
     expect(page.locator("dialog[open]")).to_contain_text("Window unavailable")
     page.keyboard.press("Escape")
     assert page.evaluate("!sharedMic.enabled && !window.cancelledReader")
+    page.locator("#liveStrip").click()
     page.locator("#livePause").click()
     page.wait_for_function("voiceState === 'listening' && sharedMic.enabled")
-    page.locator("#livePause").click()
+    page.locator("#liveStrip").click()
+    expect(page.locator("#liveChoose")).to_be_visible()
+    assert page.evaluate("sharedMic.enabled && !window.cancelledReader")
+    page.locator("#liveVoice").click()
     page.wait_for_function("window.stopped && window.cancelledReader")
 
 
@@ -5425,6 +5487,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(caption).to_be_hidden()
     page.evaluate("ready();document.querySelector('#chat').hidden=false")
     assert page.evaluate("window.released")
+    expect(page.locator("#companionBar")).to_be_hidden()
+    page.locator("#openCompanion").click()
     page.evaluate("() => {navigator.mediaDevices.getUserMedia = async () => {throw Error()}}")
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()

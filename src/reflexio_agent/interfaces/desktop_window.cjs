@@ -170,6 +170,7 @@ app.whenReady().then(async () => {
       clearPointer();
       if (!original) return;
       win.setAlwaysOnTop(false);
+      win.setWindowButtonVisibility(true);
       win.setBounds(original);
       original = null;
     }
@@ -179,13 +180,25 @@ app.whenReady().then(async () => {
     }
     ipcMain.handle("reflexio:companion", async (event, action, x, y, w, h) => {
       if (action === "visible") return fromChat(event) && win.isVisible() && !win.isMinimized();
-      if (!trusted(event) || selecting) return false;
+      // Dismissing the share picker can resize the hidden window while the
+      // native area selector is still running, including when Escape cancels.
+      if (!trusted(event) || (selecting && action !== "fit")) return false;
       if (action === "present") {
         if (win.isMinimized()) win.restore();
         win.show();
         return true;
       }
       if (action === "clear") { clearPointer(); return true; }
+      if (action === "fit") {
+        if (!original || !Number.isFinite(x) || win.isFullScreen()) return false;
+        const box = win.getBounds();
+        const area = require("electron").screen.getDisplayMatching(box).workArea;
+        const height = Math.min(Math.max(60, Math.ceil(x)), area.height, 600);
+        // Grow upwards so the controls stay under the pointer, even after a drag.
+        const y = Math.max(area.y, Math.min(box.y + box.height - height, area.y + area.height - height));
+        if (height !== box.height || y !== box.y) win.setBounds({...box, height, y});
+        return true;
+      }
       if (action === "avoid") {
         if (!original || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
         const box = win.getBounds();
@@ -248,10 +261,11 @@ app.whenReady().then(async () => {
       if (action === "open" && !original) {
         const { screen } = require("electron");
         const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-        const width = Math.min(490, area.width);
+        const width = Math.min(510, area.width), height = Math.min(60, area.height);
         original = win.getBounds();
-        win.setBounds({x: area.x + Math.floor((area.width - width) / 2), y: area.y + 10,
-          width, height: Math.min(420, area.height - 10)});
+        win.setWindowButtonVisibility(false);
+        win.setBounds({x: area.x + Math.floor((area.width - width) / 2),
+          y: area.y + Math.max(0, area.height - height - 24), width, height});
         win.setAlwaysOnTop(true, "floating");
       } else if (action === "close") restore();
       win.show();

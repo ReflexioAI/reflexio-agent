@@ -582,15 +582,23 @@ or implement multi-recipient, scheduled or automatic sending.
 
 ## Mac Companion
 
-On the Mac running the service, allow microphone access. Select **Companion**
-or press **⌘⇧J** for the current conversation. Press **⌘⇧K** for a new voice
-chat. A pause can submit speech.
-Click the message box to switch to typing. Ending voice stops listening
-and playback. Use Stop to interrupt work already in progress.
+Select **Companion** or **Search → Floating chat** to float your current
+conversation above other apps. The bar starts with sharing and voice off.
+Drag its edge to move it. Click the Reflexio mark to return to the full chat.
+Dismissing a reply leaves it in the conversation.
 
-Open **Search → Floating chat** to type or dictate without sharing a window.
-Send a cropped selection for a single question. For ongoing context,
-choose a specific window and confirm its title before sharing.
+- **Share** lets you pick a window, select an area once or attach a file.
+  Confirm the window before sharing. Click its name to stop sharing.
+  Right-click the name or press **⇧F10** on it to preview or pause.
+  Click **Paused** to review the window, resume or stop.
+- **Voice** starts hands-free chat after confirmation. A pause can submit
+  speech or redirect a task. Click the waveform, start typing or click
+  **Mic on** to end voice. To dictate into a draft, press **⌘D** instead.
+- **Stop** interrupts the running task. Ending voice or stopping a share
+  leaves work already in progress alone.
+
+From full chat, use **⌘⇧J** or **Search → Start voice control** for
+voice control in the current conversation. **⌘⇧K** starts a new voice chat.
 
 ### Use the mouse and keyboard
 
