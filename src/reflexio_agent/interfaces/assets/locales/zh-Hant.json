@@ -1,6 +1,7 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Use up to 256 characters for search.": "搜尋內容不能超過 256 個字元。",
     "Ask Reflexio or search": "詢問 Reflexio 或搜尋",
     "Open from any app.": "從任何 App 開啟。",
     "Open a file": "開啟檔案",

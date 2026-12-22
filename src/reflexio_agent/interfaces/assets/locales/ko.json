@@ -1,6 +1,7 @@
 {
   "label": "한국어",
   "messages": {
+    "Use up to 256 characters for search.": "검색어는 256자까지 입력할 수 있습니다.",
     "Ask Reflexio or search": "Reflexio에 질문 또는 검색",
     "Open from any app.": "어떤 앱에서든 엽니다.",
     "Open a file": "파일 열기",

@@ -1,6 +1,7 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Use up to 256 characters for search.": "搜索内容不能超过 256 个字符。",
     "Ask Reflexio or search": "询问 Reflexio 或搜索",
     "Open from any app.": "从任何应用打开。",
     "Open a file": "打开文件",

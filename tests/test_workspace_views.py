@@ -533,6 +533,26 @@ def test_launcher_files_and_chat(chat_page, folder):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_launcher_long_question_preserves_last_instruction(chat_page, folder):
+    q = chat_page.locator
+    key = chat_page.keyboard.press
+    question = "Summarize " + "this paragraph " * 20 + "without sharing it."
+    key("Control+Alt+k")
+    q("#searchQuery").fill("chat")
+    key("Tab")
+    chat_page.keyboard.insert_text(question)
+    expect(q("#searchStatus")).to_contain_text("256 characters")
+    expect(q("#searchResults [role=option]")).to_have_count(0)
+    key("Tab")
+    expect(q("#searchQuery")).to_have_value(question)
+    key("Enter")
+    expect(q("#chat article [data-kind=user]")).to_contain_text(question)
+    key("Control+k")
+    expect(q("#searchQuery")).to_have_attribute("maxlength", "256")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_launcher_explicit_modes_and_drafts(chat_page, folder):
     page = chat_page
     q = page.locator

@@ -1,6 +1,7 @@
 {
   "label": "Español",
   "messages": {
+    "Use up to 256 characters for search.": "Usa hasta 256 caracteres para buscar.",
     "Ask Reflexio or search": "Pregunta a Reflexio o busca",
     "Open from any app.": "Abre desde cualquier aplicación.",
     "Open a file": "Abrir un archivo",

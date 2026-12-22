@@ -69,6 +69,7 @@ function formatPaletteAge(updated, now) {
 
 function createSearchPalette({ dialog, input, list, status, scopes, refreshCommands, searchChats, searchNotes, searchTasks, searchApps, localItems, openChat, launcher }) {
   const mac = /Mac|iPhone|iPad/u.test(navigator.platform);
+  const searchLimit = input.maxLength;
   // Until the user moves the selection, it follows the top result as results arrive.
   let scope = "all", expanded = {}, selectedId = "", options = [], moved = false;
   let chats = [], notes = [], tasks = [], apps = [], pending = 0, error = "", notice = "";
@@ -80,6 +81,9 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   const feedback = dialog.querySelector("#searchVoice");
   const switcher = dialog.querySelector("#searchSwitch");
   const compactView = () => compact && !picking && scope === "all" && !input.value.trim() && !command;
+  // A pasted question can be longer than a local search. Never drop its ending.
+  const skipSearch = query => compactView() || picking || query.length > searchLimit ||
+    (command && ["ask","alias","learn"].includes(command.key));
   function commands() {
     const enabled = key => scopes.querySelector('[data-scope="' + key + '"]:not([hidden])');
     const modes = [
@@ -240,8 +244,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       tools.setAttribute("aria-label", tools.title);
       tools.setAttribute("aria-pressed", String(picking));
     }
-    const external = command && ["ask","alias","learn"].includes(command.key);
-    let groups = empty || picking || external ? [] : sections();
+    let groups = skipSearch(query) ? [] : sections();
     if (quick) {
       const choices = quickItems(query);
       const hits = groups.flatMap(group => group.items.map(item => ({
@@ -432,7 +435,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     apps = [];
     error = notice = "";
     const query = input.value.trim();
-    if (compactView() || picking || (command && ["ask","alias","learn"].includes(command.key))) {
+    if (skipSearch(query)) {
+      if (query.length > searchLimit && !picking && (scope !== "all" || (!command && query.startsWith("/")))) {
+        notice = "Use up to 256 characters for search.";
+      }
       pending = 0;
       render();
       return;
@@ -601,6 +607,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       previousQuery = "";
       compact = Boolean(launcher && (ask || nextScope === "minimal"));
       if (launcher) {
+        if (quick) input.removeAttribute("maxlength");
+        else input.maxLength = searchLimit;
         chip.hidden = true;
         feedback.textContent = "";
         mic.hidden = !quick || !launcher.canRecord();

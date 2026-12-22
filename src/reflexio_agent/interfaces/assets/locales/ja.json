@@ -1,6 +1,7 @@
 {
   "label": "日本語",
   "messages": {
+    "Use up to 256 characters for search.": "検索は256文字以内で入力してください。",
     "Ask Reflexio or search": "Reflexio に質問または検索",
     "Open from any app.": "どのアプリからでも開けます。",
     "Open a file": "ファイルを開く",
