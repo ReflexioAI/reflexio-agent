@@ -286,6 +286,12 @@ app.whenReady().then(async () => {
     else if (dismiss && !previous.visible) win.hide();
     else if (dismiss && !previous.focused) win.blur();
   }
+  function bringForward() {
+    // Only activate the app in response to the user's global shortcut.
+    if (mac) app.focus({steal:true});
+    win.show();
+    win.focus();
+  }
   ipcMain.handle("reflexio:launcher-panel", (event, mode, requestedHeight) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return false;
@@ -294,19 +300,17 @@ app.whenReady().then(async () => {
       return true;
     }
     if (overlay || selecting || !["bar", "results", "chat"].includes(mode)) return false;
-    if (!panel) {
+    const openingPanel = !panel;
+    if (openingPanel) {
       if (mode !== "bar") return false;
       if (win.isFullScreen() || win.isMaximized() || win.isAlwaysOnTop()) {
-        win.show();
-        win.focus();
+        bringForward();
         return false;
       }
       const {screen} = require("electron");
       const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
       panel = {area, bounds:win.getBounds(), visible:win.isVisible(), focused:win.isFocused(), minimized:win.isMinimized()};
-      if (panel.minimized) win.restore();
       if (mac) win.setWindowButtonVisibility(false);
-      win.setAlwaysOnTop(true, "floating");
     }
     const {area} = panel;
     const width = Math.min(680, area.width);
@@ -314,7 +318,19 @@ app.whenReady().then(async () => {
     const results = Number.isInteger(requestedHeight) ? Math.min(460, Math.max(66, requestedHeight)) : 410;
     win.setContentBounds({x:area.x + Math.floor((area.width - width) / 2), y:area.y + top,
       width, height:Math.min({bar:66, results, chat:560}[mode], area.height - top - 36)});
-    if (mode === "bar") { win.show(); win.focus(); }
+    if (openingPanel) {
+      const current = panel;
+      const present = () => {
+        if (panel !== current || win.isDestroyed()) return;
+        win.setAlwaysOnTop(true, "floating");
+        bringForward();
+      };
+      // macOS resets the window level at the end of the restore animation.
+      if (current.minimized) {
+        win.once("restore", present);
+        win.restore();
+      } else present();
+    }
     return true;
   });
   win.webContents.on("did-navigate", () => restoreLauncher(false));

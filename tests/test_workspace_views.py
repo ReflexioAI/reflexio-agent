@@ -646,3 +646,49 @@ def test_launcher_keeps_query_and_only_learns_explicit_actions(chat_page):
     key("Tab")
     key("Enter")
     assert page.evaluate("JSON.parse(localStorage.launcherPreferences).counts") == {}
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("switch_view", [False, True])
+def test_launcher_demo_reveal_respects_newer_navigation(chat_page, folder, switch_view):
+    page = chat_page
+    q = page.locator
+    workspace_files.configure(vault.folder_scope(folder), True)
+    (folder / "Trip").mkdir()
+    (folder / "Trip/Rail.txt").write_text("Valencia")
+    (folder / "Music.txt").write_text("Playlist")
+    page.keyboard.press("Control+Alt+k")
+    q("#searchQuery").fill("in Valencia")
+    page.keyboard.press("Tab")
+    expect(q("#searchResults")).to_contain_text("Rail.txt")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Backspace")
+    q("#searchQuery").fill("find Rail")
+    page.keyboard.press("Tab")
+    expect(q("#searchResults")).to_contain_text("Rail.txt")
+
+    pending = []
+
+    def intercept(route):
+        if not pending and route.request.post_data_json["op"] == "files":
+            pending.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/notes", intercept)
+    page.keyboard.press("Enter")
+    expect(q("#fileQuery")).to_be_visible()
+    expect(q("#fileStatus")).to_contain_text("Loading")
+    if switch_view:
+        q("[data-files=gallery]").click()
+    q("#fileQuery").fill("Music")
+    with page.expect_response(lambda response: response.request == pending[0].request):
+        pending[0].continue_()
+    if switch_view:
+        expect(q("[data-files=gallery]")).to_have_attribute("aria-pressed", "true")
+        expect(q("#fileStatus")).to_contain_text("No matching files")
+    else:
+        expect(q("#fileRows")).to_contain_text("Music.txt")
+    expect(q("#fileQuery")).to_have_value("Music")
+    expect(q("#fileFolder")).to_have_value("")

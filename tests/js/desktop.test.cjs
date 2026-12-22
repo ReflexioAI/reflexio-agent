@@ -37,6 +37,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
     getPath: () => folder,
     reflexioLauncher,
     configureWebAuthn: mock.fn(),
+    focus: mock.fn(),
     getLocaleCountryCode: () => "US",
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     commandLine: { appendSwitch: mock.fn() },
@@ -890,6 +891,17 @@ test("launcher accepts only the main chat and restores a hidden window", async (
   assert.equal(await bridge.panel("dismiss"),true);
   assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments[0],bounds);
   assert.equal(win.hide.mock.callCount(),1);
+  win.isMinimized = () => true;
+  win.minimize = mock.fn();
+  win.restore = mock.fn();
+  const count = win.setAlwaysOnTop.mock.callCount();
+  assert.equal(await bridge.panel("bar"),true);
+  assert.equal(win.restore.mock.callCount(),1);
+  assert.equal(win.setAlwaysOnTop.mock.callCount(),count);
+  win.emit("restore");
+  assert.equal(win.setAlwaysOnTop.mock.calls.at(-1).arguments[0],true);
+  assert.equal(await bridge.panel("dismiss"),true);
+  assert.equal(win.minimize.mock.callCount(),1);
   assert.equal(await bridge.setLauncher(""),true);
   assert.equal(registeredKeys.has(key),false);
 });

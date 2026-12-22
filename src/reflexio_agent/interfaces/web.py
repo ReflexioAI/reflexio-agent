@@ -2465,7 +2465,8 @@ def serve(
                                 self.access().workspace
                                 and (
                                     not demo
-                                    or args["op"] in {"files", "file", "file_star", "import"}
+                                    or args["op"]
+                                    in {"files", "contents", "file", "file_star", "import"}
                                 )
                             ),
                         )
