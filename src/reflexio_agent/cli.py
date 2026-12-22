@@ -288,7 +288,11 @@ def dispatch(p, a):
                 a.demo,
                 secret,
                 capabilities=Capabilities(
-                    host_prompt=host_prompt, vault_access=True, chat_recall=True, manage_tools=True
+                    local_results=True,
+                    host_prompt=host_prompt,
+                    vault_access=True,
+                    chat_recall=True,
+                    manage_tools=True,
                 ),
             )
             events = s.events()[offset:]
@@ -298,6 +302,10 @@ def dispatch(p, a):
                         from reflexio_agent.interfaces.rich_reply import terminal_reply
 
                         print(terminal_reply(item["data"]))
+                    elif item["kind"] == "local_result":
+                        from reflexio_agent.interfaces.terminal import local_text
+
+                        print(local_text(s, item["data"]))
                     elif item["kind"] == "notice":
                         print(item["data"])
                     elif item["kind"] == "tool_result":

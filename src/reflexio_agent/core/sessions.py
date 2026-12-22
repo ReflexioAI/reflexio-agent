@@ -278,9 +278,12 @@ class Session:
                 files = branch / "artifacts"
                 files.mkdir(parents=True)
                 with (branch / "events.jsonl").open("w", encoding="utf-8") as journal:
+                    seq = 0
                     for event in events:
                         if event["run"] == run:
                             break
+                        if event["kind"] == "local_result":
+                            continue  # Local outputs stay in the original conversation.
                         data = event["data"]
                         if event["kind"] == "document_attachment":
                             original = self.original_document(data)
@@ -294,7 +297,8 @@ class Session:
                                 source = self.artifact_path(result["artifact"])
                                 if source.is_file():
                                     shutil.copyfile(source, files / source.name)
-                        journal.write(json.dumps(event) + "\n")
+                        seq += 1
+                        journal.write(json.dumps({**event, "seq": seq}) + "\n")
                 branch.rename(self.path.parent / branch_id)
             return Session(branch_id), prompt, image
 

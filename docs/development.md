@@ -57,7 +57,7 @@ Tag new pytest cases with one test tier. Add the `evaluation` marker to offline 
 
 ESLint checks browser scripts (including inline HTML), Electron entry points, and test code. Node's test runner exercises UI components with jsdom. The Python Playwright suite drives the shared chat UI against a temporary offline agent. `npm run test:e2e` runs its chat smoke tests.
 
-CI Full runs the browser suite once with both Python and JavaScript instrumentation. The Python job runs the complementary `not browser` selection. The Python coverage job combines both data files before enforcing the package and per-file thresholds. The chat smoke cases also run against the original web assets in `npm run check`. The local commands above let you check each language independently.
+CI Fast tests Python 3.12. CI Full uses Python 3.13 for Linux coverage to avoid slow tracing of large PDF glyph tables on 3.12. It shares one Linux runner across setup, tests and coverage reporting. Pytest distributes the `not browser` selection across four workers and the browser selection across five workers to overlap browser waits. On Linux a fork server preloads imports while each test still starts its own web service with a fresh home. The browser run collects both Python and JavaScript coverage. The runner combines both Python data files before enforcing the package and per-file thresholds. The chat smoke cases also run against the original web assets in `npm run check`. The local commands above let you check each language independently.
 
 The Python gate uses pytest-cov and coverage.py to measure statements and branches across the entire agent package, including service subprocesses. The combined score must be above 90% in each executable source file and at least 91% across the package. Use `uv run coverage html` to inspect the latest Python run.
 
@@ -167,6 +167,22 @@ and permission checks survive. Report observations in the PR.
 
 The [dictation cases](../tests/data/dictation-cases.jsonl) provide reference
 transcripts for comparing recognition across languages and input conditions.
+
+### Measure local delivery
+
+With Docker running and a MiniMax subscription key exported as `MINIMAX_API_KEY`,
+run `uv run --locked python tests/benchmark_delivery.py find`. Repeat with
+`report`, `chain`, `share` and `error`. Each invocation spends real quota on
+a fresh synthetic CLI profile. Keep the same script, model and machine on both
+revisions. Warm the Docker image first. Alternate revisions for at least three
+trials per case. Count failures and timeouts, then compare median and worst
+elapsed time, calls, serialized request bytes and reported tokens by case.
+
+Check the delivered note, totals, chained row count, explicit interpretation
+and missing-file response. Only the interpretation case should send the
+fitness rows. The script checks known markers in synchronous MiniMax HTTP
+bodies. It cannot detect every paraphrase, side channel or other transport.
+Also test host disclosure, edits and paired access through the web UI.
 
 ## Maintaining the guides
 

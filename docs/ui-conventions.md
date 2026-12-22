@@ -109,6 +109,11 @@ Send submits the draft.
 
 ## Actions and state
 
+Pair a familiar status icon with a short, accessible label. Show the latest
+stage the client can verify. A completed upload alone tells us nothing about
+what the agent is doing. Show connection problems promptly and restore the
+current stage when contact resumes.
+
 - Let the page title, current value and action explain a setting once. Combine
   short controls into one row and wrap them in reading order on narrow screens.
   Keep accessible names when removing visible labels. Show guidance when it
@@ -211,6 +216,11 @@ surface failures beside the request. Keep review for other destinations,
 ambiguous intent, changes and cancellations.
 
 ## Permissions
+
+Keep host-only results separate from shared messages. Fetch plain text on
+explicit expansion, clear it on collapse and recheck access on the server.
+Show an unavailable state for a stale reference. Never copy its contents
+into conversation history, speech, previews or notifications.
 
 Put the host-wide policy in General. Keep resource controls beside their
 capability. Show saved exceptions and a searchable list of possible targets.

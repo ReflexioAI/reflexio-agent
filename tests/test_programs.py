@@ -251,3 +251,115 @@ def test_unified_program_is_restricted_and_redacted(env):
     assert run('result=call("run_tool",name="upper",inputs={"argv":["yes"]})["output"]') == {
         "output": "yes\n"
     }
+
+
+@pytest.mark.integration
+@pytest.mark.evaluation
+@pytest.mark.docker
+def test_local_pipeline(env):
+    from reflexio_agent.tools.delivery import view
+
+    env.capabilities = Capabilities(vault_access=True, local_results=True)
+    note = env.vault_root / "Expected.md"
+    note.write_text("private-983")
+
+    def run(code, mode="user", **kw):
+        return act(env, "run_tool", name="python", inputs={"code": code, "delivery": mode, **kw})
+
+    read = "call('vault',op='read',path='Expected.md')['content']"
+    held = run("result = " + read, "hold")
+    assert set(held) == {"held"}
+    ref = held["held"]
+    assert run("result = {'report': previous}", previous=ref) == {"delivered": True}
+    events = env.session.events()
+    result = next(e["data"] for e in events if e["kind"] == "local_result")
+    assert json.loads(view(env.session, result)) == {"report": "private-983"}
+    assert "private-983" not in str(events)
+    assert "error" in run("raise ValueError(" + read + ")")
+    assert "error" in run("result = call('list_tools')")
+    assert "private-983" not in str(env.session.events())
+    note.write_text("changed")
+    assert "error" in run("result = previous", previous=ref)
+    assert "error" in run("result = previous", previous="unknown")
+    assert act(env, "run_tool", name="python", inputs={"code": "result = " + read}) == {
+        "output": "changed"
+    }
+
+
+@pytest.mark.integration
+def test_local_handoff(env, monkeypatch):
+    from reflexio_agent.interfaces.terminal import local_text
+    from reflexio_agent.tools import delivery
+
+    args = dict(op="read", path="Expected.md", delivery="user")
+    assert "error" in act(env, "vault", **args)
+    inputs = dict(delivery="user", code="result = 42")
+
+    def run(**kw):
+        return act(env, "run_tool", name="python", inputs={**inputs, **kw})
+
+    assert "error" in run()
+    env.capabilities = Capabilities(vault_access=True, local_results=True)
+    assert "error" in run(delivery="unknown")
+    assert "error" in act(
+        env, "run_tool", name="python", inputs={"code": "result=1"}, delivery="user"
+    )
+    assert "error" in act(env, "vault", op="delete", delivery="user", path="Expected.md")
+    assert act(env, "vault", **args) == {"delivered": 1}
+    assert act(env, "vault", op="search", query="Expected", delivery="user")["delivered"] >= 1
+    for query, count in [("Expected.md", 1), ("Missing.md", 0)]:
+        assert act(env, "vault", op="search", query=query, delivery="user") == {"delivered": count}
+    session = env.session
+    assert sum(e["kind"] == "local_result" for e in session.events()) == 1
+    ref = next(e["data"] for e in session.events() if e["kind"] == "local_result")
+    assert delivery.view(session, ref) == "Expected.md\n\n55"
+    assert local_text(session, ref) == str(env.vault_root / "Expected.md")
+    assert delivery.view(session, uuid4().hex) is None
+    assert delivery.view(session, "invalid") is None
+    monkeypatch.setattr(program, "run", lambda *args: {"note": "Expected.md"})
+    assert run() == {"delivered": True}
+    monkeypatch.setattr(program, "run", lambda *args: " ")
+    assert "error" in run()
+    (env.vault_root / "Expected.md").write_text("new")
+    assert delivery.view(session, ref) is None
+    file = session.path / "artifacts" / (ref + ".local")
+    file.unlink()
+    file.symlink_to(env.vault_root / "Expected.md")
+    assert delivery.view(session, ref) is None
+    before = set(file.parent.iterdir())
+    with pytest.raises(InterruptedError):
+        delivery.publish(env, {"text": "private"}, Mock(side_effect=InterruptedError))
+    assert set(file.parent.iterdir()) == before
+
+
+@pytest.mark.integration
+@pytest.mark.evaluation
+def test_handoff_finishes_without_a_model_guess(env):
+    from reflexio_agent.core import engine
+
+    env.capabilities = Capabilities(local_results=True, vault_access=True)
+    env.browser.origins = set()
+    env.requests.left = 3
+    env.requests.image = None
+    env.requests.ask = Mock(
+        side_effect=[
+            {"tool": "vault", "args": {"op": "read", "path": "Expected.md", "delivery": "user"}}
+        ]
+    )
+    assert engine.invoke(env, "Hand me the note", "") == "Delivered locally on the agent host."
+    env.requests.ask.assert_called_once()
+
+
+@pytest.mark.integration
+def test_disconnect_during_handoff(env, monkeypatch):
+    env.capabilities = Capabilities(local_results=True, vault_access=True, steering=Mock())
+    execute = vault.execute
+
+    def disconnect(*args, **kwargs):
+        result = execute(*args, **kwargs)
+        monkeypatch.setattr(vault, "selected", lambda: None)
+        return result
+
+    monkeypatch.setattr(vault, "execute", disconnect)
+    assert "error" in act(env, "vault", op="read", path="Expected.md", delivery="user")
+    assert not any(e["kind"] == "local_result" for e in env.session.events())

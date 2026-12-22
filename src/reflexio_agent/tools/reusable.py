@@ -72,12 +72,16 @@ def resolve(args, entries, temporary):
     name = args["name"]
     # Old programs select an isolated executable explicitly. Never fall
     # through to a workspace, network connector or nested program.
+    if "delivery" in args or "previous" in args:
+        raise ValueError("Place delivery and previous inside Python inputs.")
     if "argv" in args:
         return "standalone", args
     inputs = args.get("inputs", {})
     if not isinstance(inputs, dict):
         raise ValueError("Expected named inputs")
     if name in BUILTINS and "inputs" in args:
+        if name == "python" and "delivery" in inputs and "code" in inputs:
+            return "run_code", inputs
         if set(inputs) != {BUILTINS[name]}:
             raise ValueError(f"Expected input: {BUILTINS[name]}")
         return ("shell" if name == "bash" else "run_code"), inputs

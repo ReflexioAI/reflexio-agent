@@ -46,4 +46,34 @@ async function originalCoverage(map) {
   return original;
 }
 
-module.exports = { instrument, originalCoverage, typed };
+// The report keeps Istanbul's source locations. Pages only need the counters
+// and hash. Limit the rewrite to the generated coverage function.
+function compactCounters(code) {
+  const file = ts.createSourceFile("instrumented.js", code, ts.ScriptTarget.Latest);
+  const helper = file.statements.find(node =>
+    ts.isFunctionDeclaration(node) && node.name?.text.startsWith("cov_"));
+  for (const statement of helper?.body?.statements ?? []) {
+    if (!ts.isVariableStatement(statement)) continue;
+    const [variable] = statement.declarationList.declarations;
+    if (variable.name.text !== "coverageData") continue;
+    const data = variable.initializer;
+    if (!data || !ts.isObjectLiteralExpression(data)) continue;
+    const fields = data.properties.filter(field =>
+      !["statementMap", "branchMap", "fnMap", "inputSourceMap"].includes(field.name.text));
+    const values = fields.map(field => {
+      // Dense IDs can travel as array indices on every console snapshot.
+      const key = field.name.text;
+      if (["s", "f", "b"].includes(key) && ts.isObjectLiteralExpression(field.initializer)) {
+        const entries = field.initializer.properties;
+        if (entries.every((entry, i) => entry.name.text === String(i))) {
+          return key + ":[" + entries.map(entry => entry.initializer.getText(file)).join(",") + "]";
+        }
+      }
+      return field.getText(file);
+    });
+    return code.slice(0, data.getStart(file)) + "{" + values.join(",") + "}" + code.slice(data.end);
+  }
+  return code;
+}
+
+module.exports = { instrument, compactCounters, originalCoverage, typed };

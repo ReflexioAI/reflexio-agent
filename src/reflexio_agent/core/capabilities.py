@@ -76,6 +76,7 @@ class Capabilities:
 
     # The client renders fenced rich-html replies.
     html_preview: bool = False
+    local_results: bool = False
     # Observations for the running chat only. Never included in model messages.
     show_frame: FramePreview | None = None
     # Report the outer action only. Child tools must not clear a parent's delegation.
