@@ -147,11 +147,14 @@ Keep plans, implementation designs, benchmark snapshots and live results outside
 the repository. Keep thresholds and call sequences in code and tests.
 
 Use the [design guide](design.md) to place durable changes. Define a term
-once in [definitions](design/definitions.md). Before adding a [principle](design/principles.md),
-try to derive the recommendation from existing principles. State the conditions
-and a counterexample in [guidance](design/guidance.md). For a guarantee that
-must survive implementation changes, record the [invariant](design/invariants.md)
-and test its failure path.
+once in [definitions](design/definitions.md). Before adding a
+[fundamental principle](design/principles.md), check the
+[existing deductions](design.md#derived-principles). When a new recommendation
+recurs, [name it](design/guidance.md#derived-principles), link its foundations
+and give a counterexample. Keep specific applications under
+[Engineering decisions](design/guidance.md#engineering-decisions). Record
+guarantees that must survive implementation changes as
+[invariants](design/invariants.md) and test their failure paths.
 
 When behavior changes, check labels and commands against the running client.
 Follow relative links, including section anchors, after moving content.
