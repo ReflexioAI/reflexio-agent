@@ -157,6 +157,8 @@ def test_topic_review_editor_and_undo(chat_page, library, monkeypatch, sample_re
     draft.fill("Plan our trip to Japan.")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    # The note reviewer needs the session lock after the reply streams.
+    expect(page.locator("#runActivity")).to_have_js_property("hidden", True)
     session = Session(page.evaluate("localStorage.session"))
     damaged = root / session_notes.note_path(session)
     damaged.parent.mkdir(exist_ok=True)
@@ -250,6 +252,8 @@ def test_optional_notes_never_leaks_proposal_into_chat(chat_page, library, monke
     draft.fill("Our Kyoto trip")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    # The note reviewer needs the session lock after the reply streams.
+    expect(page.locator("#runActivity")).to_have_js_property("hidden", True)
     session = Session(page.evaluate("localStorage.session"))
     propose(session, root, monkeypatch)
     expect(page.locator("#topicBar button")).to_have_count(1)

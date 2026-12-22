@@ -11,6 +11,28 @@ from reflexio_agent.tools import host
 pytestmark = pytest.mark.integration
 
 
+def test_correction_stops_running_command_and_skips_rest_of_batch(tmp_path):
+    from reflexio_agent.core.capabilities import Steering
+
+    steering = Steering()
+    steering.run = "turn"
+    steering.executing = True
+
+    def check():
+        if (tmp_path / "started").exists():
+            assert steering.offer("turn", "Cancel that.")
+        steering.check_action()
+
+    args = {
+        "cwd": str(tmp_path),
+        "commands": [["sh", "-c", "touch started && sleep 1 && touch late"], ["touch", "next"]],
+    }
+    with pytest.raises(InterruptedError, match="changed direction"):
+        host.execute(args, lambda *_: None, check, lambda *_: None)
+    assert steering.take() == ["Cancel that."]
+    assert not (tmp_path / "late").exists() and not (tmp_path / "next").exists()
+
+
 def test_approved_batch(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_TEST_SECRET", "private")
     prompts = BrowserRequests()

@@ -3346,7 +3346,7 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     expect(page.locator("#accountCards .provider-card").first).to_be_visible()
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
-    assert page.locator("#preferences").evaluate("element => element.scrollTop > 0")
+    page.wait_for_function("document.querySelector('#preferences').scrollTop > 0")
     page.set_viewport_size({"width": 390, "height": 381})
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
@@ -4469,12 +4469,16 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     draft.fill("Show me the button")
     draft.press("Enter")
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+    # Finish the real run before appending the simulated run to the same journal.
+    expect(page.locator("#runActivity")).to_have_js_property("hidden", True)
     session = Session(page.evaluate("localStorage.session"))
     run = next(row["run"] for row in session.events() if row["kind"] == "user")
     data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
     image = session.artifact(base64.b64decode(data), ".png")
     session.add(run, "attachment", {"artifact": image.name})
     session.add(run, "guide", [75, 25])
+    session.add(run, "attachment", {"artifact": image.name})
+    session.add(run, "guide", [35, 40, 22, 31])
     session.add("next", "started", {})
     stop = page.get_by_role("button", name="Stop", exact=True)
     expect(stop).to_be_visible()
@@ -4486,10 +4490,20 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
         "b=>getComputedStyle(b,'::before').backgroundColor!==getComputedStyle(b).backgroundColor"
     )
     page.emulate_media(forced_colors="none")
-    guide = page.locator(".location-guide")
+    guide = page.locator(".location-guide").first
     expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
     guide.click()
     expect(guide).to_have_attribute("aria-expanded", "true")
+    expect(page.locator(".location-guide .region")).to_have_attribute(
+        "style", "left: 35%; top: 40%; width: 22%; height: 31%;"
+    )
+    page.set_viewport_size({"width": 390, "height": 844})
+    layer = page.locator(".location-guide .region-view")
+    layer.click()
+    expect(layer).not_to_have_css("transform", "none")
+    layer.click()
+    expect(layer).to_have_css("transform", "none")
+    page.set_viewport_size({"width": 1280, "height": 720})
     draft.fill("/notifications")
     draft.press("Enter")
     expect(page.locator("#chatAlerts")).to_be_visible()
@@ -4546,7 +4560,7 @@ def test_live_companion_window(chat_page: Page):
                 json={
                     "revision": "a",
                     "image": "AQ==",
-                    "point": [50, 10],
+                    "point": [50, 10, 20, 8],
                     "bounds": [-200, 50, 100, 200],
                 }
             )
@@ -4557,7 +4571,9 @@ def test_live_companion_window(chat_page: Page):
     choose.click(timeout=3000)
     page.locator("#livePicker button[value=share]").click()
     expect(page.locator("#liveLabel")).to_contain_text("Example")
-    page.wait_for_function("calls.some(([a,x,y])=>a==='point' && x===-150 && y===70)")
+    page.wait_for_function(
+        "calls.some(([a,x,y,w,h])=>a==='point' && x===-150 && y===70 && w===20 && h===16)"
+    )
     assert page.evaluate("calls.filter(([a])=>a==='avoid').length") == 1
     page.wait_for_function("calls.some(([a])=>a==='clear')")
     assert requests[1] == {"action": "start", "key": "choice"}
@@ -4675,7 +4691,7 @@ def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: P
     with page.expect_request("**/dictation") as first:
         page.evaluate("blocks(2,.002); blocks(4,.007); blocks(7,0)")
     size = len(first.value.post_data_buffer or b"")
-    assert size == 13 * 2048 * 2
+    assert size == 10 * 2048 * 2  # Two onset, four speech and four quiet blocks.
     page.wait_for_function("voiceState === 'transcribing' && mic.enabled")
     page.evaluate("blocks(4,.04); blocks(7,0)")
     with page.expect_request("**/dictation") as resumed:
@@ -4954,6 +4970,8 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     assert payload and payload["text"] == "Typed instead"
     assert "companion" not in payload and "spoken_reply" not in payload
     expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
+    # The answer can render before the turn releases its controls.
+    expect(page.locator("#stop")).to_be_hidden()
     page.locator("#openCompanion").click()
     expect(stage).to_have_attribute("data-state", "listening")
     page.evaluate("blocks(4,.05); blocks(7,0)")

@@ -606,6 +606,14 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(tip.setPosition.mock.calls[0].arguments, [-129, 31]);
   await invoke(event, "clear");
   assert.equal(tip.destroy.mock.calls.length, 1);
+  assert.equal(await invoke(event, "point", 200, 140, -1, 50), false);
+  assert.equal(await invoke(event, "point", 200, 140, 100, 50), true);
+  const ring = windows.at(-1);
+  assert.equal(ring.options.focusable, false);
+  assert.deepEqual(ring.setPosition.mock.calls[0].arguments, [144, 109]);
+  assert.equal(await invoke(event, "point", 200, 140, 70, 40), true);
+  assert.equal(ring.destroy.mock.calls.length, 1);
+  await invoke(event, "clear");
   let file;
   execFile.mock.mockImplementation((cmd, args, options, done) => {
     assert.equal(cmd, "/usr/sbin/screencapture");

@@ -316,8 +316,10 @@ def publish_note(source, staged, fd, name, content, mode, *, descriptor=None):
     return True
 
 
-def write_note(fd, name, content, mode):
+def write_note(fd, name, content, mode, *, check=None):
     with stage_note(fd, content, mode) as (staged, descriptor):
+        if check:
+            check()
         publish_note(fd, staged, fd, name, content, mode, descriptor=descriptor)
 
 
@@ -379,7 +381,7 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
     return recovery
 
 
-def execute(root: Path, args: dict) -> dict:
+def execute(root: Path, args: dict, *, check=None) -> dict:
     if args["op"] == "search" and selected() == root:
         from reflexio_agent.tools.note_search import inspect_notes
 
@@ -392,7 +394,7 @@ def execute(root: Path, args: dict) -> dict:
             raise ValueError("The notes folder changed. Start a new turn.")
         # The model reads these messages, so say what to do next instead of quoting errno text.
         try:
-            result = operate(root, args)
+            result = operate(root, args, check=check)
             if args["op"] == "delete":
                 from reflexio_agent.core import topic_notes
 
@@ -417,7 +419,7 @@ def execute(root: Path, args: dict) -> dict:
             ) from None
 
 
-def operate(root: Path, args: dict, *, extension=".md") -> dict:
+def operate(root: Path, args: dict, *, extension=".md", check=None) -> dict:
     op, path = args["op"], args.get("path", "")
     if op == "list":
         with directory(root, note_parts(path) if path != "" else ()) as fd:
@@ -434,9 +436,11 @@ def operate(root: Path, args: dict, *, extension=".md") -> dict:
         new = args["content"].encode("utf-8")
         if len(new) > MAX_NOTE_BYTES:
             raise ValueError("The note exceeds the 256 KB limit.")
+    if check:
+        check()
     with directory(root, tuple(parents), create=op == "create") as fd:
         if op == "create":
-            write_note(fd, name, new, 0o600)
+            write_note(fd, name, new, 0o600, check=check)
             return {"created": path, "revision": revision(new)}
         previous, mode = read_note(fd, name)
         version = revision(previous)
@@ -446,9 +450,13 @@ def operate(root: Path, args: dict, *, extension=".md") -> dict:
             raise ValueError("The note changed. Read it again before editing or deleting.")
         if op == "update":
             with stage_note(fd, new, mode) as (staged, descriptor):
+                if check:
+                    check()
                 recovery = move_revision(
                     root, parents, fd, name, version, (staged, descriptor, new)
                 )
             return {"updated": path, "revision": revision(new), "previous_version": recovery}
+        if check:
+            check()
         recovery = move_revision(root, parents, fd, name, version)
         return {"trashed": path, "destination": recovery}

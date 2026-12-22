@@ -958,6 +958,19 @@ def test_mac_provider(monkeypatch):
     bitmap = api.NSBitmapImageRep.alloc.return_value.initWithCGImage_.return_value
     bitmap.representationUsingType_properties_.return_value = b"png"
     assert mac.capture(10, "editor") == b"png"
+    info = api.CGWindowListCopyWindowInfo.return_value[0]
+    info["kCGWindowOwnerName"] = "Google Chrome"
+    mac.get = Mock(
+        side_effect=lambda w, key: {
+            "Title": "Example - Google Chrome",
+            "Position": 1,
+            "Size": 2,
+        }.get(key)
+    )
+    assert mac.capture(10, "editor") == b"png"
+    info["kCGWindowName"] = "Another tab"
+    with pytest.raises(ValueError, match="unique"):
+        mac.capture(10, "editor")
     assert mac.thumbnail(b"image", 720) == b"png"
     api.CGImageSourceCreateThumbnailAtIndex.return_value = None
     with pytest.raises(ValueError, match="scale"):
