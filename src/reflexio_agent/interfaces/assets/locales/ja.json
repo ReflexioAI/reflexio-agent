@@ -1,6 +1,7 @@
 {
   "label": "日本語",
   "messages": {
+    "Local result": "ローカルの結果",
     "Remove context": "コンテキストを解除",
     "Delegate": "任せる",
     "Reveal in Finder": "Finder に表示",

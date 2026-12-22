@@ -384,6 +384,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             assert client.get(lan + "/", headers={"Host": "unexpected.test"}).status_code == 403
             session = client.post(lan + "/new", json={}, headers=headers)
             session.raise_for_status()
+            private_url = lan + "/" + session.json() + "/local-result/" + "a" * 32
+            assert client.get(private_url, headers=headers).status_code == 403
             response = client.get(
                 local + "/" + session.json(), headers={"Authorization": "Bearer " + host_key}
             )

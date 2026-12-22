@@ -281,6 +281,8 @@ class Session:
                     for event in events:
                         if event["run"] == run:
                             break
+                        if event["kind"] == "local_result":
+                            continue  # Local outputs stay in the original conversation.
                         data = event["data"]
                         if event["kind"] == "document_attachment":
                             original = self.original_document(data)

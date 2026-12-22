@@ -41,6 +41,7 @@ from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
+    delivery,
     desktop_apps,
     device_alerts,
     executable,
@@ -132,6 +133,8 @@ class Environment:
         self.judge = judge or Judge("standard", host_review, event)
         self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
+        self.held_results = {}
+        self.delivered_notes = set()
         self.vault_root = vault_root if capabilities.vault_access else None
         self.instructions = instructions
         self.catalog = catalog
@@ -372,6 +375,8 @@ class Environment:
         if tool == "tasks" and self.capabilities.task_access:
             return tasks.execute(args, self.requests.check, self.session.id)
         if tool == "vault" and self.vault_root is not None:
+            if "delivery" in args:
+                return delivery.notes(self, args)
             if args.get("op") == "save_session":
                 return session_notes.save(
                     self.session,
@@ -461,6 +466,8 @@ class Environment:
             self.workspace.parent.mkdir(exist_ok=True)
             return shell(self.workspace, args["script"])
         if tool == "run_code":
+            if "delivery" in args or "previous" in args:
+                return delivery.run(self, args, source)
             return {"output": program.run(args["code"], None, self.requests.check, self.execute)}
         if tool == "remove_tool" and not self.depth:
             if args["scope"] == "saved" and not self.capabilities.manage_tools:

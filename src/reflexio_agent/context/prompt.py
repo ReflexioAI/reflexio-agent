@@ -42,6 +42,32 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         )
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
+    if capabilities.local_results:
+        system += (
+            "\nChoose who needs the result. When the user wants model interpretation or "
+            "sharing, use ordinary tool reads (omit delivery) for relevant context. "
+            "For local reports use offline Python, e.g. "
+            '{"tool":"run_tool","args":{"name":"python","inputs":{"delivery":"user",'
+            '"code":"result = ..."}}}. The user gets plain text or JSON, you get a receipt. '
+            'To chain calls this turn use inputs={"delivery":"hold","code":"result = ..."} '
+            'then inputs={"delivery":"user","previous":"<held ID>","code":"result = previous"}. '
+            "Copy the held ID exactly. previous is the original Python value. "
+            "For local-only requests never fall back to ordinary reads, even after failure."
+        )
+        if vault_access:
+            system += (
+                ' For direct note handoff use {"tool":"vault","args":{"op":"search",'
+                '"query":"short phrase","delivery":"user"}}. '
+                "Only the count comes back. Inside user/hold programs only Notes reads work. "
+                'Read a named file directly with text=call("vault",op="read",path="...")'
+                '["content"]. For CSV use csv.DictReader(text.strip().splitlines()) and '
+                "validate column names. Never default missing values to zero. "
+                'Use call("vault",op="search",query="...")["content"] for hits with path '
+                "and passage. Skip ordinary reads for private lookups and local reports. "
+                "To interpret data yourself read normally, e.g. "
+                '{"tool":"vault","args":{"op":"read","path":"record.md"}}. '
+                "Never set delivery when the user wants you to read and interpret a note."
+            )
     if capabilities.chat_recall:
         system += (
             "\nUse saved knowledge and the most recent user correction first. For missing "

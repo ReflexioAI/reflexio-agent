@@ -130,7 +130,9 @@ def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
 @pytest.mark.integration
 def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
     def failed(session, *args, capabilities):
-        assert capabilities == Capabilities(vault_access=True, chat_recall=True, manage_tools=True)
+        assert capabilities == Capabilities(
+            local_results=True, vault_access=True, chat_recall=True, manage_tools=True
+        )
         session.add("run", "finished", "provider disconnected")
 
     monkeypatch.setattr(cli, "send", failed)
@@ -185,3 +187,18 @@ def test_context_report(command, capsys):
     for missing in ("bad", str(uuid4())):
         with pytest.raises(SystemExit):
             command("context", missing)
+
+
+@pytest.mark.integration
+def test_ask_local_report(command, monkeypatch, capsys):
+    def deliver(session, *args, capabilities):
+        file = session.artifact(b'{"text":"Local total 123"}', ".local")
+        session.add("run", "local_result", file.stem)
+        session.add("run", "finished", "complete")
+
+    monkeypatch.setattr(cli, "send", deliver)
+    command("ask", "report")
+    assert "Local total 123" in capsys.readouterr().out
+    command("ask", "report", "--json")
+    output = capsys.readouterr().out
+    assert "local_result" in output and "Local total" not in output

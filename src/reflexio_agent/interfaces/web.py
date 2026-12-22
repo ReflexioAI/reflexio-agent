@@ -1093,6 +1093,13 @@ def serve(
                     and (not frame.viewer or frame.viewer != self.bearer())
                 ):
                     frame = None
+                if len(parts) == 3 and parts[1] == "local-result":
+                    from reflexio_agent.tools.delivery import view
+
+                    if not access.administer:
+                        return self.reply(403, {})
+                    text = view(s, parts[2])
+                    return self.reply(404, {}) if text is None else self.reply(200, {"text": text})
                 if len(parts) == 3 and parts[1] == "preview":
                     if not frame or frame.key != parts[2]:
                         return self.reply(404, {})
@@ -1818,6 +1825,7 @@ def serve(
                 file_access=access.workspace
                 and workspace_files.enabled(vault.folder_scope(vault.selected())),
                 interface_commands=access.administer,
+                local_results=access.administer,
                 manage_tools=access.administer,
                 notifications=access.administer and alert_host,
                 task_access=access.workspace and personal_host,
