@@ -30,7 +30,7 @@ from reflexio_agent.conversation_learning import (
 )
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
-from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
+from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
@@ -164,6 +164,8 @@ class Environment:
                 steering.check_action()
             with span(self.requests.config["otlp_endpoint"], "tool.execute"):
                 value = self.dispatch(tool, args, record["id"])
+        except ActionRedirected as exc:
+            value = {"error": str(exc)}
         except InterruptedError:
             raise
         except (ValueError, KeyError, OSError, TypeError) as e:

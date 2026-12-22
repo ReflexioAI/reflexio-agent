@@ -18,6 +18,10 @@ class FramePreview(Protocol):
     ) -> None: ...
 
 
+class ActionRedirected(InterruptedError):
+    """Interrupt the current action while leaving the turn open for a correction."""
+
+
 class Steering:
     """One turn owns its corrections, including while an action is pending."""
 
@@ -33,7 +37,7 @@ class Steering:
         # a multi-step tool may already have reached its destination.
         with self.lock:
             if self.executing and self.pending:
-                raise ValueError(
+                raise ActionRedirected(
                     "The user changed direction. Verify any earlier effects before continuing."
                 )
 

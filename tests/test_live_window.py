@@ -164,21 +164,27 @@ def test_changed_frames_only_in_next_decision(windows):
     assert not turn.history
 
 
-def test_watch_bounded_and_revoked(windows):
+def test_watch_selects_spaced_frames(windows, monkeypatch):
+    monkeypatch.setattr(live, "time", SimpleNamespace(monotonic=lambda: 100))
     share = windows.current(start(windows))
     turn = share.bind("chat")
-    mac = share.mac
     share.identity[1]["Width"] = 1200
-    mac.thumbnail.side_effect = lambda data, edge: data + str(edge).encode()
-    turn.observe()
-    now = live.time.monotonic()
+    share.mac.thumbnail.side_effect = lambda data, edge: data + str(edge).encode()
+    monkeypatch.setattr(turn, "observe", lambda: b"final")
+    share.changed = 100
     for i in range(7):
-        turn.history.append((now - 6.8 + i, str(i), str(i).encode()))
-    mac.pixels.return_value = b"final"
+        turn.history.append((93 + i, str(i), str(i).encode()))
     views = turn.views(False, 3)
     assert [data for _, data in views] == [b"0720", b"3720", b"6720", b"final"]
+    turn.history.extend([(92.5, "old", b"expired"), (93, "start", b"start")])
+    assert turn.views(False, 3) == [(7000, b"start960"), (0, b"final")]
+
+
+def test_watch_revoked(windows):
+    share = windows.current(start(windows))
+    turn = share.bind("chat")
     with pytest.raises(InterruptedError), turn.tracking():
-        mac.quartz.CGEventSourceCounterForEventType.return_value = 1
+        share.mac.quartz.CGEventSourceCounterForEventType.return_value = 1
         turn.watch(1000, share.check)
     assert share.closed and not turn.history
 
