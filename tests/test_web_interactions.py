@@ -3331,12 +3331,18 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     expect(notes).to_have_attribute("aria-current", "page")
     expect(notes).to_be_in_viewport(ratio=1)
 
-    providers.click()
+    # A keyboard user can reach the switch before its account cards arrive.
+    pending = []
+    page.route("**/settings", pending.append, times=1)
+    with page.expect_request("**/settings"):
+        providers.click()
     page.set_viewport_size({"width": 390, "height": 760})
     usage = page.get_by_role("switch", name="Show provider usage bar")
     usage.focus()
     expect(usage).to_be_in_viewport(ratio=1)
     page.set_viewport_size({"width": 390, "height": 330})
+    pending[0].continue_()
+    expect(page.locator("#accountCards .provider-card").first).to_be_visible()
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
     assert page.locator("#preferences").evaluate("element => element.scrollTop > 0")
