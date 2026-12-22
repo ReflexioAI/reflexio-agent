@@ -272,15 +272,6 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         if html_preview
         else "Interface: text. HTML preview is unavailable."
     )
-    speech = html_preview and not capabilities.spoken_reply
-    if speech:
-        interface += (
-            "\nChat can pronounce text directly in a reply. Markdown format for playback:\n"
-            "```speech <language tag>\n"
-            f"<one line of text, up to {SPEECH_LINE_LIMIT} characters>\n```\n"
-            "Use a BCP 47 tag. Voices vary by device. Playback produces no file. "
-            "Sandbox scripts cannot rely on speech."
-        )
     if html_preview and capabilities.workspace_interfaces:
         interface += (
             "\nTo open a saved page, suggest /interface open page-name on its own line. "
@@ -318,9 +309,16 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "reporting success and never repeat uncertain input. For other operations, "
             'first consult {"tool":"read_result","args":{"ref":"tools","offset":0,"limit":3000}}. '
             "Use ref tools for tasks, notes and workspace actions, execution for scripts "
-            "and apps, browser for web controls, connectors for APIs, interface for previews"
-            + (" and playable speech" if speech else "")
-            + ". Page by character offset as needed."
+            "and apps, browser for web controls, connectors for APIs, interface for previews. "
+            "Page by character offset as needed."
+        )
+    if html_preview and not capabilities.spoken_reply:
+        stable += (
+            "\nChat can pronounce text directly in a reply. Markdown format for playback:\n"
+            "```speech <language tag>\n"
+            f"<one line of text, up to {SPEECH_LINE_LIMIT} characters>\n```\n"
+            "Use a BCP 47 tag. Voices vary by device. Playback produces no file. "
+            "Sandbox scripts cannot rely on speech."
         )
     if capabilities.spoken_reply:
         stable += (

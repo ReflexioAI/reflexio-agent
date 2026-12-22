@@ -152,8 +152,6 @@ def propose(data, model, *, check=None):
         ][:20]
     else:
         prompt = f"Local time {datetime.now():%A %Y-%m-%d %H:%M}. {CAPTURE}"
-        if check:
-            check()
         rows = model.ask(
             [
                 {"role": "system", "content": prompt},
@@ -234,7 +232,7 @@ def review_chat(session, make_model):
             pass
         raise InterruptedError
 
-    propose(data, make_model(), check=still_enabled)
+    propose(data, make_model(still_enabled), check=still_enabled)
 
 
 def advise(data, model):

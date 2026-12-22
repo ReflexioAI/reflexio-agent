@@ -148,9 +148,9 @@ def test_task_sources_and_private_decisions(monkeypatch):
     session.set_title("Groceries")
     session.add("r", "assistant", "Sure")
     session.add("r", "finished", "complete")
-    task_assist.review_chat(session, lambda: pytest.fail("Opt in first"))
+    task_assist.review_chat(session, lambda check: pytest.fail("Opt in first"))
     assert task_assist.automatic(True)
-    task_assist.review_chat(session, lambda: model(tasks=[dict(title=text)]))
+    task_assist.review_chat(session, lambda check: model(tasks=[dict(title=text)]))
     assert task_assist.inbox()["items"][0]["session"] == session.id
     assert not task_assist.automatic(False)
     assert text in task_assist.sources({"scan": "chats"})[0][1]
@@ -649,7 +649,7 @@ def test_capture_preserves_input_and_configured_single_task(monkeypatch):
         assert content.startswith("Buy oats\n") and len(content) == 8000
         return {"tasks": []}
 
-    task_assist.review_chat(session, lambda: SimpleNamespace(ask=ask))
+    task_assist.review_chat(session, lambda check: SimpleNamespace(ask=ask))
     monkeypatch.setattr(
         task_assist, "sidebar_sessions", lambda _: [{"id": session.id, "title": "Shopping"}]
     )
@@ -1072,7 +1072,7 @@ def test_task_review_retains_correction_after_long_prompt(monkeypatch):
     session.add("r", "finished", "complete")
     rows = []
     monkeypatch.setattr(task_assist, "propose", lambda data, model, **kw: rows.append(data))
-    task_assist.review_chat(session, lambda: None)
+    task_assist.review_chat(session, lambda check: None)
     assert rows[0]["text"].startswith("Plan the orchard meeting")
     assert rows[0]["text"].endswith("Actually Tuesday.\nNoted.")
     assert len(rows[0]["text"]) <= 8000
@@ -1215,7 +1215,7 @@ def test_chat_capture_skips_explicit_drafts_and_rechecks_opt_in(reenable):
     session.add("first", "tool_result", {"tool": "tasks", "result": result})
     session.add("first", "finished", "complete")
     task_assist.automatic(True)
-    task_assist.review_chat(session, lambda: pytest.fail("Already proposed"))
+    task_assist.review_chat(session, lambda check: pytest.fail("Already proposed"))
     assert len(task_assist.inbox()["items"]) == 1
     assert tasks.execute({"op": "list"})["items"] == []
 
@@ -1229,8 +1229,36 @@ def test_chat_capture_skips_explicit_drafts_and_rechecks_opt_in(reenable):
         return {"tasks": [{"title": "Check tickets"}]}
 
     with pytest.raises(InterruptedError):
-        task_assist.review_chat(session, lambda: SimpleNamespace(ask=disable))
+        task_assist.review_chat(session, lambda check: SimpleNamespace(ask=disable))
     assert len(task_assist.inbox()["items"]) == 1
     task_assist.automatic(True)
-    task_assist.review_chat(session, lambda: model(tasks=[dict(title="Check tickets")]))
+    task_assist.review_chat(session, lambda check: model(tasks=[dict(title="Check tickets")]))
     assert len(task_assist.inbox()["items"]) == 2
+
+
+@pytest.mark.integration
+def test_chat_capture_revoked_before_dispatch(monkeypatch):
+    from reflexio_agent import models
+
+    session = Session(str(uuid4()))
+    session.add("r", "user", "I need to check tickets.")
+    session.add("r", "finished", "complete")
+    task_assist.automatic(True)
+    monkeypatch.setattr(models.httpx, "stream", lambda *a, **kw: pytest.fail("Sent after opt-out"))
+
+    def make_model(check):
+        return models.Requests(
+            dict(
+                provider="openai",
+                base_url="http://localhost",
+                model="test",
+                calls=1,
+                otlp_endpoint="",
+            ),
+            lambda *_: task_assist.automatic(False),
+            check,
+        )
+
+    with pytest.raises(InterruptedError):
+        task_assist.review_chat(session, make_model)
+    assert task_assist.inbox()["items"] == []

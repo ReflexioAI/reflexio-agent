@@ -302,7 +302,7 @@ class Requests:
         charge()
         with span(self.config["otlp_endpoint"], "model.request") as operation:
             operation.set_attribute("gen_ai.request.model", model)
-            if purpose == "session_note":
+            if purpose in {"session_note", "task_parse"}:
                 self.check()
             with httpx.stream(
                 "POST",

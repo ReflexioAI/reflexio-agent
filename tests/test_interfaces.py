@@ -817,8 +817,8 @@ def test_reply_formats_and_scheduling_follow_available_context():
     caps = Capabilities(html_preview=True, task_access=True)
     pages = Results()
     compact = build_system_prompt(set(), caps, references=pages.items)
-    assert "playable speech" in compact and "speech <" not in compact
-    assert f"{SPEECH_LINE_LIMIT} characters" in pages.items["interface"]
+    assert "speech <" in compact and f"{SPEECH_LINE_LIMIT} characters" in compact
+    assert "speech <" not in pages.items["interface"]
     assert "snapshot" in pages.items["tools"]
     for size in [SPEECH_LINE_LIMIT, SPEECH_LINE_LIMIT + 1]:
         rendered = render_reply("```speech ja-JP\n" + "語" * size + "\n```")
