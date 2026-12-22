@@ -1,16 +1,28 @@
-name: iPhone
+name: Apple Silicon
 on:
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        required: true
   pull_request:
     paths: ['ios/**', 'pyproject.toml', 'packaging/macos/apple_version.py', '.github/workflows/iphone.yml']
 permissions:
   contents: read
 jobs:
   simulator:
+    # CI Full calls this same job on labeled pushes. Avoid a second Mac.
+    if: inputs.full || github.event.action != 'synchronize' || !contains(github.event.pull_request.labels.*.name, 'ci-full')
+    concurrency:
+      group: apple-silicon-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.full || false }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - name: Verify the signed Mac notification app
+        run: uv run --locked --python 3.12 pytest -q tests/test_desktop.py::test_signed_mac_bundle_starts_notification_renderer
       - run: brew install xcodegen
       - working-directory: ios
         run: |

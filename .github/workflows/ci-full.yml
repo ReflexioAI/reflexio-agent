@@ -12,7 +12,10 @@ permissions:
 jobs:
   python:
     name: Full Python
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
+    if: &full >-
+      github.event_name != 'pull_request' ||
+      github.event.label.name == 'ci-full' ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci-full'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -46,7 +49,7 @@ jobs:
           retention-days: 1
   web:
     name: Full Web
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
+    if: *full
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -89,12 +92,14 @@ jobs:
       - run: uv run --locked coverage report
       - run: uv run --locked coverage json
       - run: uv run --locked python tests/check_python_coverage.py coverage.json
+  apple-silicon:
+    if: *full
+    uses: ./.github/workflows/iphone.yml
+    with:
+      full: true
   mac-notifications:
-    strategy:
-      matrix:
-        runner: [xcode-27, macos-15-intel]
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
-    runs-on: ${{ matrix.runner }}
+    if: *full
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

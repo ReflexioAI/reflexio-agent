@@ -19,6 +19,13 @@ that **CI Full** and all applicable platform checks passed for the release
 commit. The [hosted runner fallback](#hosted-runner-capacity) applies only
 to development PRs.
 
+The signed Mac notification test and iPhone simulator share one
+`xcode-27` runner. Changes matching the paths in `iphone.yml` trigger this
+job directly. On pushes with the `ci-full` label, CI Full runs it once
+alongside the separate Intel test. Scheduled and manual full runs also
+test both Apple Silicon targets. Adding unrelated labels does not start
+another full suite.
+
 Run the quality and coverage checks locally with these commands.
 
 ```sh
