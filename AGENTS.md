@@ -98,11 +98,19 @@ blocker and keep the change open until verified.
 ## Repository workflow
 
 Start feature branches from an up-to-date `origin/main`. Open pull requests with
-`main` as the base. Merge approved changes through those pull requests after the
-requested review and repository checks pass. Users install from `main`.
+`main` as the base. Merge approved changes through those pull requests after
+review and verification. Users install from `main`.
 
 During this development stage, feature requests from the repository owner include
 authorization to open a PR, run Codex review, address findings, and merge once
 review and repository checks pass, unless the request specifies otherwise.
+
+If GitHub cannot assign a hosted runner, retry the job once. If the same
+capacity issue persists on a development PR, follow the
+[hosted runner fallback](docs/development.md#hosted-runner-capacity).
+Record the local test results and explicit maintainer approval for that commit.
+General permission to merge does not cover this exception. Test failures,
+unresolved review findings and required GitHub checks still block merging.
+Releases require full platform verification.
 
 Run the verification commands in docs/development.md for code changes.
