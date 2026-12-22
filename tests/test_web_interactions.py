@@ -4267,6 +4267,8 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     draft.fill("Show me the button")
     draft.press("Enter")
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+    # Finish the real run before appending the simulated run to the same journal.
+    expect(page.locator("#runActivity")).to_have_js_property("hidden", True)
     session = Session(page.evaluate("localStorage.session"))
     run = next(row["run"] for row in session.events() if row["kind"] == "user")
     data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
