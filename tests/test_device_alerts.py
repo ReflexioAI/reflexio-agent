@@ -596,7 +596,9 @@ def test_countdown_example_uses_the_phone_alarm_and_review():
     env.dispatch(action["tool"], action["args"], None)
     messages, purpose = model.ask.call_args.args
     assert purpose == "host_review" and "countdown timer" in messages[0]["content"]
-    assert json.loads(messages[-1]["content"])["request"] == request
+    review = json.loads(messages[-1]["content"])
+    assert review["request"] == request
+    assert review["target"]["delay_from_request_seconds"] == 90
     (row,) = sync(phone)
     assert row["kind"] == "alarm" and row["time"] == phone.requested_at + 90
     assert row["handoff"] == phone.handoff
