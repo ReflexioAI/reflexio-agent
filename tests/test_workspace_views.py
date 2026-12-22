@@ -891,6 +891,7 @@ def test_search_settings_desktop_shared_recorder_and_command_lifecycle(chat_page
 
 
 @pytest.mark.browser
+@pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
 def test_launcher_local_actions_and_recovery(chat_page, folder):
     from reflexio_agent.configuration.permissions import PermissionRules
@@ -931,6 +932,11 @@ def test_launcher_local_actions_and_recovery(chat_page, folder):
     key("Tab")
     expect(selected).to_contain_text("Report.txt")
     selected.locator("button").click()
+    expect(q(".palette-back")).to_contain_text("Report.txt")
+    expect(q("#searchResults .palette-detail")).to_have_count(0)
+    q(".palette-back").click()
+    expect(selected).to_contain_text("Report.txt")
+    key("ArrowRight")
     q('[data-id="do:reveal"]').click()
     expect(query).to_be_hidden()
     assert opened.read_text() == "reveal result"
@@ -963,6 +969,7 @@ def test_launcher_local_actions_and_recovery(chat_page, folder):
 
 
 @pytest.mark.browser
+@pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
 def test_launcher_semantic_learning_calculator_and_delegate(chat_page, folder):
     page = chat_page
@@ -1017,6 +1024,7 @@ def test_launcher_semantic_learning_calculator_and_delegate(chat_page, folder):
 
 
 @pytest.mark.browser
+@pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
 def test_launcher_keeps_selection_on_late_results_and_explicit_open(chat_page, folder):
     page = chat_page

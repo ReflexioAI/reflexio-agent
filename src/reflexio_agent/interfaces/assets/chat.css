@@ -168,7 +168,8 @@ body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
 .palette-section { padding: 12px 10px 4px; color: color-mix(in srgb, var(--subtle) 85%, transparent); font-size: .68rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
 .palette-row, .palette-more { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
 .palette-actions { flex: none; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--subtle); border-radius: 6px; }
-.palette-actions:hover { background: var(--accent); color: var(--ink); }
+.palette-back { display: block; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; background: transparent; text-align: left; font-size: .9rem; color: var(--subtle); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.palette-back:hover, .palette-actions:hover { background: var(--accent); color: var(--ink); }
 @media (hover: hover) {
   .palette-row:not(:hover, :focus-within, [aria-selected="true"]) .palette-actions { opacity: 0; }
 }
@@ -233,7 +234,8 @@ body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
 #searchVoice:empty { display: none; }
 .minimal .search-bar { margin: 0; min-height: 62px; padding: 0 14px 0 18px; gap: 8px; border: 0; background: transparent; box-shadow: none; }
 .minimal .search-bar input { font-size: 1.12rem; }
-#searchMode { width: auto; max-width: 34%; display: block; padding-inline: 8px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: .82rem; background: var(--accent); color: var(--ink); }
+#searchMode > span { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#searchMode { width: auto; max-width: 34%; display: flex; gap: 6px; padding-inline: 8px; font-size: .82rem; background: var(--accent); color: var(--ink); }
 #searchVoice { margin: 0; padding: 0 18px 12px; font-size: .82rem; color: var(--subtle); }
 .search-bar button:hover, .search-bar button.recording { color: var(--ink); background: var(--accent); }
 body.launcher-panel { overflow: hidden; }
@@ -251,6 +253,8 @@ body.launcher-panel { overflow: hidden; }
   .minimal .search-bar { padding: 0 8px; gap: 4px; }
   .minimal .search-bar input { font-size: 1rem; }
   .minimal .search-bar > svg { display: none; }
+  .minimal .search-bar:has(#searchMode.has-context:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); padding-top: 6px; }
+  .minimal #searchMode.has-context { grid-column: 1 / -1; justify-self: start; max-width: calc(100% - 8px); }
 }
 @media (pointer: coarse) {
   #chatSearch .palette-actions { min-width: 40px; min-height: 40px; }

@@ -225,7 +225,9 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     chip.hidden = !mode;
     chip.title = mode?.label || "";
     chip.setAttribute("aria-label", mode?.reference ? localize("Remove context") : localize("Clear filter"));
-    chip.textContent = mode ? (mode.alias || mode.name) + " ×" : "";
+    chip.classList.toggle("has-context", Boolean(mode?.reference));
+    chip.replaceChildren();
+    if (mode) chip.append(Object.assign(document.createElement("span"), {textContent:mode.alias || mode.name}), "×");
     setScope(mode && !["ask","alias","learn"].includes(mode.key) ? mode.key : "all");
     input.focus();
   }
@@ -249,7 +251,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
 
   function objectActions(item) {
     const action = (id, title, run, extras = {}) => ({
-      id:"do:"+id, icon:item.section, title:localize(title), detail:item.title, run, ...extras,
+      id:"do:"+id, icon:item.section, title:localize(title), run, ...extras,
     });
     const actions = [action("open", !item.native && command?.name === "find" ? "Reveal in Files" : "Open", item.native ? () => item.run(item.native === "app" ? "app" : "open") : item.run, {native:item.native})];
     if (item.native && item.native !== "app") {
@@ -342,8 +344,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
         badge: chat.pinned ? localize("Pinned") : "", updated: chat.updated_ms, matched: Boolean(query) && !chat.fuzzy, icon: "chat",
         run: () => openChat(chat),
       })),
-      ...files.filter(file => command || !notes.some(note => note.absolute === file.detail)),
-      ...notes.filter(note => !command || !files.some(file => file.detail === note.absolute)),
+      ...files.filter(file => command || (moved && file.id === selectedId) || !notes.some(note => note.absolute === file.detail)),
+      ...notes.filter(note => (moved && note.id === selectedId) || !command || !files.some(file => file.detail === note.absolute)),
       ...tasks, ...apps,
       ...localItems(scope, query),
     ];
@@ -409,10 +411,17 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       if (group.placeholder) { list.append(group.placeholder); continue; }
       const container = document.createElement("div");
       container.setAttribute("role", "group");
-      const header = document.createElement("div");
-      header.className = "palette-section";
+      const header = document.createElement(menu ? "button" : "div");
       header.id = "palette-section-" + group.key;
-      header.textContent = localize(!query && scope === "all" && group.key === "chats" ? "Recent chats" : group.label);
+      if (menu) {
+        header.className = "palette-back";
+        header.textContent = "←  " + menu.title;
+        header.setAttribute("aria-label", localize("Back") + " · " + menu.title);
+        header.onclick = closeActions;
+      } else {
+        header.className = "palette-section";
+        header.textContent = localize(!query && scope === "all" && group.key === "chats" ? "Recent chats" : group.label);
+      }
       container.setAttribute("aria-labelledby", header.id);
       container.append(header);
       const visible = quick && moved ? group.items.findIndex(item => item.id === selectedId) + 1 : 0;
@@ -549,6 +558,14 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     input.focus();
   }
 
+  function closeActions() {
+    selectedId = menu.id;
+    menu = null;
+    moved = true;
+    render();
+    input.focus();
+  }
+
   async function perform(item) {
     if (running) return;
     running = item;
@@ -602,7 +619,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   function setScope(next) {
     const active = scopes.querySelector(`button[data-scope="${next}"]:not([hidden])`) || scopes.firstElementChild;
     scope = active.dataset.scope;
-    input.placeholder = command?.reference ? localize("Give Reflexio instructions…") : picking ? localize("Commands") : command ? (command.key === "alias" ? localize("name = keyword") : command.label) :
+    input.placeholder = command?.reference ? localize(command.delegate ? "Delegate" : "Ask Reflexio") : picking ? localize("Commands") : command ? (command.key === "alias" ? localize("name = keyword") : command.label) :
       quick ? localize("Ask Reflexio or search") : localize(({tasks: "Search tasks", notes: "Search files", apps: "Search apps", all: "Search chats, settings and actions"})[scope] || "Search");
     expanded = {};
     moved = false;
@@ -716,11 +733,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       event.stopPropagation();
       if (menu) {
         event.preventDefault();
-        const id = menu.id;
-        menu = null;
-        moved = true;
-        selectedId = id;
-        render();
+        closeActions();
         return;
       }
       if (quick && (input.value || command || picking)) {
@@ -805,6 +818,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   }
 
   function browse() {
+    menu = null;
     if (quick) {
       if (command || picking) return enterMode(null);
       previousQuery = input.value;
