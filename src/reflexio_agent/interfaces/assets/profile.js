@@ -98,7 +98,7 @@ function setupProfileRegion(el, api, menu, available) {
     draw();
   }
   async function locate(current) {
-    const position = nativePosition ? await nativePosition() : await devicePosition();
+    const position = nativePosition ? await nativePosition(locationMode.value) : await devicePosition();
     if (current !== request) return "";
     if (!position.coords) throw position;
     const {coords} = position;
@@ -144,9 +144,15 @@ function setupProfileRegion(el, api, menu, available) {
   }
   function saveBrowserMode(mode) {
     // Older renderers still read two switches on this origin.
-    if (mode !== "off") localStorage.profileWeather = String(mode === "weather");
-    else localStorage.removeItem("profileWeather");
-    localStorage.profileCity = String(mode !== "off");
+    try {
+      if (mode === "weather") localStorage.profileWeather = "true";
+      else localStorage.removeItem("profileWeather");
+      localStorage.profileCity = String(mode !== "off");
+    } catch (error) {
+      if (!desktopMode) throw error;
+      // Removing stale opt-ins still works when the origin is out of space.
+      if (mode === "off") localStorage.removeItem("profileCity");
+    }
   }
   function applyMode(mode) {
     locationMode.value = mode;

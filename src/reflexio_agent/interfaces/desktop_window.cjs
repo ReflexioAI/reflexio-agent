@@ -550,19 +550,20 @@ app.whenReady().then(async () => {
     win.once("closed", () => ipcMain.removeHandler(channel));
   }
   desktopPreference("reflexio:updates", app.reflexioLauncher?.automaticUpdates);
+  const fs = require("node:fs");
+  const locationFile = join(app.getPath("userData"), "profile-location-mode");
+  const validMode = value => ["off", "city", "weather"].includes(value);
+  function locationMode() {
+    if (!fs.existsSync(locationFile)) return null;
+    const saved = fs.readFileSync(locationFile, "utf8");
+    return validMode(saved) ? saved : "off";
+  }
   if (mac) {
     desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
-    const fs = require("node:fs");
-    const file = join(app.getPath("userData"), "profile-location-mode");
-    const validMode = value => ["off", "city", "weather"].includes(value);
     desktopPreference("reflexio:profile-location-mode", mode => {
-      if (mode !== undefined) {
-        fs.writeFileSync(file, mode, {mode: 0o600});
-        return mode;
-      }
-      if (!fs.existsSync(file)) return null;
-      const saved = fs.readFileSync(file, "utf8");
-      return validMode(saved) ? saved : "off";
+      if (mode === undefined) return locationMode();
+      fs.writeFileSync(locationFile, mode, {mode: 0o600});
+      return mode;
     }, validMode);
   }
   ipcMain.handle("reflexio:choose-notes-folder", async event => {
@@ -571,9 +572,12 @@ app.whenReady().then(async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
     return canceled ? null : filePaths[0];
   });
-  ipcMain.handle("reflexio:profile-position", event => {
+  ipcMain.handle("reflexio:profile-position", (event, requested) => {
     if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return {code: 1};
+    // An older service may still request weather using a port-specific opt-in.
+    const mode = locationMode();
+    if (mode === "off" || (mode === "city" && requested !== "city")) return {code: 1};
     // The helper lives alongside the versioned Electron runtime directories.
     const helper = app.reflexioLauncher ? join(process.resourcesPath, "Reflexio Location.app/Contents/MacOS/applet") : join(process.execPath, "../../../../../Reflexio Location.app/Contents/MacOS/applet");
     return new Promise(resolve => {
@@ -613,7 +617,6 @@ app.whenReady().then(async () => {
     const notifications = new Set();
     // Desktop schedules live outside the renderer. The network and the visible
     // chat may disappear after approval. A closed app or sleeping OS cannot ring.
-    const fs = require("node:fs");
     const destination = join(app.getPath("userData"), "device-alerts.json");
     // A local service can start on a different loopback port after a restart.
     const installation = join(app.getPath("userData"), "local-alerts-id");

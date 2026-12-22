@@ -1073,6 +1073,8 @@
       }
     });
     function showChat() {
+      const modelNotice = el("#devicesPage #modelNotice");
+      if (modelNotice) el("#sessionLinks").before(modelNotice);
       taskView?.hide();
       el("#dashboardDrawer[open]")?.close();
       if (compact.matches) toggleNavigation(false);
@@ -1660,7 +1662,10 @@
       if (!preserveDraft) attachments.clear();
       clearFrame();
       chatView++;
-      if (s !== id) renderJobs(null, []);
+      if (s !== id) {
+        el("#modelPicker[open]")?.close();
+        renderJobs(null, []);
+      }
       taskView?.reset();
       retryPrompt = retry || (s === id ? retryPrompt : null);
       starPrompt.hidden = true;

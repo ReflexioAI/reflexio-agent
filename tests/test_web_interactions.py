@@ -4247,6 +4247,36 @@ def test_phone_alarm_confirmation(chat_page, tmp_path, monkeypatch):
     assert button.evaluate("el => JSON.parse(el.dataset.phoneAlert)") == proposal
 
 
+def test_devices_model_follows_chat(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+        window.reflexioNotifications = {
+            show() {}, onOpen(cb) { window.visit = cb; }, onMinimized() {}
+        };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Start a chat")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = page.evaluate("localStorage.session")
+    page.locator("#newChat").click()
+    page.locator("#sidebarDevices").click()
+    page.locator("#chatModel").click()
+    expect(page.locator("#modelTarget")).to_have_text("New chat")
+    page.evaluate("session => window.visit(session)", session)
+    expect(page.locator("#modelPicker")).to_be_hidden()
+    page.locator("#sidebarDevices").click()
+    page.locator("#chatModel").click()
+    page.locator("#modelScope").select_option("once")
+    page.locator("#saveModel").click()
+    expect(page.locator("#devicesPage #undoModel")).to_be_visible()
+    page.locator("#back").click()
+    expect(page.locator("#chat #undoModel")).to_be_visible()
+    page.locator("#undoModel").click()
+    expect(page.locator("#modelNotice")).to_be_hidden()
+
+
 def test_model_scopes_and_provider_confirmation(chat_page: Page):
     page = chat_page
     draft = page.locator("#chat textarea")

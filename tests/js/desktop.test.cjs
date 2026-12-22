@@ -498,7 +498,7 @@ test("local scheduled alerts support private or silent previews and open history
 });
 
 test("Mac profile location mode follows the app across local ports", async () => {
-  const { windows: [win], handlers, contextBridge, ipcRenderer, load, app } =
+  const { windows: [win], handlers, contextBridge, ipcRenderer, load, app, execFile } =
     await start(launch, { platform: "darwin" });
   const chat = win.webContents;
   const event = { sender: chat, senderFrame: chat.mainFrame };
@@ -517,7 +517,13 @@ test("Mac profile location mode follows the app across local ports", async () =>
   assert.throws(() => handlers.get(channel)({...event, senderFrame: {}}, "off"));
   assert.throws(() => mode("unknown"));
   assert.equal(await mode("city"), "city");
+  assert.deepEqual(await bridge.profilePosition(), {code: 1});
+  assert.deepEqual(await bridge.profilePosition("weather"), {code: 1});
+  execFile.mock.mockImplementation(() => { throw Error("Location should stay off"); });
   assert.equal(await mode("off"), "off");
+  await chat.loadURL(target);
+  assert.deepEqual(await bridge.profilePosition(), {code: 1});
+  assert.equal(execFile.mock.callCount(), 0);
   fs.writeFileSync(file, "invalid");
   assert.equal(await mode(), "off");
   await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
