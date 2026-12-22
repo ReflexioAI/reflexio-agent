@@ -27,9 +27,13 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     )
     # Launch Services can keep an exited foreground app in the Dock while its
     # process coalition is still alive. Give the hidden smoke test its own identity.
-    if not bundle.is_relative_to(tmp_path):
-        bundle = shutil.copytree(bundle, tmp_path / bundle.name, symlinks=True)
-        executable = bundle / "Contents/MacOS/Electron"
+    smoke_bundle = tmp_path / "Reflexio Desktop Smoke Test.app"
+    if bundle.is_relative_to(tmp_path):
+        bundle.rename(smoke_bundle)
+    else:
+        shutil.copytree(bundle, smoke_bundle, symlinks=True)
+    bundle = smoke_bundle
+    executable = bundle / "Contents/MacOS/Electron"
     installer = runpy.run_path(str(Path(__file__).parents[1] / "packaging/macos/installer.py"))
     addon = bundle / "Contents/Resources/app/installer.node"
     addon.parent.mkdir(exist_ok=True)
@@ -84,7 +88,11 @@ app.whenReady().then(async () => {
 def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
-    monkeypatch.setattr(desktop.mac_location, "prepare", lambda root: None)
+
+    def sdk_missing(resources):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(desktop.mac_location, "prepare", sdk_missing)
     monkeypatch.setattr(desktop.platform, "machine", lambda: "arm64")
     payload = b"fixture"
     downloads = []
@@ -128,9 +136,13 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
 
     monkeypatch.setitem(desktop.DIGESTS, "darwin-arm64", hashlib.sha256(payload).hexdigest())
     desktop.open_window("private-url")
+    monkeypatch.setattr(
+        desktop.mac_location, "prepare", lambda root: (root / "location.node").touch()
+    )
     desktop.open_window("private-url")
+    assert (desktop.electron_runtime().parents[1] / "Resources/location.node").exists()
     assert len(downloads) == 2
-    assert len(commands) == 4
+    assert len(commands) == 5
     assert "darwin-arm64.zip" in downloads[-1]
 
 

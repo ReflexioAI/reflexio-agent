@@ -554,10 +554,13 @@ test("only local Mac chat can request a profile position", async () => {
   location.read.mock.mockImplementation(() => undefined);
   const pending = bridge.profilePosition();
   win.webContents.emit("did-start-navigation", {}, "", false, true);
-  assert.deepEqual(await pending, {code: 1});
+  assert.deepEqual(await pending, {cancelled: true});
+  const hiding = bridge.profilePosition();
+  win.emit("hide");
+  assert.deepEqual(await hiding, {cancelled: true});
   const closing = bridge.profilePosition();
   handlers.get("reflexio:profile-location-mode")(event, "off");
-  assert.deepEqual(await closing, {code: 1});
+  assert.deepEqual(await closing, {cancelled: true});
   handlers.get("reflexio:profile-location-mode")(event, "weather");
   location.read.mock.mockImplementation(() => "invalid");
   assert.deepEqual(await bridge.profilePosition(), {code: 2});

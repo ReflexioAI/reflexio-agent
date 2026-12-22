@@ -602,7 +602,7 @@ app.whenReady().then(async () => {
       try {
         native = require(join(process.resourcesPath, "location.node"));
         native.start();
-        cancelPosition = () => finish({code: 1});
+        cancelPosition = () => finish({cancelled: true});
         const deadline = Date.now() + 60000;
         timer = setInterval(() => {
           try {
@@ -617,6 +617,7 @@ app.whenReady().then(async () => {
   win.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
     if (mainFrame && !inPlace) cancelPosition?.();
   });
+  win.on("hide", () => cancelPosition?.());
   win.once("closed", () => cancelPosition?.());
   ipcMain.handle("reflexio:region", event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||

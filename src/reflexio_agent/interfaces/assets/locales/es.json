@@ -400,6 +400,7 @@
     "Requires nearby city. Sends the city center to Open-Meteo when you open your profile.": "Requiere una ciudad cercana. Al abrir tu perfil se envían las coordenadas del centro de la ciudad a Open-Meteo.",
     "No nearby city found. Try again with a more accurate location.": "No se encontró una ciudad cercana. Inténtalo con una ubicación más precisa.",
     "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.": "Permite Reflexio Agent en Ajustes del Sistema → Privacidad y seguridad → Localización.",
+    "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.": "Permite Reflexio Location en Ajustes del Sistema → Privacidad y seguridad → Localización.",
     "Location timed out. Check your connection and retry.": "Se agotó el tiempo de espera. Comprueba la conexión y vuelve a intentarlo.",
     "Region": "Región",
     "Device voice": "Voz del dispositivo",

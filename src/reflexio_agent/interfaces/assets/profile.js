@@ -119,8 +119,11 @@ function setupProfileRegion(el, api, menu, available) {
     retry.hidden = true;
     let message = "No nearby city found. Try again with a more accurate location.";
     pending = locate(current).catch(error => {
+      if (error?.cancelled) return null;
       if (error?.code === 1 && nativePosition) {
-        message = "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services.";
+        // The app-wide preference bridge shipped with in-process Core Location.
+        message = desktopMode ? "Allow Reflexio Agent in System Settings → Privacy & Security → Location Services." :
+          "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.";
       } else if (error?.code === 3) {
         message = "Location timed out. Check your connection and retry.";
       } else {
@@ -131,6 +134,7 @@ function setupProfileRegion(el, api, menu, available) {
     const result = await pending;
     if (current !== request) return;
     pending = null;
+    if (result === null) return clear();
     city = result;
     expires = Date.now() + lifetime;
     status.textContent = city.name || localize(message);

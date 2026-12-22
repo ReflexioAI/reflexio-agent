@@ -4099,15 +4099,21 @@ def test_profile_location_migrates_once_and_respects_desktop_off(chat_page: Page
     assert page.evaluate("localStorage.profileWeather") is None
 
 
-def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link):
+@pytest.mark.parametrize("legacy", [True, False])
+def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link, legacy):
     page = chat_page
-    page.add_init_script("""let attempts = 0;
+    page.route("https://api.open-meteo.com/**", lambda route: route.abort())
+    page.add_init_script(
+        """let attempts = 0;
         window.reflexioPrivacy = {profilePosition: async () => {
             if (++attempts === 1) return {code: 1};
             if (attempts === 2) return {code: 3};
+            if (attempts === 3) return {cancelled: true};
             return {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
         }};
-    """)
+    """
+        + ("" if legacy else "window.reflexioPrivacy.profileLocationMode = async () => 'off';")
+    )
     page.goto("about:blank")
     page.goto(launch_link)
     page.locator("#sidebarSettings").click()
@@ -4115,11 +4121,15 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     page.locator("#profileCity").select_option("city")
     status = page.locator("#profileCityStatus")
     retry = page.locator("#profileCityRetry")
-    expect(status).to_contain_text("Allow Reflexio Agent")
+    expect(status).to_contain_text("Allow Reflexio Location" if legacy else "Allow Reflexio Agent")
     page.locator("#profileCity").select_option("weather")
     retry.click()
     expect(status).to_contain_text("timed out")
     retry.click()
+    expect(status).to_be_empty()
+    expect(retry).to_be_hidden()
+    page.locator("#back").click()
+    page.locator(".sidebar-account").click()
     expect(status).to_have_text("Sunnyvale, CA, USA")
     expect(retry).to_be_hidden()
     expect(page.locator("#profileCity")).to_have_value("weather")

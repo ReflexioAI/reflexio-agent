@@ -85,6 +85,16 @@ def electron_runtime() -> Path:
     release = root / f"electron-{VERSION}-{target}{'-reflexio-3' if mac else ''}"
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
+            # A source checkout may have acquired the Mac SDK since first launch.
+            if mac:
+                bundle = release / binary.parents[2]
+                resources = bundle / "Contents/Resources"
+                if not (resources / "location.node").exists():
+                    with suppress(OSError, subprocess.SubprocessError):
+                        mac_location.prepare(resources)
+                        subprocess.run(
+                            ["/usr/bin/codesign", "--force", "--sign", "-", bundle], check=True
+                        )
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
         asset = f"electron-v{VERSION}-{target}.zip"
