@@ -2596,8 +2596,21 @@
             marker.className = "region";
             marker.style.width = e.data[2] + "%";
             marker.style.height = e.data[3] + "%";
+            // At phone width the image may already fill the column. Zoom the
+            // image and its mark together, keeping edge targets inside the crop.
+            const layer = node("span", "");
+            layer.className = "region-view";
+            const zoom = Math.max(1, Math.min(3, 85 / Math.max(e.data[2], e.data[3])));
+            const shift = center => Math.min(0, Math.max(100 - zoom * 100, 50 - center * zoom));
+            layer.style.setProperty("--focus-region",
+              `translate(${shift(e.data[0])}%, ${shift(e.data[1])}%) scale(${zoom})`);
+            layer.style.setProperty("--stroke", 3 / zoom + "px");
+            layer.append(photo, marker);
+            figure.append(layer);
+          } else {
+            marker.className = "pin";
+            figure.append(photo, marker);
           }
-          figure.append(photo, marker);
           s.append(figure);
         } else if (e.kind !== "attachment" && e.kind !== "tool_result") {
           s.append(node("small", e.kind), node("pre",

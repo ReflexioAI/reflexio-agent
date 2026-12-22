@@ -4273,6 +4273,8 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     image = session.artifact(base64.b64decode(data), ".png")
     session.add(run, "attachment", {"artifact": image.name})
     session.add(run, "guide", [75, 25])
+    session.add(run, "attachment", {"artifact": image.name})
+    session.add(run, "guide", [35, 40, 22, 31])
     session.add("next", "started", {})
     stop = page.get_by_role("button", name="Stop", exact=True)
     expect(stop).to_be_visible()
@@ -4284,15 +4286,20 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
         "b=>getComputedStyle(b,'::before').backgroundColor!==getComputedStyle(b).backgroundColor"
     )
     page.emulate_media(forced_colors="none")
-    guide = page.locator(".location-guide")
+    guide = page.locator(".location-guide").first
     expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
     guide.click()
     expect(guide).to_have_attribute("aria-expanded", "true")
-    session.add(run, "attachment", {"artifact": image.name})
-    session.add(run, "guide", [35, 40, 22, 31])
     expect(page.locator(".location-guide .region")).to_have_attribute(
         "style", "left: 35%; top: 40%; width: 22%; height: 31%;"
     )
+    page.set_viewport_size({"width": 390, "height": 844})
+    layer = page.locator(".location-guide .region-view")
+    layer.click()
+    expect(layer).not_to_have_css("transform", "none")
+    layer.click()
+    expect(layer).to_have_css("transform", "none")
+    page.set_viewport_size({"width": 1280, "height": 720})
     draft.fill("/notifications")
     draft.press("Enter")
     expect(page.locator("#chatAlerts")).to_be_visible()

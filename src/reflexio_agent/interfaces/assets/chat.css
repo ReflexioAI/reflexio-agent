@@ -1065,11 +1065,19 @@ article .location-guide {
 article .location-guide[aria-expanded=false] { cursor: zoom-in; }
 article .location-guide[aria-expanded=false] img { max-height: 45vh; }
 article .location-guide img { display: block; margin: 0; }
-.location-guide span {
+.location-guide :is(.pin, .region) {
   position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px;
   border-radius: 50%; border: 3px solid #226cff; box-shadow: 0 0 0 2px white, 0 1px 6px #0008;
 }
 
+.location-guide .region-view { display: block; position: relative; }
+@media (max-width: 700px) {
+  .location-guide[aria-expanded=true]:has(.region-view) { overflow: clip; }
+  .location-guide[aria-expanded=true] .region-view {
+    transform-origin: top left; transform: var(--focus-region);
+  }
+  .location-guide[aria-expanded=true] .region { border-width: var(--stroke); }
+}
 .location-guide .region {
   border-radius: 16px; box-sizing: border-box; pointer-events: none;
   box-shadow: 0 0 0 2px white, inset 0 0 0 1px white;
