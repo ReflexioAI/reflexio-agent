@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
@@ -566,6 +567,39 @@ def test_lost_confirmation_requires_destination_cancellation(monkeypatch, via_ch
     assert sync(phone, "confirm", first)[0]["status"] == "Cancellation pending"
     sync(phone, "begin", cancel)
     assert sync(phone, "confirm", cancel)[0]["status"] == "Cancelled"
+
+
+@pytest.mark.integration
+def test_countdown_example_uses_the_phone_alarm_and_review():
+    from unittest.mock import Mock
+
+    phone = replace(parse(PHONE, lambda: None, "d" * 32), run_id=str(uuid4()))
+    cap = Capabilities(endpoint=phone, task_access=True)
+    prompt = build_system_prompt([], cap)
+    request = "Set a timer for 90 seconds"
+    example = next(line for line in prompt.splitlines() if line.startswith(request))
+    action = json.loads(example.split("→", 1)[1])
+    assert action["tool"] == "notify" and action["final"] is True
+    assert request not in build_system_prompt([], cap.delegated())
+
+    model = Mock(left=10, secret="")
+    model.ask.return_value = {"decision": "allow"}
+    env = Environment(
+        Session(str(uuid4())),
+        Mock(),
+        model,
+        SimpleNamespace(origins=set()),
+        Catalog({}, {}),
+        capabilities=cap,
+        host_review=request,
+    )
+    env.dispatch(action["tool"], action["args"], None)
+    messages, purpose = model.ask.call_args.args
+    assert purpose == "host_review" and "countdown timer" in messages[0]["content"]
+    assert json.loads(messages[-1]["content"])["request"] == request
+    (row,) = sync(phone)
+    assert row["kind"] == "alarm" and row["time"] == phone.requested_at + 90
+    assert row["handoff"] == phone.handoff
 
 
 @pytest.mark.unit
