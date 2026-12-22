@@ -1070,7 +1070,7 @@ def refused_start(*args, **kwargs):
     def run():
         try:
             web.serve(*args, **kwargs)
-        except BaseException as exc:  # noqa: BLE001 - re-raised in the test thread
+        except BaseException as exc:  # Re-raised in the test thread
             outcome["error"] = exc
 
     thread = threading.Thread(target=run, daemon=True)

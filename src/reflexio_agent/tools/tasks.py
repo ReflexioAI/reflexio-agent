@@ -203,8 +203,7 @@ def execute(args, check=None, session=None, *, paired=False, model=None):
         if check:
             check()
         fields = {**planning_hours(), "days": 7} if op == "agenda" else {}
-        result = plan(execute({"op": "list"})["items"], {**fields, **args}, model)
-        return result
+        return plan(execute({"op": "list"})["items"], {**fields, **args}, model)
     if op in SUGGESTIONS:
         from reflexio_agent.tools.task_assist import inbox
 

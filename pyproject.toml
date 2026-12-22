@@ -63,11 +63,13 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "deptry>=0.25.1",
     "pre-commit>=4",
     "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.16.10",
+    "vulture>=2.16",
 ]
 
 [tool.ruff]
@@ -106,3 +108,13 @@ include_namespace_packages = true
 precision = 2
 fail_under = 91
 show_missing = true
+
+[tool.deptry.package_module_name_map]
+pyobjc-framework-applicationservices = ["ApplicationServices"]
+pyobjc-framework-quartz = ["Quartz"]
+mlx-audio = ["mlx_audio"]
+mcp = ["mcp"]
+
+[tool.deptry.per_rule_ignores]
+# Loaded with import_module in mac_control, dictation and personal_connectors.
+DEP002 = ["pyobjc-framework-applicationservices", "pyobjc-framework-quartz", "mlx-audio", "mcp"]

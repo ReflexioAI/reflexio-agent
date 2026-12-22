@@ -1,4 +1,4 @@
-/* exported createSearchPalette, rankPaletteItem, formatPaletteAge */
+/* exported createSearchPalette */
 // One search box for chats, settings, actions and chat commands.
 // The host searches chats and notes.
 

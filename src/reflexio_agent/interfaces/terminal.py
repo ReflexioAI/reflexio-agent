@@ -84,8 +84,7 @@ def dropped_path(text: str) -> Path | None:
             if explicit:
                 raise ValueError("Drop a local file.")
             return None
-        path = Path(unquote(uri.path))
-        return path
+        return Path(unquote(uri.path))
 
     def is_file(path: Path):
         try:
