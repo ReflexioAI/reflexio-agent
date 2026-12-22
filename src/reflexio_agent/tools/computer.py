@@ -284,9 +284,6 @@ class Computer:
             review("computer", args, target)
         with _CONTROL:
             check()
-            # A different tab can have the same URL and title after the user reviews.
-            if page:
-                page.check(mac, active=True)
             if missing := missing_permission(op):
                 label = "Accessibility" if missing == "accessibility" else "Screen Recording"
                 raise ValueError(
@@ -294,6 +291,9 @@ class Computer:
                     "Stop and ask the user to retry after enabling this permission."
                 )
             mac = mac_control.Mac()
+            # A different tab can have the same URL and title after the user reviews.
+            if page:
+                page.check(mac, active=True)
             if dock_target is not None:
                 self.snapshot = ""
                 self.windows.clear()
