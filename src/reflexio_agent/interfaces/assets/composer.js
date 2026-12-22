@@ -514,7 +514,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     effortRow.hidden = reset.hidden = true;
     error.textContent = localize("Model unavailable");
   }
-  async function loadModels() {
+  async function loadModels({background = false} = {}) {
     const version = ++loading;
     try {
       const response = await api("/models");
@@ -525,6 +525,11 @@ function setupModels(api, post, current, local, refreshSettings) {
       if (!picker.open) setChoice(value, compact(value));
     } catch (err) {
       if (version !== loading) return;
+      // Reopening the picker retries the fetch. Keep an existing edit usable.
+      if (background && base) {
+        (picker.open ? error : byId("composerStatus")).textContent = err.message;
+        return;
+      }
       base = null;
       byId("modelName").textContent = localize("Model unavailable");
       unavailable();
@@ -588,7 +593,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     const version = loading;
     const result = await post("/model-default", {base: expected, selection: value});
     // Another picker may have loaded or saved a newer default during the request.
-    if (version !== loading) await loadModels();
+    if (version !== loading) await loadModels({background: true});
     else {
       ++loading;
       base = result;

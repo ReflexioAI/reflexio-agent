@@ -4319,15 +4319,19 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_aga
     if save_again:
         page.locator("#saveModel").click()
         expect(page.locator("#modelNotice")).to_contain_text("GPT-5 ·")
-        with page.expect_response("**/model-default"):
+        with page.expect_response("**/models") as refreshed:
             held[0].fulfill(response=response)
+        assert refreshed.value.finished() is None
         page.locator("#sidebarDevices").click()
         expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
         return
     scope.select_option("session")
-    with page.expect_response("**/model-default"):
-        held[0].fulfill(response=response)
     page.locator("#pickModel").click()
+    page.route("**/models", lambda route: route.fulfill(status=503), times=1)
+    held[0].fulfill(response=response)
+    expect(page.locator("#modelError")).to_contain_text("Could not load model choices.")
+    expect(page.locator("#choicePanel")).to_be_visible()
+    expect(page.locator("#saveModel")).to_be_enabled()
     expect(scope).to_have_value("session")
     expect(draft).to_have_value(command)
     expect(page.locator("#modelNotice")).to_be_hidden()
