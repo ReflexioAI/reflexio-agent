@@ -4306,12 +4306,20 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_aga
     command = "Make GPT-5 mini my default model."
     draft.fill(command)
     draft.press("Enter")
-    held = []
-    page.route("**/model-default", lambda route: held.append(route), times=1)
-    with page.expect_request("**/model-default"):
-        page.locator("#saveModel").click()
-    response = held[0].fetch()
-    assert response.ok
+    # Hold only delivery of the first successful response. Both writes reach
+    # the server normally, independent of Playwright route interception.
+    page.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = async (url, options) => {
+            if (url !== "/model-default") return original(url, options);
+            window.fetch = original;
+            const response = await original(url, options);
+            if (response.ok) await new Promise(resolve => { window.releaseSave = resolve; });
+            return response;
+        };
+    }""")
+    page.locator("#saveModel").click()
+    page.wait_for_function("typeof window.releaseSave === 'function'")
     page.evaluate("session => window.visit(session)", session)
     draft.fill("Make GPT-5 my default model." if save_again else command)
     draft.press("Enter")
@@ -4319,16 +4327,19 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_aga
     if save_again:
         page.locator("#saveModel").click()
         expect(page.locator("#modelNotice")).to_contain_text("GPT-5 ·")
-        with page.expect_response("**/models") as refreshed:
-            held[0].fulfill(response=response)
-        assert refreshed.value.finished() is None
+        # The previous save already painted GPT-5. Require a fresh render.
+        page.evaluate("""() => {
+            document.querySelector("#chatModel").textContent = "";
+            window.releaseSave();
+        }""")
+        expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
         page.locator("#sidebarDevices").click()
         expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
         return
     scope.select_option("session")
     page.locator("#pickModel").click()
     page.route("**/models", lambda route: route.fulfill(status=503), times=1)
-    held[0].fulfill(response=response)
+    page.evaluate("window.releaseSave()")
     expect(page.locator("#modelError")).to_contain_text("Could not load model choices.")
     expect(page.locator("#choicePanel")).to_be_visible()
     expect(page.locator("#saveModel")).to_be_enabled()
