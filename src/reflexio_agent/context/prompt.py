@@ -5,7 +5,7 @@ from reflexio_agent.core.capabilities import SPEECH_LINE_LIMIT, Capabilities
 from reflexio_agent.interfaces.weather import FIELDS as FORECAST_FIELDS
 from reflexio_agent.tools import gmail, personal
 from reflexio_agent.tools.browser import display_available
-from reflexio_agent.tools.chromium import BROWSER_AVAILABLE, BROWSER_INSTALL
+from reflexio_agent.tools.chromium import BROWSER_AVAILABLE
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
@@ -18,6 +18,7 @@ VISIBLE_PAGE = (
     '"snapshot":"…","element":7}}. Verify the requested effect in changes or inspect again. '
     "Never repeat an uncertain action. "
     "Keep the same window and account. Stop on denial, unverified page or user takeover. "
+    "On a declined website request, simply confirm you stopped. Do not ask again or suggest setup. "
     "Never switch tools to bypass a restriction."
 )
 
@@ -304,7 +305,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "a completed action. If blocked, explain what you can see and pause."
         )
     if not BROWSER_AVAILABLE:
-        browser = BROWSER_INSTALL
+        browser = "Separate browser task tabs are unavailable."
     browser += " Never solve or bypass human verification yourself."
     connectors = "JSON connectors allow configured HTTPS origins and public endpoints: " + (
         ", ".join(sorted(PUBLIC_ENDPOINTS))

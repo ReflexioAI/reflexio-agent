@@ -12,6 +12,18 @@ from reflexio_agent.tools.computer import Computer
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("companion", [False, True])
+def test_open_page_instructions_without_browser_driver(monkeypatch, companion):
+    from reflexio_agent.context import prompt
+
+    monkeypatch.setattr(prompt, "BROWSER_AVAILABLE", False)
+    caps = Capabilities(app_access=True, companion=companion)
+    instructions = prompt.build_system_prompt([], caps)
+    assert prompt.VISIBLE_PAGE in instructions
+    assert "install.sh --browser" not in instructions
+
+
+@pytest.mark.unit
 def test_spoken_confirmation_only_for_voice_chat():
     from reflexio_agent.context.prompt import build_system_prompt
 
