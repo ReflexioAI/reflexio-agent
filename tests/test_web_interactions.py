@@ -4269,11 +4269,51 @@ def test_devices_model_follows_chat(chat_page: Page):
     page.locator("#sidebarDevices").click()
     page.locator("#chatModel").click()
     page.locator("#modelScope").select_option("once")
+    page.locator("#chatTitle").evaluate("title => title.textContent = ''")
+    expect(page.locator("#modelTarget")).to_have_text("Conversation")
+    page.locator("#chatTitle").evaluate("title => title.textContent = 'Loaded title'")
+    expect(page.locator("#modelTarget")).to_have_text("Loaded title")
     page.locator("#saveModel").click()
     expect(page.locator("#devicesPage #undoModel")).to_be_visible()
     page.locator("#back").click()
     expect(page.locator("#chat #undoModel")).to_be_visible()
     page.locator("#undoModel").click()
+    expect(page.locator("#modelNotice")).to_be_hidden()
+
+
+def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+        window.reflexioNotifications = {
+            show() {}, onOpen(cb) { window.visit = cb; }, onMinimized() {}
+        };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Start another chat")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = page.evaluate("localStorage.session")
+    page.locator("#newChat").click()
+    command = "Make GPT-5 mini my default model."
+    draft.fill(command)
+    draft.press("Enter")
+    held = []
+    page.route("**/model-default", lambda route: held.append(route))
+    with page.expect_request("**/model-default"):
+        page.locator("#saveModel").click()
+    response = held[0].fetch()
+    assert response.ok
+    page.evaluate("session => window.visit(session)", session)
+    draft.fill(command)
+    draft.press("Enter")
+    scope = page.locator("#modelScope")
+    scope.select_option("session")
+    with page.expect_response("**/model-default"):
+        held[0].fulfill(response=response)
+    page.locator("#pickModel").click()
+    expect(scope).to_have_value("session")
+    expect(draft).to_have_value(command)
     expect(page.locator("#modelNotice")).to_be_hidden()
 
 

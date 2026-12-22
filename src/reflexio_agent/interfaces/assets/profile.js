@@ -149,9 +149,9 @@ function setupProfileRegion(el, api, menu, available) {
       else localStorage.removeItem("profileWeather");
       localStorage.profileCity = String(mode !== "off");
     } catch (error) {
-      if (!desktopMode) throw error;
       // Removing stale opt-ins still works when the origin is out of space.
       if (mode === "off") localStorage.removeItem("profileCity");
+      else if (!desktopMode) throw error;
     }
   }
   function applyMode(mode) {

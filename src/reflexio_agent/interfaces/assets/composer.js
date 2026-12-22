@@ -545,10 +545,17 @@ function setupModels(api, post, current, local, refreshSettings) {
     byId("modelWarning").textContent = same(menu, picker.open ? snapshot : base) ? "" :
       localize("This provider will receive your messages and relevant chat history.");
   }
-  function selectScope() {
+  function updateTarget() {
     const target = byId("modelTarget");
     target.hidden = scope.value === "default" || byId("devicesPage")?.hidden !== false;
-    target.textContent = target.title = target.hidden ? "" : byId("chatTitle").textContent || localize("New chat");
+    const title = current() ? byId("chatTitle").textContent || localize("Conversation") : localize("New chat");
+    target.textContent = target.title = target.hidden ? "" : title;
+  }
+  new MutationObserver(() => {
+    if (picker.open) updateTarget();
+  }).observe(byId("chatTitle"), {childList: true});
+  function selectScope() {
+    updateTarget();
     const choice = scope.value === "default" ? compact(snapshot) :
       scope.value === "session" ? stored(current()) || compact(snapshot) : selection();
     const available = menus[choice.provider];
@@ -587,13 +594,18 @@ function setupModels(api, post, current, local, refreshSettings) {
     if (save.disabled || !model.trim() || !snapshot || !base) return;
     picker.inert = true;
     save.disabled = true;
-    const id = current(), mode = scope.value;
+    const id = current(), mode = scope.value, token = opening;
+    const label = scope.selectedOptions[0].textContent;
     const old = compact(snapshot), prior = stored(id), pending = next.get(id);
     const value = clear ? old : {...compact(menu), model, effort};
     if (!clear && !same(menu, snapshot)) value.switchFrom = old;
     try {
       if (mode === "default") {
         await changeDefault(value, old);
+        if (!picker.open || token !== opening || id !== current()) {
+          sync();
+          return;
+        }
       } else if (mode === "once") next.set(id, value);
       else {
         if (clear) localStorage.removeItem(key(id));
@@ -610,7 +622,7 @@ function setupModels(api, post, current, local, refreshSettings) {
       if (fromDevices) byId("chatModel").after(notice);
       else if (fromSettings) byId("modelSettings").after(notice);
       else byId("sessionLinks").before(notice);
-      announce(value, scope.selectedOptions[0].textContent, async () => {
+      announce(value, label, async () => {
         if (mode === "default") await changeDefault(old, compact(value));
         else {
           if (pending) next.set(id, pending);
@@ -623,8 +635,11 @@ function setupModels(api, post, current, local, refreshSettings) {
       });
       sync();
       if (!fromSettings && !fromDevices) draft.focus();
-    } catch (err) { error.textContent = err.message; }
-    finally { picker.inert = false; save.disabled = false; }
+    } catch (err) {
+      if (token === opening) error.textContent = err.message;
+    } finally {
+      if (token === opening) { picker.inert = false; save.disabled = false; }
+    }
   }
 
   // Only standalone directives enter the picker. Ordinary prompts remain chat messages.
@@ -657,6 +672,7 @@ function setupModels(api, post, current, local, refreshSettings) {
   }
   async function open(mode = "session", text = "", suggest = true) {
     const token = ++opening;
+    picker.inert = false;
     closePanel();
     byId("modelWarning").textContent = "";
     byId("providerChoice").hidden = true;
