@@ -4314,18 +4314,23 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_aga
     command = "Make GPT-5 mini my default model."
     draft.fill(command)
     draft.press("Enter")
-    # Hold only delivery of the first successful response. Both writes reach
-    # the server normally, independent of Playwright route interception.
-    page.evaluate("""() => {
+    # For overlapping saves, delay delivery of the first successful response.
+    # For a failed refresh, let the second picker load before the first write.
+    page.evaluate(
+        """delayResponse => {
         const original = window.fetch;
+        const pause = () => new Promise(resolve => { window.releaseSave = resolve; });
         window.fetch = async (url, options) => {
             if (url !== "/model-default") return original(url, options);
             window.fetch = original;
+            if (!delayResponse) await pause();
             const response = await original(url, options);
-            if (response.ok) await new Promise(resolve => { window.releaseSave = resolve; });
+            if (delayResponse && response.ok) await pause();
             return response;
         };
-    }""")
+    }""",
+        save_again,
+    )
     page.locator("#saveModel").click()
     page.wait_for_function("typeof window.releaseSave === 'function'")
     page.evaluate("session => window.visit(session)", session)
@@ -4349,6 +4354,7 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_aga
     page.route("**/models", lambda route: route.fulfill(status=503), times=1)
     page.evaluate("window.releaseSave()")
     expect(page.locator("#modelError")).to_contain_text("Could not load model choices.")
+    expect(page.locator("#chatModel")).to_contain_text("GPT-5 mini")
     expect(page.locator("#choicePanel")).to_be_visible()
     expect(page.locator("#saveModel")).to_be_enabled()
     expect(scope).to_have_value("session")

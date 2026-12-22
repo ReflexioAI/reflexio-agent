@@ -589,15 +589,19 @@ function setupModels(api, post, current, local, refreshSettings) {
       }
     };
   }
+  let submitted = 0, confirmed = 0;
   async function changeDefault(value, expected) {
+    const saveId = ++submitted;
     const version = loading;
     const result = await post("/model-default", {base: expected, selection: value});
-    // Another picker may have loaded or saved a newer default during the request.
-    if (version !== loading) await loadModels({background: true});
-    else {
-      ++loading;
+    // Keep the newest confirmed save if a concurrent reload fails. An older
+    // response must never replace a newer confirmed selection.
+    if (saveId > confirmed) {
+      confirmed = saveId;
       base = result;
     }
+    if (version !== loading) await loadModels({background: true});
+    else ++loading;
     if (byId("preferences")?.hidden === false) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
   }
   async function apply(clear = false) {
