@@ -34,3 +34,19 @@ test("formats compact ages", () => {
     window.close();
   }
 });
+
+test("fuzzy matching is weaker than literal matches and works across scripts", () => {
+  const { window } = chatDocument("palette.js");
+  try {
+    const rank = (title, query) => window.rankPaletteItem({title}, query);
+    assert.equal(rank("Café plans", "cafe"), 0);
+    assert.equal(rank("新年旅行", "旅行"), 2);
+    assert.equal(rank("Open settings", "os"), 4);
+    assert.equal(rank("Calculator", "clctr"), 4);
+    assert.equal(rank("Calculator", "caluclator"), 4);
+    assert.equal(rank("Calculator", "cx"), null);
+    assert.equal(rank("Calculator", "calc wrong"), null);
+  } finally {
+    window.close();
+  }
+});

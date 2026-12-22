@@ -1,4 +1,4 @@
-"""User-selected files. Listing reads metadata only, even for global search."""
+"""User-selected files. Only an explicit content search reads text while listing."""
 
 import base64
 import os
@@ -37,6 +37,7 @@ SUPPORTED = (
 )
 LIMIT = documents.MAX_DOCUMENT_BYTES
 MAX_ENTRIES = 5000
+SEARCH_BYTES = 16 * 1024 * 1024
 
 
 def enabled(scope):
@@ -63,13 +64,14 @@ def version(info):
     )
 
 
-def catalog(fd, query, star):
+def catalog(fd, query, star, *, contents=False):
     items = []
     remaining = MAX_ENTRIES
     terms = query.casefold().split()
+    budget = SEARCH_BYTES
 
     def walk(parent, prefix, depth):
-        nonlocal remaining
+        nonlocal remaining, budget
         with os.scandir(parent) as entries:
             for entry in entries:
                 if remaining <= 0:
@@ -97,9 +99,24 @@ def catalog(fd, query, star):
                         not stat.S_ISREG(info.st_mode)
                         or info.st_nlink != 1
                         or ext not in SUPPORTED
-                        or not all(t in path.casefold() for t in terms)
+                        or (not contents and not all(t in path.casefold() for t in terms))
                     ):
                         continue
+                    if contents:
+                        if ext not in TEXT or not terms or info.st_size > LIMIT:
+                            continue
+                        if info.st_size > budget:
+                            remaining = 0
+                            return
+                        with os.fdopen(os.open(name, vault.FILE, dir_fd=parent), "rb") as stream:
+                            if version(os.fstat(stream.fileno())) != version(info):
+                                continue
+                            budget -= info.st_size
+                            text = stream.read(info.st_size).decode("utf-8", "replace").casefold()
+                            if version(os.fstat(stream.fileno())) != version(info):
+                                continue
+                        if not all(term in text for term in terms):
+                            continue
                     items.append(
                         dict(
                             path=path,
@@ -132,10 +149,12 @@ def handle(root, info, args, star, allowed):
             raise ValueError("File access changed. Reopen Files.")
 
     check()
-    parts: tuple[str, ...] = vault.note_parts(args["path"]) if op != "files" else ()
+    parts: tuple[str, ...] = (
+        vault.note_parts(args["path"]) if op not in {"files", "contents"} else ()
+    )
     with vault.directory(root, parts[:-1], expected=info) as fd:
         if not parts:
-            result = catalog(fd, args.get("query", ""), star)
+            result = catalog(fd, args.get("query", ""), star, contents=op == "contents")
             check()
             return result
         name = parts[-1]

@@ -857,3 +857,39 @@ test("native alerts belong to a verified main frame and fire once, including aft
   win.emit("closed");
   assert.equal(handlers.has("reflexio:schedule"),false);
 });
+
+test("launcher accepts only the main chat and restores a hidden window", async () => {
+  const {windows:[win], handlers, registeredKeys, contextBridge, ipcRenderer, load} = await start(launch);
+  const chat = win.webContents;
+  const event = {sender:chat, senderFrame:chat.mainFrame};
+  const bounds = {x:32, y:42, width:820, height:620};
+  Object.assign(win, {
+    isFullScreen:()=>false, isMaximized:()=>false, isAlwaysOnTop:()=>false,
+    getBounds:()=>bounds, isVisible:()=>false, isFocused:()=>false, hide:mock.fn(),
+    setContentBounds:mock.fn(), setBounds:mock.fn(), setWindowButtonVisibility:mock.fn(),
+  });
+  load(win.options.webPreferences.preload);
+  const [,bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioShortcuts");
+  ipcRenderer.invoke.mock.mockImplementation((channel,...args) => handlers.get(channel)(event,...args));
+  const key = "CommandOrControl+Alt+K";
+  assert.equal(await bridge.setLauncher(key), true);
+  const receive = mock.fn();
+  bridge.onLauncher(receive);
+  registeredKeys.get(key)();
+  assert.equal(chat.send.mock.calls.at(-1).arguments[0],"reflexio:launcher");
+  ipcRenderer.emit("reflexio:launcher");
+  assert.equal(receive.mock.callCount(),1);
+  assert.equal(handlers.get("reflexio:launcher-panel")({...event,senderFrame:{url:launch}}, "bar"),false);
+  assert.equal(await bridge.panel("results"),false);
+  assert.equal(await bridge.panel("bar"),true);
+  assert.equal(win.setContentBounds.mock.calls.at(-1).arguments[0].height,66);
+  assert.equal(await bridge.panel("results",200),true);
+  assert.equal(win.setContentBounds.mock.calls.at(-1).arguments[0].height,200);
+  assert.equal(await bridge.panel("chat"),true);
+  assert.equal(await bridge.panel("dismiss"),true);
+  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments[0],bounds);
+  assert.equal(win.hide.mock.callCount(),1);
+  assert.equal(await bridge.setLauncher(""),true);
+  assert.equal(registeredKeys.has(key),false);
+});

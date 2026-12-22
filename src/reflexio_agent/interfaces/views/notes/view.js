@@ -513,6 +513,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       const read = node("button","");
       read.append(node("strong",file.title));
       if (file.path !== file.title) read.append(node("small", file.path));
+      read.dataset.path = file.path;
       read.dataset.format = file.path.split(".").pop().toUpperCase();
       read.onclick = () => {
         if (file.mime === undefined) {
@@ -1342,7 +1343,31 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     }
     await edit("");
   }
-  return {openLinked, access, addCapture, newNote, async open(path, scope) {
+  async function reveal(path, expectedScope) {
+    find.value = "";
+    await open.onclick();
+    if (page.hidden || !session.workspace || scope !== expectedScope) return;
+    const parent = path.split("/").slice(0,-1).join("/");
+    if (allowed) {
+      await showFiles("all");
+      if (scope !== expectedScope || page.hidden) return;
+      fileFolder.value = parent;
+      fileQuery.value = "";
+      fileSort.selectedIndex = 0;
+      renderFiles();
+    } else {
+      displayMode("notes");
+      folder.value = parent;
+      tag.value = "";
+      tabs[0].click();
+    }
+    const target = [...(allowed ? rows : list).querySelectorAll("[data-path]")].find(row => row.dataset.path === path);
+    if (target) {
+      target.focus();
+      target.scrollIntoView({block:"center"});
+    }
+  }
+  return {openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};

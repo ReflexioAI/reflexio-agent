@@ -678,6 +678,7 @@ def test_search_palette_without_matches_ignores_navigation_keys(chat_page: Page)
     # Opening search again keeps the same dialog and clears the query.
     page.keyboard.press("Control+k")
     expect(query).to_have_value("")
+    dialog.locator("#searchTools").click()
     dialog.get_by_role("button", name="Commands", exact=True).click()
     expect(dialog.get_by_role("button", name="Commands", exact=True)).to_have_attribute(
         "aria-pressed", "true"

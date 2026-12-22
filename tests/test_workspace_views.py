@@ -50,6 +50,12 @@ def test_library_scope_and_revisions(folder, sample_report, monkeypatch, tmp_pat
     ):
         with pytest.raises((ValueError, OSError)):
             call("file", path=path)
+    assert [i["path"] for i in call("contents", query="A,b")["items"]] == ["nested/sheet.csv"]
+    assert not call("contents", query="private")["items"]
+    assert not call("contents", query="Broken")["items"]
+    with monkeypatch.context() as limited:
+        limited.setattr(workspace_files, "SEARCH_BYTES", 1)
+        assert call("contents", query="train")["truncated"]
     rows = {i["path"]: i["revision"] for i in call("files")["items"]}
     assert set(rows) == {"nested/sheet.csv", "Report.pdf", "other.pdf"}
     for path, revision in rows.items():
@@ -465,3 +471,178 @@ def test_files_search_without_download(chat_page, folder):
     expect(q("#noteList")).to_contain_text("Trail")
     q("#findNotes").clear()
     expect(q("#relatedSearch")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["first_run"], indirect=True)
+def test_launcher_files_and_chat(chat_page, folder):
+    page = chat_page
+    q = page.locator
+    scope = vault.folder_scope(folder)
+    workspace_files.configure(scope, True)
+    (folder / "Trip").mkdir()
+    (folder / "Trip/Itinerary.txt").write_text("Valencia train tickets")
+    (folder / "Trip/行程.md").write_text("Tea garden in Kyoto")
+    q("#setupProvider").select_option("chatgpt")
+    q("#applyConnection").click()
+    expect(q("#examplePrompt")).to_be_visible()
+    key = page.keyboard.press
+    query = q("#searchQuery")
+    key("Control+Alt+k")
+    expect(query).to_be_focused()
+    expect(q("#searchResults")).to_be_hidden()
+    query.fill("find me a restaurant")
+    expect(q("#searchResults [aria-selected=true]")).to_contain_text("Ask Reflexio")
+    key("Escape")
+    expect(query).to_have_value("")
+    key("Tab")
+    expect(q("[data-id='mode:find']")).to_be_visible()
+    q("[data-id='mode:in']").click()
+    query.fill("Valencia")
+    expect(q("#searchResults")).to_contain_text("Itinerary.txt")
+    key("Escape")
+    key("Backspace")
+    query.fill("find Itinrary")
+    key("Tab")
+    expect(query).to_have_value("Itinrary")
+    expect(q("#searchResults")).to_contain_text("Itinerary.txt")
+    key("Enter")
+    expect(q("#fileFolder")).to_have_value("Trip")
+    expect(q("#fileRows [data-path='Trip/Itinerary.txt']")).to_be_focused()
+
+    key("Control+Alt+k")
+    query.fill("open 行程")
+    key("Tab")
+    expect(q("#searchResults")).to_contain_text("行程")
+    key("Enter")
+    expect(q("#notesPage")).to_contain_text("Tea garden in Kyoto")
+    expect(q("#chat article [data-kind=user]")).to_have_count(0)
+    key("Control+Alt+k")
+    query.fill("What should I bring?")
+    key("Enter")
+    expect(q("#quickBar")).to_be_visible()
+    expect(q("#chat article")).to_contain_text("First reply")
+    q("#chat textarea").fill("And for rain?")
+    key("Enter")
+    expect(q("#chat article [data-kind=user]")).to_have_count(2)
+    key("Control+Enter")
+    expect(q("#quickBar")).to_be_hidden()
+    expect(q("#chat article")).to_contain_text("And for rain?")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_launcher_explicit_modes_and_drafts(chat_page, folder):
+    page = chat_page
+    q = page.locator
+    key = page.keyboard.press
+    query = q("#searchQuery")
+    draft = q("#chat textarea")
+    draft.fill("Keep my draft")
+    key("Control+Alt+k")
+    query.fill("ask something")
+    key("Enter")
+    expect(q("#searchVoice")).to_be_visible()
+    key("Escape")
+    key("Escape")
+    expect(draft).to_have_value("Keep my draft")
+    draft.clear()
+    key("Control+Alt+k")
+    query.fill("alias")
+    key("Tab")
+    query.fill("搜 = web")
+    key("Enter")
+    expect(q("#searchResults")).to_contain_text("搜 → web")
+    key("Escape")
+    query.fill("learn")
+    key("Tab")
+    key("Enter")
+    key("Escape")
+    page.reload()
+    expect(draft).to_be_visible()
+    key("Control+Alt+k")
+    query.fill("搜 trains")
+    key("Tab")
+    expect(q("#searchMode")).to_contain_text("搜")
+    expect(query).to_have_value("trains")
+    expect(q("#searchResults")).to_contain_text("Search the web")
+    key("Escape")
+    key("Escape")
+    query.fill("learn")
+    key("Tab")
+    expect(q("#searchResults")).to_contain_text("Stop learning")
+    key("Enter")
+    query.fill("alias")
+    key("Tab")
+    key("Enter")
+    expect(q("#searchResults")).not_to_contain_text("搜 → web")
+    prefs = page.evaluate("JSON.parse(localStorage.launcherPreferences)")
+    assert prefs == {"aliases": {}, "counts": {}, "learning": False}
+    expect(q("#chat article [data-kind=user]")).to_have_count(0)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["first_run"], indirect=True)
+def test_launcher_connected_source_waits_for_submission(chat_page, folder):
+    page = chat_page
+    q = page.locator
+    tool = folder.parent / "tools" / "lookup"
+    tool.mkdir(parents=True)
+    (tool / "tool.sh").write_text("#!/bin/sh\necho private-description\n")
+    q("#setupProvider").select_option("chatgpt")
+    q("#applyConnection").click()
+    expect(q("#examplePrompt")).to_be_visible()
+    with page.expect_response("**/launcher-sources") as loading:
+        page.keyboard.press("Control+Alt+k")
+    assert {"kind": "tools", "name": "lookup"} in loading.value.json()
+    assert "private-description" not in loading.value.text()
+    q("#searchQuery").fill("lookup trains")
+    expect(q("[data-id='mode:lookup']")).to_contain_text("tools")
+    page.keyboard.press("Tab")
+    expect(q("#searchMode")).to_contain_text("lookup")
+    expect(q("#chat article [data-kind=user]")).to_have_count(0)
+    page.keyboard.press("Control+Enter")
+    expect(q("#quickBar")).to_be_hidden()
+    expect(q("#chat article")).to_contain_text("tools/lookup")
+    expect(q("#chat article")).to_contain_text("First reply")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_launcher_keeps_query_and_only_learns_explicit_actions(chat_page):
+    page = chat_page
+    q = page.locator
+    key = page.keyboard.press
+    query = q("#searchQuery")
+    key("Control+Alt+k")
+    query.fill("voice")
+    q("#searchTools").click()
+    q("[data-id='mode:settings']").click()
+    expect(query).to_have_value("voice")
+    expect(q("#searchResults")).to_contain_text("Dictation")
+    key("Escape")
+    key("Escape")
+    query.fill("learn")
+    key("Tab")
+    key("Enter")
+    query.fill("theme")
+    q("[data-id='action:theme-light']").click()
+    counts = page.evaluate("JSON.parse(localStorage.launcherPreferences).counts")
+    assert counts == {"action:theme-light": 1}
+    key("Control+Alt+k")
+    query.fill("theme")
+    expect(q("#searchResults .palette-row").nth(1)).to_have_attribute(
+        "data-id", "action:theme-light"
+    )
+    query.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    expect(query).to_be_visible()
+    key("Control+k")
+    expect(query).to_have_value("")
+    expect(q("#searchSwitch")).to_be_visible()
+    q("#searchSwitch").click()
+    query.fill("learn")
+    key("Tab")
+    key("Enter")
+    assert page.evaluate("JSON.parse(localStorage.launcherPreferences).counts") == {}

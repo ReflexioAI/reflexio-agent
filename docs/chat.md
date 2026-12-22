@@ -246,7 +246,37 @@ conversation and screen sharing, see [Mac Companion](#mac-companion).
 
 ## Search
 
+Press **⌘⌥K** on Mac or **Ctrl+Alt+K** on other desktops to ask Reflexio
+from any app while Reflexio Desktop is running. Change or remove the shortcut
+in **Settings → Keyboard shortcuts**. In a browser the shortcut works in
+the active Reflexio tab. You can also choose **Ask Reflexio** in Search.
+
+Type or dictate a question. **Enter** starts a new chat in the small window.
+Continue there or use **Open chat** to expand the same conversation.
+**Cmd/Ctrl+Enter** opens it full size. Use the arrows to choose a local
+result instead. **Escape** clears the query, exits a keyword, then closes.
+
+Press **Tab** in an empty launcher to see keywords. Type a keyword and
+press **Tab** to select it. A chip confirms the scope. For example, type
+`find`, press **Tab**, then type `budget` to reveal a file in its folder.
+An ordinary sentence such as “find me a restaurant” stays a question.
+
+| Keyword | What it does |
+| --- | --- |
+| `chat`, `task`, `settings` | Search one area of the workspace |
+| `open`, `find` | Open a result or show its location in Reflexio Files |
+| `in` | Search Markdown and, with file access, UTF-8 text, CSV, TSV and .markdown files in the connected folder. Text scanning stops at 16 MiB per search. |
+| `app` | Draft an app request on supported hosts |
+| `web` or an available source | Ask the agent to search when you submit. Availability and permissions still apply. |
+| `alias` | Enter `w = web` to save a shortcut. Choose an existing alias to remove it. |
+| `learn` | Opt into ranking frequently used actions higher. Choose it again to turn it off and clear the counts. |
+
+Aliases and usage counts stay in this browser or desktop profile. The
+ranking preference stores action, app, setting and command identifiers.
+It does not keep your queries. Submitted questions use normal chat history.
+
 Use Cmd/Ctrl+K to search across the app and Cmd/Ctrl+F to find text in a chat.
+This shortcut searches only. Use the filter button to browse before typing.
 Search starts in the current section on Settings, Tasks or Files.
 From chat, search for **Add task** or **New note** to start a draft
 in a full workspace. On the host desktop, use Cmd/Ctrl+Shift+A for

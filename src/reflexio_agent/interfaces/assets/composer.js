@@ -383,8 +383,9 @@ function createComposer(voiceService, canSendDictation, canLearn) {
   return {
     discard, toggleDictation,
     recordWithContext() { if (!active && !mic.hidden) void startRecording(false); },
+    recording: () => Boolean(active),
     recordingTask: () => active?.target !== undefined && active.target !== draft,
-    cancelTask() { if (active && active.target !== draft) discard(); },
+    cancelTask(input) { if (active && active.target !== draft && (!input || input === active.target)) discard(); },
     recordTask(input, feedback) {
       if (active && active.target !== draft) finishButton.click();
       else if (!active && !mic.hidden) void startRecording(false, input, feedback);

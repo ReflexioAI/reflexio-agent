@@ -119,6 +119,10 @@
       <span id="liveLabel"></span>
       <button id="livePause">Pause</button><button id="liveEnd">Stop sharing</button>
     </div>
+    <div id="quickBar" hidden><strong>Reflexio</strong>
+      <button id="expandQuick" class="text-button">Open chat</button>
+      <button id="closeQuick" class="close-icon" aria-label="Close"></button>
+    </div>
     <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
@@ -355,7 +359,11 @@
     <div id="deviceAlertList"></div>
   </dialog>
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
-    <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
+    <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><button id="searchMode" hidden aria-label="Clear filter"></button><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="searchSwitch" title="Ask Reflexio" aria-label="Ask Reflexio" hidden>✦</button>
+      <button id="searchTools" title="Search" aria-label="Show results from" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
+      <button id="searchMic" title="Start recording" aria-label="Start recording" hidden></button>
+      <button id="closeSearch" aria-label="Close search">×</button></div>
+    <p id="searchVoice" role="status"></p>
     <div id="searchScopes" role="group" aria-label="Show results from">
       <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Files</button><button data-scope="apps" hidden>Apps</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
@@ -652,10 +660,11 @@
         return n;
       };
     const deviceAlerts = window.setupDeviceAlerts({post, node, el, desktop:desktopNotifications});
-    async function post(path, body, onAccepted) {
+    async function post(path, body, onAccepted, signal) {
       const watch = desktopNotifications && (path === "/send" || path === "/retry");
       const r = await api(path, {
         method: "POST",
+        signal,
         ...(path === "/stop" && {signal: AbortSignal.timeout(10000)}),
         headers: {
           "Content-Type": "application/json",
@@ -2741,6 +2750,7 @@
     }
     const recentLimit = 10;
     const sessionTitles = new Map();
+    let searchableSessions = [];
     const options = el("#sessionOptions"), rename = el("#renameChat");
     // Pin, rename, archive, unarchive or delete a chat. Resolves true once it changed.
     // From the dashboard, archiving the open chat leaves it open there.
@@ -2877,6 +2887,7 @@
       firstChat();
       if (noChats && !usageSwitch.checked && !providerStatus && !pollTitles) refreshUsage();
       titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
+      searchableSessions = sessions.filter(s => !s.pending && !s.archived);
       for (const s of sessions) {
         if (s.pending) s.title = localize("Waiting for provider access");
         else sessionTitles.set(s.id, s.title);
@@ -3006,13 +3017,16 @@
         if (version === fileRequest) fileContent.textContent = localize(error.message);
       }
     }
-    async function searchNotes(query) {
-      if (!workspace) return [];
-      const data = await post("/notes", {op:"list", query});
+    async function searchNotes(query, signal, mode) {
+      if (!workspace) return {items:[]};
+      const byName = mode === "open" || mode === "find";
+      const data = await post("/notes", {op:"list", query:byName ? "" : query}, null, signal);
+      if (!workspace || signal.aborted) return {items:[]};
       const hits = data.items.map(item => ({
         id: "note:" + item.path, section:"notes", title:item.title, detail:item.path,
-        matched:true, updated:item.modified * 1000,
+        matched:!byName, updated:item.modified * 1000,
         run: async () => {
+          if (mode === "find") return notesView.reveal(item.path, data.scope);
           if (notesView) return notesView.open(item.path, data.scope);
           try {
             const note = await post("/notes", {op:"read", path:item.path, scope:data.scope});
@@ -3020,18 +3034,23 @@
           } catch (error) { void showMessagePopup(error.message); }
         },
       }));
-      if (data.files && workspace) {
-        const files = await post("/notes", {op:"files", scope:data.scope, query});
+      if (data.files && workspace && (mode !== "in" || query)) {
+        const files = await post("/notes", {
+          op:mode === "in" ? "contents" : "files", scope:data.scope, query:byName ? "" : query,
+        }, null, signal);
+        if (signal.aborted || !workspace) return {items:[]};
         for (const file of files.items) hits.push({
           id:"file:"+file.path, section:"notes", title:file.title, detail:file.path,
-          matched:true, updated:file.modified * 1000, run:() => openWorkspaceFile(file,data.scope),
+          matched:!byName, updated:file.modified * 1000,
+          run:() => mode === "find" ? notesView.reveal(file.path, data.scope) : openWorkspaceFile(file,data.scope),
         });
+        return {items:hits, truncated:files.truncated};
       }
-      return hits;
+      return {items:hits};
     }
-    async function searchTasks() {
+    async function searchTasks(_query, signal) {
       if (!features.task_host || !workspace) return [];
-      const data = await post("/tasks", {action:"read"});
+      const data = await post("/tasks", {action:"read"}, null, signal);
       if (!workspace || !data.items) return [];
       if (taskView) return taskView.items(data.items);
       return data.items.map(item => ({
@@ -3058,7 +3077,113 @@
       }));
     }
     el("[data-scope=apps]").hidden = !features.computer_use;
+    const quickBar = el("#quickBar"), quickBridge = window.reflexioShortcuts;
+    const voiceStatus = el("#searchVoice");
+    let panelMode = "", quickNative = false;
+    function panel(mode, height = 0) {
+      if (!quickNative || panelMode === mode + height) return;
+      panelMode = mode + height;
+      void quickBridge.panel(mode, height).then(ok => {
+        if (!ok && mode === "bar") document.body.classList.remove("launcher-panel");
+      });
+    }
+    function endQuick(dismiss) {
+      quickBar.hidden = true;
+      document.body.classList.remove("quick-chat","launcher-panel");
+      panel(dismiss ? "dismiss" : "restore");
+      quickNative = false;
+    }
+    el("#expandQuick").onclick = () => { endQuick(false); draft.focus(); };
+    el("#closeQuick").onclick = () => endQuick(true);
+    document.addEventListener("keydown", event => {
+      if (quickBar.hidden || event.isComposing || event.keyCode === 229 || document.querySelector("dialog[open], :popover-open")) return;
+      if (event.key === "Escape" && commandMenu.hidden) { event.preventDefault(); endQuick(true); }
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        endQuick(false);
+        draft.focus();
+      }
+    }, true);
+    new MutationObserver(() => {
+      if (!quickBar.hidden && el("#chat").hidden) endQuick(false);
+    }).observe(el("#chat"), {attributes:true,attributeFilter:["hidden"]});
+    el("#searchMic").append(el("#dictate svg").cloneNode(true));
+    const launcher = {
+      get reveal() { return !!notesView; },
+      canRecord: () => !el("#dictate").hidden,
+      recording: () => composer.recording(),
+      voice(input, feedback) { composer.recordTask(input, feedback); },
+      cancelVoice() { composer.cancelTask(el("#searchQuery")); },
+      size(list, status) {
+        if (!quickNative) return;
+        const height = (list.firstElementChild?.offsetHeight || 0) + status.offsetHeight + voiceStatus.offsetHeight;
+        if (height) panel("results", height + 74);
+        else panel("bar");
+      },
+      closed() {
+        launcher.cancelVoice();
+        if (quickBar.hidden) endQuick(true);
+      },
+      end:endQuick,
+      skills:() => skillCommands.map(([command]) => ({
+        kind:"skills",name:command.replace(/^\/(skill:)?/,""),command,
+      })),
+      async sources() {
+        if (!local) return [];
+        try {
+          const response = await api("/launcher-sources");
+          return response.ok ? await response.json() : [];
+        } catch { return []; }
+      },
+      ready() {
+        if (attachments.busy() || composer.recording() || pendingPrompt || sendingView !== null ||
+            savedDraft("") || companion?.listening() || document.body.classList.contains("companion")) {
+          voiceStatus.textContent = localize("Finish this draft or reply before starting a new chat.");
+          return false;
+        }
+        return true;
+      },
+      ask(query, command, full) {
+        const source = command?.source;
+        const text = source?.command ? source.command + " " + query :
+          source ? "Search using " + source.kind + "/" + source.name + " for: " + query :
+          command ? "Search the web for: " + query : query;
+        if (full) endQuick(false);
+        else {
+          panel("chat");
+          document.body.classList.remove("launcher-panel");
+          document.body.classList.add("quick-chat");
+          quickBar.hidden = false;
+        }
+        el("#newChat").click();
+        draft.value = text;
+        draft.dispatchEvent(new Event("input", {bubbles:true}));
+        draft.focus();
+        if (noChats && providerStatus && providerStatus !== "ready") {
+          endQuick(false);
+          el("#setupProvider").focus();
+        } else if (!el("#chat button[type=submit]").disabled) draft.form.requestSubmit();
+      },
+    };
+    new MutationObserver(() => {
+      const mic = el("#searchMic");
+      const label = localize(composer.recordingTask() ? "Stop and transcribe" : "Start recording");
+      mic.classList.toggle("recording",composer.recordingTask());
+      mic.title = label;
+      mic.setAttribute("aria-label",label);
+      if (searchDialog.open) launcher.size(el("#searchResults"), el("#searchStatus"));
+    }).observe(voiceStatus,{childList:true});
+    function openLauncher(native = false) {
+      if (searchDialog.open) { searchDialog.close(); return; }
+      if (!quickBar.hidden) { endQuick(true); return; }
+      if (composer.recording() || companion?.listening() || document.body.classList.contains("companion")) return;
+      quickNative = native && !!quickBridge?.panel;
+      if (quickNative) document.body.classList.add("launcher-panel");
+      palette.open("all", true);
+    }
     const palette = createSearchPalette({
+      launcher,
       dialog: searchDialog,
       input: el("#searchQuery"),
       list: el("#searchResults"),
@@ -3069,7 +3194,13 @@
       async searchChats(query, signal) {
         const response = await api("/search?q=" + encodeURIComponent(query), {signal});
         if (!response.ok) throw Error(localize("Could not search chats."));
-        return response.json();
+        const results = await response.json();
+        if (!query) return results;
+        const ids = new Set(results.map(item => item.id));
+        for (const chat of searchableSessions) {
+          if (!ids.has(chat.id)) results.push({...chat, fuzzy:true});
+        }
+        return results;
       },
       openChat(match) {
         showChat();
@@ -3134,15 +3265,16 @@
         })),
       ],
     });
-    function openSearch() {
+    function openSearch(browse = false) {
+      if (!quickBar.hidden) endQuick(false);
       let scope = "all";
       if (el("#settingsSidebar:not([hidden])")) scope = "settings";
       else if (el("#tasks:not([hidden])")) scope = "tasks";
       else if (el("#notesPage:not([hidden])")) scope = "notes";
       else if (el('#dashboardSidebar:not([hidden]) [data-collection=sessions][aria-current=page], #sessionNotePage:not([hidden])')) scope = "chats";
-      palette.open(scope);
+      palette.open(!browse && scope === "all" ? "minimal" : scope);
     }
-    el("#openSearch").onclick = openSearch;
+    el("#openSearch").onclick = () => openSearch(true);
     el("#closeSearch").onclick = () => searchDialog.close();
     el("#newChat").onclick = () => {
       if (!id) companion?.end();
@@ -3446,6 +3578,7 @@
       actions: {
         voiceChat,
         search: openSearch,
+        launcher: openLauncher,
         find: openChatFind,
         newChat: () => { showChat(); el("#newChat").click(); },
         focus: () => { showChat(); draft.focus(); },
