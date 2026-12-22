@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 import WebKit
 @testable import Reflexio
@@ -121,6 +122,15 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(PhoneAlert.alarmLabels[first], "School")
         PhoneAlert.alarmLabels.removeValue(forKey: first)
         XCTAssertEqual(PhoneAlert.alarmLabels[second], "Flight")
+    }
+
+    func testReminderKeepsBothOccurrencesOfRepeatedHour() throws {
+        let iso = ISO8601DateFormatter()
+        for offset in ["-07:00", "-08:00"] {
+            let when = try XCTUnwrap(iso.date(from: "2032-11-07T01:30:17" + offset))
+            let alert = PhoneAlert(kind: .reminder, date: when)
+            XCTAssertEqual(alert.reminderTrigger.nextTriggerDate(), when)
+        }
     }
 
     func testRoutedAlertUsesResolvedInstant() throws {

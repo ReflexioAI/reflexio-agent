@@ -2114,6 +2114,7 @@ def serve(
                         409,
                         {"error": "Could not redirect this turn. Review and send again."},
                     )
+                device_alerts.redirect(s.id, args["run"])
                 return self.reply(200, {})
             if self.path == "/gmail-send":
                 if not personal_host or not self.local():

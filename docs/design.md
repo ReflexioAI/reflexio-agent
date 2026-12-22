@@ -64,9 +64,11 @@ using the requesting device and the intended destination. A device name,
 time zone or installation identifier grants no workspace rights. A device
 must confirm its own schedule. A fresh, explicitly requested alert can use
 the submitting device's native scheduling receipt without another tap.
-Replaying history or receiving a proposal from another device cannot do so.
-Presence can guide incidental updates, never
-silently move an alarm.
+Bind that decision to one send, turn, device and revision. Recheck access
+after system permission prompts. Stop, a correction or a policy change
+invalidates an unused decision. History and requests from another device
+cannot trigger automatic installation. Presence can guide incidental
+updates, never silently move an alarm.
 
 Ordinary updates preserve trust. Resetting remote access invalidates remote
 credentials and sessions, leaving personal data and tool restrictions intact.

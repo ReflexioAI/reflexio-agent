@@ -110,14 +110,18 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
     if (state) redraw();
   }
 
+  function waitingFor(item) {
+    return receipts.get(item.id)?.item.revision === item.revision;
+  }
+
   function redraw() {
     const result = state;
-    const signature = JSON.stringify([result.me,result.devices,result.alerts],(key,value) =>
+    const signature = JSON.stringify([result.me,result.devices,result.alerts,[...receipts.values()]],(key,value) =>
       key === "sound" ? undefined : value);
     if (signature === previous) return;
     previous = signature;
     const pending = result.alerts.filter(a => a.target === result.me && a.action && !scheduling.has(a.revision) &&
-      !receipts.has(a.id) && a.status !== "Request expired");
+      !waitingFor(a) && a.status !== "Request expired");
     badge.hidden = !pending.length;
     badge.textContent = localize("Review alerts") + " · " + pending.length;
     if (dialog.open && !editing) drawList();
@@ -141,7 +145,10 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
     } catch (error) {
       if (error.status === 409) receipts.delete(item.id);
       throw error;
-    } finally { saveReceipts(); }
+    } finally {
+      saveReceipts();
+      if (state) redraw();
+    }
   }
 
   async function sync() {
@@ -277,7 +284,7 @@ window.setupDeviceAlerts = function ({post, node, el, desktop}) {
       hour:"numeric",minute:"2-digit",...(time%60 && {second:"2-digit"}),timeZoneName:"short",
     });
     const destination = ours ? localize("This device") : item.label;
-    const waiting = pending && receipts.has(id);
+    const waiting = pending && waitingFor(item);
     const saving = pending && scheduling.has(item.revision);
     const failed = pending && failures.has(item.revision);
     const status = waiting ? "Waiting for a connection" : saving ? "Scheduling…" : failed ? "Failed" : item.status;

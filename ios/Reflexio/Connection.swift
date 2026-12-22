@@ -538,6 +538,9 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func scheduleRequestedAlert(_ draft: PhoneAlert, handoff: String) async {
         guard let revision = draft.revision, !draft.cancelling else { return }
         do {
+            guard phoneAlert == nil, !dictating, !importing, !permissions else {
+                throw PhoneAlert.Failure.busy
+            }
             try await install(draft, handoff: handoff)
         } catch {
             guard ready, let url = browser.url, server.permits(url) else { return }
@@ -636,12 +639,11 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
             connection.positionMicrophone(position)
             return
         }
-        guard connection.phoneAlert == nil, !connection.dictating else { return }
-        if let data = message.body as? [String: String], connection.ready, !connection.importing, !connection.permissions {
+        if let data = message.body as? [String: String], connection.ready {
             if let proposal = PhoneAlert.proposal(data) {
                 if let handoff = data["handoff"] {
                     Task { await connection.scheduleRequestedAlert(proposal, handoff: handoff) }
-                } else {
+                } else if connection.phoneAlert == nil, !connection.dictating, !connection.importing, !connection.permissions {
                     connection.phoneAlert = proposal
                 }
             } else {
@@ -649,7 +651,7 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
             }
             return
         }
-        guard let action = message.body as? String else { return }
+        guard connection.phoneAlert == nil, !connection.dictating, let action = message.body as? String else { return }
         if action == "usageOn" || action == "usageOff" {
             UserDefaults.standard.set(action == "usageOn", forKey: "showUsageBar")
             return

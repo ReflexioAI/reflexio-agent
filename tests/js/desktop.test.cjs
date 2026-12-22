@@ -846,7 +846,12 @@ test("native alerts belong to a verified main frame and fire once, including aft
     assert.equal(bridge.alertRequest(),"");
     const local = {...item,id:randomUUID(),ownRequest:true,handoff};
     assert.equal(await bridge.review(local,true),true);
+    events.keydown({type:"keydown",target:{matches:()=>true},key:"Enter",isTrusted:true});
+    const other = {...local,id:randomUUID(),revision:randomUUID(),handoff:bridge.alertRequest()};
+    assert.equal(await bridge.review(other,true),true);
     assert.equal(await bridge.schedule(local),true);
+    assert.equal(await bridge.schedule(other),true);
+    assert.equal(await bridge.schedule(other),false);
     assert.equal(await bridge.review(local,true),false);
     assert.equal(await review(event,{...local,action:"cancel"},true),false);
     assert.equal(await review(event,{...local,id:randomUUID(),ownRequest:false},true),false);
