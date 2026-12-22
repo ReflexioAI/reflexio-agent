@@ -11,8 +11,11 @@ uv run playwright install chromium
 docker pull python:3.12-slim
 ```
 
-Check the repository workflows for current CI coverage. Run **CI Full** before
-deploying. Use the `ci-full` label for a full pull request run.
+Check the repository workflows for current CI coverage. Use the `ci-full`
+label for a full pull request run. Before publishing or deploying, verify
+that **CI Full** and all applicable platform checks passed for the release
+commit. The [hosted runner fallback](#hosted-runner-capacity) applies only
+to development PRs.
 
 Run the quality and coverage checks locally with these commands.
 
@@ -57,6 +60,35 @@ mounts. The helper adds the results to the native coverage data after all
 four pass. No host network changes or administrator privileges are needed.
 
 The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. Mark new Playwright tests that exercise the application UI with `pytest.mark.browser` so they contribute to this report. It measures standalone and inline scripts under `src/`, including files with zero hits. Each executable file or inline script must exceed 90% statement and line coverage. JavaScript and TypeScript each retain a 91% aggregate minimum for both metrics. The report is written to `coverage-js/coverage-final.json`.
+
+## Hosted runner capacity
+
+Use this exception only when GitHub reports that no hosted runner was
+available and the job never started. A cancellation alone is insufficient.
+
+1. Check `gh pr checks <pr>` and the job annotations. Confirm the run belongs
+   to the current PR head. Verify that no runner was assigned and zero steps
+   ran. A test failure, setup error, timeout during execution, manual
+   cancellation or unknown cause keeps the PR open.
+2. Once the workflow finishes, retry only the affected job once. Get its
+   `databaseId` from `gh run view <run-id> --json jobs` and run
+   `gh run rerun --job <job-id>`. If it passes, follow the normal merge process.
+   Continue below only if the retry shows the same capacity problem.
+3. In a clean checkout, compare `git rev-parse HEAD` with
+   `gh pr view <pr> --json headRefOid --jq .headRefOid`. Run the same job
+   commands with the locked dependencies on compatible hardware. Verify that
+   the expected tests ran and passed. Keep the PR open if any test failed,
+   was skipped or could not be verified. A different OS version cannot
+   verify a requirement specific to the requested version.
+4. Record the full head SHA, links to both attempts, capacity evidence,
+   local OS and architecture, commands, results and any remaining platform
+   differences in the PR. Obtain and record a maintainer's explicit approval
+   for that exception. Confirm all other checks and requested reviews passed,
+   then merge only the verified SHA. A new head requires fresh verification
+   and approval.
+
+Leave the hosted result visible. Never mark a canceled job successful,
+bypass branch protection or use this exception to waive live testing.
 
 ## Live testing
 
