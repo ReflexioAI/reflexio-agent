@@ -1390,7 +1390,13 @@
       const rendered = card.querySelector(".rendered-code");
       const body = node("div", "");
       body.className = "code-preview-body";
-      if (rendered?.classList.contains("document-preview")) {
+      const phrase = rendered?.classList.contains("interactive") && legacyPhrase(card);
+      if (phrase) {
+        const section = card.closest("section");
+        const index = Array.from(section.querySelectorAll(".code-card")).indexOf(card);
+        replyActions.preparePhrase(phrase, section.dataset.eventId + ":legacy:" + index);
+        body.replaceChildren(phrase);
+      } else if (rendered?.classList.contains("document-preview")) {
         const frame = personal.preview(card, card.querySelector(":scope > pre").textContent,
           rendered.classList.contains("interactive"), automatic);
         body.replaceChildren(frame);
@@ -2529,10 +2535,6 @@
           s.setAttribute("aria-label", localize("Assistant reply"));
           s.innerHTML = e.markdown_html;
           for (const card of s.querySelectorAll(".code-card")) {
-            if (e.kind === "assistant" && card.querySelector(".document-preview.interactive")) {
-              const phrase = legacyPhrase(card);
-              if (phrase) { card.replaceWith(phrase); continue; }
-            }
             const toolbar = el("#codeToolbar").content.cloneNode(true);
             toolbar.querySelector(".code-language").textContent = card.dataset.language;
             if (!card.querySelector("template")) {

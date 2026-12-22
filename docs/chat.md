@@ -315,8 +315,8 @@ Use **Retry** on a stopped turn to run its original prompt and attachment in a n
 
 For pronunciation, chat can show a speaker beside a word or short phrase.
 Select it to hear just that example. Select it again to pause or resume.
-The local voice uses the device voice for languages outside its English
-and Mandarin pack. Playback starts only when you select the example.
+Examples use the local English pack for US English when Local is selected.
+Otherwise they require a matching on-device voice. Playback starts only when you select the example.
 
 Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline. Reflexio selects an English or Mandarin speaker for each passage and spells out unfamiliar abbreviations that the voice would otherwise skip.
 

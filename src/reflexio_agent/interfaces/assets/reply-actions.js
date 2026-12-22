@@ -70,7 +70,7 @@ function legacyPhrase(card) {
   const lang = script.match(/\.lang\s*=\s*['"]([a-z]{2,3}(?:-[a-z]{2,8})*)['"]/i);
   for (const extra of content.querySelectorAll("meta, script, style, p[role=status]:empty")) extra.remove();
   const button = content.querySelector("button");
-  if (!literal || !lang || !button || content.childElementCount !== 1 ||
+  if (!literal || !lang || !button || button !== content.firstElementChild || content.querySelectorAll("*").length !== 1 ||
       content.textContent.trim() !== button.textContent.trim() ||
       !script.includes("speechSynthesis.speak(") ||
       !["“”", '""', "‘’", "''"].some(pair => button.textContent.trim().endsWith(pair[0] + literal[2] + pair[1]))) return null;
@@ -128,9 +128,11 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       return;
     }
     stop();
-    // The local pack supports US English and Mandarin only.
-    const engine = lang && engineSelect.value === "local" && !/^(en(-US)?|zh(-CN)?)$/i.test(lang)
-      ? "system" : engineSelect.value;
+    // Untagged neural voices infer language from spelling, even for numbers.
+    // Use the English pack only where that inference is unambiguous.
+    const usePack = engineSelect.value === "local" && /^(en|en-US)$/i.test(lang) &&
+      !/\p{Script=Han}/u.test(text);
+    const engine = lang ? (usePack ? "local" : "system") : engineSelect.value;
     const chunks = lang ? [text] : voiceService.passages(text, engine === "system" ? 180 : 500);
     feedback.textContent = "";
     if (!chunks.length) return;
@@ -176,7 +178,9 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       return;
     }
     if (!synth || !window.SpeechSynthesisUtterance) return status("Read aloud unavailable");
-    const preferred = lang ? null : voiceService.deviceVoice(voiceService.locale(text), true);
+    const preferred = lang ? voiceService.deviceVoice(lang, false, true)
+      : voiceService.deviceVoice(voiceService.locale(text), true);
+    if (lang && !preferred) return status("Read aloud unavailable");
     const current = {id, paused: false, index: 0, utterance: null};
     reading = current;
     function next() {
@@ -202,6 +206,19 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     synth.resume();
     next();
     updateButtons();
+  }
+
+  function preparePhrase(phrase, id) {
+    const text = phrase.textContent;
+    const play = document.querySelector("#replyActions").content.querySelector("[data-speech]").cloneNode(true);
+    play.dataset.speech = id;
+    play.append(text);
+    play.disabled = !!document.querySelector("#voiceStage:not([hidden])");
+    const status = document.createElement("small");
+    status.setAttribute("role", "status");
+    play.onclick = () => speak(id, text, status, phrase.lang);
+    phrase.replaceChildren(play, status);
+    updateButtons(phrase);
   }
 
   function add(section, event, promptId, runStart) {
@@ -231,18 +248,8 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         setTimeout(() => { feedback.textContent = ""; }, 1800);
       };
       const voice = row.querySelector("[data-speech]");
-      let index = 0;
-      for (const phrase of section.querySelectorAll(".spoken-phrase")) {
-        const text = phrase.textContent;
-        const play = voice.cloneNode(true);
-        const id = event.id + ":phrase:" + index++;
-        play.dataset.speech = id;
-        play.append(text);
-        const status = document.createElement("small");
-        status.setAttribute("role", "status");
-        play.onclick = () => speak(id, text, status, phrase.lang);
-        phrase.replaceChildren(play, status);
-      }
+      section.querySelectorAll(".spoken-phrase:not(.code-card *)").forEach((phrase, index) =>
+        preparePhrase(phrase, event.id + ":phrase:" + index));
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
@@ -280,5 +287,5 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     section.append(row);
     updateButtons(section);
   }
-  return {add, stop, updateButtons, speak};
+  return {add, stop, updateButtons, speak, preparePhrase};
 }

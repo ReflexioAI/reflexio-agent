@@ -5591,12 +5591,28 @@ def test_playable_phrases_and_saved_preview(chat_page, tmp_path, monkeypatch):
     page.reload()
     buttons = page.locator(".spoken-phrase button")
     expect(buttons).to_have_count(2)
+    assert page.evaluate("""() => {
+      const card = document.querySelector(".code-card").cloneNode(true);
+      const pre = card.querySelector("pre");
+      pre.textContent = pre.textContent.replace("<button>", "<input type=range><button>");
+      return legacyPhrase(card) === null;
+    }""")
     page.route("**/speech", lambda route: route.fulfill(status=409, json={"error": "Busy"}))
     with page.expect_request("**/speech") as request:
         buttons.first.click()
     assert request.value.post_data_json == {"text": "carousel", "engine": "local"}
     expect(page.locator(".spoken-phrase small").first).to_have_text("Busy")
-    page.evaluate("speechSynthesis.speak = u => window.sample = u")
+    expect(page.locator(".code-card > pre")).to_contain_text("SpeechSynthesisUtterance")
+    page.evaluate("""() => {
+      speechSynthesis.speak = u => window.sample = u;
+      speechSynthesis.getVoices = () => [{localService:false, lang:"fr-FR"}];
+    }""")
+    buttons.last.click()
+    expect(page.locator(".spoken-phrase small").last).to_have_text("Read aloud unavailable")
+    page.evaluate("""() => {
+      window.SpeechSynthesisUtterance = class {constructor(text) {this.text = text}};
+      speechSynthesis.getVoices = () => [{localService:true, lang:"fr-FR"}];
+    }""")
     buttons.last.click()
     assert page.evaluate("[sample.text, sample.lang]") == ["bonjour", "fr-FR"]
     page.evaluate("sample.onend()")
