@@ -1,7 +1,8 @@
+import multiprocessing
 import os
-import subprocess
 import sys
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, redirect_stdout
+from io import StringIO
 from time import time
 
 import pytest
@@ -25,8 +26,66 @@ web.installed_apps = lambda: web.SUPPORTED_APPS
 """
 
 
+def run_web_server(environment, setup, demo, ready):
+    os.environ.clear()
+    os.environ.update(environment)
+    from reflexio_agent.interfaces import web
+
+    exec(setup, {})
+    # The printed invitation contains a single-use code. on_ready receives the
+    # private service URL, which must never substitute for the public invitation.
+    with redirect_stdout(StringIO()) as output:
+        web.serve(
+            0,
+            demo,
+            "",
+            on_ready=lambda _: ready.send(output.getvalue().splitlines()[0].split()[-1]),
+        )
+
+
+@pytest.fixture(scope="session")
+def web_processes():
+    # A clean fork server imports the app once, outside pytest and Playwright.
+    # Each test still gets a separate interpreter state, home and HTTP listener.
+    if sys.platform == "linux":
+        context = multiprocessing.get_context("forkserver")
+        modules = ["pytest", "playwright.sync_api", "reflexio_agent.interfaces.web"]
+        # Dictation imports NumPy. Keep the fork server single-threaded.
+        if os.environ.get("OPENBLAS_NUM_THREADS") == "1":
+            modules.append("reflexio_agent.interfaces.dictation")
+        context.set_forkserver_preload(modules)
+        return context
+    return multiprocessing.get_context("spawn")
+
+
 @pytest.fixture
-def launch_link(tmp_path, request, web_setup):
+def start_web(web_processes, tmp_path):
+    @contextmanager
+    def start(setup, demo=True):
+        environment = {**os.environ, "REFLEXIO_HOME": str(tmp_path)}
+        reader, writer = web_processes.Pipe(duplex=False)
+        with reader, writer:
+            server = web_processes.Process(
+                target=run_web_server, args=(environment, setup, demo, writer)
+            )
+            server.start()
+            writer.close()
+            try:
+                assert reader.poll(30), "Timed out starting test web server"
+                yield reader.recv()
+            finally:
+                server.terminate()
+                server.join(10)
+                if server.is_alive():
+                    server.kill()
+                    server.join()
+                server.close()
+
+    return start
+
+
+@pytest.fixture
+def launch_link(tmp_path, request, web_setup, start_web):
     # Model the public-release desktop invitation with a week-old installation.
     marker = tmp_path / "first-desktop-launch"
     marker.touch()
@@ -254,24 +313,10 @@ embeddings.launcher_matches = lambda config,q,titles: [titles.index("Travel")] i
 from reflexio_agent.interfaces import desktop_wait
 desktop_wait.desktop_locked = lambda: False
 """
-    with subprocess.Popen(
-        [
-            sys.executable,
-            "-c",
-            web_setup
-            + "web.STAR_INVITATION_ENABLED = True\n"
-            + setup
-            + f"\nweb.serve(0, {not first_run}, '')",
-        ],
-        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
-        stdout=subprocess.PIPE,
-        text=True,
-    ) as server:
-        try:
-            assert server.stdout
-            yield server.stdout.readline().split()[-1]
-        finally:
-            server.terminate()
+    with start_web(
+        web_setup + "web.STAR_INVITATION_ENABLED = True\n" + setup, not first_run
+    ) as link:
+        yield link
 
 
 @contextmanager
@@ -293,7 +338,10 @@ def launch_chat_browser():
 def shared_chat_browser(request):
     # Playwright keeps an asyncio loop running. Mixed modules may call asyncio.run
     # between browser tests and need the driver to stop after each test.
-    if request.node.get_closest_marker("browser") is None:
+    if (
+        request.node.get_closest_marker("browser") is None
+        and request.config.option.markexpr != "browser"
+    ):
         yield None
     else:
         with launch_chat_browser() as browser:
