@@ -214,7 +214,7 @@ class Endpoint:
             "title": item["title"],
             "zone": self.zone,
             "requested_at": datetime.fromtimestamp(self.requested_at, zone).isoformat(),
-            "now": datetime.now(zone).isoformat(timespec="seconds"),
+            "delay_from_request_seconds": item["time"] - self.requested_at,
             "scheduled_for": datetime.fromtimestamp(item["time"], zone).isoformat(),
         }
 
