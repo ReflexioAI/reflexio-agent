@@ -816,19 +816,14 @@ def test_reply_formats_and_scheduling_follow_available_context():
 
     caps = Capabilities(html_preview=True, task_access=True)
     pages = Results()
-    compact = build_system_prompt(set(), caps, references=pages.items, compact=True)
+    compact = build_system_prompt(set(), caps, references=pages.items)
     assert "playable speech" in compact and "speech <" not in compact
     assert f"{SPEECH_LINE_LIMIT} characters" in pages.items["interface"]
     assert "snapshot" in pages.items["tools"]
     for size in [SPEECH_LINE_LIMIT, SPEECH_LINE_LIMIT + 1]:
         rendered = render_reply("```speech ja-JP\n" + "語" * size + "\n```")
         assert ("spoken-phrase" in rendered) == (size <= SPEECH_LINE_LIMIT)
-    pages = Results()
-    full = build_system_prompt(set(), caps, references=pages.items)
-    assert "ref planning" in full and "snapshot" not in full
+    full = build_system_prompt(set(), caps)
     assert "Only book a preview after confirmation" in full
-    assert "snapshot" in pages.read({"ref": "planning"})["text"]
-    assert "snapshot" in build_system_prompt(set(), caps)
-    pages = Results()
-    build_system_prompt(set(), Capabilities(), references=pages.items)
-    assert not pages.items
+    assert "snapshot" in full and "undo_plan" in full
+    assert "undo_plan" not in build_system_prompt(set(), Capabilities())

@@ -1207,7 +1207,8 @@ def test_hidden_task_editor_does_not_block_mobile_drawer(chat_page):
 
 
 @pytest.mark.integration
-def test_chat_capture_skips_explicit_drafts_and_rechecks_opt_in():
+@pytest.mark.parametrize("reenable", [True, False])
+def test_chat_capture_skips_explicit_drafts_and_rechecks_opt_in(reenable):
     session = Session(str(uuid4()))
     session.add("first", "user", "Suggest a task for buying oats")
     result = tasks.execute({"op": "suggest", "title": "Buy oats"}, session=session.id)
@@ -1223,6 +1224,8 @@ def test_chat_capture_skips_explicit_drafts_and_rechecks_opt_in():
 
     def disable(*args):
         task_assist.automatic(False)
+        if reenable:
+            task_assist.automatic(True)
         return {"tasks": [{"title": "Check tickets"}]}
 
     with pytest.raises(InterruptedError):

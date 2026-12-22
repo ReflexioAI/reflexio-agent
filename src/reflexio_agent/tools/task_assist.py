@@ -5,7 +5,7 @@ import hashlib
 import json
 import unicodedata
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from filelock import FileLock
 
@@ -152,6 +152,8 @@ def propose(data, model, *, check=None):
         ][:20]
     else:
         prompt = f"Local time {datetime.now():%A %Y-%m-%d %H:%M}. {CAPTURE}"
+        if check:
+            check()
         rows = model.ask(
             [
                 {"role": "system", "content": prompt},
@@ -177,16 +179,20 @@ def automatic(enabled=None):
     path = internal(home(), "suggest-new-chats")
     if isinstance(enabled, bool):
         with FileLock(internal(home(), "tasks.lock")):
-            if enabled:
-                path.touch()
-            else:
+            if not enabled:
                 path.unlink(missing_ok=True)
+            elif not path.exists():
+                # A new opt-in must not revive an earlier, in-flight review.
+                path.write_text(str(uuid4()))
     return path.exists()
 
 
 def review_chat(session, make_model):
     """An opt-in extra pass on the latest user turn, never on worker output."""
-    if not automatic():
+    marker = internal(home(), "suggest-new-chats")
+    try:
+        consent = marker.read_bytes()  # Older markers were empty.
+    except FileNotFoundError:
         return
     events = session.events()
     if not events or not run_completed(events[-1]):
@@ -221,12 +227,14 @@ def review_chat(session, make_model):
     }
 
     def still_enabled():
-        if not automatic():
-            raise InterruptedError
+        try:
+            if marker.read_bytes() == consent:
+                return
+        except FileNotFoundError:
+            pass
+        raise InterruptedError
 
-    model = make_model()
-    still_enabled()
-    propose(data, model, check=still_enabled)
+    propose(data, make_model(), check=still_enabled)
 
 
 def advise(data, model):
