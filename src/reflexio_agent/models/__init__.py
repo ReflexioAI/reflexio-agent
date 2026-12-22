@@ -148,7 +148,14 @@ class Requests:
         return title
 
     def ask(self, messages, purpose, *, model=None, shape=None):
+        before = self.left
         try:
+            return self._ask_once(messages, purpose, model=model, shape=shape)
+        except httpx.ConnectTimeout:
+            # Only reconnect a charged foreground request that never reached the
+            # provider. Preserve the last call for a reply and recheck cancellation.
+            if purpose not in {"chat", "host_review"} or not 1 < self.left < before:
+                raise
             return self._ask_once(messages, purpose, model=model, shape=shape)
         except InvalidProviderReply:
             if purpose != "chat" or not self.left:
@@ -304,11 +311,14 @@ class Requests:
             operation.set_attribute("gen_ai.request.model", model)
             if purpose in {"session_note", "task_parse"}:
                 self.check()
+            timeout = 8 if purpose in {"title", "host_review", "search_rewrite"} else 60
             with httpx.stream(
                 "POST",
                 endpoint + path,
                 headers=headers,
-                timeout=8 if purpose in {"title", "host_review", "search_rewrite"} else 60,
+                timeout=httpx.Timeout(timeout, connect=5)
+                if purpose in {"chat", "host_review"}
+                else timeout,
                 json=payload,
             ) as response:
                 observed = time.time()

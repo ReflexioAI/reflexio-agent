@@ -240,7 +240,8 @@ final class ReflexioTests: XCTestCase {
         let navigation = try XCTUnwrap(browser.loadHTMLString(page, baseURL: url))
         // Wait for WebKit to commit the fixture before starting the sign-in check.
         // Evaluating JavaScript during navigation can target the initial blank page.
-        let deadline = ContinuousClock.now + .seconds(20)
+        // A cold simulator may spend over 20 seconds starting WebKit.
+        let deadline = ContinuousClock.now + .seconds(60)
         while pageLoad.finished !== navigation {
             guard ContinuousClock.now < deadline else { return XCTFail("Sign-in page did not load") }
             try await Task.sleep(for: .milliseconds(50))

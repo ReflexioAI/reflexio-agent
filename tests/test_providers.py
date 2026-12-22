@@ -155,6 +155,74 @@ def test_search_rewrite_requires_successful_provider_finish(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("purpose", ["chat", "host_review"])
+def test_reconnect_before_sending_a_model_request(tmp_path, monkeypatch, purpose):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    attempts = []
+    answer = {"decision": "allow"} if purpose == "host_review" else {"reply": "Hello!"}
+
+    @contextmanager
+    def stream(method, url, **kwargs):
+        attempts.append(kwargs["json"])
+        if len(attempts) == 1:
+            raise httpx.ConnectTimeout("not connected")
+        chunks = [
+            {"choices": [{"delta": {"content": json.dumps(answer)}}]},
+            {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        ]
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(chunks))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    requests = Requests({**settings(), "calls": 3}, lambda *_: None, lambda: None)
+    assert requests.ask([{"role": "user", "content": "Hello"}], purpose) == answer
+    assert len(attempts) == 2 and attempts[0] == attempts[1] and requests.left == 1
+
+
+@pytest.mark.unit
+def test_stop_during_connection_prevents_reconnect(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    stopped = False
+
+    def disconnect(*args, **kwargs):
+        nonlocal stopped
+        stopped = True
+        raise httpx.ConnectTimeout("not connected")
+
+    def check():
+        if stopped:
+            raise InterruptedError("Stopped")
+
+    monkeypatch.setattr(httpx, "stream", disconnect)
+    requests = Requests({**settings(), "calls": 3}, lambda *_: None, check)
+    with pytest.raises(InterruptedError, match="Stopped"):
+        requests.ask([{"role": "user", "content": "Hello"}], "chat")
+    assert requests.left == 2
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "purpose,calls,error,attempts",
+    [
+        ("chat", 4, httpx.ConnectTimeout, 2),
+        ("host_review", 2, httpx.ConnectTimeout, 1),
+        ("chat", 4, httpx.ReadTimeout, 1),
+        ("title", 4, httpx.ConnectTimeout, 1),
+    ],
+)
+def test_connection_retry_limits(tmp_path, monkeypatch, purpose, calls, error, attempts):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def fail(*args, **kwargs):
+        raise error("timed out")
+
+    monkeypatch.setattr(httpx, "stream", fail)
+    requests = Requests({**settings(), "calls": calls}, lambda *_: None, lambda: None)
+    with pytest.raises(error):
+        requests.ask([{"role": "user", "content": "Hello"}], purpose)
+    assert requests.left == calls - attempts
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "last_chunk, expected",
     [
