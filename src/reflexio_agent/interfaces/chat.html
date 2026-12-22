@@ -4006,7 +4006,7 @@
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

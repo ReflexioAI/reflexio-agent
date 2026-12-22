@@ -329,6 +329,32 @@
       </section>
     </div>
   </main>
+  <main id="searchSettingsPage" class="settings-page settings-pane" aria-labelledby="searchSettingsNav" hidden>
+    <div class="settings-content">
+      <header class="page-intro"><h1>Search</h1></header>
+      <section id="searchBindings" class="settings-card settings-group" aria-label="Keyboard shortcuts"></section>
+      <section class="settings-card settings-group" aria-labelledby="searchCommandsHeading">
+        <div class="settings-group-heading">
+          <h2 id="searchCommandsHeading">Commands</h2>
+          <p class="settings-hint">In Ask Reflexio, type a keyword or alias and press Tab.</p>
+        </div>
+        <div id="searchKeywords"></div>
+      </section>
+      <details class="settings-card" id="sourceKeywords" hidden>
+        <summary>Connected sources</summary>
+        <div class="settings-group"></div>
+      </details>
+      <template id="aliasEditor">
+        <form class="alias-editor">
+          <input type="text" aria-label="Alias" placeholder="Alias" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" class="text-button">Cancel</button>
+          <button type="button" class="text-button danger">Remove</button>
+          <p role="alert" class="settings-status"></p>
+        </form>
+      </template>
+    </div>
+  </main>
   <main id="shortcutsPage" class="settings-page settings-pane" aria-labelledby="shortcutsNav" hidden>
     <div class="settings-content">
       <header class="page-intro">
@@ -339,8 +365,10 @@
         <input type="search" id="shortcutSearch" aria-label="Search shortcuts" placeholder="Search shortcuts">
       </div>
       <div id="shortcutGroups" role="group" aria-label="Keyboard shortcuts"></div>
-      <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
-      <div id="shortcutList"></div>
+      <div id="allBindings">
+        <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
+        <div id="shortcutList"></div>
+      </div>
       <template id="shortcutIcons">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m4 16 12-12 4 4-12 12-5 1zM13 7l4 4"/></svg>

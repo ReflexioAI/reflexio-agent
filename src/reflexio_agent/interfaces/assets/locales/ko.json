@@ -1,6 +1,14 @@
 {
   "label": "한국어",
   "messages": {
+    "Open in this tab.": "이 탭에서 엽니다.",
+    "In Ask Reflexio, type a keyword or alias and press Tab.": "Reflexio에 질문하기에서 키워드나 별칭을 입력하고 Tab을 누르세요.",
+    "Connected sources": "연결된 소스",
+    "Alias": "별칭",
+    "Add alias": "별칭 추가",
+    "Edit alias": "별칭 편집",
+    "Use 1–32 letters, numbers, hyphens or underscores.": "문자, 숫자, 하이픈 또는 밑줄로 1~32자를 입력하세요.",
+    "Keyword already in use.": "이미 사용 중인 키워드입니다.",
     "Use up to 256 characters for search.": "검색어는 256자까지 입력할 수 있습니다.",
     "Ask Reflexio or search": "Reflexio에 질문 또는 검색",
     "Open from any app.": "어떤 앱에서든 엽니다.",

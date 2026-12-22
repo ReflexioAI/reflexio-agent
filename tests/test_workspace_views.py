@@ -743,3 +743,145 @@ def test_launcher_reveal_respects_reset(chat_page, folder):
     expect(q("#newNote")).to_be_enabled()
     expect(q("#noteList")).to_contain_text("Music")
     expect(q("#noteFolder")).to_have_value("")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_search_settings_share_aliases_and_browser_keys_with_launcher(chat_page, folder):
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    (folder / "Travel.md").write_text("Cyan lanterns in Kyoto")
+    page.add_init_script("Object.defineProperty(navigator, 'platform', {value:'Linux x86_64'})")
+    page.reload()
+    expect(q("#chat textarea")).to_be_visible()
+    key("Control+k")
+    query = q("#searchQuery")
+    query.fill("aliases")
+    q("[data-id='settings:search']").click()
+    expect(q("#searchSettingsPage")).to_be_visible()
+    expect(q("#searchBindings .shortcut-row:visible")).to_have_count(2)
+    expect(q("#searchBindings")).to_contain_text("Open in this tab.")
+    q("#searchShortcut").click()
+    key("Control+Shift+j")
+    q("#launcherShortcut").click()
+    key("Control+Shift+j")
+    expect(q("#dictationShortcutStatus")).to_have_text("Shortcut already in use.")
+    q("#launcherShortcut").click()
+    key("Control+Alt+j")
+    expect(q("#launcherShortcut")).to_contain_text("J")
+
+    def alias(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    field = q(".alias-editor input")
+    alias("Add alias · in").click()
+    for invalid in ["open", "two words", "__proto__", "a" * 33]:
+        field.fill(invalid)
+        field.press("Enter")
+        expect(q(".alias-editor [role=alert]")).to_be_visible()
+    page.evaluate("""() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "launcherPreferences") {
+          Storage.prototype.setItem = set;
+          throw Error("Storage full");
+        }
+        set.call(this, key, value);
+      };
+    }""")
+    field.fill("Text")
+    field.press("Enter")
+    expect(q(".alias-editor [role=alert]")).to_have_text("Could not save changes.")
+    field.press("Enter")
+    alias("Edit alias · text").click()
+    field.fill("内容")
+    field.press("Enter")
+    page.reload()
+    expect(q("#chat textarea")).to_be_visible()
+    key("Control+Shift+j")
+    expect(query).to_be_focused()
+    key("Escape")
+    key("Control+Alt+j")
+    query.fill("内容")
+    key("Tab")
+    expect(q("#searchMode")).to_contain_text("内容")
+    query.fill("Cyan lanterns")
+    expect(q("#searchResults")).to_contain_text("Travel")
+    for _ in range(3):
+        key("Escape")
+    page.get_by_role("button", name="Open settings", exact=True).click()
+    q("#searchSettingsNav").click()
+    page.set_viewport_size({"width": 375, "height": 812})
+    alias("Edit alias · 内容").click()
+    assert q("#searchSettingsPage").evaluate("n => n.scrollWidth === n.clientWidth")
+    field.press("Escape")
+    expect(field).to_have_count(0)
+    alias("Edit alias · 内容").click()
+    q(".alias-editor button").last.click()
+    expect(alias("Edit alias · 内容")).to_have_count(0)
+    assert page.evaluate("JSON.parse(localStorage.launcherPreferences)") == {
+        "aliases": {},
+        "learning": False,
+        "counts": {},
+    }
+    expect(q("#chat article [data-kind=user]")).to_have_count(0)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_search_settings_desktop_shared_recorder_and_command_lifecycle(chat_page, folder):
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    page.add_init_script("""(() => {
+      Object.defineProperty(navigator, "platform", {value:"MacIntel"});
+      window.reflexioShortcuts = {
+        setLauncher: async key => {window.registered = key; return true;},
+        onLauncher: callback => {window.launch = callback;},
+        setDictation: async () => true, onDictation() {}
+      };
+    })()""")
+    page.route(
+        "**/launcher-sources", lambda r: r.fulfill(json=[{"kind": "tools", "name": "lookup"}])
+    )
+    page.reload()
+    page.get_by_role("button", name="Open settings", exact=True).click()
+    q("#searchSettingsNav").click()
+    expect(q("#searchBindings")).to_contain_text("Open from any app.")
+    q("#launcherShortcut").click()
+    key("Meta+Alt+j")
+    expect(q("#launcherShortcut")).to_contain_text("J")
+    assert page.evaluate("window.registered") == "CommandOrControl+Alt+J"
+    q("#shortcutsNav").click()
+    expect(q("#shortcutsPage #launcherShortcut")).to_contain_text("J")
+    q("#shortcutsPage .shortcut-row").filter(has_text="Ask Reflexio or search").get_by_text(
+        "Reset to default"
+    ).click()
+    expect(q("#launcherShortcut")).to_contain_text("K")
+    q("#searchSettingsNav").click()
+    expect(q("#searchBindings #launcherShortcut")).to_contain_text("K")
+    assert page.evaluate("window.registered") == "CommandOrControl+Alt+K"
+    q("#sourceKeywords summary").click()
+    page.get_by_role("button", name="Add alias · lookup", exact=True).click()
+    q(".alias-editor input").fill("look")
+    q(".alias-editor button[type=submit]").click()
+    page.evaluate("window.launch()")
+    query = q("#searchQuery")
+    query.fill("look trains")
+    expect(q("[data-id='mode:look']")).to_be_visible()
+    key("Tab")
+    expect(q("#searchResults")).to_contain_text("tools / lookup")
+    key("Escape")
+    key("Escape")
+    query.fill("alias")
+    key("Tab")
+    query.fill("w = web")
+    page.route("**/launcher-sources", lambda r: r.fulfill(json=[]))
+    key("Enter")
+    expect(q("#searchResults")).to_contain_text("w → web")
+    key("Escape")
+    key("Escape")
+    expect(page.get_by_role("button", name="Edit alias · w", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Edit alias · look", exact=True).click()
+    expect(q(".alias-editor button[type=submit]")).to_be_hidden()
+    q(".alias-editor button").last.click()
+    assert page.evaluate("JSON.parse(localStorage.launcherPreferences).aliases") == {"w": "web"}

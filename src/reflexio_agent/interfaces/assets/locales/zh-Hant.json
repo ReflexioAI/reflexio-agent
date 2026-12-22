@@ -1,6 +1,14 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Open in this tab.": "在目前的分頁開啟。",
+    "In Ask Reflexio, type a keyword or alias and press Tab.": "在「詢問 Reflexio」中輸入關鍵字或別名，然後按 Tab 鍵。",
+    "Connected sources": "已連接的來源",
+    "Alias": "別名",
+    "Add alias": "新增別名",
+    "Edit alias": "編輯別名",
+    "Use 1–32 letters, numbers, hyphens or underscores.": "請輸入 1–32 個字元，可使用文字、數字、連字號或底線。",
+    "Keyword already in use.": "此關鍵字已被使用。",
     "Use up to 256 characters for search.": "搜尋內容不能超過 256 個字元。",
     "Ask Reflexio or search": "詢問 Reflexio 或搜尋",
     "Open from any app.": "從任何 App 開啟。",

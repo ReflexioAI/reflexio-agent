@@ -88,6 +88,10 @@ Send submits the draft.
   never change what Enter sends. Respect IME composition.
 - A keyword becomes active on Tab or selection. Ordinary prose can start
   with the same word. Let the user review a transcript before submitting.
+- **Settings → Search** and **Keyboard shortcuts** share the same recorder.
+  Label a shortcut by where it works. Show the original keyword beside
+  its editable aliases and use the launcher's own list of available commands.
+  Keep disconnected aliases removable. Changing a keyword grants no access.
 - Query only authorized local indexes and workspace files while typing.
   Discover capabilities by name. Use the existing chat, tools and approval
   path for external requests. Keep optional providers and their data out
