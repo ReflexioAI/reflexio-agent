@@ -1,6 +1,7 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Local result": "本機結果",
     "Remove context": "移除上下文",
     "Delegate": "委派",
     "Reveal in Finder": "在 Finder 中顯示",

@@ -34,6 +34,12 @@ from reflexio_agent.interfaces.weather import connector_card
 from reflexio_agent.tools.terminal import Terminals
 
 
+def local_text(session, ref):
+    from reflexio_agent.tools.delivery import view
+
+    return display_text(view(session, ref, path_only=True) or "Local result unavailable.")
+
+
 def display_text(value: str) -> str:
     # Preserve normal Unicode shaping, but make terminal and bidi controls visible.
     result = []
@@ -252,6 +258,8 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
         for e in events:
             if e["kind"] == "assistant":
                 console.print(Markdown(display_text(terminal_reply(str(e["data"])))))
+            elif e["kind"] == "local_result":
+                console.print(local_text(s, e["data"]), markup=False, highlight=False)
             elif e["kind"] == "tool_result":
                 result = e["data"].get("result") if isinstance(e["data"], dict) else None
                 table = tool_forecast_table(e["data"])
@@ -422,6 +430,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
                     capabilities=Capabilities(
                         host_prompt=host_prompt,
                         terminals=terminals,
+                        local_results=True,
                         vault_access=True,
                         chat_recall=True,
                         manage_tools=True,

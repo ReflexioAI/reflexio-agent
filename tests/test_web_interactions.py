@@ -5713,3 +5713,31 @@ def test_playable_phrases_and_saved_preview(chat_page, tmp_path, monkeypatch):
     page.locator(".code-card [data-code=back]").click()
     page.locator(".code-card [data-code=preview]").click()
     expect(page.frame_locator(".code-card iframe").locator("button")).to_be_visible()
+
+
+def test_local_result_disclosure(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    page = chat_page
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    message = page.get_by_role("textbox", name="Message")
+    message.fill("Show my report")
+    message.press("Enter")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+    session = Session(page.evaluate("localStorage.session"))
+    file = session.artifact(b'{"text":"<img> report"}', ".local")
+    session.add("test", "local_result", file.stem)
+    page.reload()
+    summary = page.locator(".local-result summary")
+    report = page.locator(".local-result pre")
+    expect(report).to_be_empty()
+    summary.click()
+    expect(report).to_have_text("<img> report")
+    session.add("test", "assistant", "Report ready")
+    expect(page.locator("section[data-kind=assistant]").last).to_contain_text("Report ready")
+    expect(report).to_have_text("<img> report")
+    summary.click()
+    expect(report).to_be_empty()
+    file.unlink()
+    summary.click()
+    expect(report).to_have_text("Unavailable")

@@ -13,8 +13,7 @@ inside Batch. Ignore subfolders.” The agent can use the `python` tool to do th
 calculation locally. The program has an empty workspace, no network, 25
 seconds of execution time and up to 16 calls. It can read installed
 components, list reusable tools, run standalone executables and, when Notes is connected, list and read
-notes. It cannot write notes or start host commands. As with direct tools,
-the selected model provider receives the result. A program can return
+notes. It cannot write notes or start host commands. By default the selected model provider receives the result. A program can return
 source text, so only connect data you're comfortable sharing.
 
 A checked workflow can compare a derived result with an independent
@@ -23,6 +22,26 @@ with a separate record. A failed check stops the workflow. Keep intermediate
 results small and free of private source data because the conversation can
 retain them. Resume in the same chat after interruption. Start over if
 the inputs, workflow or connected folder changed.
+
+### Local results
+
+In host chat, try “Hand me the matching note locally” or “Compute a
+report locally from Steps.md and deliver it directly to me.” For advice
+based on the data, ask the model to read and interpret the relevant notes.
+
+| Destination | What happens |
+| --- | --- |
+| Ordinary read | The provider gets the requested context. |
+| Notes search or read with `delivery="user"` | Matches finish the turn with a fixed confirmation. An empty search returns a count of zero. Open **Local result** on the host to see each matching note. A changed or disconnected note requires a fresh lookup. The CLI prints the path. |
+| Python with `inputs.delivery="user"` | An offline program can list, search and read Notes. Delivery ends the turn with a fixed confirmation. The host shows a plain text or JSON snapshot stored with the session, even after a source edit. |
+| Python with `inputs.delivery="hold"` | The provider gets a temporary ID. Pass it as `inputs.previous` to a local program in the same turn. The host rechecks the folder and note revisions. |
+
+The provider still sees the prompt, existing context, tool choices and receipts.
+The model chooses the tool. A request in plain language cannot guarantee
+it will choose local delivery. Avoid including sensitive values in the prompt
+or attachments. Local results are separate from the shared transcript.
+They are stored unencrypted under the session’s `artifacts/` as `.local`
+files. Treat reports as generated calculations and check them against sources.
 
 ## Reusable tools and connectors
 

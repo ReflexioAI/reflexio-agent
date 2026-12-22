@@ -217,6 +217,11 @@ ambiguous intent, changes and cancellations.
 
 ## Permissions
 
+Keep host-only results separate from shared messages. Fetch plain text on
+explicit expansion, clear it on collapse and recheck access on the server.
+Show an unavailable state for a stale reference. Never copy its contents
+into conversation history, speech, previews or notifications.
+
 Put the host-wide policy in General. Keep resource controls beside their
 capability. Show saved exceptions and a searchable list of possible targets.
 Keep the effective state visible. Show the pending action and its target at

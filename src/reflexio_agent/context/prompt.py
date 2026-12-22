@@ -42,6 +42,31 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         )
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
+    if capabilities.local_results:
+        system += "\nUse ordinary tool reads for model interpretation. Omit delivery by default. "
+        if vault_access:
+            system += (
+                "Only when the user wants the original note itself, hand it over directly with "
+                '{"tool":"vault","args":{"op":"search","query":"short phrase","delivery":"user"}}. '
+                "This ends the task with the original notes. "
+            )
+        system += (
+            "For local calculations and reports start directly with "
+            '{"tool":"run_tool","args":{"name":"python","inputs":{"delivery":"user",'
+            '"code":"result = ..."}}}. This ends the turn with the computed text or JSON. '
+            'To chain calls use inputs={"delivery":"hold","code":"result = ..."} '
+            'then inputs={"delivery":"user","previous":"<held ID>","code":"result = previous"}. '
+            "Copy the held ID exactly within this turn. For local-only tasks never fall back "
+            "to ordinary reads after failure."
+        )
+        if vault_access:
+            system += (
+                " Inside local Python only Notes reads work. For named files skip search. "
+                'Start with text=call("vault",op="read",path="...")["content"]. '
+                "For CSV import csv and use rows=list(csv.DictReader(text.splitlines(True))). "
+                "Validate column names. Never guess. For a local report do all work in Python "
+                "without direct vault calls outside the program."
+            )
     if capabilities.chat_recall:
         system += (
             "\nUse saved knowledge and the most recent user correction first. For missing "

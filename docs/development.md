@@ -168,6 +168,22 @@ and permission checks survive. Report observations in the PR.
 The [dictation cases](../tests/data/dictation-cases.jsonl) provide reference
 transcripts for comparing recognition across languages and input conditions.
 
+### Measure local delivery
+
+With Docker running and a MiniMax subscription key exported as `MINIMAX_API_KEY`,
+run `uv run --locked python tests/benchmark_delivery.py find`. Repeat with
+`report`, `chain`, `share` and `error`. Each invocation spends real quota on
+a fresh synthetic CLI profile. Keep the same script, model and machine on both
+revisions. Warm the Docker image first. Alternate revisions for at least three
+trials per case. Count failures and timeouts, then compare median and worst
+elapsed time, calls, serialized request bytes and reported tokens by case.
+
+Check the delivered note, totals, chained row count, explicit interpretation
+and missing-file response. Only the interpretation case should send the
+fitness rows. The script checks known markers in synchronous MiniMax HTTP
+bodies. It cannot detect every paraphrase, side channel or other transport.
+Also test host disclosure, edits and paired access through the web UI.
+
 ## Maintaining the guides
 
 Keep installation and navigation in the [README](../README.md). Give each

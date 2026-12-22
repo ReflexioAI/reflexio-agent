@@ -1377,3 +1377,7 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
   #companionBar :is(#liveStrip, #liveChoose) span { position: static; clip-path: none; width: auto; height: auto; }
   .companion #chat #redirect { max-width: 62px; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; }
 }
+
+.local-result { margin-block: 12px; }
+.local-result summary { cursor: pointer; font-weight: 600; }
+.local-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }

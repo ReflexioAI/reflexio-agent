@@ -1,6 +1,7 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Local result": "本地结果",
     "Remove context": "移除上下文",
     "Delegate": "委派",
     "Reveal in Finder": "在访达中显示",

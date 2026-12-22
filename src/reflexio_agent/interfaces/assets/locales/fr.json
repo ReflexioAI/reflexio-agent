@@ -1,6 +1,7 @@
 {
   "label": "Français",
   "messages": {
+    "Local result": "Résultat local",
     "Remove context": "Retirer le contexte",
     "Delegate": "Déléguer",
     "Reveal in Finder": "Afficher dans le Finder",

@@ -1,6 +1,7 @@
 {
   "label": "한국어",
   "messages": {
+    "Local result": "로컬 결과",
     "Remove context": "컨텍스트 제거",
     "Delegate": "위임",
     "Reveal in Finder": "Finder에서 보기",

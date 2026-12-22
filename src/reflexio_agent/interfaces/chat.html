@@ -2382,6 +2382,29 @@
               "No result recorded";
           transcript.append(activitySection(steps, unresolvedStatus, active));
         }
+        if (e.kind === "local_result") {
+          if (local && /^[a-f0-9]{32}$/.test(e.data)) {
+            const details = node("details", "");
+            details.className = "local-result";
+            details.dataset.eventId = e.id;
+            const body = node("pre", "");
+            body.translate = false;
+            details.append(node("summary", localize("Local result")), body);
+            const path = "/" + active + "/local-result/" + e.data;
+            let version = 0;
+            details.ontoggle = async () => {
+              const request = ++version;
+              body.textContent = "";
+              if (!details.open) return;
+              const result = await api(path).then(r => r.ok ? r.json() : null).catch(() => null);
+              if (request === version && details.open && details.isConnected) {
+                body.textContent = result?.text ?? localize("Unavailable");
+              }
+            };
+            transcript.append(details);
+          }
+          continue;
+        }
         if (e.kind === "tool_result" && e.data?.tool === "notify" && e.data.result?.type === "device.alert") {
           deviceAlerts.append(transcript, e.data.result.alerts);
           continue;
@@ -2789,6 +2812,9 @@
             connected.set(section.dataset.eventId, section);
           }
         }
+      }
+      for (const result of a.querySelectorAll(":scope > details.local-result[open]")) {
+        connected.set(result.dataset.eventId, result);
       }
       if (retriedMessage) {
         const {prompt} = retryPrompt;
