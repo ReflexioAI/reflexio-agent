@@ -1073,21 +1073,6 @@ article > .email-card {
 .email-card :is(input,textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .email-card button:disabled { opacity: .45; }
 
-/* Companion keeps the active chat and permissions in the same renderer. */
-body.companion { --usage-height: 0px; }
-body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #providerUsage, #chat > header) { display: none; }
-#companionBar {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 88px;
-  -webkit-app-region: drag; font-size: .875rem;
-}
-#companionBar strong { margin-right: auto; }
-#companionBar button { -webkit-app-region: no-drag; padding: 6px 10px; }
-#expandChat { display: grid; place-items: center; }
-.companion #chat:has(article:empty) .empty { font-size: 1.25rem; padding-top: 0; }
-#redirect { display: none; }
-.companion #chat form:has(#stop:not([hidden])):has(textarea:not(:placeholder-shown)) #redirect { display: block; }
-#chat:has(#stop[hidden]) #companionHint, #chat:has(#stop:not([hidden])) #captureArea { display: none; }
-.companion #chat article > section { margin-block: 12px; }
 article .location-guide {
   display: block; position: relative; width: fit-content; max-width: 100%; margin: 6px auto;
   border: none; padding: 0; cursor: zoom-out;
@@ -1128,7 +1113,6 @@ article .location-guide img { display: block; margin: 0; }
   -webkit-app-region: no-drag;
 }
 #endVoice:hover, #endVoice:focus-visible { border-color: var(--wave); }
-.companion #endVoice { min-height: 44px; padding-block: 1px; }
 #endVoice .icon { flex: none; width: 18px; color: var(--subtle); }
 /* Keep speech changes available to assistive technology without moving the control. */
 #voiceSpeaker { font-size: .8125rem; color: var(--subtle); }
@@ -1161,25 +1145,6 @@ article .location-guide img { display: block; margin: 0; }
 }
 #liveCaption { max-height: 3em; overflow: auto; font-size: .875rem; color: var(--subtle); overflow-wrap: anywhere; }
 #liveCaption:not([data-interim]) { display: none; }
-
-/* Live sharing and speech have independent, always visible stop controls. */
-#companionBar:has(#liveVoice:not([hidden])) strong { display: none; }
-#companionBar { justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
-#companionBar button, #liveStrip button { font-size: .8125rem; padding: 6px 8px; }
-#livePicker { width: min(380px, 93vw); }
-#livePicker select { width: 100%; }
-#livePicker footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-#liveStrip {
-  margin: 0 12px 6px; padding: 6px 9px; border-radius: 12px; background: var(--accent);
-  font-size: .8125rem; overflow-wrap: anywhere;
-}
-#liveStrip { display: flex; align-items: center; gap: 6px; }
-#liveImage { width: 56px; height: 38px; object-fit: contain; }
-#liveLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#liveStrip[data-state=live] #liveLabel::before { content: "● "; color: #db5549; }
-#chat:has(#liveStrip:not([hidden])) :is(#captureArea, .attach-tool),
-#chat:has(#voiceStage:not([hidden])) :is(#dictate, #captureArea, [data-speech]),
-#chat:has(#stop:not([hidden])) #liveChoose { display: none; }
 
 dialog.verification::backdrop { background: rgb(0 0 0 / 48%); }
 dialog.verification {
@@ -1305,3 +1270,101 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 body:has(#sidebar:not([hidden]) #sidebarDevices:not([hidden])) #agentHost { display: none; }
 #chatModel { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; padding: 8px; }
 body:has(#chat[hidden]) #chatModel { display: none; }
+
+/* Companion keeps the current conversation and permission surfaces in the same window.
+   Use content height, independent of the viewport the native window fits around it. */
+body.companion { --usage-height: 0px; background: var(--card); }
+body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #providerUsage, #chat > header, #sessionLinks),
+.companion #chat:has(article:empty) .empty, .companion #chat :is(.attach-tool, #dictate, .transcript-jump) { display: none; }
+.companion #chat {
+  position: relative; align-self: end; height: max-content; max-height: 580px;
+  overflow: auto; -webkit-app-region: drag;
+}
+.companion #chat:has(#commandMenu:not([hidden])) { overflow: visible; }
+.companion #chat :is(button, article, input, textarea, select, dialog, [role=listbox], #hostApproval) { -webkit-app-region: no-drag; }
+.companion #chat:not(.show-turn) article, .companion #chat article > section:is([data-kind=user], :has(~ [data-kind=user])),
+.companion #chat:not(.show-turn) #dismissReply, .companion #chat:not(:has(article > section:last-child:not([data-kind=user]))) #dismissReply { display: none; }
+.companion #chat article { flex: 0 1 auto; max-height: 320px; padding-right: 26px; }
+.companion #chat article > section { margin-block: 10px; }
+#dismissReply { position: absolute; z-index: 2; top: 4px; right: 4px; }
+#redirect { display: none; }
+.companion #chat form:has(#stop:not([hidden])):has(textarea:not(:placeholder-shown)) #redirect { display: block; }
+.companion #chat > form, .companion #chat:has(article:empty) > form {
+  --page-gutter: 0px; grid-template-columns: 36px minmax(0, 1fr) auto auto;
+  width: 100%; margin: 0; padding: 9px; gap: 0 4px; border: none; box-shadow: none;
+  background: var(--card); border-radius: 0; flex: none;
+}
+.companion #chat > form > footer { align-self: center; }
+.companion #chat #attachment:has(#attachmentPreview:not([hidden])) {
+  width: 100%; grid-template-columns: 96px minmax(0, 1fr); padding: 6px 30px 6px 6px;
+}
+.companion #attachmentPreview { height: 72px; border-radius: 6px; }
+.companion #chat #attachment .attachment-caption { border: 0; }
+.companion #attachmentInfo { white-space: normal; overflow-wrap: anywhere; }
+.companion #chat #captureNotice { grid-column: 1 / -1; }
+.companion #chat form textarea { font-size: 1rem; padding-inline: 2px; max-height: 96px; background: transparent; }
+#expandChat { display: grid; place-items: center; grid-area: 2 / 1; height: 40px; padding: 0; background: transparent; border: 0; }
+#expandChat .logo { width: 24px; height: 24px; }
+#companionBar { grid-area: 2 / 4; display: flex; align-items: center; gap: 6px; }
+#companionBar button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 122px;
+  padding: 0 9px; height: 42px; border-radius: 14px; border: none; font-weight: 550; background: var(--accent);
+}
+#companionBar button span, .companion #chat #runActivity {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+#companionBar #liveVoice { width: 88px; color: var(--on-primary); background: var(--primary); }
+#companionBar #liveVoice[aria-pressed=true], .companion #chat #stop {
+  color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--card));
+}
+#liveVoice[aria-pressed=false] svg:last-of-type, #liveVoice[aria-pressed=true] svg:first-of-type { display: none; }
+.companion #chat #stop { border-radius: 12px; }
+.companion #chat #stop::before { width: 12px; height: 12px; }
+#companionBar #liveStrip[data-state=live] {
+  color: light-dark(#12664b, #76e2bb); background: color-mix(in srgb, currentColor 9%, var(--card));
+}
+#companionBar button:hover, #expandChat:hover { box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 25%, transparent); }
+.companion #chat :is(#runActivity, #voiceStage) { grid-area: 2 / 2; min-width: 0; margin: 0; width: 100%; }
+.companion #chat #runActivity { color: var(--ink); font-size: .9375rem; pointer-events: none; }
+.companion #chat #runActivity::before { display: none; }
+.companion #chat form:has(textarea:not(:placeholder-shown)) #runActivity,
+.companion #chat form:has(#voiceStage:not([hidden], [data-state=working])) #runActivity,
+.companion #chat form:has(#runActivity:not([hidden])) #voiceStage[data-state=working] { display: none; }
+.companion #chat form:has(#voiceStage:not([hidden])) textarea,
+.companion #chat form:has(#runActivity:not([hidden])) textarea:placeholder-shown { opacity: 0; }
+.companion #chat form:has(#voiceStage:not([hidden], [data-state=working])) textarea { pointer-events: none; }
+.companion #chat #voiceStage { flex-direction: row; overflow: hidden; }
+.companion #chat #endVoice {
+  flex: 1; height: 42px; min-height: 0; min-width: 0; padding: 0 4px; box-shadow: none;
+  background: transparent; border: none; color: var(--ink);
+}
+.companion #endVoice .icon { display: none; }
+.companion #voiceBars { width: 100%; min-width: 0; }
+.companion #voiceBars i { width: 2.5px; }
+.companion #voiceStage[data-state=listening] i { height: calc(3px + 8px * var(--peak)); }
+.companion #voiceStage:is([data-state=starting], [data-state=paused]) #voiceSpeaker { flex: auto; }
+.companion #liveCaption[data-interim] { position: absolute; bottom: 100%; left: 12px; right: 12px; }
+.companion #chat:has(#liveCaption[data-interim]:not([hidden])) form { margin-top: 44px; }
+#companionHint { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.companion #chat form:has(#voiceBar:not([hidden])) :is(#expandChat, #companionBar) { display: none; }
+#chat:has(#voiceStage:not([hidden])) :is(#dictate, [data-speech]) { display: none; }
+#livePicker, #shareActions { width: min(416px, 93vw); padding: 18px; }
+#livePicker select { width: 100%; }
+#livePicker p, #shareReason { font-size: .875rem; color: var(--subtle); }
+#shareError:empty, #shareReason:empty { display: none; }
+#shareOnce, :is(#livePicker, #shareActions) footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+:is(#livePicker, #shareActions) footer { justify-content: flex-end; }
+#livePicker button[value=share] { background: var(--primary); color: var(--on-primary); }
+#liveImage { display: block; max-width: 100%; max-height: 180px; margin: 8px auto; }
+#shareActions header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#shareTitle { overflow-wrap: anywhere; }
+#shareOnce { padding-top: 12px; border-top: 1px solid var(--line); }
+#shareOnce button { flex: 1 0 auto; }
+#livePicker #shareError { color: var(--danger); }
+@media (max-width: 460px) {
+  #companionBar button, #companionBar #liveVoice { width: 44px; }
+  #companionBar button span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  #companionBar :is(#liveStrip, #liveChoose) { width: 94px; }
+  #companionBar :is(#liveStrip, #liveChoose) span { position: static; clip-path: none; width: auto; height: auto; }
+  .companion #chat #redirect { max-width: 62px; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; }
+}
