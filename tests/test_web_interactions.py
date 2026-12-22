@@ -5679,7 +5679,9 @@ def test_playable_phrases_and_saved_preview(chat_page, tmp_path, monkeypatch):
     }""")
     buttons.last.click()
     page.evaluate("""() => {
-      speechSynthesis.getVoices = () => [{localService:true, lang:"fr-FR"}];
+      speechSynthesis.getVoices = () => [{localService:true, lang:"de-DE"}];
+      speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+      speechSynthesis.getVoices = () => [{localService:true, lang:"fr-Latn-FR"}];
       speechSynthesis.dispatchEvent(new Event("voiceschanged"));
     }""")
     assert page.evaluate("[sample.text, sample.lang]") == ["bonjour", "fr-FR"]

@@ -112,10 +112,16 @@ function createVoiceService(api) {
   function deviceVoice(locale, enhancedOnly = false, exact = false) {
     const voices = synth?.getVoices?.() || [];
     const language = locale.split("-")[0].toLowerCase();
+    function canonical(tag) {
+      try { return new Intl.Locale(tag.replaceAll("_", "-")).maximize().baseName; }
+      catch { return ""; }
+    }
+    const target = exact && locale.includes("-") ? canonical(locale) : null;
+    if (target === "") return undefined;
     const quality = voice => /premium/i.test(voice.name) ? 3 :
       /enhanced|natural|neural/i.test(voice.name) ? 2 : 0;
     return voices.filter(v => v.localService && (!enhancedOnly || quality(v)) &&
-      (exact && locale.includes("-") ? v.lang.replaceAll("_", "-").toLowerCase() === locale.toLowerCase()
+      (target ? canonical(v.lang) === target
         : v.lang.split(/[-_]/)[0].toLowerCase() === language)).sort((a, b) =>
       quality(b) - quality(a) || Number(b.default) - Number(a.default) ||
       Number(b.lang === locale) - Number(a.lang === locale))[0];

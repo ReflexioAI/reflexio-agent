@@ -52,6 +52,7 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
             ),
         ),
     )
+    assert speech._pronounce("twenty-one", {"twenty", "one"}, example=True) == "twenty one"
     with pytest.raises(ValueError, match="spell this out"):
         speech.synthesize("local", "unknown", example=True)
     clip, mime = speech.synthesize("local", "hello", example=True)

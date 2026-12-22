@@ -69,10 +69,20 @@ function legacyPhrase(card) {
   const literal = script.match(/\b(?:const|let|var)\s+(\w+)\s*=\s*new SpeechSynthesisUtterance\((['"])([^'"\\\n]{1,160})\2\)\s*;\s*\1\.lang\s*=\s*['"]([a-z]{2,3}(?:-[a-z]{2,8})*)['"]/i);
   for (const extra of content.querySelectorAll("meta, script, style, p[role=status]:empty")) extra.remove();
   const button = content.querySelector("button");
-  if (!literal || script.split("SpeechSynthesisUtterance").length !== 2 || !button || button !== content.firstElementChild || content.querySelectorAll("*").length !== 1 ||
-      content.textContent.trim() !== button.textContent.trim() ||
-      !script.includes(`speechSynthesis.speak(${literal[1]})`) ||
-      !["“”", '""', "‘’", "''"].some(pair => button.textContent.trim().endsWith(pair[0] + literal[3] + pair[1]))) return null;
+  if (!literal || !button || content.querySelectorAll("*").length !== 1 ||
+      content.textContent.trim() !== button.textContent.trim()) return null;
+  const label = button.textContent.trim().replace(/^🔊\s*/, "");
+  if (!["“”", '""', "‘’", "''"].some(pair => label === "Play " + pair[0] + literal[3] + pair[1])) return null;
+  // Only replace the simple Play template. Extra behavior belongs in the sandbox.
+  const body = script.replace(literal[0], "UTTERANCE").replace(/\s+/g, "")
+    .replace(/^(?:const|let|var)(?:\w+=document\.getElementById\(['"][\w-]+['"]\)[,;])+/, "")
+    .replace(/\w+\.onerror=\(\)=>\{\w+\.textContent=(['"])[^'"]*\1;?\};/, "")
+    .replace(/catch\(\w+\)\{\w+\.textContent=(['"])[^'"]*\1;?\}/, "")
+    .replace(/\w+\.textContent=(?:''|"");/, "")
+    .replace(/\w+\.rate=[\d.]+;/, "")
+    .replace(/^(?:\w+\.onclick=\(\)=>\{)?(?:try\{)?UTTERANCE;(?:window\.)?/, "");
+  const speak = `speechSynthesis.speak(${literal[1]})`;
+  if (!body.startsWith(speak) || !/^[;}]*$/.test(body.slice(speak.length))) return null;
   const phrase = document.createElement("span");
   phrase.className = "spoken-phrase";
   phrase.lang = literal[4];
@@ -203,11 +213,12 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       try { synth.speak(utterance); }
       catch { utterance.onerror(); }
     }
-    function start() {
+    function start(expired = false) {
       if (reading !== current) return;
-      current.cancelWait?.();
       preferred = lang ? voiceService.deviceVoice(lang, false, true)
         : voiceService.deviceVoice(voiceService.locale(text), true);
+      if (lang && !preferred && !expired) return;
+      current.cancelWait?.();
       if (lang && !preferred) {
         stop();
         return status("Read aloud unavailable");
@@ -215,13 +226,14 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       synth.resume();
       next();
     }
-    if (lang && !synth.getVoices().length) {
+    if (lang && !voiceService.deviceVoice(lang, false, true)) {
       status("Preparing voice…");
-      const timer = setTimeout(start, 1000);
-      synth.addEventListener("voiceschanged", start);
+      const timer = setTimeout(() => start(true), 1000);
+      const changed = () => start();
+      synth.addEventListener("voiceschanged", changed);
       current.cancelWait = () => {
         clearTimeout(timer);
-        synth.removeEventListener("voiceschanged", start);
+        synth.removeEventListener("voiceschanged", changed);
         current.cancelWait = null;
         status("");
       };
