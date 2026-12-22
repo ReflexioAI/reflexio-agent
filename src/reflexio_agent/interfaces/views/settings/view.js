@@ -962,6 +962,37 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
     const refreshError = el("#deviceRefreshError");
+    const deviceHint = el("#deviceListHint"), passkeyLink = el("#passkeyLink");
+    function copyAddress(url, status) {
+      const copy = node("button", "");
+      copy.title = localize("Copy server address");
+      copy.setAttribute("aria-label", copy.title);
+      copy.append(lineIcon("M9 9h12v12H9zM5 15H3V3h12v2"));
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          const copied = localize("Copied");
+          status.textContent = copied;
+          setTimeout(() => { if (status.textContent === copied) status.textContent = ""; }, 2000);
+        } catch { void showMessagePopup(url); }
+      };
+      return copy;
+    }
+    function lastSeen(time) {
+      const date = new Date(time * 1000);
+      const lang = document.documentElement.lang;
+      const minutes = Math.max(0, Math.floor((Date.now() - date) / 60000));
+      const relative = new Intl.RelativeTimeFormat(lang, {numeric: "auto", style: "short"});
+      const short = !minutes ? relative.format(0, "second")
+        : minutes < 60 ? relative.format(-minutes, "minute")
+        : minutes < 1440 ? relative.format(-Math.floor(minutes / 60), "hour")
+        : date.toLocaleDateString(lang, {dateStyle: "medium"});
+      const stamp = node("time", localize("Last seen {time}").replace("{time}", short));
+      stamp.dateTime = date.toISOString();
+      stamp.title = date.toLocaleString(lang);
+      return stamp;
+    }
+    passkeyLink.prepend(lineIcon("M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"));
     let ownerMode = false;
     let renderedOwner = "", ownerRevision = 0;
     let translateSetup;
@@ -972,14 +1003,24 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       el("#externalService").hidden = el("#networkSharing").hidden = true;
       el("#deviceList").hidden = true;
       const list = el("#ownerDevices");
-      const intro = el("#deviceListHint");
-      intro.textContent = localize(state.unavailable ? "Remote access unavailable. Check the relay configuration and restart Reflexio."
-        : state.registered ? "Passkey ready. Sign in with your passkey on another device."
+      deviceHint.hidden = !!state.registered;
+      deviceHint.textContent = state.registered ? "" : localize(state.unavailable
+        ? "Remote access unavailable. Check the relay configuration and restart Reflexio."
         : "Create a passkey to connect from your other devices.");
-      if (state.registered) intro.append(node("br"), state.origin + "/owner");
-      // Preserve the live enrollment and fallback handlers across locale changes.
-      const snapshot = JSON.stringify([state, state.registered && document.documentElement.lang]);
-      if (snapshot === renderedOwner) return translateSetup?.();
+      passkeyLink.hidden = !state.registered;
+      // A presence update should not replace a focused control or close its disclosure.
+      const snapshot = JSON.stringify([state, state.registered && document.documentElement.lang],
+        (key, value) => key === "seen" ? undefined : value);
+      if (snapshot === renderedOwner) {
+        list.querySelectorAll("time").forEach((stamp, i) => stamp.replaceWith(lastSeen(state.devices[i].seen)));
+        return translateSetup?.();
+      }
+      if (state.registered) {
+        const url = state.origin + "/owner";
+        passkeyLink.querySelector("p").textContent = url;
+        passkeyLink.querySelector("button")?.remove();
+        passkeyLink.append(copyAddress(url, el("#passkeyCopyStatus")));
+      }
       translateSetup = null;
       renderedOwner = snapshot;
       if (!state.registered || !state.devices.some(device => device.id === devicesStatus.dataset.failedDevice)) {
@@ -988,7 +1029,8 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       } else devicesStatus.textContent = localize("Could not update devices. Try again.");
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
       list.replaceChildren();
-      const action = (name, detail, label, perform, id) => {
+      const action = (name, detail, label, perform, device) => {
+        const id = device?.id;
         const row = node("div","");
         row.className = "settings-row";
         const info = node("div","");
@@ -1023,13 +1065,25 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
             }
           }
         };
-        if (state.registered) {
+        if (device) {
+          row.classList.add("owner-device");
+          info.insertBefore(node("code", device.label), hint);
+          hint.append(lastSeen(device.seen));
           const menu = node("details");
           menu.className = "settings-disclosure";
           menu.dataset.device = id;
           menu.open = expanded.has(id);
-          menu.append(node("summary", localize("Manage connection")),button);
-          row.append(info,menu);
+          const summary = node("summary");
+          summary.title = localize("Manage connection");
+          summary.setAttribute("aria-label", [summary.title, name, device.label].join(" · "));
+          summary.append(lineIcon("M5 12h.01M12 12h.01M19 12h.01"));
+          menu.append(summary,button);
+          const icon = ["iPhone", "iPad", "Android"].includes(name)
+            ? lineIcon("M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M12 18h.01")
+            : el("#agentRow > svg").cloneNode(true);
+          row.append(icon, info);
+          if (state.desktop) row.append(privateDesktop.grantSwitch(state, device, devicesStatus, refreshOwner));
+          row.append(menu);
         } else {
           row.append(info,button);
           translateSetup = () => {
@@ -1093,16 +1147,18 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
         try { tab.location.replace((await post("/owner/setup",{})).url); }
         catch (error) { tab.close(); throw error; }
       }
-      if (state.registered && state.desktop) {
+      if (state.registered && state.desktop && state.devices.length) {
         const needs = state.desktop === "accessibility" || state.desktop === "capture";
         const status = node("div");
         status.className = "settings-row";
         const text = node("div");
-        const hint = node("p", localize(needs ? "Allow Accessibility and Screen Recording on this Mac."
+        const hint = node("p", localize(state.desktop === "capture" ? "Allow Screen Recording in Permissions on the Mac."
+          : state.desktop === "accessibility" ? "Allow Accessibility in Permissions on the Mac."
           : state.desktop === "locked" ? "Unlock this Mac to use remote desktop."
           : privateDesktop.scope));
         hint.className = "settings-hint";
-        text.append(node("strong",localize("Remote desktop")),hint);
+        hint.id = "desktopScope";
+        text.append(node("h2",localize("Remote desktop")),hint);
         status.append(text);
         if (needs) {
           const button = node("button",localize("Permissions"));
@@ -1112,23 +1168,18 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
         list.append(status);
       }
       for (const device of state.devices || []) {
-        action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
+        action(device.name, "", "Disconnect", async () => {
           await post("/owner/remove",{id:device.id});
-          if (sharingBusy) refreshOwnerAfterRead = true;
-          else await loadSharing();
-        },device.id);
-        if (state.desktop) {
-          const row = list.lastElementChild;
-          const label = privateDesktop.grantSwitch(state, device, devicesStatus, async () => {
-            if (sharingBusy) refreshOwnerAfterRead = true;
-            else await loadSharing();
-          });
-          row.insertBefore(label,row.lastElementChild);
-        }
+          await refreshOwner();
+        }, device);
       }
       list.hidden = !list.childElementCount;
     }
     let sharingBusy = false, refreshOwnerAfterRead = false;
+    function refreshOwner() {
+      if (sharingBusy) refreshOwnerAfterRead = true;
+      else return loadSharing();
+    }
     let lastQR = "";
     async function loadSharing(action, code) {
       if (!local || sharingBusy) return;
@@ -1161,17 +1212,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
           const address = node("div", "");
           address.append(node("h2", localize("Server address")), node("span", url),
             node("p", localize("QR confirmation") + " · " + match.slice(0, 3) + " " + match.slice(3)));
-          const copy = node("button", "");
-          copy.title = localize("Copy server address");
-          copy.setAttribute("aria-label", copy.title);
-          copy.append(lineIcon("M9 9h12v12H9zM5 15H3V3h12v2"));
-          copy.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(url);
-              networkStatus.textContent = localize("Copied");
-            } catch { void showMessagePopup(url); }
-          };
-          row.append(image, address, copy);
+          row.append(image, address, copyAddress(url, networkStatus));
           return row;
         }));
         if (action) await refreshDevices();
@@ -1211,7 +1252,7 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       } finally { button.disabled = false; }
     }
     function renderDevices(devices) {
-      const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: "medium", timeStyle: "short"});
+      deviceHint.hidden = !devices.some(device => device.code);
       const rows = devices.map(device => {
         const row = node("li", "");
         const title = node("div", "");
@@ -1220,11 +1261,8 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
           node("span", localize(device.active ? "Active recently" : "Inactive")));
         const details = node("p", "");
         details.className = "settings-hint";
-        details.textContent = [
-          localize(device.local ? "On this computer" : "Paired device"),
-          device.current ? localize("This device") : "",
-          localize("Last seen {time}").replace("{time}", dates.format(device.last_seen * 1000)),
-        ].filter(Boolean).join(" · ");
+        details.textContent = localize(device.current ? "This device" : device.local ? "On this computer" : "Paired device");
+        details.append(" · ", lastSeen(device.last_seen));
         row.append(title, details);
         if (device.code) {
           const role = localize(device.workspace ? "Full workspace access" : "Paired access");
@@ -1265,10 +1303,17 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     }
 
     async function presence(state) {
+        if (!devicesPage.hidden && el("#machineStatus").dataset.state === "unavailable") {
+          void refreshHost();
+          if (local && !ownerMode) await loadSharing();
+        }
         if (!local) {
           if (state.owner) {
-            el("#connectionAccess").hidden = true;
-            el("#deviceListHint").textContent = location.origin + " · " + state.owner;
+            deviceHint.hidden = el("#refreshAccess").hidden = true;
+            el("#connectionRole").textContent = localize("This device") + " · " + state.owner;
+            el("#connectionCode").textContent = typeof state.desktop === "boolean"
+              ? localize(state.desktop ? "Remote desktop allowed" : "Remote desktop off") : "";
+            devicesStatus.textContent = "";
             return;
           }
           el("#connectionCode").textContent = state.code || "";
@@ -1289,6 +1334,8 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     }
     function presenceError() {
       if (devicesPage.hidden) return;
+      // A failed device list alone doesn't establish that the host went offline.
+      if (el("#machineStatus").dataset.state === "connected") void refreshHost();
       if (ownerMode) {
         refreshError.textContent = localize("Could not load devices.");
         refreshError.hidden = false;
@@ -1300,7 +1347,8 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       if (!session.workspace && !el("#vaultPage").hidden) el("#devicesNav").click();
     }
     if (!local) {
-      el("#deviceListHint").textContent = localize(pairedHint);
+      deviceHint.hidden = false;
+      deviceHint.textContent = localize(pairedHint);
       el("#connectionAccess").hidden = false;
       el("#refreshAccess").onclick = refreshDevices;
       el("#vaultManage").hidden = true;
@@ -1796,8 +1844,18 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
     const devices = el("#sidebarDevices"), headerDevices = el("#agentHost");
     const details = el("#hostDetails");
     details.removeAttribute("popover");
-    details.className = "settings-card";
-    el("#deviceListHint").parentElement.after(details);
+    // Use the same live host controls as chat when Settings is installed.
+    const agentRow = el("#agentRow"), agentDetails = el("#agentDetails");
+    agentDetails.querySelector("summary").append(el("#machineName"));
+    agentDetails.append(el("#machineAddress"), el("#machineCommands"));
+    el("#agentRow .device-meta").append(el("#machineStatus"), el("#showDeviceAlerts"));
+    el("#showDeviceAlerts").prepend(el("#alertsNav svg").cloneNode(true));
+    agentRow.prepend(headerDevices.firstElementChild);
+    agentRow.append(el("#switchAgent"));
+    details.className = "settings-card settings-group";
+    const overview = el("#deviceOverview");
+    details.replaceChildren(...overview.children);
+    overview.replaceWith(details);
     devices.hidden = false;
     headerDevices.removeAttribute("popovertarget");
     headerDevices.title = localize("Devices");

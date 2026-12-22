@@ -174,8 +174,10 @@ On the computer running Reflexio, open the desktop app or the authenticated
 local web app. Choose **Settings → Devices → Create passkey**. A paired
 device cannot start setup. On a provisioned Mac, approve the system sheet. If setup is
 interrupted, retry or choose **Use browser**. Other desktop builds use the
-browser. Sign in on another device using the address shown after setup.
-To disconnect a device, open **Manage connection** on its row.
+browser. Copy the address under **Passkey ready** to sign in on another device.
+Expand the computer name to see its local address and host command status.
+To disconnect a device, choose **…** (Manage connection) on its row, then
+**Disconnect**.
 
 For local recovery stop the service. From a host terminal with administrative
 access run `reflexio-agent reset-remote-access` against the intended profile.

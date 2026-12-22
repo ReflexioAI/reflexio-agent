@@ -262,8 +262,8 @@ def test_native_owner(tmp_path, monkeypatch):
             old,
         )
         host.evaluate("result => window.complete(result)", response)
-        expect(host.locator("#deviceListHint")).to_contain_text("Passkey ready")
-        expect(host.locator("#deviceListHint")).to_contain_text(origin + "/owner")
+        expect(host.locator("#passkeyLink")).to_contain_text("Passkey ready")
+        expect(host.locator("#passkeyLink")).to_contain_text(origin + "/owner")
         expect(create).to_have_count(0)
         expect(host.locator("#ownerDevices")).to_be_empty()
         assert host.evaluate(
@@ -801,6 +801,12 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         assert phone.evaluate(async_status, {"action": "challenge"}) == 403
         assert phone.evaluate(async_status, {"action": "start", "payload": "x" * 8192}) == 403
         assert phone.evaluate(async_status, {"action": "grant", "enabled": True}) == 403
+        phone.locator("#chat textarea").fill("/devices")
+        phone.locator("#chat textarea").press("Enter")
+        expect(phone.locator("#connectionCode")).to_have_text("Remote desktop off")
+        expect(phone.locator("#ownerDevices")).to_be_hidden()
+        expect(phone.locator("#refreshAccess")).to_be_hidden()
+        phone.locator("#back").click()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         expect(phone.locator("#desktopCode")).to_be_visible()
@@ -813,9 +819,9 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         (tmp_path / "missing").touch()
         host.locator("#devicesNav").click()
         toggle = host.locator("#ownerDevices [role=switch]")
-        expect(host.locator("#ownerDevices")).to_contain_text(
-            phone.locator("#desktopCode").inner_text()
-        )
+        code = phone.locator("#desktopCode").inner_text()
+        expect(host.locator("#ownerDevices")).to_contain_text(code)
+        expect(phone.locator("#connectionRole")).to_contain_text(code)
         expect(toggle).to_be_disabled()
         expect(host.locator("#ownerDevices")).to_contain_text("Screen Recording")
         (tmp_path / "missing").unlink()
@@ -826,6 +832,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(toggle).to_be_checked()
         expect(host.locator(".message-popup")).to_be_hidden()
         expect(phone.locator("#desktopCode")).to_be_hidden()
+        expect(phone.locator("#connectionCode")).to_have_text("Remote desktop allowed")
         frame = phone.locator("#desktopFrame")
         connect = phone.locator("#connectDesktop")
         expect(connect).to_have_text("Start remote desktop")
