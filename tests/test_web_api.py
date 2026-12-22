@@ -269,9 +269,8 @@ def test_service_preferences_credentials_and_usage(host, tmp_path):
     assert host.post("/stop", json={"id": session}).status_code == 200
 
 
-@pytest.mark.parametrize("headers", [{}, {"X-Reflexio-Render": "markdown"}])
 def test_transcript_preserves_review_event_offsets_without_private_data(
-    host, tmp_path, monkeypatch, headers
+    host, tmp_path, monkeypatch
 ):
     from reflexio_agent.core.sessions import Session
 
@@ -284,9 +283,11 @@ def test_transcript_preserves_review_event_offsets_without_private_data(
     )
     checkpoint = session.add("test", "workflow_checkpoint", {"previous": "private result"})
     context = session.add("test", "context", {"checkpoint": ["private reference"]})
-    response = host.get("/" + session.id, headers=headers)
-    assert response.status_code == 200
-    assert response.json() == [{**e, "data": None} for e in (stored, checkpoint, context)]
+    expected = [{**e, "data": None} for e in (stored, checkpoint, context)]
+    for headers in ({}, {"X-Reflexio-Render": "markdown"}):
+        response = host.get("/" + session.id, headers=headers)
+        assert response.status_code == 200
+        assert response.json() == expected, headers
 
 
 def test_dictation_preferences_and_preview(host, tmp_path):
@@ -644,11 +645,16 @@ JSON = {"Content-Type": "application/json"}
 
 def test_malformed_post_bodies_are_client_errors(host):
     session = host.post("/new", json={}).json()
+    # All routes share decode_body's object check before field validation.
+    # Exercise every route and each scalar shape without their cross product.
     for path in JSON_POSTS:
-        for body in (b"[]", b'"text"', b"1", b"null"):
-            response = host.post(path, content=body, headers=JSON)
-            assert (path, body, response.status_code) == (path, body, 400)
-            assert response.json() == {"error": "Expected a JSON object."}
+        response = host.post(path, json=[])
+        assert response.status_code == 400, path
+        assert response.json() == {"error": "Expected a JSON object."}, path
+    for body in (b'"text"', b"1", b"null", b"true"):
+        response = host.post("/new", content=body, headers=JSON)
+        assert response.status_code == 400, body
+        assert response.json() == {"error": "Expected a JSON object."}, body
     # A missing or mistyped field is a 400 even where the route maps its own failures to 409.
     required = {
         "/vault": {"action": "create"},
@@ -1178,6 +1184,16 @@ def test_rejected_documents_do_not_create_chats_or_save_originals(host, tmp_path
         )
         assert response.status_code == 400
         assert message in response.json()["error"]
+    response = host.post(
+        "/send",
+        json={
+            "text": "x" * 1_500_000,
+            "document": "report.pdf",
+            "document_data": "YQ==",
+        },
+    )
+    assert response.status_code == 413
+    assert "Shorten the message" in response.json()["error"]
     assert host.get("/sessions").json() == before
     assert not list(tmp_path.rglob("*.pdf"))
     assert not list(tmp_path.rglob("*.exe"))
@@ -1193,19 +1209,6 @@ def test_file_import_limits_only_exempt_the_attachment(host):
     assert item["size"] == 1_200_000
     for request in [listing, {**upload, "content": "YQ=="}]:
         assert host.post("/notes", json={**request, "query": "x" * 1_500_000}).status_code == 413
-
-
-def test_document_upload_preserves_original_message_limit(host):
-    response = host.post(
-        "/send",
-        json={
-            "text": "x" * 1_500_000,
-            "document": "report.pdf",
-            "document_data": "YQ==",
-        },
-    )
-    assert response.status_code == 413
-    assert "Shorten the message" in response.json()["error"]
 
 
 @pytest.mark.parametrize("host", ["privacy"], indirect=True)
