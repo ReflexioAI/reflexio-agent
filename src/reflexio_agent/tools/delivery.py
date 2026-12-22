@@ -35,6 +35,15 @@ def notes(env, args):
         raise ValueError("Choose a connected note or search.")
     data = vault.execute(root, args, check=env.requests.check)
     matches = data["content"] if args["op"] == "search" else [data]
+    # A filename query also matches the common "md" extension in full-text search.
+    if args["op"] == "search" and args["query"].strip().casefold().endswith(".md"):
+        filename = args["query"].strip().casefold()
+        matches = [
+            item
+            for item in matches
+            if item["path"].casefold().endswith("/" + filename)
+            or item["path"].casefold() == filename
+        ]
     matches = {item["path"]: item for item in matches}
     for item in matches.values():
         env.requests.check()

@@ -307,6 +307,8 @@ def test_local_handoff(env, monkeypatch):
     assert "error" in act(env, "vault", op="delete", delivery="user", path="Expected.md")
     assert act(env, "vault", **args) == {"delivered": 1}
     assert act(env, "vault", op="search", query="Expected", delivery="user")["delivered"] >= 1
+    for query, count in [("Expected.md", 1), ("Missing.md", 0)]:
+        assert act(env, "vault", op="search", query=query, delivery="user") == {"delivered": count}
     session = env.session
     assert sum(e["kind"] == "local_result" for e in session.events()) == 1
     ref = next(e["data"] for e in session.events() if e["kind"] == "local_result")

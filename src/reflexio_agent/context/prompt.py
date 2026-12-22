@@ -43,31 +43,29 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
     if capabilities.local_results:
+        system += "\nUse ordinary tool reads for model interpretation. Omit delivery by default. "
+        if vault_access:
+            system += (
+                "Only when the user wants the original note itself, hand it over directly with "
+                '{"tool":"vault","args":{"op":"search","query":"short phrase","delivery":"user"}}. '
+                "This ends the task with the original notes. "
+            )
         system += (
-            "\nChoose who needs the result. When the user wants model interpretation or "
-            "sharing, use ordinary tool reads (omit delivery) for relevant context. "
-            "For local reports use offline Python, e.g. "
+            "For local calculations and reports start directly with "
             '{"tool":"run_tool","args":{"name":"python","inputs":{"delivery":"user",'
-            '"code":"result = ..."}}}. This ends the turn with plain text or JSON. '
-            'To chain calls this turn use inputs={"delivery":"hold","code":"result = ..."} '
+            '"code":"result = ..."}}}. This ends the turn with the computed text or JSON. '
+            'To chain calls use inputs={"delivery":"hold","code":"result = ..."} '
             'then inputs={"delivery":"user","previous":"<held ID>","code":"result = previous"}. '
-            "Copy the held ID exactly. previous is the original Python value. "
-            "For local-only requests never fall back to ordinary reads, even after failure."
+            "Copy the held ID exactly within this turn. For local-only tasks never fall back "
+            "to ordinary reads after failure."
         )
         if vault_access:
             system += (
-                ' For direct note handoff use {"tool":"vault","args":{"op":"search",'
-                '"query":"short phrase","delivery":"user"}}. '
-                "Matches end the turn. Only Notes reads work in user/hold programs. "
-                'Read a named file directly with text=call("vault",op="read",path="...")'
-                '["content"]. For CSV import csv, '
-                'use rows=list(csv.DictReader(text.splitlines())) and '
-                "validate column names. Pass lines directly, without StringIO. Never guess. "
-                'Use call("vault",op="search",query="...")["content"] for hits with path '
-                "and passage. Skip ordinary reads for private lookups and local reports. "
-                "To interpret data yourself read normally, e.g. "
-                '{"tool":"vault","args":{"op":"read","path":"record.md"}}. '
-                "Never set delivery when the user wants you to read and interpret a note."
+                " Inside local Python only Notes reads work. For named files skip search. "
+                'Start with text=call("vault",op="read",path="...")["content"]. '
+                "For CSV import csv and use rows=list(csv.DictReader(text.splitlines())). "
+                "Validate column names. Never guess. For a local report do all work in Python "
+                "without direct vault calls outside the program."
             )
     if capabilities.chat_recall:
         system += (
