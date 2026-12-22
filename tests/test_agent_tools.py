@@ -950,3 +950,25 @@ def test_correction_after_action_selected_blocks_pending_write(tmp_path, monkeyp
     assert not (root / "Friday.md").exists()
     assert steering.take() == ["Wait, cancel that."]
     assert not steering.executing
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("calls", [3, 4])
+def test_task_planning_help_fits_remaining_calls(calls):
+    actions = [{"reply": "Done"}]
+    if calls >= 4:
+        actions.insert(0, {"tool": "read_result", "args": {"ref": "planning"}})
+    ask = Mock(side_effect=actions)
+    env = SimpleNamespace(
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=calls),
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(task_access=True),
+        attachment=None,
+    )
+    assert engine.invoke(env, "Preview my schedule", "") == "Done"
+    first = ask.call_args_list[0].args[0][0]["content"]
+    assert "Only book a preview after confirmation" in first
+    assert ("ref planning" in first) == (calls >= 4)
+    assert "snapshot" in ask.call_args.args[0][-1 if calls >= 4 else 0]["content"]

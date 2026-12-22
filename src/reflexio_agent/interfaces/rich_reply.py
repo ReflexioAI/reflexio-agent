@@ -16,6 +16,8 @@ from pygments.lexers import get_lexer_by_name
 from pygments.lexers.shell import BashLexer
 from pygments.token import String
 
+from reflexio_agent.core.capabilities import SPEECH_LINE_LIMIT
+
 # Use source-language lexers only. Some Pygments aliases decode token dumps or archives.
 _languages = frozenset(
     "html htm xml svg css scss js javascript jsx ts typescript tsx json python py "
@@ -161,7 +163,7 @@ class ReplyRenderer(RendererHTML):
         language = next(iter(token.info.split()), "").lower()
         spoken = re.fullmatch(r"speech ([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)", token.info.strip())
         phrase = token.content.strip()
-        if spoken and 0 < len(phrase) <= 160 and "\n" not in phrase:
+        if spoken and 0 < len(phrase) <= SPEECH_LINE_LIMIT and "\n" not in phrase:
             return f'<span class="spoken-phrase" lang="{spoken[1]}">{escape(phrase)}</span>\n'
         document = language in {"html", "htm", "rich-html"} and re.match(
             r"\s*(?:<!doctype\s+html\b|<html(?:\s|>))", token.content, re.I

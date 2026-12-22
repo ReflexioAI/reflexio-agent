@@ -133,7 +133,7 @@ def sources(data):
     return [(source, text)]
 
 
-def propose(data, model):
+def propose(data, model, *, check=None):
     from reflexio_agent.core.engine import image_part
 
     docs = sources(data)
@@ -170,15 +170,17 @@ def propose(data, model):
         index = row.get("source", 0)
         if type(index) is int and 0 <= index < len(docs):
             entries.append(suggestion(row, docs[index][0], row.get("reason", docs[index][1])))
-    return inbox("add", entries)
+    return inbox("add", entries, check=check)
 
 
 def automatic(enabled=None):
     path = internal(home(), "suggest-new-chats")
-    if enabled is True:
-        path.touch()
-    elif enabled is False:
-        path.unlink(missing_ok=True)
+    if isinstance(enabled, bool):
+        with FileLock(internal(home(), "tasks.lock")):
+            if enabled:
+                path.touch()
+            else:
+                path.unlink(missing_ok=True)
     return path.exists()
 
 
@@ -189,12 +191,20 @@ def review_chat(session, make_model):
     events = session.events()
     if not events or not run_completed(events[-1]):
         return
+    # An in-turn proposal already handled capture. Don't send the same
+    # exchange for a second interpretation, even if it used different words.
+    turn = [e for e in events if e["run"] == events[-1]["run"]]
+    if any(
+        e["kind"] == "tool_result"
+        and e["data"].get("tool") == "tasks"
+        and e["data"].get("result") == {"suggested": True}
+        for e in turn
+    ):
+        return
     texts = [
         (conversation_role(e), e["data"])
-        for e in events
-        if conversation_role(e) in ("user", "assistant")
-        and e["run"] == events[-1]["run"]
-        and isinstance(e["data"], str)
+        for e in turn
+        if conversation_role(e) in ("user", "assistant") and isinstance(e["data"], str)
     ]
     if not texts:
         return
@@ -209,7 +219,14 @@ def review_chat(session, make_model):
         "source": "Chat",
         "text": user + "\n" + reply[: 7999 - len(user)],
     }
-    propose(data, make_model())
+
+    def still_enabled():
+        if not automatic():
+            raise InterruptedError
+
+    model = make_model()
+    still_enabled()
+    propose(data, model, check=still_enabled)
 
 
 def advise(data, model):

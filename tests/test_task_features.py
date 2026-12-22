@@ -1071,7 +1071,7 @@ def test_task_review_retains_correction_after_long_prompt(monkeypatch):
     session.add("r", "assistant", "Noted.")
     session.add("r", "finished", "complete")
     rows = []
-    monkeypatch.setattr(task_assist, "propose", lambda data, model: rows.append(data))
+    monkeypatch.setattr(task_assist, "propose", lambda data, model, **kw: rows.append(data))
     task_assist.review_chat(session, lambda: None)
     assert rows[0]["text"].startswith("Plan the orchard meeting")
     assert rows[0]["text"].endswith("Actually Tuesday.\nNoted.")
@@ -1204,3 +1204,30 @@ def test_hidden_task_editor_does_not_block_mobile_drawer(chat_page):
     q("#sidebarToggle").click()
     q("#openTasks").click()
     expect(q("#taskName")).to_have_value("Draft")
+
+
+@pytest.mark.integration
+def test_chat_capture_skips_explicit_drafts_and_rechecks_opt_in():
+    session = Session(str(uuid4()))
+    session.add("first", "user", "Suggest a task for buying oats")
+    result = tasks.execute({"op": "suggest", "title": "Buy oats"}, session=session.id)
+    session.add("first", "tool_result", {"tool": "tasks", "result": result})
+    session.add("first", "finished", "complete")
+    task_assist.automatic(True)
+    task_assist.review_chat(session, lambda: pytest.fail("Already proposed"))
+    assert len(task_assist.inbox()["items"]) == 1
+    assert tasks.execute({"op": "list"})["items"] == []
+
+    session.add("second", "user", "I need to check tickets.")
+    session.add("second", "finished", "complete")
+
+    def disable(*args):
+        task_assist.automatic(False)
+        return {"tasks": [{"title": "Check tickets"}]}
+
+    with pytest.raises(InterruptedError):
+        task_assist.review_chat(session, lambda: SimpleNamespace(ask=disable))
+    assert len(task_assist.inbox()["items"]) == 1
+    task_assist.automatic(True)
+    task_assist.review_chat(session, lambda: model(tasks=[dict(title="Check tickets")]))
+    assert len(task_assist.inbox()["items"]) == 2

@@ -628,8 +628,14 @@ def _invoke(env, task, context):
     if env.capabilities.voice_task:
         return env.capabilities.voice_task(env, task, context)
     compact = env.capabilities.live or (env.attachment and builder.budget.window <= 8192)
+    # Leave room for the help lookup, preview, booking and reply. Keep the
+    # parameters inline on short budgets and in compact mode's tools page.
+    page_planning = env.capabilities.task_access and env.requests.left >= 4
     instructions = build_system_prompt(
-        env.browser.origins, env.capabilities, references=builder.results.items if compact else None
+        env.browser.origins,
+        env.capabilities,
+        references=builder.results.items if compact or page_planning else None,
+        compact=bool(compact),
     )
     if getattr(env, "parallel", False):
         instructions += (

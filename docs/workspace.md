@@ -42,8 +42,10 @@ within the same day. A task reminder does not set an iPhone alarm.
 
 - **Suggested → Capture tasks** sends selected material and existing task
   titles to your provider. Start from text, a screenshot, a document, a chat
-  selection or a note. The optional automatic mode sends the latest exchange
-  after host chat turns. Review each proposal. Accepted tasks belong to you.
+  selection or a note. You can also ask for suggestions in chat. Turning
+  automatic capture off stops background review. When enabled, it reviews
+  the latest host chat exchange unless that turn already proposed tasks.
+  Suggestions stay in review until you accept or dismiss them.
 - **Ask Reflexio** proposes a next action, estimate or checklist. You decide
   what to keep. A checklist item can become a separately assigned child task.
 - **Plan my day** fits work around fixed blocks and

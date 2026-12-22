@@ -3,6 +3,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
+SPEECH_LINE_LIMIT = 160
+
 if TYPE_CHECKING:
     from reflexio_agent.configuration.permissions import PermissionRules
     from reflexio_agent.secrets import ProviderRecovery
