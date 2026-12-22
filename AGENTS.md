@@ -8,8 +8,9 @@ Read the [README](README.md), [design guide](docs/design.md) and
 
 Identify the [owner of the record or action](docs/design/definitions.md#capability-guide).
 Distinguish what the model can interpret from what code must enforce.
-Use the [derived guidance](docs/design/guidance.md#engineering-decisions)
-to compare options. For each applicable [invariant](docs/design/invariants.md),
+Use the [derived principles](docs/design.md#derived-principles) to compare
+options. State which assumption supports the [decision](docs/design/guidance.md#engineering-decisions)
+and when it would change. For each applicable [invariant](docs/design/invariants.md),
 identify the check and what happens if it fails.
 
 | When changing… | Read and verify |
