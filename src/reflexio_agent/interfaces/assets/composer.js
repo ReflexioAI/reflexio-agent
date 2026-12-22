@@ -585,9 +585,14 @@ function setupModels(api, post, current, local, refreshSettings) {
     };
   }
   async function changeDefault(value, expected) {
+    const version = loading;
     const result = await post("/model-default", {base: expected, selection: value});
-    ++loading;
-    base = result;
+    // Another picker may have loaded or saved a newer default during the request.
+    if (version !== loading) await loadModels();
+    else {
+      ++loading;
+      base = result;
+    }
     if (byId("preferences")?.hidden === false) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
   }
   async function apply(clear = false) {

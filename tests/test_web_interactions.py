@@ -4269,10 +4269,17 @@ def test_devices_model_follows_chat(chat_page: Page):
     page.locator("#sidebarDevices").click()
     page.locator("#chatModel").click()
     page.locator("#modelScope").select_option("once")
-    page.locator("#chatTitle").evaluate("title => title.textContent = ''")
-    expect(page.locator("#modelTarget")).to_have_text("Conversation")
-    page.locator("#chatTitle").evaluate("title => title.textContent = 'Loaded title'")
-    expect(page.locator("#modelTarget")).to_have_text("Loaded title")
+    # Read after mutation observers run and before the next transcript poll.
+    for title in ("", "Loaded title"):
+        target = page.locator("#chatTitle").evaluate(
+            """async (heading, title) => {
+                heading.textContent = title;
+                await Promise.resolve();
+                return document.querySelector("#modelTarget").textContent;
+            }""",
+            title,
+        )
+        assert target == (title or "Conversation")
     page.locator("#saveModel").click()
     expect(page.locator("#devicesPage #undoModel")).to_be_visible()
     page.locator("#back").click()
@@ -4281,7 +4288,8 @@ def test_devices_model_follows_chat(chat_page: Page):
     expect(page.locator("#modelNotice")).to_be_hidden()
 
 
-def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page):
+@pytest.mark.parametrize("save_again", [True, False])
+def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_again):
     page = chat_page
     page.add_init_script("""
         window.reflexioNotifications = {
@@ -4299,15 +4307,23 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page):
     draft.fill(command)
     draft.press("Enter")
     held = []
-    page.route("**/model-default", lambda route: held.append(route))
+    page.route("**/model-default", lambda route: held.append(route), times=1)
     with page.expect_request("**/model-default"):
         page.locator("#saveModel").click()
     response = held[0].fetch()
     assert response.ok
     page.evaluate("session => window.visit(session)", session)
-    draft.fill(command)
+    draft.fill("Make GPT-5 my default model." if save_again else command)
     draft.press("Enter")
     scope = page.locator("#modelScope")
+    if save_again:
+        page.locator("#saveModel").click()
+        expect(page.locator("#modelNotice")).to_contain_text("GPT-5 ·")
+        with page.expect_response("**/model-default"):
+            held[0].fulfill(response=response)
+        page.locator("#sidebarDevices").click()
+        expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
+        return
     scope.select_option("session")
     with page.expect_response("**/model-default"):
         held[0].fulfill(response=response)
