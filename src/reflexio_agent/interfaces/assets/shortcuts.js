@@ -43,6 +43,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     ["focus", "Chats", "Focus message box", "Shift+O", "Return to the composer."],
     ["attach", "Chats", "Attach a file", "Shift+U", "Choose a file for this chat."],
     ["find", "Chats", "Find in this chat", "F", "Search the current conversation."],
+    ["launcher", "Navigation", "Ask Reflexio or search", "Alt+K", "Open from any app."],
     ["search", "Navigation", "Open search", "K", "Find chats, settings and actions while Reflexio is in front."],
     ["sidebar", "Navigation", "Toggle sidebar", "Shift+S", "Show or hide the sidebar."],
     ["sessions", "Navigation", "View all chats", "Shift+H", "All chats, including archived"],
@@ -56,6 +57,7 @@ function setupShortcuts({el, node, actions, dictation}) {
   const items = [];
   for (const [id, group, title, suffix, hint] of definitions) {
     if (id === "dictation" ? !bridge || !dictation : !actions[id]) continue;
+    if (id === "launcher" && !bridge?.setLauncher) continue;
     if (id === "voiceChat" && !bridge?.setVoiceChat) continue;
     const storage = id === "dictation" ? "dictationShortcut" : "shortcut." + id;
     const initial = primary + suffix;
@@ -64,7 +66,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     const keys = saved === null ? [initial] : saved.split(" ").filter(Boolean);
     items.push({id, group, title, hint, storage, initial, keys, custom: saved !== null});
   }
-  const globals = items.filter(item => ["dictation", "voiceChat"].includes(item.id));
+  const globals = items.filter(item => ["dictation", "voiceChat", "launcher"].includes(item.id));
   const voice = globals.find(item => item.id === "dictation");
   const chat = globals.find(item => item.id === "voiceChat");
   // Saved choices, including legacy dictation bindings, outrank new defaults.
@@ -161,10 +163,11 @@ function setupShortcuts({el, node, actions, dictation}) {
 
   function register(item, keys) {
     const value = keys.length > 1 ? keys : keys[0] || "";
+    if (item.id === "launcher") return bridge.setLauncher(value).catch(() => false);
     return (item === chat ? bridge.setVoiceChat(value) : bridge.setDictation(value)).catch(() => false);
   }
   // At launch or after recording, one busy system shortcut should not disable the rest.
-  async function restoreVoice() {
+  async function restoreGlobals() {
     if (list) busy(true);
     for (const item of globals) {
       const available = [];
@@ -194,7 +197,7 @@ function setupShortcuts({el, node, actions, dictation}) {
         if (!custom) localStorage.removeItem(item.storage);
         else localStorage.setItem(item.storage, keys.join(" "));
       } catch {
-        if (active.has(item) || editedIndex !== null) await restoreVoice();
+        if (active.has(item) || editedIndex !== null) await restoreGlobals();
         busy(false);
         renderItem(item);
         status.textContent = localize("Couldn’t save. Try again.");
@@ -212,7 +215,7 @@ function setupShortcuts({el, node, actions, dictation}) {
       }
     }
     status.textContent = localize(accepted ? "Shortcut saved." : conflict ? "Shortcut already in use." : unavailable);
-    if (restore) await restoreVoice();
+    if (restore) await restoreGlobals();
     busy(false);
     renderItem(item);
     filter();
@@ -235,7 +238,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     recording = null;
     button.onblur = null;
     const focused = document.activeElement === button;
-    if (globals.length) await restoreVoice();
+    if (globals.length) await restoreGlobals();
     renderItem(item);
     if (focused) item.row.querySelector("button").focus();
   }
@@ -279,6 +282,11 @@ function setupShortcuts({el, node, actions, dictation}) {
       if (!event.repeat) actions.search();
       return;
     }
+    if (!bridge && actions.launcher && event.altKey && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === "KeyK") {
+      event.preventDefault();
+      if (!event.repeat) actions.launcher();
+      return;
+    }
     // Web search uses the typed letter on the current keyboard layout.
     if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
     const binding = bridge ? key : primary + event.key.toUpperCase();
@@ -305,7 +313,10 @@ function setupShortcuts({el, node, actions, dictation}) {
     render();
     document.addEventListener("interface-language-change", () => { cancel(); render(); });
   }
-  if (globals.length) void restoreVoice();
+  if (globals.length) void restoreGlobals();
+  if (bridge?.onLauncher) bridge.onLauncher(() => {
+    if (!recording && !blockingDialog() && !document.querySelector(":popover-open")) actions.launcher(true);
+  });
   if (chat) bridge.onVoiceChat(() => {
     if (!recording) void actions.voiceChat();
   });

@@ -174,7 +174,7 @@ body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
 .palette-row[aria-selected="true"] .palette-icon { background: var(--ink); }
 .palette-icon-chats, .palette-icon-chat { --palette-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E"); }
 .palette-icon-settings { --palette-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1'/%3E%3C/svg%3E"); }
-.palette-icon-actions { --palette-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
+.palette-icon-apps, .palette-icon-notes, .palette-icon-tasks, .palette-icon-actions { --palette-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
 .palette-icon-commands, .palette-icon-command { --palette-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M15 4 9 20'/%3E%3C/svg%3E"); }
 .palette-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .palette-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
@@ -221,6 +221,36 @@ body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
   .palette-detail::before { content: none; }
 }
 #searchStatus:empty { display: none; }
+/* The shortcut starts with one field. Keep its top edge stable as results arrive. */
+#chatSearch.minimal :is(#searchScopes, .palette-footer, .palette-section),
+#chatSearch.idle #searchResults, #chatSearch:not(.minimal) #searchTools,
+#searchVoice:empty { display: none; }
+.minimal .search-bar { margin: 0; min-height: 62px; padding: 0 14px 0 18px; gap: 8px; border: 0; background: transparent; box-shadow: none; }
+.minimal .search-bar input { font-size: 1.12rem; }
+#searchMode { width: auto; max-width: 34%; display: block; padding-inline: 8px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: .82rem; background: var(--accent); color: var(--ink); }
+#searchVoice { margin: 0; padding: 0 18px 12px; font-size: .82rem; color: var(--subtle); }
+.search-bar button:hover, .search-bar button.recording { color: var(--ink); background: var(--accent); }
+body.launcher-panel { overflow: hidden; }
+.launcher-panel #chatSearch[open] { margin: 0; width: 100%; max-width: none; max-height: 100dvh; height: 100dvh; border: 0; border-radius: 0; animation: none; }
+.launcher-panel #chatSearch::backdrop { background: var(--surface-page); }
+#quickBar { display: flex; gap: 12px; align-items: center; padding: 6px 12px 6px var(--toolbar-left); min-height: var(--toolbar-height); }
+#quickBar strong { margin-right: auto; }
+#quickBar button { -webkit-app-region: no-drag; }
+.quick-chat :is(#sidebar, .sidebar-toolbar, #providerUsage, #chat > header) { display: none !important; }
+.quick-chat #chat { margin: auto; height: min(100dvh, 620px); max-width: 680px; background: var(--surface-page); }
+@media (min-width: 700px) and (min-height: 650px) {
+  .quick-chat #chat { box-shadow: var(--shadow-overlay); border: 1px solid var(--line); border-radius: 16px; }
+}
+@media (max-width: 520px) {
+  .minimal .search-bar { padding: 0 8px; gap: 4px; }
+  .minimal .search-bar input { font-size: 1rem; }
+  .minimal .search-bar > svg { display: none; }
+}
+@media (pointer: coarse) {
+  #chatSearch .search-bar button, #quickBar button { min-width: 44px; min-height: 44px; }
+  #chatSearch .search-bar { gap: 0; padding-right: 2px; }
+  #chatSearch [data-id^="mode:"] .palette-badge { display: none; }
+}
 
 .history { flex: 1; min-height: 0; overflow: auto; }
 .sidebar-footer { display: flex; align-items: center; gap: 4px; margin: -10px -4px -6px; }

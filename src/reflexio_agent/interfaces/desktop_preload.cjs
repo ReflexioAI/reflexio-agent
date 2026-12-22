@@ -41,6 +41,9 @@ if (process.argv.includes("--reflexio-notifications")) {
 }
 
 contextBridge.exposeInMainWorld("reflexioShortcuts", {
+  setLauncher: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, "launcher"),
+  onLauncher: callback => { ipcRenderer.on("reflexio:launcher", () => callback()); },
+  panel: (mode, height) => ipcRenderer.invoke("reflexio:launcher-panel", mode, height),
   setVoiceChat: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, true),
   onVoiceChat: callback => { ipcRenderer.on("reflexio:voice-chat", () => callback()); },
   setDictation: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key),

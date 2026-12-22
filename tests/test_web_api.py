@@ -160,6 +160,48 @@ web.serve(0, True, "")
             proc.terminate()
 
 
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_launcher_sources_respect_read_access_and_revocation(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    rules = PermissionRules(tmp_path)
+    session = host.post("/new", json={}).json()
+    account = "reader@example.com"
+    rules.set("personal", "update:health", "ask")
+    rules.approve_gmail(session, account, all_sessions=False)
+    assert host.get("/launcher-sources").json() == []
+
+    rules.set("personal", "read:health", "ask")
+    rules.approve_gmail(session, account, all_sessions=True)
+    assert host.get("/launcher-sources").json() == [
+        {"kind": "personal", "name": "health"},
+        {"kind": "personal", "name": "gmail"},
+    ]
+    rules.set("personal", "read:health", "block")
+    rules.revoke_gmail(account)
+    assert host.get("/launcher-sources").json() == []
+
+
+def test_linked_note_for_a_chat_result(host, tmp_path, monkeypatch):
+    from reflexio_agent.core import session_notes
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.tools import vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    session = Session(host.post("/new", json={}).json())
+    url = "/session-note?id=" + session.id
+    assert host.get(url).status_code == 404
+    session_notes.save(session, root, "Weekend", "**Rail** tickets")
+    note = host.get(url).json()
+    assert note["path"] == session_notes.note_path(session)
+    assert "<strong>Rail</strong>" in note["html"]
+    assert "reflexio_session" not in note["html"]
+    (root / note["path"]).unlink()
+    assert host.get(url).status_code == 404
+    assert host.get("/session-note?id=missing").status_code == 404
+
+
 def test_local_launch_limits_incorrect_codes(host):
     for _ in range(5):
         assert host.post("/local-start", json={"code": "invalid"}).status_code == 403

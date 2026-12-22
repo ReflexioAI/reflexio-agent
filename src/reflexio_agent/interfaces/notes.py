@@ -282,7 +282,7 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         raise ValueError("The notes folder changed. Reopen Notes.")
     if op in {"topic_save", "topic_dismiss", "topic_undo"}:
         return topic_notes.decide(root, args)
-    if op in {"files", "file", "file_star", "import"}:
+    if op in {"files", "contents", "file", "file_star", "import"}:
         return workspace_files.handle(root, info, args, lambda path: favorite(scope, path), check)
     if op in {"list", "find", "review", "suggest", "ask", "topic", "audit"}:
         result = note_search.inspect_notes(

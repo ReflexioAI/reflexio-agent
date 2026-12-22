@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
   const pickerPort = initial.searchParams.get("picker");
   const picker = pickerPort ? "http://127.0.0.1:" + pickerPort : initial.origin;
   const pickerKey = initial.hash.slice(1).split(".").at(-1);
-  let overlay, selecting = false;
+  let overlay, panel, selecting = false;
   function sizeOverlay() {
     if (!overlay) return;
     const [width, height] = win.getContentSize();
@@ -174,7 +174,7 @@ app.whenReady().then(async () => {
       original = null;
     }
     function toggle() {
-      if (overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+      if (panel || overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
       win.webContents.send("reflexio:companion-toggle");
     }
     ipcMain.handle("reflexio:companion", async (event, action, x, y, w, h) => {
@@ -275,12 +275,81 @@ app.whenReady().then(async () => {
     const modifiers = key.split("+").slice(0, -1);
     return new Set(modifiers).size === modifiers.length && modifiers.some(part => part !== "Shift");
   };
-  const bindings = {dictation: [], voiceChat: []};
+  // Reuse the authenticated window. No second renderer, session or credential.
+  const bindings = {dictation: [], voiceChat: [], launcher: []};
+  let lastLaunch = -Infinity;
+  function toggleLauncher() {
+    const now = performance.now();
+    if (now - lastLaunch < 300 || overlay || selecting || win.isDestroyed() ||
+        !isLocalChat(win.webContents.getURL())) return;
+    lastLaunch = now;
+    win.webContents.send("reflexio:launcher");
+  }
+  function restoreLauncher(dismiss) {
+    if (!panel || win.isDestroyed()) return;
+    const previous = panel;
+    panel = null;
+    win.setAlwaysOnTop(false);
+    if (mac) win.setWindowButtonVisibility(true);
+    win.setBounds(previous.bounds);
+    if (dismiss && previous.minimized) win.minimize();
+    else if (dismiss && !previous.visible) win.hide();
+    else if (dismiss && !previous.focused) win.blur();
+  }
+  function bringForward() {
+    // Only activate the app in response to the user's global shortcut.
+    if (mac) app.focus({steal:true});
+    win.show();
+    win.focus();
+  }
+  ipcMain.handle("reflexio:launcher-panel", (event, mode, requestedHeight) => {
+    if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isLocalChat(event.senderFrame.url)) return false;
+    if (mode === "restore" || mode === "dismiss") {
+      restoreLauncher(mode === "dismiss");
+      return true;
+    }
+    if (overlay || selecting || !["bar", "results", "chat"].includes(mode)) return false;
+    const openingPanel = !panel;
+    if (openingPanel) {
+      if (mode !== "bar") return false;
+      if (win.isFullScreen() || win.isMaximized() || win.isAlwaysOnTop()) {
+        bringForward();
+        return false;
+      }
+      const {screen} = require("electron");
+      const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      panel = {area, bounds:win.getBounds(), visible:win.isVisible(), focused:win.isFocused(), minimized:win.isMinimized()};
+      if (mac) win.setWindowButtonVisibility(false);
+    }
+    const {area} = panel;
+    const width = Math.min(680, area.width);
+    const top = Math.min(160, Math.floor(area.height / 6));
+    const results = Number.isInteger(requestedHeight) ? Math.min(460, Math.max(66, requestedHeight)) : 410;
+    win.setContentBounds({x:area.x + Math.floor((area.width - width) / 2), y:area.y + top,
+      width, height:Math.min({bar:66, results, chat:560}[mode], area.height - top - 36)});
+    if (openingPanel) {
+      const current = panel;
+      const present = () => {
+        if (panel !== current || win.isDestroyed()) return;
+        win.setAlwaysOnTop(true, "floating");
+        bringForward();
+      };
+      // macOS resets the window level at the end of the restore animation.
+      if (current.minimized) {
+        win.once("restore", present);
+        win.restore();
+      } else present();
+    }
+    return true;
+  });
+  win.webContents.on("did-navigate", () => restoreLauncher(false));
+  win.once("closed", () => ipcMain.removeHandler("reflexio:launcher-panel"));
   let lastPress = -Infinity, lastVoice = -Infinity;
   function toggleVoiceChat() {
     const now = performance.now(), interval = now - lastVoice;
     lastVoice = now;
-    if (interval < 600 || overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    if (interval < 600 || panel || overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
     win.webContents.send("reflexio:voice-chat");
   }
   // Bind to the focused control at shortcut time. Keep text out of argv and
@@ -356,7 +425,7 @@ app.whenReady().then(async () => {
   async function toggleDictation() {
     const now = performance.now(), interval = now - lastPress;
     lastPress = now;
-    if (opening || interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    if (opening || interval < 600 || panel || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
     let target;
     // Stopping from a different foreground app must preserve the original AX selection.
     if (offerInsertion && !recording && !win.isFocused()) {
@@ -365,7 +434,7 @@ app.whenReady().then(async () => {
       try { target = await captureDestination(); }
       catch { target = ""; }
       finally { opening = false; }
-      if (overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return forgetDestination();
+      if (panel || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return forgetDestination();
     }
     if (win.isMinimized()) win.restore();
     win.show();
@@ -373,8 +442,9 @@ app.whenReady().then(async () => {
     win.webContents.send("reflexio:toggle-dictation", target);
   }
   ipcMain.handle("reflexio:dictation-shortcut", (event, key, voiceChat = false) => {
-    if (voiceChat && !mac) return false;
-    const kind = voiceChat ? "voiceChat" : "dictation";
+    if (voiceChat === true && !mac) return false;
+    const kind = voiceChat === "launcher" ? "launcher" : voiceChat ? "voiceChat" : "dictation";
+    const toggle = {launcher:toggleLauncher, voiceChat:toggleVoiceChat, dictation:toggleDictation}[kind];
     const dictationKeys = bindings[kind];
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return false;
@@ -385,7 +455,7 @@ app.whenReady().then(async () => {
     try {
       for (const next of keys) {
         if (dictationKeys.includes(next)) continue;
-        if (!globalShortcut.register(next, voiceChat ? toggleVoiceChat : toggleDictation)) throw Error("Shortcut unavailable");
+        if (!globalShortcut.register(next, toggle)) throw Error("Shortcut unavailable");
         added.push(next);
       }
     } catch {
@@ -698,7 +768,7 @@ app.whenReady().then(async () => {
     win.once("closed", () => ipcMain.removeListener("reflexio:notify", notify));
   }
   async function showPicker(theme, language) {
-    if (overlay) return;
+    if (panel || overlay) return;
     const view = new WebContentsView({
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, transparent: true }
     });

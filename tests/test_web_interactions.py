@@ -1234,7 +1234,9 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page.keyboard.press("Control+k")
     expect(dialog).to_be_visible()
     expect(query).to_be_focused()
-    # Without a query, settings and commands stay out of the way.
+    # The shortcut starts compact. The filter button reveals the full palette.
+    expect(dialog.locator("#searchResults")).to_be_hidden()
+    page.locator("#searchTools").click()
     expect(dialog.get_by_role("group", name="Actions")).to_be_visible()
     expect(dialog.get_by_role("group", name="Settings")).to_be_hidden()
 
@@ -3329,12 +3331,18 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     expect(notes).to_have_attribute("aria-current", "page")
     expect(notes).to_be_in_viewport(ratio=1)
 
-    providers.click()
+    # A keyboard user can reach the switch before its account cards arrive.
+    pending = []
+    page.route("**/settings", pending.append, times=1)
+    with page.expect_request("**/settings"):
+        providers.click()
     page.set_viewport_size({"width": 390, "height": 760})
     usage = page.get_by_role("switch", name="Show provider usage bar")
     usage.focus()
     expect(usage).to_be_in_viewport(ratio=1)
     page.set_viewport_size({"width": 390, "height": 330})
+    pending[0].continue_()
+    expect(page.locator("#accountCards .provider-card").first).to_be_visible()
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
     page.wait_for_function("document.querySelector('#preferences').scrollTop > 0")
@@ -3635,6 +3643,61 @@ def test_notes_dialog_can_close_while_saving(chat_page):
     expect(page.get_by_role("button", name="Manage folder", exact=True)).to_be_enabled()
 
 
+def test_devices_keep_phone_identity_and_focus_across_updates(chat_page):
+    page = chat_page
+    phone = dict(id="first", name="iPhone", label="0123456789", seen=10000)
+    other = dict(id="second", name="iPhone", label="A987654321", seen=10000, desktop=True)
+    origin = "https://relay.example.test:9443"
+    owner = dict(registered=True, origin=origin, devices=[phone, other], desktop="ready")
+    page.route("**/sharing", lambda route: route.fulfill(json={"owner": owner}))
+    page.evaluate("navigator.clipboard.writeText = async text => { window.copied = text; }")
+    page.locator("#sidebarDevices").click()
+    page.get_by_role("button", name="Copy server address").click()
+    expect(page.locator("#passkeyCopyStatus")).to_have_text("Copied")
+    assert page.evaluate("window.copied") == origin + "/owner"
+
+    first = page.get_by_role("switch", name="Remote desktop · 0123456789")
+    second = page.get_by_role("switch", name="Remote desktop · A987654321")
+    expect(first).not_to_be_checked()
+    expect(second).to_be_checked()
+    menu = page.locator("#ownerDevices summary").first
+    expect(menu).to_have_accessible_name("Manage connection · iPhone · 0123456789")
+    menu.press("Enter")
+    stamp = page.locator("#ownerDevices time").first
+    before = stamp.get_attribute("datetime")
+    phone["seen"] = 100000
+    page.wait_for_function("!checkingDevices")
+    page.evaluate("refreshDevices()")
+    expect(stamp).not_to_have_attribute("datetime", str(before))
+    expect(menu).to_be_focused()
+    expect(page.get_by_role("button", name="Disconnect", exact=True)).to_be_visible()
+
+    page.set_viewport_size({"width": 320, "height": 720})
+    owner["desktop"] = "locked"
+    page.evaluate("refreshDevices()")
+    expect(first).to_be_disabled()
+    expect(second).to_be_enabled()
+    expect(page.locator("#desktopScope")).to_contain_text("Unlock this Mac")
+    assert page.locator("#devicesPage").evaluate("el => el.scrollWidth === el.clientWidth")
+
+
+def test_devices_recheck_connection_after_interruption(chat_page):
+    page = chat_page
+    page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
+    page.locator("#sidebarDevices").click()
+    status = page.locator("#machineStatus")
+    expect(status).to_have_text("Connected")
+    page.wait_for_function("!checkingDevices")
+    page.route("**/device-presence", lambda route: route.abort(), times=1)
+    page.route("**/host", lambda route: route.abort(), times=1)
+    page.evaluate("refreshDevices(false)")
+    expect(status).to_have_text("Unavailable")
+    expect(page.locator("#machineName")).to_have_text("Office Mac")
+    page.evaluate("refreshDevices()")
+    expect(status).to_have_text("Connected")
+    expect(page.locator("#devicesStatus")).to_be_empty()
+
+
 def test_settings_displays_recent_devices(chat_page):
     chat_page.get_by_role("button", name="Open settings").click()
     chat_page.get_by_role("button", name="Devices", exact=True).click()
@@ -3643,7 +3706,8 @@ def test_settings_displays_recent_devices(chat_page):
     expect(rows).to_have_count(1)
     expect(rows.first).to_contain_text("Reflexio desktop app")
     expect(rows.first).to_contain_text("This device")
-    expect(rows.first).to_contain_text("On this computer")
+    expect(rows.first).not_to_contain_text("On this computer")
+    expect(page.locator("#deviceListHint")).to_be_hidden()
     expect(rows.first).to_contain_text("Last seen")
     expect(rows.first).to_contain_text("Active recently")
     chat_page.set_viewport_size({"width": 390, "height": 844})
@@ -5323,3 +5387,20 @@ def test_start_at_login_tracks_the_mac(chat_page):
     switch.uncheck()
     expect(switch).to_be_enabled()
     assert not page.evaluate("window.loginState")
+
+
+def test_launcher_dictation_is_reviewable_and_private(chat_page: Page):
+    page = chat_page
+    capture_audio_chunks(page)
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "find my train"}))
+    page.keyboard.press("Control+Alt+k")
+    mic = page.locator("#searchMic")
+    mic.click()
+    expect(page.locator("#searchVoice")).to_contain_text("Recording from")
+    page.wait_for_function("() => window.gotAudioChunk")
+    mic.click()
+    expect(page.locator("#searchQuery")).to_have_value("find my train")
+    expect(page.locator("#searchMode")).to_be_hidden()
+    expect(page.locator("#chat article [data-kind=user]")).to_have_count(0)
+    page.locator("#closeSearch").click()
+    expect(page.locator("#chat textarea")).to_have_value("")

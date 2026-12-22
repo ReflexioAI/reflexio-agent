@@ -134,8 +134,9 @@ def test_personal_approval(chat_page):
     expect(page.get_by_text("Run “Reflexio Update Health”", exact=False)).to_be_visible()
     expect(page.get_by_role("button", name="Always allow this app")).to_have_count(0)
     page.get_by_role("button", name="Decline").click()
-    reply = page.get_by_role("region", name="Assistant reply")
-    expect(reply).to_contain_text("Personal data request declined.")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text(
+        "Personal data request declined."
+    )
 
 
 @pytest.mark.unit
