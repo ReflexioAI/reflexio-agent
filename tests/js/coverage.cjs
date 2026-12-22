@@ -55,7 +55,15 @@ async function main() {
   copyTree("src");
   run("uv", ["run", "--locked", "pytest", "-m", "browser", "-p", "browser_coverage", "-q", ...process.argv.slice(2)]);
   run(process.execPath, ["--test", "tests/js/**/*.test.{js,cjs,mjs,ts,cts,mts}"]);
-  for (const file of fs.readdirSync(data)) map.merge(JSON.parse(fs.readFileSync(path.join(data, file), "utf8")));
+  // Browser snapshots omit static metadata. Preserve the original counter IDs
+  // because Istanbul can renumber them when merging successive documents.
+  const inventory = new Map(map.files().map(file => [file, { ...map.fileCoverageFor(file).toJSON() }]));
+  for (const file of fs.readdirSync(data)) {
+    const snapshot = JSON.parse(fs.readFileSync(path.join(data, file), "utf8"));
+    for (const [name, hits] of Object.entries(snapshot)) {
+      map.addFileCoverage({ ...inventory.get(name), ...hits });
+    }
+  }
   const original = await originalCoverage(map);
   const context = createContext({ dir: path.join(root, "coverage-js"), coverageMap: original });
   reports.create("text", {maxCols: 160}).execute(context);

@@ -42,19 +42,34 @@ def collect_browser_coverage(monkeypatch):
                 (() => {
                     const bytes = crypto.getRandomValues(new Uint8Array(16));
                     const id = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+                    let previous;
                     function flush() {
                         const counters = window.__coverage__;
-                        if (counters) console.debug(PREFIX + id + ":" + JSON.stringify(counters));
+                        if (!counters) return;
+                        // The instrumentation step already has the source maps.
+                        const hits = {};
+                        for (const [file, {s, f, b}] of Object.entries(counters)) {
+                            hits[file] = {s, f, b};
+                        }
+                        const snapshot = JSON.stringify(hits);
+                        if (snapshot === previous) return;
+                        previous = snapshot;
+                        console.debug(PREFIX + id + ":" + snapshot);
                     }
                     window.flushTestCoverage = flush;
+                    // Navigation can discard the last console message from pagehide.
+                    for (const event of ["click", "input", "keydown", "focusout"]) {
+                        addEventListener(event, () => queueMicrotask(flush));
+                    }
                     addEventListener("pagehide", flush);
+                    addEventListener("load", flush);
+                    setInterval(flush, 500);
                 })();
             """.replace("PREFIX", json.dumps(prefix))
             )
         return goto(page, *args, **kwargs)
 
-    # Explicit closes can skip pagehide. Capture the final counters before
-    # teardown instead of serializing the whole coverage map on every input.
+    # Explicit closes can skip pagehide. Capture the final counters before teardown.
     def flush(page):
         if page in seen and not page.is_closed():
             page.evaluate("window.flushTestCoverage?.()")
