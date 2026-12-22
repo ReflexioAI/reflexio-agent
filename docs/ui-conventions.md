@@ -32,7 +32,10 @@ Send submits the draft.
   height outside scrolling pages. Keep interactive controls, menus and
   the sidebar divider out of the drag region. A separate full-window
   renderer such as Switch agent must enable the same `mac-window` layout.
-  Companion has its own bar.
+  In Companion, keep Share and Voice in stable positions. Let the input
+  area show the current draft, waveform or work status. Give a waveform an
+  accessible status without repeating its meaning beside it. Name the
+  shared source and keep both capture controls reachable during a task.
   Verify actual window movement and button clicks in Electron. Browser
   tests can check layout but cannot exercise native mouse handling.
 - Use one sidebar. Keep search, collapse and the footer in stable positions.

@@ -118,7 +118,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
       views.push(this);
     }
   }
-  const electron = { screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
+  const electron = { screen: { getDisplayMatching() { return this.getDisplayNearestPoint(); }, getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const execFile = mock.fn();
   const location = { start: mock.fn(), read: mock.fn(), cancel: mock.fn() };
   const mainProcess = { pid: 1234, resourcesPath: "/app", stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
@@ -590,8 +590,9 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   const bounds = { x: 30, y: 40, width: 900, height: 800 };
   Object.assign(win, {
     hide: mock.fn(), getBounds: () => bounds, setBounds: mock.fn(), isFullScreen: () => false,
-    setAlwaysOnTop: mock.fn(),
+    setAlwaysOnTop: mock.fn(), setWindowButtonVisibility: mock.fn(),
   });
+  assert.equal(await invoke(event, "fit", 200), false);
   assert.equal(await invoke({ sender, senderFrame: { url: target } }, "open"), false);
   await sender.loadURL(target.replace("127.0.0.1", "remote"));
   assert.equal(await invoke(event, "register"), false);
@@ -603,7 +604,11 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(await invoke(event, "capture"), false);
   assert.equal(await invoke(event, "open"), true);
   assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
-  assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
+  assert.deepEqual(win.setBounds.mock.calls[0].arguments[0], {x:195, y:716, width:510, height:60});
+  assert.equal(win.setWindowButtonVisibility.mock.calls[0].arguments[0], false);
+  assert.equal(await invoke(event, "fit", NaN), false);
+  assert.equal(await invoke(event, "fit", 160), true);
+  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments[0], {...bounds, y:640, height:160});
   win.isVisible = () => false;
   assert.equal(await invoke(event, "visible"), false);
   win.isVisible = win.isFocused = () => true;
@@ -643,7 +648,12 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.ok(!fs.existsSync(file));
   execFile.mock.mockImplementation((...args) => args.at(-1)(Error()));
   assert.equal(await invoke(event, "capture"), null);
+  const selection = invoke(event, "capture");
+  assert.equal(await invoke(event, "open"), false);
+  assert.equal(await invoke(event, "fit", 60), true);
+  assert.equal(await selection, null);
   assert.equal(await invoke(event, "close"), true);
+  assert.equal(win.setWindowButtonVisibility.mock.calls.at(-1).arguments[0], true);
   assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments, [bounds]);
   const sizes = win.setBounds.mock.callCount();
   const count = windows.length;

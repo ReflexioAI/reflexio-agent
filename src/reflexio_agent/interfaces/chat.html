@@ -97,28 +97,30 @@
     <section id="workspaceContent"></section>
   </dialog>
   <!-- settings.options -->
-    <dialog id="livePicker" aria-label="Share one window">
+    <dialog id="livePicker" class="popup" closedby="any" aria-label="Share">
       <form method="dialog">
-        <strong>Share one window</strong>
-        <p>Reflexio watches this window locally. Your model can receive the current view and up to four recent changes per request. Images stay out of chat history. Replies may describe what was visible.</p>
-        <select id="liveOptions" aria-label="Window"></select>
-        <footer><button value="cancel" formnovalidate>Cancel</button><button value="share">Share</button></footer>
+        <div id="liveWindows">
+          <strong>Share one window</strong>
+          <p>Reflexio watches this window locally. Your model can receive the current view and up to four recent changes per request. Images stay out of chat history. Replies may describe what was visible.</p>
+          <select id="liveOptions" aria-label="Window"></select>
+          <p id="shareError" role="status"></p>
+        </div>
+        <div id="shareOnce">
+          <button value="area" id="captureArea" title="Preview an area before sending it to your model and saving it in chat">Select area</button>
+          <button value="file">Attach a file</button>
+          <button value="dictate">Start recording</button>
+        </div>
+        <footer><button value="cancel" formnovalidate>Cancel</button><button value="share" disabled>Share</button></footer>
       </form>
     </dialog>
-  <main id="chat">
-    <div id="companionBar" hidden>
-      <strong>Floating chat</strong>
-      <small id="companionHint" role="status">Esc twice to stop</small>
-      <button id="liveVoice" hidden>Voice chat</button>
-      <button id="liveChoose" hidden>Share window</button>
-      <button id="captureArea" title="Preview an area before sending it to your model and saving it in chat">Select area</button>
-      <button id="expandChat" title="Return to chat" aria-label="Return to chat"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10V4h6m4 16h6v-6M4 4l16 16"/></svg></button>
-    </div>
-    <div id="liveStrip" hidden>
+    <dialog id="shareActions" class="popup" closedby="any" aria-labelledby="shareTitle">
+      <header><strong id="shareTitle"></strong><button class="close-icon" aria-label="Close" title="Close"></button></header>
       <img id="liveImage" hidden alt="Shared window preview">
-      <span id="liveLabel"></span>
-      <button id="livePause">Pause</button><button id="liveEnd">Stop sharing</button>
-    </div>
+      <p id="shareReason"></p>
+      <footer><button id="liveEnd">Stop sharing</button><button id="livePause">Pause</button></footer>
+    </dialog>
+  <main id="chat">
+    <button id="dismissReply" class="close-icon" aria-label="Dismiss" title="Dismiss" hidden></button>
     <div id="quickBar" hidden><strong>Reflexio</strong>
       <button id="expandQuick" class="text-button">Open chat</button>
       <button id="closeQuick" class="close-icon" aria-label="Close"></button>
@@ -198,6 +200,7 @@
         <div class="attachment-caption"><span id="attachmentStatus" role="status"></span><small id="attachmentInfo"></small></div>
         <button id="removeAttachment" type="button" aria-label="Remove attachment" title="Remove attachment">×</button>
       </div>
+      <button type="button" id="expandChat" title="Return to chat" aria-label="Return to chat" hidden><span class="logo"></span></button>
         <label class="attach-tool" title="Attach a file"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
           <input type="file" id="attach" accept="text/*,.pdf,.docx,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp" aria-label="Attach file" />
         </label>
@@ -227,6 +230,22 @@
           <button type="submit" aria-label="Send" title="Send message"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
         </div>
       </footer>
+      <div id="companionBar" hidden>
+        <small id="companionHint" role="status">Esc twice to stop</small>
+        <button type="button" id="liveChoose" aria-haspopup="dialog" title="Share">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8m-4-8V7m-3 3 3-3 3 3"/></svg>
+          <span>Share</span>
+        </button>
+        <button type="button" id="liveStrip" aria-keyshortcuts="Shift+F10" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8m-4-8V7m-3 3 3-3 3 3"/></svg>
+          <span id="liveLabel"></span>
+        </button>
+        <button type="button" id="liveVoice" aria-pressed="false" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 11v3m5-8v12m5-15v18m5-14v10m5-6v3"/></svg>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></svg>
+          <span>Voice</span>
+        </button>
+      </div>
     </form>
     <div id="modelNotice" role="status" hidden><span></span> <button class="text-button" id="undoModel">Undo</button></div>
     <dialog id="topicFlow" class="popup" aria-labelledby="topicHeading">
@@ -2276,6 +2295,7 @@
         }
       }
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
+      companion?.showTurn(lastRun?.run, pending);
       const waiting = response.headers.get("X-Reflexio-Waiting");
       const unlocking = waiting === "unlock";
       const key = JSON.stringify([document.documentElement.lang, active, unlocking, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
@@ -2303,6 +2323,7 @@
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
       if (working && activity.textContent !== progress) activity.textContent = progress;
+      if (!el("#companionBar").hidden) draft.title = working ? progress : "";
       if (regenerating) return;
       void maybeShowStar(lastRun);
       const firstMessage = rows.find(e => e.kind === "user");
@@ -3292,7 +3313,9 @@
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
-        ...(floatingChat ? [{section: "actions", id: "action:floating", title: localize("Floating chat"), keywords: ["share window", "select area", "panel"], run: () => { showChat(); void floatingChat(); }}] : []),
+        ...(floatingChat ? [{section: "actions", id: "action:floating", title: localize("Floating chat"), keywords: ["companion", "share window", "select area", "panel"], run: () => { showChat(); void floatingChat(); }}] : []),
+        ...(voiceControl && !document.body.classList.contains("companion") && !companion.listening() ?
+          [{section: "actions", id: "action:voice-control", title: localize("Start voice control"), keywords: ["companion"], run: voiceControl}] : []),
         ...(local && window.reflexioCompanion && !el("#dictate").hidden ? [{section: "actions", id: "action:dictate-area", title: localize("Select area and dictate"), keywords: ["screenshot", "voice"], run: () => { showChat(); void captureForVoice(); }}] : []),
         ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
@@ -3526,7 +3549,7 @@
         button.disabled = false;
       }
     }
-    let companion, captureForVoice, voiceChat, floatingChat;
+    let companion, captureForVoice, voiceChat, voiceControl, floatingChat;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
@@ -3544,8 +3567,8 @@
         }
         companion.end();
         targetBounds = "";
-        bar.hidden = !open;
-        document.body.classList.toggle("companion", open);
+        companion.panel(open);
+        draft.removeAttribute("title");
         draft.focus();
       }
       let launching = false;
@@ -3554,7 +3577,7 @@
         if (companion.listening()) return companion.end();
         if (launching || resizing || companion.dialogOpen()) return;
         if (!bar.hidden) return togglePanel();
-        if (el("#openCompanion").hidden) return;
+        if (!features.computer_use || el("#liveVoice").hidden) return;
         showChat();
         if (!el("#stop").hidden || pendingPrompt || sendingView === chatView) {
           return showMessagePopup(localize("Finish the current task, recording or attachment first."));
@@ -3584,16 +3607,15 @@
         }
       };
       el("#redirect").onclick = redirectTurn;
-      el("#openCompanion").hidden = !features.computer_use || el("#liveVoice").hidden;
-      el("#openCompanion").onclick = toggleCompanion;
+      el("#openCompanion").hidden = false;
+      el("#openCompanion").onclick = () => { showChat(); void togglePanel(); };
       el("#expandChat").onclick = togglePanel;
+      if (features.computer_use && !el("#liveVoice").hidden) voiceControl = toggleCompanion;
       bridge.onToggle(toggleCompanion);
-      const label = localize("Start voice control");
-      el("#openCompanion").title = label;
-      bridge.request("register").then(ok => {
-        if (ok) el("#openCompanion").title = label + " (⌘⇧J)";
-      });
-      capture.onclick = () => captureArea(false);
+      void bridge.request("register");
+      capture.onclick = () => { el("#livePicker").close(); void captureArea(false); };
+      el('#livePicker [value="file"]').onclick = () => { el("#livePicker").close(); el("#attach").click(); };
+      el('#livePicker [value="dictate"]').onclick = () => { el("#livePicker").close(); composer.toggleDictation(); };
       captureForVoice = () => captureArea(true);
       async function captureArea(record) {
         if (!el("#attachment").hidden || !el("#voiceBar").hidden || !el("#stop").hidden)
@@ -3908,7 +3930,7 @@
           notice.setAttribute("role", "status");
           el("#runActivity").after(notice);
           setTimeout(() => notice.remove(), 4000);
-          el("#voiceBar:not([hidden]) #discardRecording, #liveStrip:not([hidden]) #liveEnd, #voiceStage:not([hidden]) #endVoice")?.focus();
+          el("#voiceBar:not([hidden]) #discardRecording, #liveStrip:not([hidden]), #voiceStage:not([hidden]) #endVoice")?.focus();
         }
         return true;
       },
