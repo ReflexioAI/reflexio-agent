@@ -1831,6 +1831,8 @@ window.mountSettings = function ({ refreshHost, privateDesktop, api, models, can
       renderConnection();
       try {
         await loadSettings(true);
+        // A search result can focus a control before accounts load above it.
+        if (preferences.contains(document.activeElement)) revealSettingsControl(document.activeElement);
         if (!setup || preferences.hidden || !preferences.classList.contains("first-setup")) return;
         // Reuse the account controls so saved or managed accounts cannot be overwritten.
         if ([...newProvider.options].some(option => option.value === setup)) {

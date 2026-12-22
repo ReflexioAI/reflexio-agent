@@ -1234,7 +1234,9 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page.keyboard.press("Control+k")
     expect(dialog).to_be_visible()
     expect(query).to_be_focused()
-    # Without a query, settings and commands stay out of the way.
+    # The shortcut starts compact. The filter button reveals the full palette.
+    expect(dialog.locator("#searchResults")).to_be_hidden()
+    page.locator("#searchTools").click()
     expect(dialog.get_by_role("group", name="Actions")).to_be_visible()
     expect(dialog.get_by_role("group", name="Settings")).to_be_hidden()
 
@@ -3329,12 +3331,18 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     expect(notes).to_have_attribute("aria-current", "page")
     expect(notes).to_be_in_viewport(ratio=1)
 
-    providers.click()
+    # A keyboard user can reach the switch before its account cards arrive.
+    pending = []
+    page.route("**/settings", pending.append, times=1)
+    with page.expect_request("**/settings"):
+        providers.click()
     page.set_viewport_size({"width": 390, "height": 760})
     usage = page.get_by_role("switch", name="Show provider usage bar")
     usage.focus()
     expect(usage).to_be_in_viewport(ratio=1)
     page.set_viewport_size({"width": 390, "height": 330})
+    pending[0].continue_()
+    expect(page.locator("#accountCards .provider-card").first).to_be_visible()
     expect(usage).to_be_focused()
     expect(usage).to_be_in_viewport(ratio=1)
     assert page.locator("#preferences").evaluate("element => element.scrollTop > 0")
@@ -5361,3 +5369,20 @@ def test_start_at_login_tracks_the_mac(chat_page):
     switch.uncheck()
     expect(switch).to_be_enabled()
     assert not page.evaluate("window.loginState")
+
+
+def test_launcher_dictation_is_reviewable_and_private(chat_page: Page):
+    page = chat_page
+    capture_audio_chunks(page)
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "find my train"}))
+    page.keyboard.press("Control+Alt+k")
+    mic = page.locator("#searchMic")
+    mic.click()
+    expect(page.locator("#searchVoice")).to_contain_text("Recording from")
+    page.wait_for_function("() => window.gotAudioChunk")
+    mic.click()
+    expect(page.locator("#searchQuery")).to_have_value("find my train")
+    expect(page.locator("#searchMode")).to_be_hidden()
+    expect(page.locator("#chat article [data-kind=user]")).to_have_count(0)
+    page.locator("#closeSearch").click()
+    expect(page.locator("#chat textarea")).to_have_value("")

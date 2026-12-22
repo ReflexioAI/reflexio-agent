@@ -513,6 +513,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       const read = node("button","");
       read.append(node("strong",file.title));
       if (file.path !== file.title) read.append(node("small", file.path));
+      read.dataset.path = file.path;
       read.dataset.format = file.path.split(".").pop().toUpperCase();
       read.onclick = () => {
         if (file.mime === undefined) {
@@ -582,6 +583,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
         return parts.map((_,i) => parts.slice(0,i+1).join("/"));
       }));
       renderFiles();
+      return true;
     } catch (error) {
       if (version === fileVersion) {
         files = [];
@@ -592,7 +594,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   for (const choice of fileViews) choice.onclick = () => showFiles(choice.dataset.files);
   bindRefresh(el("#refreshFiles"), () => showFiles(fileMode));
-  fileQuery.oninput = fileSort.onchange = fileFolder.onchange = renderFiles;
+  fileQuery.oninput = fileSort.onchange = fileFolder.onchange = () => {
+    navigation++;
+    renderFiles();
+  };
   const importFile = el("#fileAdd");
   importFile.onclick = () => fileInput.click();
   fileInput.onchange = async () => {
@@ -661,7 +666,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     else open.setAttribute("aria-current", "page");
   })
     .observe(page, {attributes: true, attributeFilter: ["hidden"]});
-  open.onclick = async event => {
+  open.onclick = async (event, refreshShelf = true) => {
     navigation++;
     showChat();
     chatFind.close();
@@ -669,7 +674,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     page.hidden = false;
     if (!current) title.focus({preventScroll:true});
     const initial = event && !current && !scope;
-    await load();
+    await load(refreshShelf);
     if (initial && fileMode === "notes" && !current && !sidebar.hidden && !page.hidden) list.querySelector("[data-path]")?.click();
     void updateReviewCount();
   };
@@ -691,7 +696,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (target === scope) status.textContent = localize(error.message);
     } finally { installSearch.disabled = false; }
   };
-  async function load() {
+  async function load(refreshShelf = true) {
     clearTimeout(searchTimer);
     if (!session.workspace) return;
     const request = ++generation;
@@ -722,7 +727,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       el("#relatedSearch").hidden = !local || !data.offer_search;
       items = data.items;
       fileAccess(!!data.files);
-      if (fileMode !== "notes") void showFiles(fileMode);
+      if (refreshShelf && fileMode !== "notes") void showFiles(fileMode);
       ask.hidden = review.hidden = !items.length;
       add.disabled = !scope;
       options(folder, items.flatMap(item => {
@@ -741,6 +746,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   filter.onclick = () => openOptions(optionsPanel, filter);
   el("#noteReset").onclick = () => {
+    navigation++;
     folder.value = tag.value = "";
     optionsPanel.hidePopover();
     render();
@@ -762,15 +768,17 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     }
   };
   find.oninput = () => {
+    navigation++;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(load, 250);
   };
   tabs.forEach((button, index) => button.onclick = () => {
+    navigation++;
     tab = index;
     tabs.forEach(t => t.setAttribute("aria-pressed", String(t === button)));
     render();
   });
-  folder.onchange = tag.onchange = render;
+  folder.onchange = tag.onchange = () => { navigation++; render(); };
   function render() {
     for (const control of collections.children) {
       control.hidden = !items.some(item => item.path.startsWith(control.dataset.folder+"/"));
@@ -1342,7 +1350,39 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     }
     await edit("");
   }
-  return {openLinked, access, addCapture, newNote, async open(path, scope) {
+  async function reveal(path, expectedScope) {
+    find.value = "";
+    // Reload the folder once, then fetch the requested view. User navigation
+    // during either request takes precedence over the pending reveal.
+    const opening = open.onclick(null, false);
+    const visit = navigation;
+    const request = generation;
+    await opening;
+    if (visit !== navigation || request !== generation || page.hidden ||
+        !session.workspace || scope !== expectedScope || add.disabled) return;
+    const parent = path.split("/").slice(0,-1).join("/");
+    if (allowed) {
+      const showing = showFiles("all");
+      const view = navigation;
+      if (!await showing || view !== navigation || request !== generation ||
+          scope !== expectedScope || page.hidden) return;
+      fileFolder.value = parent;
+      fileQuery.value = "";
+      fileSort.selectedIndex = 0;
+      renderFiles();
+    } else {
+      displayMode("notes");
+      folder.value = parent;
+      tag.value = "";
+      tabs[0].click();
+    }
+    const target = [...(allowed ? rows : list).querySelectorAll("[data-path]")].find(row => row.dataset.path === path);
+    if (target) {
+      target.focus();
+      target.scrollIntoView({block:"center"});
+    }
+  }
+  return {openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};

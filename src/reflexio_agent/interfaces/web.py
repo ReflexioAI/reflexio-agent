@@ -862,6 +862,19 @@ def serve(
                         item["body"], generated=item["source"] == "generated"
                     )
                 return self.reply(200, item)
+            if path == "/launcher-sources" and self.local() and access.administer:
+                # Only publish names. No connector or user code runs during discovery.
+                sources = [
+                    {"kind": kind, "name": name}
+                    for kind, name in Catalog.load(("tools", "workflows")).descriptions
+                ]
+                if personal_host:
+                    for key in personal.enabled():
+                        if key.startswith("read:"):
+                            sources.append({"kind": "personal", "name": key[5:]})
+                    if any(personal.settings(mac_host)["gmail"].values()):
+                        sources.append({"kind": "personal", "name": "gmail"})
+                return self.reply(200, sources)
             if path == "/skills":
                 return self.reply(
                     200,
@@ -2452,7 +2465,8 @@ def serve(
                                 self.access().workspace
                                 and (
                                     not demo
-                                    or args["op"] in {"files", "file", "file_star", "import"}
+                                    or args["op"]
+                                    in {"files", "contents", "file", "file_star", "import"}
                                 )
                             ),
                         )

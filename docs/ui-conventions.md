@@ -75,6 +75,24 @@ Send submits the draft.
 - A shortcut must respect text editors, selection, composition and dialogs.
   Plain typing can start a message when chat has focus.
 
+## Launcher and search
+
+- Start with a focused field. Grow downward from a stable top edge. Show
+  recent items on request and keep the current scope visible as a chip.
+- Keep **Search** predictable. Pressing Enter there opens the selected
+  result. In **Ask Reflexio**, keep the question selected until an explicit
+  click or keyboard choice. A late result or a stationary pointer must
+  never change what Enter sends. Respect IME composition.
+- A keyword becomes active on Tab or selection. Ordinary prose can start
+  with the same word. Let the user review a transcript before submitting.
+- Query only authorized local indexes and workspace files while typing.
+  Discover capabilities by name. Use the existing chat, tools and approval
+  path for external requests. Keep optional providers and their data out
+  of the core launcher.
+- Reuse the same session for quick answers and full chat. Preserve drafts
+  and restore the original window on dismissal. Verify shortcuts from
+  another app, at phone width and with optional pages removed.
+
 ## Actions and state
 
 - Let the page title, current value and action explain a setting once. Combine
