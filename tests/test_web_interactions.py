@@ -4328,10 +4328,10 @@ def test_delayed_default_save_leaves_new_picker_intact(chat_page: Page, save_aga
         page.locator("#saveModel").click()
         expect(page.locator("#modelNotice")).to_contain_text("GPT-5 ·")
         # The previous save already painted GPT-5. Require a fresh render.
-        page.evaluate("""() => {
-            document.querySelector("#chatModel").textContent = "";
-            window.releaseSave();
-        }""")
+        page.locator("#chatModel").evaluate('el => { el.textContent = ""; }')
+        with page.expect_response("**/models") as refreshed:
+            page.evaluate("window.releaseSave()")
+        assert refreshed.value.ok
         expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
         page.locator("#sidebarDevices").click()
         expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
