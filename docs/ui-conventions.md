@@ -109,6 +109,11 @@ Send submits the draft.
 
 ## Actions and state
 
+Pair a familiar status icon with a short, accessible label. Show the latest
+stage the client can verify. A completed upload alone tells us nothing about
+what the agent is doing. Show connection problems promptly and restore the
+current stage when contact resumes.
+
 - Let the page title, current value and action explain a setting once. Combine
   short controls into one row and wrap them in reading order on narrow screens.
   Keep accessible names when removing visible labels. Show guidance when it

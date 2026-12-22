@@ -189,7 +189,7 @@
       </div>
       <img alt="Latest task snapshot">
     </dialog>
-    <div id="runActivity" role="status" hidden>Working…</div>
+    <div id="runActivity" role="status" hidden></div>
     <button id="controlRecovery" type="button" hidden>Remote desktop…</button>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
@@ -422,6 +422,10 @@
       return svg;
     }
     const activityPaths = {
+      sending: "M12 21V3m-8 8 8-8 8 8",
+      receiving: "M12 3v18m-8-8 8 8 8-8",
+      reconnecting: "M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6",
+      stopping: "M5 5h14v14H5z",
       chat: "M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z",
       working: "M21 12a9 9 0 1 1-9-9m4 .9 1.6 1",
       attention: "M18 9a6 6 0 1 0-12 0c0 5-2.5 5-2.5 8h17C20.5 14 18 14 18 9m-8 11a2.5 2.5 0 0 0 4 0",
@@ -434,6 +438,11 @@
       scheduled: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2",
       completed: "m4 12 5 5L20 6",
     };
+    function showProgress(state, label) {
+      const status = el("#runActivity");
+      if (status.firstElementChild?.dataset.state !== state || status.textContent !== label)
+        status.replaceChildren(activityIcon(state), label);
+    }
     function activityIcon(state) {
       const icon = lineIcon(activityPaths[state]);
       icon.classList.add("activity-icon");
@@ -1493,7 +1502,7 @@
       replyActions.stop();
       section.dataset.retrying = "";
       const activity = el("#runActivity");
-      activity.textContent = localize("Regenerating…");
+      showProgress("reconnecting", localize("Regenerating…"));
       activity.hidden = false;
       try {
         const original = id, selection = models.selection();
@@ -2198,8 +2207,8 @@
       if (waitingForReply === controller) waitingForReply = null;
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       if (!response?.ok && frameKey) clearFrame();
-      if (!response?.ok && !el("#runActivity").hidden) {
-        el("#runActivity").textContent = localize("Reconnecting…");
+      if (!rows && !el("#runActivity").hidden) {
+        showProgress("reconnecting", localize("Reconnecting…"));
       }
       if (!response) return;
       if (response.status === 404 && id === active) {
@@ -2305,9 +2314,14 @@
       const turns = sameTranscript ? null : collectActivity(rows);
       if (!sameTranscript) {
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
-        activity.dataset.progress = localize(unlocking ? "Unlock your Mac to continue Computer Use." : approval ? "Waiting for terminal approval…" : pending ? "Waiting for you…" :
-          current && Object.hasOwn(toolActivityLabels, current.tool) ?
-                toolActivityLabels[current.tool][0] : "Working…");
+        const [state, label] = unlocking ? ["credentials", "Unlock your Mac to continue Computer Use."] :
+          approval ? ["attention", "Waiting for terminal approval…"] : pending ? ["attention", "Waiting for you…"] :
+          current ? ["tool", Object.hasOwn(toolActivityLabels, current.tool) ? toolActivityLabels[current.tool][0] : "Using a tool…"] :
+          rows.some(e => e.kind === "draft" && e.data) ? ["receiving", "Receiving reply…"] :
+          lastRun?.run && rows.some(e => e.kind === "assistant" && e.run === lastRun.run) && !pendingPrompt ?
+            ["completed", "Reply received"] : ["scheduled", "Waiting for reply…"];
+        activity.dataset.stage = state;
+        activity.dataset.progress = localize(label);
       }
       activity.hidden = !working;
       const ticket = working && waiting?.startsWith("desktop:") ? waiting.slice(8) : "";
@@ -2322,7 +2336,8 @@
         localize("Waiting for provider access. Check the computer running Reflexio, then resume this chat.") : waitingForAccess || waiting === "provider" ?
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
-      if (working && activity.textContent !== progress) activity.textContent = progress;
+      if (working) showProgress(stopping ? "stopping" : waitingForAccess || waiting === "provider" ?
+        "credentials" : regenerating && !unlocking ? "reconnecting" : activity.dataset.stage, progress);
       if (!el("#companionBar").hidden) draft.title = working ? progress : "";
       if (regenerating) return;
       void maybeShowStar(lastRun);
@@ -2601,7 +2616,7 @@
               "/summarize": "Summarizing this conversation…",
               "/tune": "Reviewing memories, skills and specialists…",
             }[e.data.command];
-            const status = node("p", localize(message || "Working…"));
+            const status = node("p", localize(message || "Running command…"));
             status.setAttribute("role", "status");
             s.append(status);
           }
@@ -2923,7 +2938,7 @@
     }
     el("#viewRecents").onclick = viewHistory;
     const activityLabels = {
-      working: "Working…", attention: "Waiting for you", credentials: "Waiting for provider access",
+      working: "Waiting for reply…", attention: "Waiting for you", credentials: "Waiting for provider access",
       tool: "Using a tool…", delegating: "Waiting for subagents", background: "Terminal running in the background",
     };
     function showActivity(link, s) {
@@ -3396,7 +3411,7 @@
       const request = stopping = {session: id, run};
       button.disabled = true;
       privateDesktop.recover(false);
-      el("#runActivity").textContent = localize("Stopping…");
+      showProgress("stopping", localize("Stopping…"));
       try {
         await post("/stop", {id, ...(run && {run})});
       } catch {
@@ -3507,7 +3522,7 @@
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
-        el("#runActivity").textContent = localize("Sending…");
+        showProgress("sending", localize("Sending…"));
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined, undefined, messageHeaders);

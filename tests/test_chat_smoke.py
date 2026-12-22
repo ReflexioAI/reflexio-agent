@@ -73,7 +73,7 @@ def test_activity_follows_a_pinned_chat_while_reading_another(chat_page: Page, t
     draft.press("Enter")
     link = page.locator("#recents .session-link")
     expect(link).to_have_accessible_name("Plan a trip")
-    expect(link).to_have_attribute("aria-description", "Working…")
+    expect(link).to_have_attribute("aria-description", "Waiting for reply…")
     expect(link.locator("svg")).to_have_css("animation-name", "none")
     link.hover()
     page.get_by_role("button", name="Pin Plan a trip").click()
@@ -112,14 +112,14 @@ def test_activity_recovers_after_language_refresh_fails(chat_page: Page):
     draft.fill("Plan a trip")
     draft.press("Enter")
     link = page.locator("#recents .session-link")
-    expect(link).to_have_attribute("aria-description", "Working…")
+    expect(link).to_have_attribute("aria-description", "Waiting for reply…")
     page.locator("#sidebarSettings").click()
     page.locator("#generalNav").click()
     page.route("**/sidebar", lambda route: route.fulfill(status=503), times=1)
     with page.expect_response("**/sidebar") as failed:
         page.locator("#interfaceLanguage").select_option("es")
     assert failed.value.status == 503
-    expect(link).to_have_attribute("aria-description", "Trabajando…")
+    expect(link).to_have_attribute("aria-description", "Esperando respuesta…")
 
 
 @pytest.mark.parametrize("launch_link", ["delegation"], indirect=True)
