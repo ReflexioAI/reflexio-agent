@@ -142,8 +142,6 @@ decision it changes. Remove steps that only repeat a choice.
   screen control each has its own consequences. Keep a review when the
   user first learns the actual content, scope or recipient there.
 
-See the [interaction audit](interaction-audit.md) for examples.
-
 - Choose the shortest reliable path for the person doing the work. Reuse
   the same operation across chat and dedicated controls. Keep stopping work,
   declining access and recovering from errors reachable when the model or an
@@ -160,9 +158,6 @@ See the [interaction audit](interaction-audit.md) for examples.
 - Distinguish dictation into a draft from hands-free submission. Before
   listening starts, make clear when speech will be sent. Switching between
   Chat and Companion must never submit a draft or replay a request.
-- For a spoken example, put the speaker and the exact phrase in one button.
-  Use chat playback with pause, resume and visible errors. Keep generated
-  previews isolated from the voice service.
 - Label controls so people know whether they end voice, stop sharing or
   stop work. Acknowledge a stop or correction immediately for the current
   turn. Distinguish “Stopping…” from “Stopped”. Report any changes that
@@ -267,6 +262,8 @@ Follow the [live testing guide](development.md#live-testing). Check the same
 task by pointer, touch and keyboard, at narrow and wide widths, in light and
 dark themes. Verify accessible names, focus, contrast, enlarged text, long
 translations and reduced motion. Exercise dismissal, failure and recovery.
+Check zero, one and multiple targets, missing pages, stale responses and
+unsaved work. Verify what changed and that nothing else was sent or saved.
 
 ## Linked documents
 

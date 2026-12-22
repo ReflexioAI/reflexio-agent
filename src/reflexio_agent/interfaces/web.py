@@ -1835,7 +1835,7 @@ def serve(
                 if not demo and capabilities.task_access and access.administer:
                     with suppress(Exception):
                         task_assist.review_chat(
-                            s, lambda: session_notes.single_request(secret, config, lambda: None)
+                            s, lambda check: session_notes.single_request(secret, config, check)
                         )
 
             with activity_lock:

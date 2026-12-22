@@ -101,6 +101,9 @@ model calls or recovery steps. Verify the result and check for costs shifted
 elsewhere. For example, fewer calls are useful only if the relevant evidence
 and permission checks survive. Report observations in the PR.
 
+The [dictation cases](../tests/data/dictation-cases.jsonl) provide reference
+transcripts for comparing recognition across languages and input conditions.
+
 ## Maintaining the guides
 
 Keep installation and navigation in the [README](../README.md). Give each

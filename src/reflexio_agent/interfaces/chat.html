@@ -1412,9 +1412,6 @@
       body.className = "code-preview-body";
       const phrase = automatic && rendered?.classList.contains("interactive") && legacyPhrase(card);
       if (phrase) {
-        const section = card.closest("section");
-        const index = Array.from(section.querySelectorAll(".code-card")).indexOf(card);
-        replyActions.preparePhrase(phrase, section.dataset.eventId + ":legacy:" + index);
         body.replaceChildren(phrase);
       } else if (rendered?.classList.contains("document-preview")) {
         const frame = personal.preview(card, card.querySelector(":scope > pre").textContent,

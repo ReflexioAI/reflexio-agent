@@ -101,12 +101,13 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   let reading = null;
   function updateButtons(root = document) {
     for (const button of root.querySelectorAll("button[data-speech]")) {
-      if (button.closest(".spoken-phrase")) button.disabled = !!document.querySelector("#voiceStage:not([hidden])");
-      button.hidden = !button.closest(".spoken-phrase") && engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
+      const phrase = button.closest(".spoken-phrase");
+      if (phrase) button.disabled = !!document.querySelector("#voiceStage:not([hidden])");
+      button.hidden = !phrase && engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
       const label = localize({read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state]);
-      button.setAttribute("aria-label", button.closest(".spoken-phrase") ? label + " " + button.textContent : label);
+      button.setAttribute("aria-label", phrase ? label + " " + button.textContent : label);
       if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
       if (state !== "read" && reading.message !== undefined) {
         button.parentElement.querySelector('[role="status"]').textContent = localize(reading.message);
@@ -260,7 +261,6 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       if (!document.querySelector("#voiceStage:not([hidden])")) speak(id, text, status, phrase.lang);
     };
     phrase.replaceChildren(play, status);
-    updateButtons(phrase);
   }
 
   function add(section, event, promptId, runStart) {
@@ -290,7 +290,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         setTimeout(() => { feedback.textContent = ""; }, 1800);
       };
       const voice = row.querySelector("[data-speech]");
-      section.querySelectorAll(".spoken-phrase:not(.code-card *)").forEach((phrase, index) =>
+      section.querySelectorAll(".spoken-phrase").forEach((phrase, index) =>
         preparePhrase(phrase, event.id + ":phrase:" + index));
       voice.dataset.speech = event.id;
       voice.onclick = () => {
@@ -332,5 +332,5 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   function closePreview(card) {
     if (reading && card.querySelector("[data-speech]")?.dataset.speech === reading.id) stop();
   }
-  return {add, stop, updateButtons, speak, preparePhrase, closePreview};
+  return {add, stop, updateButtons, speak, closePreview};
 }

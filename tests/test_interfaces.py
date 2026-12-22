@@ -241,9 +241,9 @@ def test_preview_instructions_follow_access():
         return build_system_prompt(set(), Capabilities(html_preview=True, **options))
 
     guest = prompt()
-    assert "speech en-US" in guest
-    assert "speech en-US" not in prompt(spoken_reply=True)
-    assert "speech en-US" not in build_system_prompt(set(), Capabilities())
+    assert "speech <" in guest
+    assert "speech <" not in prompt(spoken_reply=True)
+    assert "speech <" not in build_system_prompt(set(), Capabilities())
     assert "reflexio.remember" in guest
     assert "runs automatically inline" in guest
     assert "reflexio.invoke" not in guest and "/interface open" not in guest
@@ -806,3 +806,38 @@ def test_linked_task_rechecks_count_and_preserves_other_edits(chat_page, tmp_pat
     q("#sessionTasks").click()
     q("#taskLinks button").filter(has_text="Return").click()
     expect(q("#taskName")).to_have_value("Return")
+
+
+@pytest.mark.unit
+def test_reply_formats_and_scheduling_follow_available_context():
+    from reflexio_agent.context.compact import Results
+    from reflexio_agent.core.capabilities import SPEECH_LINE_LIMIT
+    from reflexio_agent.interfaces.rich_reply import render_reply
+
+    caps = Capabilities(html_preview=True, task_access=True)
+    pages = Results()
+    compact = build_system_prompt(set(), caps, references=pages.items)
+    assert "speech <" in compact and f"{SPEECH_LINE_LIMIT} characters" in compact
+    assert "speech <" not in pages.items["interface"]
+    assert "snapshot" in pages.items["tools"]
+    for size in [SPEECH_LINE_LIMIT, SPEECH_LINE_LIMIT + 1]:
+        rendered = render_reply("```speech ja-JP\n" + "語" * size + "\n```")
+        assert ("spoken-phrase" in rendered) == (size <= SPEECH_LINE_LIMIT)
+    full = build_system_prompt(set(), caps)
+    assert "Only book a preview after confirmation" in full
+    assert "snapshot" in full and "undo_plan" in full
+    assert "undo_plan" not in build_system_prompt(set(), Capabilities())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marker", ["```", "~~~"])
+def test_speech_delimiter_is_separate_from_playback_text(marker):
+    from reflexio_agent.interfaces.rich_reply import render_reply
+
+    opening = marker + "speech fr\n"
+    inline = render_reply(opening + "bonjour" + marker)
+    assert inline == render_reply(opening + "bonjour\n" + marker)
+    assert ">bonjour" + marker + "</span>" in render_reply(
+        opening + "bonjour" + marker + "\n" + marker
+    )
+    assert "spoken-phrase" not in render_reply(opening + marker)
