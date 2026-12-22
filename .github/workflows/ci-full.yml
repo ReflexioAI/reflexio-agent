@@ -26,7 +26,8 @@ jobs:
           node-version: 24
           cache: npm
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --python 3.12
+      # Python 3.12 tracing can spend the PDF worker's entire timeout importing glyphs.
+      - run: uv sync --locked --python 3.13
       - name: Check repository files
         run: uv run --locked pre-commit run --all-files
       - run: uv run ruff check .
@@ -35,7 +36,8 @@ jobs:
         run: |
           npm ci &
           npm_pid=$!
-          uv run --locked playwright install --with-deps chromium &
+          # Ubuntu already includes Chromium's shared libraries.
+          uv run --locked playwright install chromium &
           browser_pid=$!
           uv run --locked pyright --threads 4
           wait "$npm_pid"

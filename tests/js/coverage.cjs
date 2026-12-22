@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { instrument, originalCoverage, typed } = require("./instrument.cjs");
+const { instrument, compactCounters, originalCoverage, typed } = require("./instrument.cjs");
 const { createCoverageMap } = require("istanbul-lib-coverage");
 const { createContext } = require("istanbul-lib-report");
 const reports = require("istanbul-reports");
@@ -22,7 +22,8 @@ function copyTree(relative) {
       fs.mkdirSync(dest);
       copyTree(file);
     } else if (scriptExtension.test(file) && !/\.d\.[cm]?ts$/.test(file)) {
-      fs.writeFileSync(dest, instrument(map, fs.readFileSync(path.join(root, file), "utf8"), file));
+      const code = instrument(map, fs.readFileSync(path.join(root, file), "utf8"), file);
+      fs.writeFileSync(dest, compactCounters(code));
     } else if (file.endsWith(".html")) {
       const html = fs.readFileSync(path.join(root, file), "utf8");
       let inline = 0;
@@ -30,7 +31,7 @@ function copyTree(relative) {
         if (!body.trim() || /\bsrc\s*=/.test(open)) return tag;
         const prefix = "\n".repeat(html.slice(0, offset).split("\n").length - 1);
         const key = inline++ ? file + "#" + inline : file;
-        return open + instrument(map, prefix + body, key) + close;
+        return open + compactCounters(instrument(map, prefix + body, key)) + close;
       });
       fs.writeFileSync(dest, output);
     } else {
