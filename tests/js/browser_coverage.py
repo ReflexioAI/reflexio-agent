@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, BrowserContext, Page
 
 
 def pytest_sessionstart():
@@ -23,6 +23,8 @@ def collect_browser_coverage(monkeypatch):
     seen = set()
     goto = Page.goto
     close = Browser.close
+    close_context = BrowserContext.close
+    close_page = Page.close
 
     def save(message):
         if message.text.startswith(prefix):
@@ -45,23 +47,34 @@ def collect_browser_coverage(monkeypatch):
                         if (counters) console.debug(PREFIX + id + ":" + JSON.stringify(counters));
                     }
                     window.flushTestCoverage = flush;
-                    for (const event of ["click", "input", "keydown", "focusout"]) {
-                        addEventListener(event, () => queueMicrotask(flush));
-                    }
                     addEventListener("pagehide", flush);
-                    addEventListener("load", flush);
-                    // Some tests terminate the browser driver without a pagehide event.
-                    setInterval(flush, 500);
                 })();
             """.replace("PREFIX", json.dumps(prefix))
             )
         return goto(page, *args, **kwargs)
 
+    # Explicit closes can skip pagehide. Capture the final counters before
+    # teardown instead of serializing the whole coverage map on every input.
+    def flush(page):
+        if page in seen and not page.is_closed():
+            page.evaluate("window.flushTestCoverage?.()")
+
+    def finish_page(page, *args, **kwargs):
+        flush(page)
+        return close_page(page, *args, **kwargs)
+
+    def finish_context(context, *args, **kwargs):
+        for page in context.pages:
+            flush(page)
+        return close_context(context, *args, **kwargs)
+
     def finish(browser, *args, **kwargs):
         for context in browser.contexts:
             for page in context.pages:
-                page.evaluate("window.flushTestCoverage?.()")
+                flush(page)
         return close(browser, *args, **kwargs)
 
     monkeypatch.setattr(Page, "goto", start)
+    monkeypatch.setattr(Page, "close", finish_page)
+    monkeypatch.setattr(BrowserContext, "close", finish_context)
     monkeypatch.setattr(Browser, "close", finish)

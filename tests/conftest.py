@@ -248,8 +248,8 @@ desktop_wait.desktop_locked = lambda: False
             server.terminate()
 
 
-@pytest.fixture
-def chat_page(launch_link):
+@pytest.fixture(scope="module")
+def chat_browser():
     with sync_playwright() as driver:
         browser = driver.chromium.launch(
             args=[
@@ -258,12 +258,19 @@ def chat_page(launch_link):
             ]
         )
         try:
-            page = browser.new_page(user_agent="Reflexio Desktop Electron/45")
-            page.goto(launch_link)
-            expect(page.get_by_role("textbox", name="Message")).to_be_visible()
-            yield page
+            yield browser
         finally:
             browser.close()
+
+
+@pytest.fixture
+def chat_page(launch_link, chat_browser):
+    # Reuse Chromium, keeping cookies, permissions and storage isolated per test.
+    with chat_browser.new_context(user_agent="Reflexio Desktop Electron/45") as context:
+        page = context.new_page()
+        page.goto(launch_link)
+        expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+        yield page
 
 
 @pytest.fixture

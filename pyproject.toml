@@ -101,6 +101,10 @@ source = ["reflexio_agent"]
 patch = ["subprocess", "execv"]
 sigterm = true
 
+[tool.coverage.paths]
+# Istanbul runs the browser tests against a temporary copy of the package.
+agent = ["src/reflexio_agent", "*/reflexio-js-*/src/reflexio_agent"]
+
 [tool.coverage.report]
 include_namespace_packages = true
 precision = 2
