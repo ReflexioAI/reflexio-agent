@@ -8,9 +8,7 @@ dialog.popup::backdrop {
   backdrop-filter: var(--popup-blur);
 }
 [popover]::backdrop { background: transparent; backdrop-filter: none; }
-.popup-disclosure[open] > summary,
 .popup-address:has([aria-expanded="true"]) > :is(input, label) { position: relative; z-index: 9; }
-.popup-disclosure[open] > .picker-panels,
 .popup-address:has([aria-expanded="true"]) > :is(button, #nearby) { z-index: 9; }
 
 /* Electron draws its picker in a separate view above the conversation. */

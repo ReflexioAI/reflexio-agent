@@ -11,10 +11,6 @@ def clock(value, *, ceil=False):
     return task_calendar.minute(time.fromisoformat(value), ceil)
 
 
-def calendar_blocks(text, today):
-    return [(e["start"], e["end"]) for e in task_calendar.events(text, today, 1)]
-
-
 def samples_for(t):
     # Corrections replace the total for the current occurrence.
     samples = []

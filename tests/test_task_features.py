@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import day_plan, task_assist, task_progress, tasks, vault
+from reflexio_agent.tools.task_calendar import events
 
 
 @pytest.fixture(autouse=True)
@@ -220,13 +221,17 @@ def test_day_planning(monkeypatch):
     for bad in (dict(busy="12:00-10:00"), dict(calendar="bad"), dict(default=0)):
         with pytest.raises(ValueError):
             day_plan.plan([item(add("Extra"))], data | bad)
-    monkeypatch.setattr(day_plan, "datetime", datetime)
 
+
+@pytest.mark.unit
+def test_calendar_events():
     def calendar(props):
-        return day_plan.calendar_blocks(
+        blocks = events(
             "BEGIN:VCALENDAR\nBEGIN:VEVENT\n" + props + "\nEND:VEVENT\nEND:VCALENDAR",
             date(2026, 1, 2),
+            1,
         )
+        return [(block["start"], block["end"]) for block in blocks]
 
     event = "DTSTART:20260102T110000\nDTEND:20260102T120000"
     assert calendar(event) == [(660, 720)]
@@ -1015,8 +1020,6 @@ def test_reserve_saved_tasks_and_midnight_buffers(monkeypatch):
 @pytest.mark.unit
 def test_calendar_fall_back_and_unsupported_range(monkeypatch):
     import time
-
-    from reflexio_agent.tools.task_calendar import events
 
     try:
         with monkeypatch.context() as env:
