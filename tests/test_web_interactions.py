@@ -2212,7 +2212,24 @@ def test_chat_activity_follows_host_across_polls(chat_page):
     chat_page.reload()
     indicator = chat_page.locator("#runActivity")
     expect(indicator).to_be_visible()
-    expect(indicator).to_have_text("Working…")
+    expect(indicator).to_have_text("Waiting for reply…")
+    icon = indicator.locator("svg")
+    expect(icon).to_have_attribute("data-state", "scheduled")
+    rows.append({"kind": "draft", "data": "partial", "markdown_html": "<p>partial</p>"})
+    expect(indicator).to_have_text("Receiving reply…")
+    expect(icon).to_have_attribute("data-state", "receiving")
+
+    def disconnect(route):
+        route.abort()
+
+    chat_page.route("**/" + session, disconnect)
+    expect(indicator).to_have_text("Reconnecting…")
+    expect(icon).to_have_attribute("data-state", "reconnecting")
+    chat_page.unroute("**/" + session, disconnect)
+    expect(indicator).to_have_text("Receiving reply…")
+    rows[-1] = {"kind": "assistant", "data": "done", "run": "old", "markdown_html": "<p>done</p>"}
+    expect(indicator).to_have_text("Reply received")
+    expect(icon).to_have_attribute("data-state", "completed")
     working = "0"
     expect(indicator).to_be_hidden()
     working = "1"
@@ -2256,6 +2273,7 @@ def test_open_turn_activity_follows_live_results(chat_page):
     chat_page.reload()
     indicator = chat_page.locator("#runActivity")
     expect(indicator).to_have_text("Using the browser…")
+    expect(indicator.locator("svg")).to_have_attribute("data-state", "tool")
     expect(chat_page.locator("article > section").first).to_have_attribute("data-kind", "user")
     chat_page.get_by_text("Activity", exact=True).click()
     step = chat_page.get_by_text("Browser action · In progress", exact=True)
@@ -2280,7 +2298,7 @@ def test_open_turn_activity_follows_live_results(chat_page):
     completed = chat_page.get_by_text("Browser action", exact=True)
     expect(completed).to_be_focused()
     expect(chat_page.get_by_text("Image unavailable.")).to_be_visible()
-    expect(indicator).to_have_text("Working…")
+    expect(indicator).to_have_text("Waiting for reply…")
     completed.click()
     completed.click()
     capture_image = chat_page.get_by_role("img", name="Tool result image")
@@ -5454,7 +5472,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("pending", "started", {"voice_task": True})
     expect(page.locator("#stop")).to_be_visible()
     page.evaluate("blocks(3,.3)")
-    expect(caption).to_have_text("Gmail · Working…")
+    expect(caption).to_have_text("Gmail · Waiting for reply…")
     page.wait_for_function("window.voiceState === 'working'")
     expect(page.locator("#endVoice")).to_have_text("")
     expect(page.locator("#voiceBars i").first).to_have_css("height", "4px")

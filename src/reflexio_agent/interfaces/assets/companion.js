@@ -304,7 +304,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       if (job.paused && job.standalone && !overlay) void bridge.request("present");
     }
     const labels = {starting: "Starting microphone…", listening: "Listening…", user: "You",
-      transcribing: "Transcribing…", working: "Working…", paused: "Paused",
+      transcribing: "Transcribing…", working: "Waiting for reply…", paused: "Paused",
       preparing: "Preparing voice…", speaking: "Reflexio"};
     speaker.textContent = (job.mode ? job.mode.label + " · " : "") + localize(labels[display]);
   }
@@ -471,7 +471,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       if (busy() || !el("#stop").hidden || job.discard) {
         // Discard the entire utterance, including any tail after the action finishes.
         job.discard = loud ? 7 : Math.max(0, (job.discard || 0) - 1);
-        if (job.mode) caption.textContent = job.mode.label + " · " + localize("Working…");
+        if (job.mode) caption.textContent = job.mode.label + " · " + (el("#runActivity").hidden ? localize("Waiting for reply…") : el("#runActivity").textContent);
         return;
       }
       if (!job.pending) caption.textContent = listeningLabel(job);
