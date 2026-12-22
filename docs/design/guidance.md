@@ -1,0 +1,162 @@
+# Derived guidance
+
+[Design guide](../design.md) · [Definitions](definitions.md) · [Principles](principles.md) · [Invariants](invariants.md)
+
+## Derived principles
+
+Each deduction starts from one or more [fundamental principles](principles.md)
+and an assumption about the situation. Check whether the assumption holds.
+The examples under [Engineering decisions](#engineering-decisions) show how
+to apply the reasoning. [Invariants](invariants.md) apply in every case.
+
+### Whole-system optimization
+
+*From [Minimalism].* Count the work of building, setting up, using,
+maintaining and recovering a solution across the whole system, including
+the attention it asks of people. When removing a control shifts repeated
+work to the user, keeping it can be the simpler design.
+
+### Resourcefulness
+
+*From [Minimalism].* Use what the person, device and agent already have when
+it meets the need. A private browser window may suffice while a person works
+alongside the agent. A host without a graphical desktop cannot use it.
+
+### Leverage
+
+*From [Minimalism].* When several features share a bottleneck, fix it once
+at the source. Selecting relevant evidence earlier can reduce latency, cost
+and context pressure together. Keep the change local if it harms other uses.
+
+### Composability
+
+*From [Minimalism].* Give components useful operations that work independently
+and together. Combine them through existing contracts when that costs less
+overall. Reconsider if the combination loses a required check, needs broader
+access or ties together operations with different lifetimes.
+
+### Adaptability
+
+*From [Minimalism] and [User sovereignty].* Let people replace or remove
+parts that change independently. Switching task views should preserve the
+same records. If only the colors vary, a shared theme may give people
+the same choice with less upkeep.
+
+### On-demand capabilities
+
+*From [Minimalism] and [Evidence].* Create or acquire a capability when a
+rare need arises and a temporary solution can meet it reliably. If repeated
+setup costs more than keeping it, retain it when the user requests it or
+their [learning choices](../learning.md) allow it.
+
+### Personal evolution
+
+*From [User sovereignty] and [Evidence].* Let a person's requests and
+feedback shape their local tools, skills, routines and interfaces over time.
+A repeated preference can justify a local change within the user's grants.
+Keep a one-time exception specific to that occasion.
+
+### Continuous improvement
+
+*From [Evidence] and [Minimalism].* Judge a change by how well it serves
+future needs. Retiring a redundant step can save work on every later run.
+If removing it brings back mistakes or creates more corrections, the shorter
+procedure has failed that test.
+
+### Collaboration
+
+*From [User sovereignty] and [Evidence].* Treat human edits and agent
+contributions as shared work. Give explicit user intent priority over
+inferences. When someone edits a draft during a rewrite, preserve their
+edit and reconcile compatible changes. Ask about conflicting intent.
+
+### Correctness
+
+*From [Evidence] and [User sovereignty].* Verify the intended improvement
+and protect existing knowledge and working behavior outside its scope.
+“Book downtown this time” should leave the usual hotel preference intact.
+“From now on, stay downtown” calls for checking the next trip too.
+
+### Recoverability
+
+*From [User sovereignty] and [Evidence].* Make decisions understandable
+and mistakes reversible where possible. Offer undo for a revision. Respect
+deliberate erasure. For irreversible actions such as sending a message,
+check before acting and [verify the outcome](invariants.md#actions-and-permissions)
+before retrying.
+
+## Engineering decisions
+
+Start with the outcome the person needs. Eliminate unnecessary work before
+optimizing or automating what remains. Apply [Minimalism] and [User sovereignty]
+to defaults. Make a useful path immediate when it fits the user's intent
+and existing grants. Ask where the user needs a choice or the action needs
+new authority.
+
+### Extend an existing capability first
+
+1. Identify the [owner](definitions.md#capability-guide) of the record or
+   action. Chat and Settings can manage one schedule. Adding a new view of
+   the same records should require no migration.
+2. Try an existing operation, a temporary tool or a sandboxed preview.
+   Keep a reusable component when requested or authorized by the user's
+   [learning choices](../learning.md). Keep personal preferences in local
+   instructions or skills.
+3. Add a shared mechanism only for a distinct lifecycle, authority or data
+   model. A renderer can support sandboxed previews for everyone. An evening
+   planner can stay local to one person.
+4. Identify the evidence required to proceed and the failure path. A skill
+   can suggest a meeting summary format. A workflow can reject unknown event
+   IDs. Neither establishes that the summary is accurate.
+
+For a simplification, [compare the same task before and after](../development.md#live-testing).
+Removing a button might force someone to memorize a command or rely on a
+working model. Can the user still stop a scheduled watch without Settings?
+
+### Follow the user's evolving intent
+
+Follow the user's current intent, act within granted authority, verify progress
+and learn from the outcome. Keep input handling in Chat and Companion,
+handle corrections in the active turn and let each operation perform its
+[last check before acting](invariants.md#actions-and-permissions).
+
+- **Prepare early.** During a live request, partial speech can guide a
+  permitted local lookup. Even an external search can disclose private words.
+- **Adapt to corrections.** Stop obsolete work, keep useful progress and
+  account for effects already committed.
+- **Verify the outcome.** Check the destination and describe any uncertainty
+  before deciding whether to retry.
+- **Learn selectively.** Keep live observations temporary by default.
+  Retain useful lessons only within their original scope.
+
+A user asks to move a meeting to Friday, then corrects the day to Thursday.
+Discard a pending Friday change. If the request is already in flight, establish
+its outcome before applying the correction. If that fails, pause and explain.
+Verify Thursday on the saved event. Keep the correction specific to the meeting.
+
+### Sessions and durable knowledge
+
+Keep history searchable until the user deletes it. Most conversations need
+no note. Consider what would be lost, how long the information matters and
+whether organizing it would help reuse it.
+
+- Find related passages across authorized chats. Review ambiguous matches.
+  Preserve source links and distinguish decisions, hypotheses and open questions.
+- Open linked documents in the shared [Notes editor](../workspace.md#notes).
+  Preserve the draft, check revisions and offer Undo. Give saved attachments
+  an independent lifetime in the connected folder.
+- Use local feedback to improve future suggestions within that folder.
+
+### Personal interfaces
+
+Start with a temporary HTML preview. A useful preview can become a local
+interface through **Keep**. Apply feedback to a new preview and let the
+owner compare revisions before replacing one. Expand the bridge only for
+operations with a clear owner, permission check and cancellation path.
+Route other requests through a reviewable chat draft.
+See [interface boundaries](invariants.md#records-and-interfaces) and
+[UI conventions](../ui-conventions.md#personal-interfaces).
+
+[User sovereignty]: principles.md#user-sovereignty
+[Minimalism]: principles.md#minimalism
+[Evidence]: principles.md#evidence

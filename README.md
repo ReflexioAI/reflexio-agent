@@ -90,4 +90,5 @@ Restart the service with the same sharing options. Use the newly printed links.
 | Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail](docs/chat.md#gmail) |
 | Customize behavior | [Instructions](docs/configuration.md#personal-instructions) · [Learning and recovery](docs/learning.md) · [Optional pages](docs/workspace.md#optional-pages) |
 | Update or recover a profile | [Updates](#update-an-installation) · [Backup and migration](docs/configuration.md#profile-storage) |
-| Contribute | [Principles and capabilities](docs/design.md) · [Development](docs/development.md) · [UI conventions](docs/ui-conventions.md) · [Agent instructions](AGENTS.md) |
+| Find code and tests | [Repository map](docs/design.md#repository-map) · [Development](docs/development.md) · [Agent instructions](AGENTS.md) |
+| Make a design decision | [Design guide](docs/design.md) · [UI conventions](docs/ui-conventions.md) · [Permission Judge](docs/permission-judge.md) |

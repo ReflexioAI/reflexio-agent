@@ -1,39 +1,32 @@
 # Reflexio Agent
 
-Read README.md and docs/design.md before making changes.
-For interface changes, use [UI conventions](docs/ui-conventions.md) as the shared
-reference and update it when an improvement changes a reusable pattern.
-
-For new tools, workflows or permission changes, follow the
-[Permission Judge contract](docs/permission-judge.md). Verify the resolved
-action, inherited restrictions and revocation during approval.
-
-For connection, identity and relay changes, follow
-[Local ownership and remote access](docs/design.md#local-ownership-and-remote-access).
-Verify that a remote client cannot gain host administration through its transport.
+Read the [README](README.md), [design guide](docs/design.md) and
+[principles](docs/design/principles.md) before making changes. Use the
+[repository map](docs/design.md#repository-map) to locate the code and tests.
 
 ## Developing the agent
 
-Reflexio is a personal agent that improves through use. Keep the shared harness
-small. Before adding a built-in, ask what capability the agent needs to solve
-this class of requests. Reuse an existing capability when it suffices. Add a
-general mechanism to the core only when a local component needs it to work.
+Identify the [owner of the record or action](docs/design/definitions.md#capability-guide).
+Distinguish what the model can interpret from what code must enforce.
+Use the [derived principles](docs/design.md#derived-principles) to compare
+options. State which assumption supports the [decision](docs/design/guidance.md#engineering-decisions)
+and when it would change. For each applicable [invariant](docs/design/invariants.md),
+identify the check and what happens if it fails.
 
-Use the [capability guide](docs/design.md#capability-guide) to identify who
-owns each record, what the model interprets and what code must enforce.
-For each required guarantee, identify the check and
-what happens if it fails.
+| When changing… | Read and verify |
+| --- | --- |
+| Interfaces | Follow [UI conventions](docs/ui-conventions.md). Update them when a reusable pattern changes. |
+| Tools, workflows or permissions | Follow the [Permission Judge contract](docs/permission-judge.md). Test the resolved action, inherited restrictions and revocation during approval. |
+| Connections, identity or relay | Follow [local ownership and remote access](docs/design/invariants.md#local-ownership-and-remote-access). Verify that transport cannot grant host administration. |
+| Interruptible actions | Follow [evolving intent](docs/design/guidance.md#follow-the-users-evolving-intent). Identify what invalidates a pending action, the last chance to stop it and how to verify its effect. [Test corrections before and after that point](docs/development.md#live-testing). |
+| Learning | Follow [learning and revisions](docs/design/invariants.md#learning-and-revisions). Consolidate within a kind during extraction. Tune only an existing revision with new evidence. Reuse component validation and revision checks. Separate controlled lifecycle tests from live provider observations. |
 
-For actions the user can interrupt or redirect, follow the
-[evolving intent principle](docs/design.md#follow-the-users-evolving-intent).
-Identify what would invalidate a pending action, the last chance to stop it
-and how to verify its effect. [Test interruptions before and after that
-point](docs/development.md#live-testing).
+## Keep the installation small
 
-Use the [engineering questions](docs/design.md#engineering-decisions) and
-[capability guide](docs/design.md#extend-an-existing-capability-first) before
-adding a mechanism. Look for work the change can eliminate and check whether
-it shifts effort to the user or another part of the system.
+Before adding a built-in, [try an existing capability](docs/design/guidance.md#extend-an-existing-capability-first).
+Check where the effort goes. Keep the shared harness small and add a general
+mechanism only when a local component needs it. For example, the renderer
+can support sandboxed HTML previews while an evening planner stays local.
 
 - Give the model factual runtime context, such as the formats the active client
   can display. A user's preferred card design belongs in their local instructions
@@ -42,11 +35,6 @@ it shifts effort to the user or another part of the system.
   workflows, subagents, connectors, and plugins locally as the user's needs emerge.
   Use the user's requests and feedback to guide changes to content, context, and
   the local harness. Keep each component independently replaceable.
-- When a new request exposes a gap, distinguish a shared capability from a
-  particular use of it. For example, sandboxed HTML preview belongs in the
-  renderer. A recurring evening planner belongs in the user's local components.
-
-## Keep the installation small
 
 Start with the smallest useful lifetime. Solve a one-off request with a temporary
 tool or preview. Keep a reusable component when the user asks or has opted in to
@@ -54,7 +42,7 @@ learning. A capability can combine existing tools, skills, workflows and subagen
 Use their existing storage, discovery, versioning and undo. Do not create a second
 capability tree or duplicate a user's data for a view.
 
-Keep chat, recovery and permission enforcement independent of optional pages.
+Keep chat, recovery and permission enforcement [independent of optional pages](docs/design/invariants.md#records-and-interfaces).
 A removable page owns its markup, scripts and specific styles. Verify the operation
 through chat with the page absent. Test removal, restart, replacement and recovery
 with real data in a disposable profile. State exactly which files survive removal,
@@ -62,13 +50,8 @@ including any factory copies. Never silently remove personal records, credential
 scheduled work or user-authored components when removing a page.
 
 Keep user-authored content and portable records visible in the profile. Route
-app-owned state through `configuration/storage.py`. Create folders on demand.
-Test upgrades against existing data and keep the profile storage guide current.
-
-For learning changes, follow the [learning invariants](docs/design.md#invariants).
-Consolidate within a kind during extraction. Tune only an existing revision
-with new evidence. Reuse component validation and revision checks. Keep
-controlled lifecycle tests separate from live provider quality observations.
+app-owned state through [configuration/storage.py](src/reflexio_agent/configuration/storage.py). Create folders on demand.
+Test upgrades against existing data and keep the [profile storage guide](docs/configuration.md#profile-storage) current.
 
 ## Live testing
 

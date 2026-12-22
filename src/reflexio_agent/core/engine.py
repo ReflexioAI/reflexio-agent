@@ -152,7 +152,7 @@ class Environment:
             depth,
         )
 
-    def execute(self, action, cwd=""):
+    def execute(self, action):
         self.requests.check()
         tool, args = action["tool"], action["args"]
         record = self.event("tool_started", tool)

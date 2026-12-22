@@ -481,6 +481,8 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
                     "button", name="A fresh conversation", exact=True
                 ).wait_for()
                 assert page.evaluate("localStorage.session") != identity
+                # Browser.close stops the driver directly. Let coverage capture the final document.
+                page.close()
             finally:
                 browser.close()
         finally:

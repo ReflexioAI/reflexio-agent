@@ -88,15 +88,9 @@
 #nameField label { margin-top: 0; }
 #sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--divider); }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
-/* Status first, like a health check: icon, one-line state with a badge, then what it means. */
-.status-card { display: flex; align-items: flex-start; gap: 12px; }
-.status-card .icon { margin-top: 2px; color: var(--subtle); }
-.status-card h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .9375rem; }
 .status-badge { padding: 1px 8px; border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); border-radius: 999px; background: color-mix(in srgb, #16a34a 12%, transparent); color: light-dark(#15803d, #4ade80); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .status-badge.neutral { border-color: var(--line); background: transparent; color: var(--subtle); }
 .status-badge.attention { border-color: color-mix(in srgb, #dc2626 45%, transparent); background: color-mix(in srgb, #dc2626 12%, transparent); color: light-dark(#b91c1c, #f87171); }
-.status-card > div { flex: 1; min-width: 0; }
-.status-card > button { flex: none; }
 .permission-toolbar { display: flex; align-items: center; gap: 12px; }
 .permission-toolbar .settings-status { min-width: 0; overflow-wrap: anywhere; }
 #refreshMacPermissions { margin-inline-start: auto; }

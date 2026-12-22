@@ -76,10 +76,10 @@ def test_capture_only_reviews_new_completed_media_and_respects_existing_note(
 
     monkeypatch.setattr(notes, "ask_summary", ask)
     with pytest.raises(ValueError, match="Choose a notes folder"):
-        vault.set_auto_capture(True)
+        vault.set_automation("auto_capture", True)
     root = vault.configure("create")
     assert not vault.auto_capture()
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     turn(workspace)
     turn(workspace, attachment="unfinished.md", complete=False)
     notes.capture(workspace, root, 0, "", lambda: None)
@@ -107,7 +107,7 @@ def test_capture_only_reviews_new_completed_media_and_respects_existing_note(
 
 def test_review_scans_recent_sessions_and_skips_archived(workspace, monkeypatch):
     root = vault.configure("create")
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     turn(workspace, attachment="release.md")
     archived = Session(str(uuid4()))
     turn(archived, attachment="archived.md")
@@ -180,7 +180,7 @@ def test_summary_provider_payload_uses_document_context_and_image(
 def test_capture_handles_settings_changes_and_invalid_verdict(workspace, monkeypatch):
     root = vault.configure("create")
     assert root is not None
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     turn(workspace, attachment="reference.md")
     monkeypatch.setattr(notes, "ask_summary", lambda *args, **kwargs: {})
     with pytest.raises(ValueError, match="no note decision"):
@@ -188,7 +188,7 @@ def test_capture_handles_settings_changes_and_invalid_verdict(workspace, monkeyp
     assert not (workspace.path / "notes-reviewed").exists()
 
     def disable_during_review(*args, **kwargs):
-        vault.set_auto_capture(False)
+        vault.set_automation("auto_capture", False)
         return {"save": True, "title": "Reference", "content": "A useful reference."}
 
     monkeypatch.setattr(notes, "ask_summary", disable_during_review)
@@ -198,7 +198,7 @@ def test_capture_handles_settings_changes_and_invalid_verdict(workspace, monkeyp
     assert not (workspace.path / "notes-reviewed").exists()
 
     monkeypatch.setattr(notes, "ask_summary", lambda *args, **kwargs: {"save": False})
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     (workspace.path / "archived").touch()
     notes.capture(workspace, root, 0, "", lambda: None)
     assert not (workspace.path / "notes-reviewed").exists()
@@ -219,7 +219,7 @@ def test_review_respects_opt_out_and_continues_past_unavailable_sessions(workspa
 
     for error in (FileNotFoundError(), RuntimeError("provider offline"), InterruptedError()):
         stop.clear()
-        vault.set_auto_capture(True)
+        vault.set_automation("auto_capture", True)
 
         def fail(*args, failure=error):
             raise failure
@@ -253,7 +253,7 @@ def test_review_defers_busy_sessions_and_commits_when_a_new_turn_starts(workspac
     from filelock import Timeout
 
     root = vault.configure("create")
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     turn(workspace, attachment="reference.md")
     reservations = []
 
@@ -318,7 +318,7 @@ def test_review_refreshes_followups_after_idle_check(workspace, monkeypatch):
     from contextlib import contextmanager
 
     root = vault.configure("create")
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     turn(workspace, attachment="release.md")
 
     @contextmanager
@@ -394,10 +394,10 @@ def test_followups_update_only_existing_notes_and_preserve_manual_edits(workspac
         }
 
     monkeypatch.setattr(notes, "ask_summary", review)
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     notes.capture(workspace, root, 0, "", lambda: None)
     assert not reviewed_turns
-    vault.set_auto_capture(False)
+    vault.set_automation("auto_capture", False)
     vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
 
@@ -450,7 +450,7 @@ def test_automatic_update_retries_after_note_edited_during_review(workspace, mon
 
 def test_capture_does_not_mark_unreviewed_followups_as_covered(workspace, monkeypatch):
     root = vault.configure("create")
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
     for index in range(6):
@@ -495,7 +495,7 @@ def test_update_cursor_retains_attachments_beyond_the_model_batch(workspace, mon
 
 def test_initial_note_leaves_unseen_media_for_update(workspace, monkeypatch):
     root = vault.configure("create")
-    vault.set_auto_capture(True)
+    vault.set_automation("auto_capture", True)
     vault.set_automation("topics", False)
     vault.set_automation("auto_update", True)
     for name in ("first.pdf", "second.docx", "third.pdf"):
