@@ -6,6 +6,10 @@ from uuid import UUID, uuid4
 from reflexio_agent.tools import program, vault
 
 
+class Receipt(dict):
+    """Only host publication can finalize a local handoff."""
+
+
 def publish(env, record, check):
     note = (record["scope"], record["note"], record["revision"]) if "note" in record else None
     if note and note in env.delivered_notes:
@@ -41,7 +45,7 @@ def notes(env, args):
             {"note": item["path"], "revision": item["revision"], "scope": scope},
             env.requests.check,
         )
-    return {"delivered": len(matches)}
+    return Receipt(delivered=len(matches)) if matches else {"delivered": 0}
 
 
 def run(env, args, source):
@@ -106,7 +110,7 @@ def run(env, args, source):
             record = {"text": text}
         check()
         publish(env, record, check)
-        return {"delivered": True}
+        return Receipt(delivered=True)
     except InterruptedError:
         raise
     except (KeyError, TypeError, ValueError, OSError, RecursionError):

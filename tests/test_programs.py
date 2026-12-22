@@ -328,3 +328,21 @@ def test_local_handoff(env, monkeypatch):
     with pytest.raises(InterruptedError):
         delivery.publish(env, {"text": "private"}, Mock(side_effect=InterruptedError))
     assert set(file.parent.iterdir()) == before
+
+
+@pytest.mark.integration
+@pytest.mark.evaluation
+def test_handoff_finishes_without_a_model_guess(env):
+    from reflexio_agent.core import engine
+
+    env.capabilities = Capabilities(local_results=True, vault_access=True)
+    env.browser.origins = set()
+    env.requests.left = 3
+    env.requests.image = None
+    env.requests.ask = Mock(
+        side_effect=[
+            {"tool": "vault", "args": {"op": "read", "path": "Expected.md", "delivery": "user"}}
+        ]
+    )
+    assert engine.invoke(env, "Hand me the note", "") == "Delivered locally on the agent host."
+    env.requests.ask.assert_called_once()

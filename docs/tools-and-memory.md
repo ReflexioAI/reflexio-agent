@@ -32,8 +32,8 @@ based on the data, ask the model to read and interpret the relevant notes.
 | Destination | What happens |
 | --- | --- |
 | Ordinary read | The provider gets the requested context. |
-| Notes search or read with `delivery="user"` | The provider gets a count. Open **Local result** on the host to see each matching note. A changed or disconnected note requires a fresh lookup. The CLI prints the path. |
-| Python with `inputs.delivery="user"` | An offline program can list, search and read Notes. The provider gets a receipt. The host shows a plain text or JSON snapshot stored with the session, even after a source edit. |
+| Notes search or read with `delivery="user"` | Matches finish the turn with a fixed confirmation. An empty search returns a count of zero. Open **Local result** on the host to see each matching note. A changed or disconnected note requires a fresh lookup. The CLI prints the path. |
+| Python with `inputs.delivery="user"` | An offline program can list, search and read Notes. Delivery ends the turn with a fixed confirmation. The host shows a plain text or JSON snapshot stored with the session, even after a source edit. |
 | Python with `inputs.delivery="hold"` | The provider gets a temporary ID. Pass it as `inputs.previous` to a local program in the same turn. The host rechecks the folder and note revisions. |
 
 The provider still sees the prompt, existing context, tool choices and receipts.

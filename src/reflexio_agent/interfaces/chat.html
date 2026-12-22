@@ -2371,6 +2371,7 @@
           if (local && /^[a-f0-9]{32}$/.test(e.data)) {
             const details = node("details", "");
             details.className = "local-result";
+            details.dataset.eventId = e.id;
             const body = node("pre", "");
             body.translate = false;
             details.append(node("summary", localize("Local result")), body);
@@ -2796,6 +2797,9 @@
             connected.set(section.dataset.eventId, section);
           }
         }
+      }
+      for (const result of a.querySelectorAll(":scope > details.local-result[open]")) {
+        connected.set(result.dataset.eventId, result);
       }
       if (retriedMessage) {
         const {prompt} = retryPrompt;

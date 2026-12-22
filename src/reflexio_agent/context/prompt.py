@@ -48,7 +48,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "sharing, use ordinary tool reads (omit delivery) for relevant context. "
             "For local reports use offline Python, e.g. "
             '{"tool":"run_tool","args":{"name":"python","inputs":{"delivery":"user",'
-            '"code":"result = ..."}}}. The user gets plain text or JSON, you get a receipt. '
+            '"code":"result = ..."}}}. This ends the turn with plain text or JSON. '
             'To chain calls this turn use inputs={"delivery":"hold","code":"result = ..."} '
             'then inputs={"delivery":"user","previous":"<held ID>","code":"result = previous"}. '
             "Copy the held ID exactly. previous is the original Python value. "
@@ -58,10 +58,11 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             system += (
                 ' For direct note handoff use {"tool":"vault","args":{"op":"search",'
                 '"query":"short phrase","delivery":"user"}}. '
-                "Only the count comes back. Inside user/hold programs only Notes reads work. "
+                "Matches end the turn. Only Notes reads work in user/hold programs. "
                 'Read a named file directly with text=call("vault",op="read",path="...")'
-                '["content"]. For CSV use csv.DictReader(text.strip().splitlines()) and '
-                "validate column names. Never default missing values to zero. "
+                '["content"]. For CSV import csv, '
+                'use rows=list(csv.DictReader(text.splitlines())) and '
+                "validate column names. Pass lines directly, without StringIO. Never guess. "
                 'Use call("vault",op="search",query="...")["content"] for hits with path '
                 "and passage. Skip ordinary reads for private lookups and local reports. "
                 "To interpret data yourself read normally, e.g. "
