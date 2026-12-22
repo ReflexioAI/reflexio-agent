@@ -25,7 +25,7 @@ function createComposer(voiceService, canSendDictation, canLearn) {
     }).observe(draft);
   }
   draft.form.addEventListener("click", event => {
-    if (bar.hidden && event.target.matches("form, footer, .composer-options, .compose-actions")) {
+    if (bar.hidden && event.target.matches("form, footer, .compose-actions")) {
       draft.focus();
     }
   });

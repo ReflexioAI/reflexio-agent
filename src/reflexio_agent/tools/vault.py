@@ -55,10 +55,6 @@ def set_automation(setting: str, enabled: bool, *, scope=None):
         write_config(config)
 
 
-def set_auto_capture(enabled: bool):
-    set_automation("auto_capture", enabled)
-
-
 def folder_identity(root, info):
     return revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
 
