@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from contextlib import contextmanager, nullcontext
 from time import time
 
 import pytest
@@ -248,8 +249,8 @@ desktop_wait.desktop_locked = lambda: False
             server.terminate()
 
 
-@pytest.fixture(scope="module")
-def chat_browser():
+@contextmanager
+def launch_chat_browser():
     with sync_playwright() as driver:
         browser = driver.chromium.launch(
             args=[
@@ -263,10 +264,25 @@ def chat_browser():
             browser.close()
 
 
+@pytest.fixture(scope="module")
+def shared_chat_browser(request):
+    # Playwright keeps an asyncio loop running. Mixed modules may call asyncio.run
+    # between browser tests and need the driver to stop after each test.
+    if request.node.get_closest_marker("browser") is None:
+        yield None
+    else:
+        with launch_chat_browser() as browser:
+            yield browser
+
+
 @pytest.fixture
-def chat_page(launch_link, chat_browser):
-    # Reuse Chromium, keeping cookies, permissions and storage isolated per test.
-    with chat_browser.new_context(user_agent="Reflexio Desktop Electron/45") as context:
+def chat_page(launch_link, shared_chat_browser):
+    # Keep cookies, permissions and storage isolated even when reusing Chromium.
+    manager = nullcontext(shared_chat_browser) if shared_chat_browser else launch_chat_browser()
+    with (
+        manager as browser,
+        browser.new_context(user_agent="Reflexio Desktop Electron/45") as context,
+    ):
         page = context.new_page()
         page.goto(launch_link)
         expect(page.get_by_role("textbox", name="Message")).to_be_visible()
