@@ -306,12 +306,40 @@ class Environment:
                 self.requests.check()
                 endpoint.check()
 
+            def review_alert(target):
+                if (
+                    not endpoint.handoff
+                    or not target
+                    or len(target) != 1
+                    or target[0]["target"] != endpoint.key
+                    or args["op"] not in ("alarm", "reminder", "schedule")
+                    or self.parallel
+                    or self.depth
+                ):
+                    self.review_action(tool, args, target)
+                    return False
+                effect = endpoint.local_effect(target[0])
+                if self.judge.mode not in ("standard", "observe"):
+                    # Honor stricter policies once, including the read-only veto.
+                    self.review_action(tool, args, effect)
+                    return True
+                # Independently check the original request, without attachments.
+                # Uncertainty retains manual review on the target device.
+                decision = self.judge.decide(
+                    self.requests, {"tool": tool, "arguments": args, "target": effect}
+                )
+                if self.judge.mode == "observe":
+                    self.judge.log(tool, decision)
+                if decision == "block":
+                    raise ValueError("Permission review blocked this action.")
+                return decision == "allow"
+
             check_alert()
             result = endpoint.run(
                 self.session.id,
                 self.capabilities.workspace_interfaces,
                 args,
-                lambda target: self.review_action(tool, args, target),
+                review_alert,
                 check_alert,
             )
             if args["op"] == "list" and self.capabilities.notifications:
@@ -982,6 +1010,11 @@ def run(
 
         permissions = PermissionRules(home())
         mode, version = permissions.review_policy()
+        if capabilities.endpoint and capabilities.endpoint.handoff:
+            capabilities = replace(
+                capabilities,
+                endpoint=replace(capabilities.endpoint, run_id=identity, policy=(mode, version)),
+            )
 
         def check():
             if permissions.review_policy() != (mode, version):

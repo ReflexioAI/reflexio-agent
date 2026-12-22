@@ -154,6 +154,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/iphone-push": {"token": str},
     "/device-alerts": {
         "action": str,
+        "handoff?": str,
         "kind?": str,
         "target?": str,
         "active?": bool,
@@ -671,6 +672,7 @@ def serve(
                 else self.registry.alert_check(
                     self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
                 ),
+                self.headers.get("X-Reflexio-Alert-Request", "") if self.path == "/send" else "",
             )
 
         def access(self):
@@ -2112,6 +2114,7 @@ def serve(
                         409,
                         {"error": "Could not redirect this turn. Review and send again."},
                     )
+                device_alerts.redirect(s.id, args["run"])
                 return self.reply(200, {})
             if self.path == "/gmail-send":
                 if not personal_host or not self.local():

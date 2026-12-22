@@ -880,7 +880,10 @@ test("only the packaged Mac main chat can change start at login", async () => {
 test("native alerts belong to a verified main frame and fire once, including after navigation", async () => {
   const { windows:[win], handlers, notifications, shell, dialog, ipcRenderer, contextBridge, load } =
     await start(launch);
-  load(win.options.webPreferences.preload);
+  const events = {};
+  globalThis.addEventListener = (name,handler) => {events[name] = handler;};
+  try { load(win.options.webPreferences.preload); }
+  finally { delete globalThis.addEventListener; }
   const [,bridge] = contextBridge.exposeInMainWorld.mock.calls[0].arguments;
   const sender = win.webContents;
   const event = {sender,senderFrame:sender.mainFrame};
@@ -895,6 +898,29 @@ test("native alerts belong to a verified main frame and fire once, including aft
   assert.equal(installation({}),"");
   const item = {id:randomUUID(),revision:randomUUID(),kind:"reminder",action:"set",
     title:"Private",time:Math.ceil(Date.now()/1000)+100,sound:true};
+  assert.equal(bridge.alertRequest(),"");
+  assert.equal(await bridge.review({...item,handoff:"a".repeat(32)},true),false);
+  {
+    const target = {closest:()=>true};
+    events.click({type:"click",target,isTrusted:false});
+    assert.equal(bridge.alertRequest(),"");
+    events.click({type:"click",target,isTrusted:true});
+    const handoff = bridge.alertRequest();
+    assert.equal(bridge.alertRequest(),"");
+    const local = {...item,id:randomUUID(),ownRequest:true,handoff};
+    assert.equal(await bridge.review(local,true),true);
+    events.keydown({type:"keydown",target:{matches:()=>true},key:"Enter",isTrusted:true});
+    const other = {...local,id:randomUUID(),revision:randomUUID(),handoff:bridge.alertRequest()};
+    assert.equal(await bridge.review(other,true),true);
+    assert.equal(await bridge.schedule(local),true);
+    assert.equal(await bridge.schedule(other),true);
+    assert.equal(await bridge.schedule(other),false);
+    assert.equal(await bridge.review(local,true),false);
+    assert.equal(await review(event,{...local,action:"cancel"},true),false);
+    assert.equal(await review(event,{...local,id:randomUUID(),ownRequest:false},true),false);
+    assert.equal(await review(event,{...local,id:randomUUID(),confirmed:{}},true),false);
+    assert.equal(await review(event,{...local,id:randomUUID(),handoff:"bad"},true),false);
+  }
   assert.equal(await schedule({},item),false);
   assert.equal(await schedule(event,{...item,kind:"bad"}),false);
   dialog.showMessageBox = mock.fn(async () => ({response:1}));

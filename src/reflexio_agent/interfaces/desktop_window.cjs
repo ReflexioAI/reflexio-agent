@@ -727,9 +727,10 @@ app.whenReady().then(async () => {
     }
     const clock = setInterval(deliver,1000);
     clock.unref();
-    let deciding = false, approved;
+    let deciding = false;
+    const approvals = new Map();
     const matches = (a,b) => ["id","action","title","kind","revision","time"].every(k => a[k] === b[k]);
-    ipcMain.handle("reflexio:review-alert", async (event,item) => {
+    ipcMain.handle("reflexio:review-alert", async (event,item,automatic=false) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return false;
       const frame = event.senderFrame, page = new URL(frame.url);
       if (page.protocol !== "http:" || page.pathname !== "/" || page.searchParams.get("client") !== "desktop" ||
@@ -739,13 +740,24 @@ app.whenReady().then(async () => {
       if (unavailable) throw Error("Device alerts unavailable.");
       const key = (isLocalChat(frame.url) ? "local" : page.origin) + "/" + item.id;
       const old = pending[key], cancel = item.action === "cancel";
-      approved = undefined;
+      for (const [id,review] of approvals) {
+        if (Date.now()-review.start > 60000) approvals.delete(id);
+      }
+      approvals.delete(item.id);
+      const approve = () => {
+        approvals.set(item.id,{frame, href:page.href, key, item, start:Date.now(), old});
+        return true;
+      };
       if (!cancel && old?.revision === item.revision) {
         if (old.time !== item.time || old.title !== item.title || old.kind !== item.kind) return false;
-        approved = {frame, href:page.href, key, item, start:Date.now(), existing:old};
-        return true;
+        return approve();
       }
       if (!cancel && !old && Object.keys(pending).length >= 64) throw Error("Too many pending alerts.");
+      if (automatic) {
+        if (!isLocalChat(frame.url) || cancel || old || !item.ownRequest || item.confirmed ||
+            !/^[a-f0-9]{32}$/.test(item.handoff) || item.time*1000<=Date.now()) return false;
+        return approve();
+      }
       const current = cancel && old || item;
       const what = current.kind === "alarm" ? "alarm" : "reminder";
       const action = (cancel ? "Cancel " : "Set ") + what;
@@ -760,21 +772,22 @@ app.whenReady().then(async () => {
         });
         if (response !== 0 || frame !== win.webContents.mainFrame || frame.url !== page.href) return false;
         if (Date.now()-start > 60000 || (!cancel && item.time*1000<=Date.now())) throw Error("Review expired. Try again.");
-        approved = {frame, href:page.href, key, item, start:Date.now()};
-        return true;
+        return approve();
       } finally { deciding = false; }
     });
     // The renderer rechecks the current revision and grant with the server
     // after native review. Only the action shown to the user may be committed.
     ipcMain.handle("reflexio:schedule", (event,item) => {
-      const review = approved;
-      approved = undefined;
+      const review = approvals.get(item?.id);
+      approvals.delete(item?.id);
       if (!review || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
           event.senderFrame !== review.frame || event.senderFrame.url !== review.href ||
           !item || !matches(item,review.item) || Date.now()-review.start > 60000 ||
           (item.action !== "cancel" && item.time*1000<=Date.now())) return false;
       // Retrying an acknowledged revision may only verify the original schedule.
-      if (review.existing) return pending[review.key] === review.existing && item.sound === review.existing.sound;
+      if (pending[review.key] !== review.old) return false;
+      if (item.action==="set" && review.old?.revision === item.revision) return item.sound === review.old.sound;
+      if (item.action==="set" && !review.old && Object.keys(pending).length >= 64) return false;
       const next = {...pending};
       if (item.action === "cancel") delete next[review.key];
       else next[review.key] = {revision:item.revision, time:item.time, title:item.title, kind:item.kind, sound:item.sound};

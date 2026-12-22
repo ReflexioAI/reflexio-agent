@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 import WebKit
 @testable import Reflexio
@@ -75,6 +76,20 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(result as? [Int], [1, 0, 44, 0])
     }
 
+    @MainActor func testScriptedSubmitCannotArmAnAlert() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.body.innerHTML = '<main id="chat"><form><textarea></textarea><button type="submit">Send</button></form></main>';
+            const location = {protocol: 'https:'};
+            \(Connection.phoneLayout)
+            document.querySelector('form').onsubmit = event => event.preventDefault();
+            document.querySelector('button').click();
+            document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+            return !document.documentElement.dataset.alertRequest;
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
     func testPauseNeedsWordsAndContinuousQuiet() {
         var pause = DictationPause()
         XCTAssertFalse(pause.consume(rms: 0, duration: 5))
@@ -107,6 +122,15 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(PhoneAlert.alarmLabels[first], "School")
         PhoneAlert.alarmLabels.removeValue(forKey: first)
         XCTAssertEqual(PhoneAlert.alarmLabels[second], "Flight")
+    }
+
+    func testReminderKeepsBothOccurrencesOfRepeatedHour() throws {
+        let iso = ISO8601DateFormatter()
+        for offset in ["-07:00", "-08:00"] {
+            let when = try XCTUnwrap(iso.date(from: "2032-11-07T01:30:17" + offset))
+            let alert = PhoneAlert(kind: .reminder, date: when)
+            XCTAssertEqual(alert.reminderTrigger.nextTriggerDate(), when)
+        }
     }
 
     func testRoutedAlertUsesResolvedInstant() throws {

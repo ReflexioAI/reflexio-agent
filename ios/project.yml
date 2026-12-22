@@ -35,7 +35,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
-        NSAlarmKitUsageDescription: Set wake-up alarms you confirm on this iPhone.
+        NSAlarmKitUsageDescription: Set alarms you request on this iPhone.
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
         NSLocationWhenInUseUsageDescription: Preview your approximate location before attaching it to a chat.
         NSCameraUsageDescription: Scan a pairing QR code or take a photo to attach to a chat draft.

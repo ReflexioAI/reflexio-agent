@@ -132,9 +132,12 @@ the Home Screen to see it.
 
 ## Alarms and reminders
 
-In iPhone chat, ask “Wake me up at 8 AM tomorrow.” Tap **Review alarm**,
-check the date and time, then **Set alarm**. Allow alarms the first time.
-Wait for the scheduling confirmation. On iOS 26 or later, AlarmKit rings
+In iPhone chat, ask “Wake me up at 8 AM tomorrow” or “Remind me in 20 minutes.”
+Keep chat open until **Scheduled** appears. A clear request made on this iPhone
+goes directly to iOS. Allow alarms or notifications the first time iOS asks.
+If access is off, enable it in iPhone Settings and retry. Requests from
+another device, uncertain requests, older versions and changes to existing
+alerts can still require review. On iOS 26 or later, AlarmKit rings
 on that iPhone with Stop and a nine-minute Snooze. Use Clock on older iPhones.
 A reminder is a local notification and can be silenced by Focus or sound settings.
 

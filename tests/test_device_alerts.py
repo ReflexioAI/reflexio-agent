@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
 from uuid import uuid4
@@ -36,10 +37,11 @@ def sync(device, action="sync", row=None, shared=True, **extra):
 
 
 def run(device, op="alarm", shared=True, review=lambda target: None, **kwargs):
+    session = kwargs.pop("session", "chat")
     args = dict(op=op, **kwargs)
     if op in ("alarm", "schedule", "reminder"):
         args = {"message": "Wake", "at": WHEN, **args}
-    return device.run("chat", shared, args, review, device.check)["alerts"]
+    return device.run(session, shared, args, review, device.check)["alerts"]
 
 
 @pytest.mark.unit
@@ -246,6 +248,7 @@ def test_tab_fallback_retarget_and_expiration(monkeypatch):
     assert tab.label not in phone.context(True)
     (updated,) = sync(tab, "edit", row, target=phone.key)
     assert updated["target"] == phone.key
+    assert updated["time"] == alerts.instant(WHEN, phone.zone)
     with pytest.raises(ValueError):
         run(tab, "edit", id=row["id"], target="phone")
     sync(phone, "begin", updated)
@@ -404,7 +407,8 @@ def test_phone_and_desktop_confirmations(chat_page):
 
 @pytest.mark.e2e
 @pytest.mark.browser
-def test_alert_receipt_survives_reload(chat_page):
+@pytest.mark.parametrize("cancel", [False, True])
+def test_alert_receipt_survives_reload(chat_page, cancel):
     page = chat_page
     tab = parse(page.evaluate("deviceAlerts.header()"))
     run(tab, "reminder")
@@ -423,9 +427,21 @@ def test_alert_receipt_survives_reload(chat_page):
     page.wait_for_function("!!sessionStorage.pendingAlertReceipts")
     assert "Wake" not in page.evaluate("sessionStorage.pendingAlertReceipts")
     assert sync(tab)[0]["status"] == "Awaiting confirmation"
+    if cancel:
+        # The receiving tab installed the reminder while offline. A different
+        # device requests cancellation after the installation lease lapses.
+        with notifications.store() as state:
+            state["device_alerts"][0]["busy"] = 1
+        sync(parse(MAC), "cancel", sync(tab)[0])
     page.unroute("**/device-alerts", lose_receipt)
     page.reload()
     page.wait_for_function("!sessionStorage.pendingAlertReceipts")
+    if cancel:
+        page.evaluate("deviceAlerts.sync()")
+        expect(page.locator("#pendingAlerts")).to_be_visible()
+        page.locator("#pendingAlerts").click()
+        expect(dialog.get_by_role("button", name="Confirm cancellation")).to_be_visible()
+        return
     page.get_by_role("button", name="Devices", exact=True).click()
     page.locator("#showDeviceAlerts").click()
     expect(dialog).to_contain_text("Scheduled")
@@ -550,3 +566,205 @@ def test_lost_confirmation_requires_destination_cancellation(monkeypatch, via_ch
     assert sync(phone, "confirm", first)[0]["status"] == "Cancellation pending"
     sync(phone, "begin", cancel)
     assert sync(phone, "confirm", cancel)[0]["status"] == "Cancelled"
+
+
+@pytest.mark.unit
+def test_handoff_only_for_new_reviewed_local_set(monkeypatch):
+    token = "b" * 32
+    now = 1820213423
+    monkeypatch.setattr(alerts.time, "time", lambda: now)
+    phone = alerts.Endpoint.parse(PHONE, handoff=token)
+    assert phone
+    phone = replace(phone, run_id=str(uuid4()))
+    session = Session(str(uuid4()))
+    mac = parse(MAC)
+    sync(mac)
+    sync(phone)
+
+    def create(**args):
+        return phone.run(
+            session.id,
+            True,
+            {"op": "alarm", "message": "Wake", "after_seconds": 120, **args},
+            lambda target: True,
+            phone.check,
+        )
+
+    result = create()
+    row = result["alerts"][0]
+    assert row["time"] == now + 120
+    assert "handoff" not in row and "review" not in result["next"].lower()
+    assert "handoff" not in sync(mac)[0]
+    assert sync(phone)[0]["handoff"] == token
+    now += 3
+    assert len(create()["alerts"]) == len(sync(phone)) == 1
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", row, handoff="c" * 32)
+    sync(phone, "begin", row, handoff=token)
+    sync(phone, "release", row)
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", row, handoff=token)
+    assert "handoff" not in sync(phone)[0]
+    remote = create(target="Mac")
+    assert "Review" in remote["next"]
+    assert "handoff" not in sync(mac)[1]
+    assert "Review" in create(after_seconds=300)["next"]
+    assert "handoff" not in sync(phone)[2]
+    for invalid in (False, 0, -5, 3.5, 999999999):
+        with pytest.raises(ValueError, match="duration"):
+            create(after_seconds=invalid)
+    with pytest.raises(ValueError, match="duration"):
+        create(at=WHEN)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["alerts"], indirect=True)
+@pytest.mark.parametrize("client", ["phone", "desktop", "tab", "denied", "ambiguous"])
+def test_requested_alert_needs_no_review(chat_page, client):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 820})
+    page.add_init_script(
+        """
+      window.hits = 0;
+      const client = CLIENT;
+      if (client === "phone" || client === "denied") {
+        document.addEventListener("DOMContentLoaded", () => {
+          const root = document.documentElement;
+          root.dataset.alertInstall = 'b'.repeat(64);
+          root.dataset.phoneAlerts = '';
+          document.addEventListener('click', () => root.dataset.alertRequest='d'.repeat(32),true);
+          document.addEventListener("reflexio-schedule-alert", async () => {
+            window.hits++;
+            const item = JSON.parse(root.dataset.scheduleAlert);
+            const check = await window.phoneAlertDecision(
+              "begin",item.id,item.revision,item.handoff);
+            const denied = client === "denied";
+            await window.phoneAlertDecision(denied?"release":"confirm",check.id,check.revision);
+            if (denied) window.phoneAlertFailed(check.revision,"Access is off.");
+          });
+        });
+      } else if (client === "desktop") {
+        window.reflexioNotifications = {
+          platform:"Mac",onOpen(){},onMinimized(){},show(){},installation:async()=>'a'.repeat(64),
+          alertRequest:()=>'b'.repeat(32),review:async(item,auto)=>auto,
+          schedule:async()=>{window.hits++;return true;}
+        };
+      }
+    """.replace("CLIENT", repr(client))
+    )
+    page.reload()
+    page.get_by_role("textbox", name="Message").fill(
+        "What can a reminder do?"
+        if client == "ambiguous"
+        else "Set a reminder to pack bags in 2 minutes"
+    )
+    page.locator("#chat button[type=submit]").click()
+    card = page.locator("article [data-alert-id]")
+    if client in ("denied", "ambiguous"):
+        expect(card).to_contain_text(
+            "Access is off." if client == "denied" else "Awaiting confirmation"
+        )
+        expect(
+            card.get_by_role(
+                "button", name="Review reminder" if client == "denied" else "Set reminder"
+            )
+        ).to_be_visible()
+    else:
+        expect(card).to_contain_text("Scheduled")
+        expect(page.locator("#pendingAlerts")).to_be_hidden()
+        expect(page.locator("article")).not_to_contain_text("Review and confirm")
+    page.evaluate("deviceAlerts.sync()")
+    page.evaluate("deviceAlerts.sync()")
+    assert page.evaluate("window.hits") == int(client in ("phone", "denied", "desktop"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "mode,verdict",
+    [
+        ("standard", "allow"),
+        ("automatic", "allow"),
+        ("standard", "block"),
+        ("observe", "ask"),
+        ("standard", "malformed"),
+        ("ask", "ask"),
+        ("read", "allow"),
+    ],
+)
+def test_alert_handoff_respects_policy(mode, verdict):
+    from unittest.mock import Mock
+
+    from reflexio_agent.core.permission_judge import Judge
+
+    phone = replace(parse(PHONE, lambda: None, "e" * 32), run_id=str(uuid4()))
+    session = Session(str(uuid4()))
+    model = Mock(left=10, secret="", config={"otlp_endpoint": ""}, image=None)
+    model.ask.return_value = {"decision": verdict}
+    prompt = Mock()
+    event = Mock()
+    env = Environment(
+        session,
+        event,
+        model,
+        SimpleNamespace(origins=set(), prompt=prompt),
+        Catalog({}, {}),
+        capabilities=Capabilities(endpoint=phone, workspace_interfaces=True),
+        judge=Judge(mode, "Remind me to pack bags in 2 minutes", event),
+    )
+    args = {"op": "reminder", "after_seconds": 120, "message": "Pack bags"}
+    if mode == "read" or verdict == "block":
+        with pytest.raises(ValueError, match="Read-only|blocked"):
+            env.dispatch("notify", args, None)
+        assert not sync(phone)
+        return
+    result = env.dispatch("notify", args, None)
+    assert prompt.call_count == int(mode == "ask")
+    assert model.ask.call_count == int(mode != "ask")
+    assert ("handoff" in sync(phone)[0]) == (mode == "ask" or verdict == "allow")
+    assert "handoff" not in result["alerts"][0]
+
+
+@pytest.mark.unit
+def test_handoff_not_reused_after_edit_or_revocation():
+    token = "f" * 32
+    phone = replace(parse(PHONE, lambda: None, token), run_id=str(uuid4()))
+    (row,) = run(phone, "reminder", review=lambda _: True, session=str(uuid4()))
+    assert sync(phone)[0]["handoff"] == token
+    (edited,) = sync(phone, "edit", row, message="Replacement")
+    assert "handoff" not in edited
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", edited, handoff=token)
+
+    def revoked():
+        raise ValueError("Access revoked")
+
+    with pytest.raises(ValueError, match="Access revoked"):
+        sync(parse(PHONE, revoked), "begin", edited)
+    assert "busy" not in sync(phone)[0]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reason", ["stop", "redirect", "policy", "expiry", "deleted"])
+def test_interruption_after_poll_prevents_automatic_begin(reason, monkeypatch):
+    token = "d" * 32
+    phone = replace(parse(PHONE, lambda: None, token), run_id=str(uuid4()))
+    session = Session(str(uuid4()))
+    session.add(phone.run_id, "started", {})
+    (row,) = run(phone, "alarm", review=lambda _: True, session=session.id)
+    assert sync(phone)[0]["handoff"] == token
+    if reason == "stop":
+        session.cancel_latest_run(phone.run_id)
+    elif reason == "redirect":
+        alerts.redirect(session.id, phone.run_id)
+    elif reason == "policy":
+        alerts.PermissionRules(alerts.home()).set_review_mode("read")
+    elif reason == "deleted":
+        (session.path / "deleted").touch()
+    else:
+        later = alerts.time.time() + 181
+        monkeypatch.setattr(alerts.time, "time", lambda: later)
+    with pytest.raises(ValueError, match="Alert changed"):
+        sync(phone, "begin", row, handoff=token)
+    (manual,) = sync(phone)
+    assert "handoff" not in manual and manual["status"] == "Awaiting confirmation"

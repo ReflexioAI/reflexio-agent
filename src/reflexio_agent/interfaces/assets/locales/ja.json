@@ -1296,6 +1296,7 @@
     "Ready for review": "確認待ち",
     "Monitoring": "監視中",
     "Pausing": "一時停止中",
+    "Scheduling…": "設定中…",
     "Scheduled": "予定済み",
     "Find commitments in the five most recent chats or notes.": "直近5件のチャットまたはノートから約束を探します。",
     "No free block before the deadline or end of day.": "期限または終了時刻までに空き時間がありません。",

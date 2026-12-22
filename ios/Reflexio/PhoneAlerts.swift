@@ -54,10 +54,11 @@ struct PhoneAlert: Identifiable {
     }
 
     enum Failure: LocalizedError {
-        case past, denied, unsupported, duplicate
+        case past, denied, unsupported, duplicate, busy
         var errorDescription: String? {
             switch self {
             case .past: return "Choose a future date and time."
+            case .busy: return "Finish the current action, then review this alert."
             case .denied: return "Access is off. Open iPhone Settings to allow this alert."
             case .unsupported: return "Alarms require iOS 26. Use Clock to set a wake-up alarm."
             case .duplicate: return "Already scheduled. Cancel the existing alert before scheduling it again."
@@ -65,8 +66,26 @@ struct PhoneAlert: Identifiable {
         }
     }
 
-    @MainActor func schedule() async throws {
+    @MainActor func requestAccess() async throws {
         guard date > .now else { throw Failure.past }
+        if kind == .alarm {
+            guard #available(iOS 26, *) else { throw Failure.unsupported }
+            guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw Failure.denied }
+        } else {
+            guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            else { throw Failure.denied }
+        }
+    }
+
+    // Preserve the exact instant even during the repeated hour at the end of daylight saving.
+    var reminderTrigger: UNCalendarNotificationTrigger {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .timeZone, .calendar], from: date)
+        return UNCalendarNotificationTrigger(dateMatching: fields, repeats: false)
+    }
+
+    @MainActor func scheduleAuthorized() async throws {
         if let existing = try await Self.pending().first(where: { $0.id == id }) {
             guard revision != nil, kind == existing.kind else { throw Failure.duplicate }
             if existing.date == date && existing.label == label { return }
@@ -76,16 +95,11 @@ struct PhoneAlert: Identifiable {
             try await scheduleAlarm()
         } else {
             let center = UNUserNotificationCenter.current()
-            guard try await center.requestAuthorization(options: [.alert, .sound]) else { throw Failure.denied }
             let content = UNMutableNotificationContent()
             content.title = label
             content.sound = .default
             guard date > .now else { throw Failure.past }
-            let fields = Calendar.current.dateComponents(in: .current, from: date)
-            let parts = DateComponents(timeZone: .current, year: fields.year, month: fields.month,
-                                       day: fields.day, hour: fields.hour, minute: fields.minute, second: fields.second)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-            try await center.add(UNNotificationRequest(identifier: id.uuidString, content: content, trigger: trigger))
+            try await center.add(UNNotificationRequest(identifier: id.uuidString, content: content, trigger: reminderTrigger))
         }
     }
 
@@ -101,7 +115,6 @@ struct PhoneAlert: Identifiable {
     @available(iOS 26, *)
     @MainActor private func scheduleAlarm() async throws {
         let manager = AlarmManager.shared
-        guard try await manager.requestAuthorization() == .authorized else { throw Failure.denied }
         let snooze = AlarmButton(text: "Snooze", textColor: .white, systemImageName: "zzz")
         let alert: AlarmPresentation.Alert
         if #available(iOS 26.1, *) {
@@ -168,6 +181,34 @@ struct PhoneAlert: Identifiable {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id.uuidString])
         }
         Self.receipts[id.uuidString]?["action"] = "removed"
+    }
+}
+
+extension Connection {
+    /// Manual and hands-free requests share the same revision check and offline receipt.
+    @MainActor func install(_ draft: PhoneAlert, handoff: String? = nil) async throws {
+        guard let revision = draft.revision else { throw URLError(.badServerResponse) }
+        let key = draft.id.uuidString
+        let origin = server.url.absoluteString
+        // A system prompt can outlive the original turn or device grant. Check
+        // the server's current decision only after that prompt has closed.
+        if !draft.cancelling { try await draft.requestAccess() }
+        let existing = try await PhoneAlert.pending().first { $0.id == draft.id }
+        if existing != nil && (handoff != nil || PhoneAlert.receipts[key]?["origin"] != origin) {
+            throw PhoneAlert.Failure.duplicate
+        }
+        try await decision("begin", id: key.lowercased(), revision: revision, automatic: handoff.map { ($0, draft) })
+        do {
+            if draft.cancelling { try existing?.cancel() }
+            else { try await draft.scheduleAuthorized() }
+        } catch {
+            try? await decision("release", id: key.lowercased(), revision: revision)
+            throw error
+        }
+        PhoneAlert.receipts[key] = ["origin": origin, "revision": revision, "action": "confirm",
+                                    "cancel": draft.cancelling ? "1" : "0", "kind": draft.kind.rawValue,
+                                    "time": String(draft.date.timeIntervalSince1970)]
+        await flushAlerts()
     }
 }
 
@@ -260,29 +301,13 @@ struct PhoneAlerts: View {
             do {
                 if let revision = draft.revision {
                     guard let connection else { throw URLError(.notConnectedToInternet) }
-                    let key = draft.id.uuidString
-                    let origin = connection.server.url.absoluteString
-                    let existing = try await PhoneAlert.pending().first { $0.id == draft.id }
-                    if existing != nil && PhoneAlert.receipts[key]?["origin"] != origin {
-                        throw PhoneAlert.Failure.duplicate
-                    }
-                    try await connection.decision("begin", id: key.lowercased(), revision: revision)
-                    do {
-                        if draft.cancelling { try existing?.cancel() }
-                        else { try await draft.schedule() }
-                    } catch {
-                        try? await connection.decision("release", id: key.lowercased(), revision: revision)
-                        throw error
-                    }
-                    PhoneAlert.receipts[key] = ["origin": origin, "revision": revision, "action": "confirm",
-                                                "cancel": draft.cancelling ? "1" : "0", "kind": draft.kind.rawValue,
-                                                "time": String(draft.date.timeIntervalSince1970)]
-                    await connection.flushAlerts()
+                    try await connection.install(draft)
                     if connection.phoneAlert?.id == draft.id && connection.phoneAlert?.revision == revision {
                         connection.phoneAlert = nil
                     }
                 } else {
-                    try await draft.schedule()
+                    try await draft.requestAccess()
+                    try await draft.scheduleAuthorized()
                     saved = "Scheduled on this iPhone for \(draft.date.formatted(date: .abbreviated, time: .shortened))."
                     draft = PhoneAlert(kind: draft.kind)
                     await refresh()

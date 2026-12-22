@@ -19,11 +19,32 @@ if (process.argv.includes("--reflexio-updates")) {
 }
 
 if (process.argv.includes("--reflexio-notifications")) {
+  // The renderer cannot mint an automatic review by replaying a stored card.
+  const requests = new Set();
+  let sending = false;
+  function arm(event) {
+    if (!event.isTrusted) return;
+    if (event.type === "click" ? !event.target.closest?.("#chat button[type=submit]")
+        : event.key !== "Enter" || event.shiftKey || event.isComposing || !event.target.matches?.("#chat textarea")) return;
+    sending = true;
+    setTimeout(()=>{ sending = false; },0);
+  }
+  globalThis.addEventListener?.("click",arm,true);
+  globalThis.addEventListener?.("keydown",arm,true);
   contextBridge.exposeInMainWorld("reflexioNotifications", {
     platform: process.platform === "darwin" ? "Mac" : "Linux",
     installation: () => ipcRenderer.invoke("reflexio:alert-id"),
-    review: async item => {
-      try { return await ipcRenderer.invoke("reflexio:review-alert",item); }
+    alertRequest: () => {
+      if (!sending) return "";
+      sending = false;
+      const key = crypto.randomUUID().replaceAll("-","");
+      requests.add(key);
+      setTimeout(()=>requests.delete(key),180000).unref?.();
+      return key;
+    },
+    review: async (item,automatic=false) => {
+      if (automatic && !requests.delete(item.handoff)) return false;
+      try { return await ipcRenderer.invoke("reflexio:review-alert",item,automatic); }
       catch (error) {
         const message = error.message.replace(/^Error invoking remote method 'reflexio:review-alert': (?:Error: )?/, "");
         throw Error(message, { cause: error });

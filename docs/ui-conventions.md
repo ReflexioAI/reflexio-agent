@@ -202,6 +202,12 @@ the last confirmed state while a change is pending. Distinguish a request
 from confirmation and from observed delivery. Offer the next action on
 the device that can perform it.
 
+For a new one-time alert explicitly requested on this device, use the send
+as the user action. Show scheduling progress on the card. Reserve **Scheduled**
+for the device receipt. Suppress the review badge during scheduling and
+surface failures beside the request. Keep review for other destinations,
+ambiguous intent, changes and cancellations.
+
 ## Permissions
 
 Put the host-wide policy in General. Keep resource controls beside their

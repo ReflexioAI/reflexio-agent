@@ -20,20 +20,23 @@ over a chat for details. The pin or chat bubble returns when work ends.
 ### One-time alarms and reminders
 
 Ask “Wake me up tomorrow at 8” or “Remind me to water the plants at 9 AM.”
-Check the type, time and device on the card. The device you ask on is the
-default, even in a shared conversation. To choose another device, name it in
-your request or use **Manage → Edit** before confirming. Each destination
-uses its own local time. Only clients with full workspace access can request
-alerts on another device.
+For a clear one-time request, keep chat open until the card shows **Scheduled**.
+Reflexio sets it on the device you asked from, even in a shared conversation.
+You can also say “Set an alarm for 2 minutes” or “Notify me 10 minutes before
+my 3 PM meeting.” Give the time if Reflexio can't see the event. A task or
+calendar entry alone doesn't request an alert.
 
-| Where you confirm | What to expect |
+| Destination | What to expect |
 | --- | --- |
-| [iPhone](../ios/README.md#alarms-and-reminders) | Review and confirm on the phone. iOS handles the alert even if the app closes. |
+| [iPhone](../ios/README.md#alarms-and-reminders) | Allow iOS access the first time. Once scheduled, the alert works even if the app closes. |
 | Mac or Linux desktop | Keep Reflexio running and the computer awake. A reminder uses system notifications. An alarm also plays the system beep until stopped, for up to a minute. |
 | Browser | A reminder appears in this tab while it stays open. Use a native app for alarms. |
 
-A request is pending until confirmed on the destination. Open the app there
-to review it. **Scheduled** means the device accepted it. Volume, Focus and
+To use another device, name it in the request and review there. Each
+destination uses its own local time. Only clients with full workspace access
+can request alerts elsewhere. Older apps, uncertain requests, stricter action
+policies and interrupted handoffs can also require review. **Scheduled** means
+the device accepted it. Volume, Focus and
 notification settings can still affect delivery. Look under **Devices →
 Alarms & reminders** or ask in chat to review or cancel. With Settings removed,
 use **Agent details → Alarms & reminders**. Until the destination
