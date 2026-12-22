@@ -275,7 +275,6 @@ class Computer:
 
             check = check_page
             check()
-            page.check(mac, active=True)
         if review:
             target = {key: details[key] for key in ("app", "window", "site") if key in details}
             if "control" in details:
@@ -285,6 +284,9 @@ class Computer:
             review("computer", args, target)
         with _CONTROL:
             check()
+            # A different tab can have the same URL and title after the user reviews.
+            if page:
+                page.check(mac, active=True)
             if missing := missing_permission(op):
                 label = "Accessibility" if missing == "accessibility" else "Screen Recording"
                 raise ValueError(

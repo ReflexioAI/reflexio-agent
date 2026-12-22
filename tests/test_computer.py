@@ -1721,6 +1721,22 @@ def test_native_browser_rechecks_before_input(web_desktop, change):
 
 
 @pytest.mark.unit
+def test_same_url_tab_switch_during_screenshot_review(web_desktop):
+    _, mac, attrs, approve = web_desktop
+    computer = Computer()
+    windows = computer.execute({"op": "windows", "app": "Safari"}, approve, Mock())
+    window = next(iter(windows["windows"]))
+
+    def switch_tab(*_):
+        attrs["another"] = attrs["page"].copy()
+        attrs["editor"]["Children"] = ["another"]
+
+    with pytest.raises(ValueError, match="Browser page changed"):
+        computer.execute({"op": "screenshot", "window": window}, approve, Mock(), review=switch_tab)
+    mac.capture.assert_not_called()
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("change", ["missing", "different", "no_area"])
 def test_no_browser_inspection_without_verified_document(web_desktop, change):
     run, mac, attrs, approve = web_desktop
