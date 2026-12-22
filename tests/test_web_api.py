@@ -39,7 +39,7 @@ def speech(pcm, *, live=False, preview=False, hints=()):
     if pcm == b"yy": raise RuntimeError()
     return "hello"
 dictation.transcribe = speech
-def synthesize(engine, text):
+def synthesize(engine, text, *, example=False):
     # Validate in the same order as speech.synthesize: text first, then engine.
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Choose a passage of up to 600 characters.")
@@ -47,7 +47,7 @@ def synthesize(engine, text):
     if text == "busy": raise BlockingIOError("busy")
     if text == "invalid": raise ValueError("invalid")
     if text == "offline": raise OSError("offline")
-    return b"clip", "audio/wav"
+    return (b"example" if example else b"clip"), "audio/wav"
 audio.synthesize = synthesize
 keys = {}
 def credential(action, key, value):
@@ -412,6 +412,8 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
 
 
 def test_speech_http_outcomes(host):
+    phrase = host.post("/speech", json={"engine": "local", "text": "carousel", "lang": "en-US"})
+    assert phrase.content == b"example"
     for message, status in [("busy", 409), ("invalid", 400), ("offline", 503), ("ok", 200)]:
         response = host.post("/speech", json={"engine": "local", "text": message})
         assert response.status_code == status
