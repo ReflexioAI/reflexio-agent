@@ -60,9 +60,10 @@ class MacDisplay:
 
     def render_shared(self, display):
         # These are Apple's session pixels. Never capture the console as a fallback.
-        pixels = display.snapshot()
-        if not pixels:
+        frame = display.snapshot()
+        if not frame:
             raise ConnectionError
+        captured, pixels = frame
         q = self.q
         image = q.CGImageCreate(
             display.width,
@@ -77,7 +78,7 @@ class MacDisplay:
             False,
             q.kCGRenderingIntentDefault,
         )
-        return self.jpeg(image)
+        return captured, self.jpeg(image)
 
     def jpeg(self, image):
         q = self.q
@@ -352,7 +353,10 @@ class PrivateDesktop:
         if not self.active(owner):
             raise InterruptedError
         if time.monotonic() >= self.login_deadline:
+            partial = self.shared and self.shared.partial
             self.close()
+            if partial:
+                return {"state": "displayIncomplete"}
             return {"state": "displayTimeout" if accepted else "signInTimeout"}
         # A Screen Sharing session can show a different display from the local console.
         if ready:
@@ -451,8 +455,11 @@ class PrivateDesktop:
                         self.last_poll = False
                         return {"state": "connected", "sequence": self.sequence}
                 screen.compact = args.get("compact") is True
-                captured = time.monotonic()
-                image = screen.render_shared(self.shared) if self.shared else screen.capture()
+                if self.shared:
+                    captured, image = screen.render_shared(self.shared)
+                else:
+                    captured = time.monotonic()
+                    image = screen.capture()
                 screen.check()
                 if not image or not self.active(owner) or not self.display_allowed(readiness()):
                     raise InterruptedError

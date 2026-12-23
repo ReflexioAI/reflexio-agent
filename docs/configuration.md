@@ -251,7 +251,8 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
    verify your passkey. Enter your Mac account name and password only in
    **Mac sign-in**. The phone displays the session Apple provides under
    **Mac · Screen Sharing**. If Apple shows a lock screen, sign in there
-   yourself. People near the Mac may see the display. Never enter account
+   yourself. Screen Sharing can wake the display. Reflexio keeps it awake
+   during the connection, so people near the Mac may see it. Never enter account
    credentials in chat. If no picture arrives, control stops. The agent
    cannot see the session or send it input.
 4. **Disconnect** when finished. For a connection that started locked,

@@ -1,6 +1,7 @@
 {
   "label": "Español",
   "messages": {
+    "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "Se inició sesión, pero solo se recibió parte de la pantalla. Se detuvo el control. Vuelve a conectarte.",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "Has iniciado sesión, pero Compartir pantalla no envió ninguna imagen. Vuelve a conectarte para reintentarlo.",
     "Mac · Screen Sharing": "Mac · Compartir pantalla",
     "Opening the shared display…": "Abriendo la pantalla compartida…",

@@ -1,6 +1,7 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "已登入，但只收到部分畫面。控制已停止。請重新連線。",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "已登入，但螢幕共享未傳回畫面。請重新連線再試。",
     "Mac · Screen Sharing": "Mac · 螢幕共享",
     "Opening the shared display…": "正在開啟共享螢幕⋯",

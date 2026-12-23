@@ -4,9 +4,13 @@ Only the host constructs protocol messages. The phone receives the usual image
 and submits the usual bounded gestures. No clipboard, file or socket interface.
 """
 
+import importlib
+import os
 import select
 import socket
 import struct
+import subprocess
+import sys
 import threading
 import time
 
@@ -28,7 +32,59 @@ _KEYS = {
 }
 
 
-def _input(command, width, height):
+def _screens():
+    """Apple uses display origins in points but backing sizes in pixels."""
+    if sys.platform != "darwin":
+        return []
+    q = importlib.import_module("Quartz")
+    error, displays, count = q.CGGetActiveDisplayList(32, None, None)
+    if error or count < 2:
+        return []
+    screens = []
+    for display in displays:
+        origin = q.CGDisplayBounds(display).origin
+        mode = q.CGDisplayCopyDisplayMode(display)
+        if not mode:
+            return []
+        screens.append(
+            (
+                int(origin.x),
+                int(origin.y),
+                q.CGDisplayModeGetPixelWidth(mode),
+                q.CGDisplayModeGetPixelHeight(mode),
+            )
+        )
+    return screens
+
+
+def _layout(width, height):
+    # Only exclude gaps if the entire local arrangement matches ServerInit.
+    # Otherwise the shared session may have its own virtual display.
+    screens = _screens()
+    if screens and all(w > 0 and h > 0 for _, _, w, h in screens):
+        left = min(x for x, _, _, _ in screens)
+        top = min(y for _, y, _, _ in screens)
+        if (
+            max(x + w for x, _, w, _ in screens) - left == width
+            and max(y + h for _, y, _, h in screens) - top == height
+        ):
+            return [(x - left, y - top, w, h) for x, y, w, h in screens]
+    return [(0, 0, width, height)]
+
+
+def _hold_display():
+    # Screen Sharing wakes the display on sign-in but stops sending updates
+    # if it goes idle again. Never synthesize activity or change lock settings.
+    if sys.platform == "darwin":
+        return subprocess.Popen(
+            ["/usr/bin/caffeinate", "-d", "-t", "300", "-w", str(os.getpid())],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def _input(command, width, height, layout):
     kind = command["kind"]
     if kind in ("tap", "double", "scroll"):
         x, y = command["x"], command["y"]
@@ -41,6 +97,8 @@ def _input(command, width, height):
                 raise ValueError
             mask, count = (8 if delta > 0 else 16), (abs(delta) + 59) // 60
         position = int(x * width), int(y * height)
+        if not any(a <= position[0] < a + w and b <= position[1] < b + h for a, b, w, h in layout):
+            raise ValueError
         # Move before pressing. Release every button in the same write.
         move = struct.pack(">BBHH", 5, 0, *position)
         return move + (struct.pack(">BBHH", 5, mask, *position) + move) * count
@@ -65,6 +123,7 @@ class SharedDisplay:
         self._writer = threading.Lock()
         self._closed = threading.Event()
         self._frame: tuple[float, bytes] | None = None
+        self.partial = False
         self.width = self.height = 0
         self._thread = threading.Thread(target=self._run, daemon=True, name="shared-display")
         self._thread.start()
@@ -96,6 +155,7 @@ class SharedDisplay:
         return data
 
     def _run(self):
+        assertion = None
         try:
             # The owner enforces the first-picture deadline while Apple wakes up.
             select.select([self.socket], [], [])
@@ -104,8 +164,17 @@ class SharedDisplay:
             if not 0 < size <= 16_777_216 or name > 65536:
                 raise ConnectionError
             self._read(name)
+            assertion = _hold_display()
             self._send(_FORMAT + _ENCODINGS)
             canvas = bytearray(size * 4)
+            # Apple may split the initial image across several updates. Count
+            # coverage, not rectangle area: parts can overlap or arrive twice.
+            self.layout = _layout(self.width, self.height)
+            covered = bytearray(b"\x01") * size
+            for x, y, w, h in self.layout:
+                for row in range(y, y + h):
+                    first = row * self.width + x
+                    covered[first : first + w] = bytes(w)
             full = struct.pack(">BBHHHH", 3, 0, 0, 0, self.width, self.height)
             incremental = struct.pack(">BBHHHH", 3, 1, 0, 0, self.width, self.height)
             self._send(full)
@@ -114,16 +183,32 @@ class SharedDisplay:
                 # full picture on an idle display before old input targets expire.
                 if self._frame is not None and not select.select([self.socket], [], [], 1.25)[0]:
                     self._send(full)
-                self._update(canvas)
-                if self._closed.wait(0.08):
-                    return
-                self._send(incremental if self._frame is not None else full)
+                changed = self._update(canvas, covered)
+                if covered:
+                    missing = covered.find(b"\0")
+                    if missing >= 0:
+                        self.partial |= changed
+                        if not select.select([self.socket], [], [], 0.35)[0]:
+                            row = missing // self.width
+                            self._send(
+                                struct.pack(">BBHHHH", 3, 0, 0, row, self.width, self.height - row)
+                            )
+                        continue
+                    covered.clear()
+                    self.partial = False
+                if changed:
+                    self._frame = (time.monotonic(), bytes(canvas))
+                if not select.select([self.socket], [], [], 0.08)[0]:
+                    self._send(incremental)
         except (OSError, ValueError):
             pass
         finally:
             self.close()
+            if assertion is not None:
+                assertion.terminate()
+                assertion.wait()
 
-    def _update(self, canvas):
+    def _update(self, canvas, covered):
         while True:
             if self._frame is None:
                 select.select([self.socket], [], [])
@@ -155,24 +240,26 @@ class SharedDisplay:
                 raise ConnectionError
             pixels = self._read(w * h * 4)
             start = (y * self.width + x) * 4
+            if covered:
+                mark = b"\x01" * w
+                for row in range(y, y + h):
+                    first = row * self.width + x
+                    covered[first : first + w] = mark
             if w == self.width:
                 canvas[start : start + len(pixels)] = pixels
             else:
                 for row in range(h):
                     offset = start + row * self.width * 4
                     canvas[offset : offset + w * 4] = pixels[row * w * 4 : (row + 1) * w * 4]
-        if count:
-            if self._frame is None and area < self.width * self.height:
-                raise ConnectionError
-            self._frame = (time.monotonic(), bytes(canvas))
+        return count > 0
 
     def snapshot(self):
         frame = self._frame
         if self._closed.is_set() or (frame is not None and time.monotonic() - frame[0] > 3):
             raise ConnectionError
-        return frame[1] if frame else None
+        return frame
 
     def perform(self, command):
         if self.snapshot() is None:
             raise InterruptedError
-        self._send(_input(command, self.width, self.height))
+        self._send(_input(command, self.width, self.height, self.layout))

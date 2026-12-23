@@ -15,6 +15,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     sharingTimeout: "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.",
     sharingClosed: "Apple Screen Sharing closed the connection during sign-in.",
     displayTimeout: "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.",
+    displayIncomplete: "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.",
     signInTimeout: "Apple Screen Sharing didn’t confirm sign-in in time.",
     rejected: "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.",
     lockFailed: "Couldn’t confirm the Mac locked. Check the Mac.",

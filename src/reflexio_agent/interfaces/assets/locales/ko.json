@@ -1,6 +1,7 @@
 {
   "label": "한국어",
   "messages": {
+    "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "로그인했지만 화면의 일부만 수신되어 제어를 중지했습니다. 다시 연결해 주세요.",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "로그인했지만 화면 공유에서 화면을 보내지 않았습니다. 다시 연결해 보세요.",
     "Mac · Screen Sharing": "Mac · 화면 공유",
     "Opening the shared display…": "공유 화면을 여는 중…",

@@ -1417,7 +1417,7 @@ class Login:
         assert locked()=='locked'
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
     def close(self): pass
-Display.render_shared=lambda self, session: session.snapshot()
+Display.render_shared=lambda self, session: (time.monotonic(), session.snapshot())
 def relock():
     (root/'locked').touch()
     return not (root/'failed').exists()

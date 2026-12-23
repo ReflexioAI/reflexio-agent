@@ -389,6 +389,7 @@ def test_explicit_sign_in_grant(tmp_path):
         "relocked",
         "locked",
         "lost",
+        "stale",
     ],
 )
 def test_sign_in_lifetime(mac, monkeypatch, ending):
@@ -409,7 +410,8 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     login.submit.side_effect = accept
     login.poll.return_value = True
     display = login.open_display.return_value
-    display.snapshot.side_effect = [None, b"pixels", b"pixels"]
+    captured = desktop.time.monotonic()
+    display.snapshot.side_effect = [None, (captured, b"pixels"), (captured, b"pixels")]
     lock = MagicMock(return_value=ending not in ("failed", "expiry"))
     monkeypatch.setattr(sharing, "lock_console", lock)
     monkeypatch.setattr(sharing, "SignIn", lambda: login)
@@ -432,7 +434,11 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     assert update("sign-in", 0)["state"] == "waiting"
     assert update("sign-in", 1, response="sample")["state"] == "opening"
     assert update("sign-in", 2)["state"] == "connected"
+    if ending == "stale":
+        now = captured + 2.9
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
     assert update("frame", 3)["image"]
+    assert control.frame_times[4] == captured
     if ending == "expiry":
         control.expires = 0
     elif ending == "relocked":
@@ -448,6 +454,13 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     elif ending == "lost":
         display.snapshot.side_effect = ConnectionError
         assert update("frame", 4)["state"] == "interrupted"
+    elif ending == "stale":
+        # A new picture at the server cannot refresh the one still on the phone.
+        now = captured + 5.8
+        display.snapshot.side_effect = [(now, b"new")]
+        tap = {"kind": "tap", "x": 0.5, "y": 0.25}
+        assert update("input", 4, input=tap, frame=4) == {"state": "interrupted"}
+        display.perform.assert_not_called()
     elif ending == "revoke":
         owner.desktop_grant.return_value = "replacement"
     elif ending == "takeover":
@@ -478,7 +491,7 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
 
 
 @pytest.mark.parametrize(
-    "failure", ["no_pixels", "wrong_action", "local_unlock", "expired", "verifying"]
+    "failure", ["no_pixels", "partial", "wrong_action", "local_unlock", "expired", "verifying"]
 )
 def test_no_control_before_shared_display(mac, monkeypatch, failure):
     sharing = desktop.screen_sharing
@@ -496,6 +509,7 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     login.submit.side_effect = accept
     login.poll.return_value = None if failure == "verifying" else True
     login.open_display.return_value.snapshot.return_value = None
+    login.open_display.return_value.partial = failure == "partial"
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
     monkeypatch.setattr(sharing, "lock_console", lambda: True)
@@ -517,9 +531,9 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
             response="sample",
         ),
     )
-    if failure in ("no_pixels", "verifying"):
-        assert result["state"] == ("opening" if failure == "no_pixels" else "verifying")
-        if failure == "no_pixels":
+    if failure in ("no_pixels", "partial", "verifying"):
+        assert result["state"] == ("verifying" if failure == "verifying" else "opening")
+        if failure != "verifying":
             assert control.login_deadline == 13
             desktop.time.monotonic = lambda: 13
             control.expires = 30
@@ -529,7 +543,11 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
         result = control.update(
             owner, "phone", dict(action="sign-in", lease=start["lease"], sequence=1)
         )
-    expected = {"no_pixels": "displayTimeout", "verifying": "signInTimeout"}
+    expected = {
+        "no_pixels": "displayTimeout",
+        "partial": "displayIncomplete",
+        "verifying": "signInTimeout",
+    }
     assert result == {"state": expected.get(failure, "interrupted")}
     mac.quartz.CGWindowListCreateImage.assert_not_called()
     login.close.assert_called_once()

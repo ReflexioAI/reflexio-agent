@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from reflexio_agent.interfaces import screen_sharing as sharing
+from reflexio_agent.interfaces import shared_display
 
 pytestmark = pytest.mark.unit
 
@@ -67,6 +68,8 @@ def test_account_only(server, accepted, monkeypatch):
     channel.recv.side_effect = lambda n: source.read(min(n, 2))
     client = sharing.SignIn()
     server.assert_called_once_with(("127.0.0.1", 5900), timeout=4)
+    with pytest.raises(PermissionError):
+        client.open_display()
     assert base64.b64decode(client.offer)[12:14] == b"\x01\x1e"
     with pytest.raises(ValueError):
         client.submit("AAAA")
@@ -75,6 +78,14 @@ def test_account_only(server, accepted, monkeypatch):
     assert client.poll() is None
     assert client.poll() is None
     assert client.poll() == accepted
+    display = MagicMock()
+    monkeypatch.setattr(sharing, "SharedDisplay", display)
+    if accepted:
+        assert client.open_display() == display.return_value
+        display.assert_called_once_with(channel)
+    else:
+        with pytest.raises(PermissionError):
+            client.open_display()
     with pytest.raises(ValueError):
         client.submit(packet)
     assert [call.args[0] for call in channel.sendall.call_args_list] == [
@@ -126,7 +137,7 @@ def test_lock_verifies_state(monkeypatch):
 
 
 @pytest.fixture
-def display():
+def display(monkeypatch):
     import socket
 
     from reflexio_agent.interfaces.shared_display import SharedDisplay
@@ -134,6 +145,9 @@ def display():
     client, peer = socket.socketpair()
     peer.settimeout(3)
     client.settimeout(1)
+    hold = MagicMock()
+    monkeypatch.setattr(shared_display, "sys", SimpleNamespace(platform="test"))
+    monkeypatch.setattr(shared_display, "_hold_display", hold)
     screen = SharedDisplay(client)
     try:
         yield screen, peer
@@ -142,6 +156,9 @@ def display():
         peer.close()
         screen._thread.join(2)
         assert not screen._thread.is_alive()
+        if hold.called:
+            hold.return_value.terminate.assert_called_once()
+            hold.return_value.wait.assert_called_once()
 
 
 def receive(peer, n):
@@ -177,13 +194,13 @@ def test_shared_picture_and_input(display):
     peer.sendall(b"\x02\x03" + bytes(6) + b"\x04omit" + update_header()[:5])
     peer.sendall(update_header()[5:] + bytes(range(32)))
     assert receive(peer, 10)[0:2] == b"\x03\x01"
-    assert screen.snapshot() == bytes(range(32))
+    assert screen.snapshot()[1] == bytes(range(32))
     peer.sendall(update_header(2, 0, 1, 2) + b"ThisThat")
     receive(peer, 10)
     expected = bytearray(range(32))
     expected[8:12] = b"This"
     expected[24:28] = b"That"
-    assert screen.snapshot() == expected
+    assert screen.snapshot()[1] == expected
     screen.perform(dict(kind="double", x=0.75, y=0.5))
     move = b"\x05\x00\x00\x03\x00\x01"
     assert receive(peer, 30) == move + (b"\x05\x01" + move[2:] + move) * 2
@@ -203,10 +220,59 @@ def test_shared_picture_and_input(display):
         screen.perform({"kind": "return"})
 
 
+def test_apple_split_initial_picture(display):
+    screen, peer = display
+    initialize(peer)
+    top = update_header(0, 0, 4, 1) + bytes(range(16))
+    peer.sendall(top + top)
+    assert receive(peer, 10) == bytes([3, 0, 0, 0, 0, 1, 0, 4, 0, 1])
+    assert screen.snapshot() is None
+    assert screen.partial
+    with pytest.raises(InterruptedError):
+        screen.perform({"kind": "return"})
+    peer.sendall(update_header(0, 1, 4, 1) + bytes(range(16, 32)))
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == bytes(range(32))
+    assert not screen.partial
+
+
+def test_offset_retina_displays(display, monkeypatch):
+    screen, peer = display
+    q = MagicMock()
+    q.CGGetActiveDisplayList.return_value = 0, [1, 2], 2
+    q.CGDisplayBounds.side_effect = lambda d: SimpleNamespace(
+        origin=SimpleNamespace(x=0 if d == 1 else -2, y=0 if d == 1 else -1)
+    )
+    q.CGDisplayCopyDisplayMode.side_effect = lambda d: d
+    q.CGDisplayModeGetPixelWidth.return_value = 2
+    q.CGDisplayModeGetPixelHeight.return_value = 1
+    monkeypatch.setattr(shared_display, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(shared_display, "importlib", SimpleNamespace(import_module=lambda _: q))
+    assert shared_display._layout(5, 2) == [(0, 0, 5, 2)]
+    initialize(peer)
+    peer.sendall(update_header(0, 0, 2, 1) + b"A" * 8)
+    receive(peer, 10)
+    assert screen.snapshot() is None
+    peer.sendall(update_header(2, 1, 2, 1) + b"B" * 8)
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == b"A" * 8 + bytes(16) + b"B" * 8
+    with pytest.raises(ValueError):
+        screen.perform(dict(kind="tap", x=0.9, y=0.1))
+    screen.perform(dict(kind="tap", x=0.9, y=0.9))
+    assert receive(peer, 18)[:6] == bytes([5, 0, 0, 3, 0, 1])
+
+
+def test_only_hold_display_during_apple_session(monkeypatch):
+    popen = MagicMock()
+    monkeypatch.setattr(shared_display, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(shared_display, "subprocess", SimpleNamespace(Popen=popen, DEVNULL=-1))
+    assert shared_display._hold_display() is popen.return_value
+    assert popen.call_args.args[0][:-1] == ["/usr/bin/caffeinate", "-d", "-t", "300", "-w"]
+
+
 @pytest.mark.parametrize(
     "bad",
     [
-        update_header(0, 0, 1, 1) + bytes(4),
         update_header(3, 1, 2, 2),
         update_header(encoding=-223),
         b"\x00\x00\xff\xff",

@@ -1,6 +1,7 @@
 {
   "label": "日本語",
   "messages": {
+    "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "サインインしましたが、画面の一部しか受信できなかったため、操作を停止しました。再接続してください。",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "サインインしましたが、画面共有から画像が届きませんでした。再接続してください。",
     "Mac · Screen Sharing": "Mac · 画面共有",
     "Opening the shared display…": "共有画面を開いています…",
