@@ -1,6 +1,15 @@
 import threading
 import time
+from dataclasses import dataclass
 from uuid import uuid4
+
+
+@dataclass(frozen=True)
+class OriginDecision:
+    """One requesting client can decide one isolated origin for this turn."""
+
+    viewer: str
+    connection: str
 
 
 class BrowserRequests:

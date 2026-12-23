@@ -10,6 +10,60 @@ from reflexio_agent.tools.browser import Browser
 
 
 @pytest.mark.integration
+def test_background_browser_keyboard_pointer_and_takeover(monkeypatch):
+    from reflexio_agent.interfaces.manual_tab import ManualTab
+
+    async def resource(*args):
+        return (
+            200,
+            {"content-type": "text/html"},
+            b"""
+        <input aria-label="Topic" onkeydown="if(event.key==='Enter') document.title=this.value">
+        <button onclick="this.textContent='Checked'">Check</button><input type=password>""",
+        )
+
+    monkeypatch.setattr("reflexio_agent.tools.browser.fetch_resource", resource)
+    site = "https://example.org"
+    browser = Browser([site], remote=True)
+    browser.background = True
+    browser.check_site = lambda _: "allow"
+    try:
+        before, picture = browser.act(dict(op="open", url=site))
+        assert picture and not browser.visible
+        assert browser.page is not None
+        field = re.search(r'textbox "Topic" \[ref=(\w+)\]', before)
+        assert field
+        browser.act(dict(op="fill", ref=field[1], value="Monday"))
+        keyboard = dict(op="press", ref=field[1], key="Enter")
+        with pytest.raises(ValueError):
+            browser.act(dict(keyboard, key="Control+L"))
+        reviews = []
+        browser.act(keyboard, review=reviews.append)
+        assert reviews == [site] and browser.page.title() == "Monday"
+        shot, _ = browser.act(dict(op="inspect"))
+        button = re.search(r'button "Check" \[ref=(\w+)\]', shot)
+        assert button
+        assert "Checked" in browser.act(dict(op="click", ref=button[1]))[0]
+        tab = ManualTab("phone", site, browser.target, keyboard=True)
+        browser.page.locator("input").first.focus()
+        tab.execute("type", " at noon", None)
+        assert browser.page.locator("input").first.input_value() == "Monday at noon"
+        browser.page.locator("input").last.focus()
+        assert tab.execute("type", "no", None) == {"typed": False}
+        assert not browser.page.locator("input").last.input_value()
+        for control in ("\n", "\x00", "\t", "\u2028", "\u2029", "\ud800"):
+            with pytest.raises(ValueError):
+                tab.submit({"action": "type", "text": f"a{control}b"})
+        with pytest.raises(ValueError):
+            ManualTab("phone", site, browser.target).submit({"action": "type", "text": "x"})
+        browser.check_site = lambda _: "block"
+        with pytest.raises(ValueError, match="blocked"):
+            browser.act(dict(op="inspect"))
+    finally:
+        browser.close()
+
+
+@pytest.mark.integration
 def test_cart_persists_in_conversation(tmp_path, monkeypatch):
     monkeypatch.setattr("reflexio_agent.tools.mac_control.desktop_locked", lambda: True)
 

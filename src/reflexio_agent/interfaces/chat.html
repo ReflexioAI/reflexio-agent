@@ -50,7 +50,7 @@
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <div id="recents"></div>
-      <button id="viewRecents" aria-controls="dashboardPage" hidden>View all</button>
+      <button id="viewRecents" aria-controls="dashboardPage" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>View all</button>
     </nav>
     <div id="taskSidebar" class="workspace-list"></div>
     <div id="noteSidebar" class="workspace-list"></div>
@@ -2048,7 +2048,7 @@
         for (const control of row.querySelectorAll("button,input")) control.hidden = control.classList.contains("dismiss-job") === (job.status === "running");
       }
     }
-    function openVerification(source, active, {site, token}) {
+    function openVerification(source, active, {site, token, keyboard}) {
       const dialog = node("dialog", "");
       dialog.className = "verification";
       dialog.setAttribute("aria-label", localize("Browser verification"));
@@ -2058,6 +2058,7 @@
       image.alt = localize("Connecting to the browser…");
       const actions = node("div", "");
       const status = node("small", localize("Tap, hold or drag. Don’t enter passwords."));
+      if (keyboard) status.textContent = localize("Separate browser. Tap a field before typing. Don’t enter passwords.");
       viewport.append(image);
       dialog.append(node("strong", site), viewport, status, actions);
       document.body.append(dialog);
@@ -2082,6 +2083,7 @@
             return;
           }
           if (!response.ok) throw Error();
+          if (action === "type") return (await response.json()).typed;
           if (action !== "frame") return;
           missed = false;
           status.textContent = hint;
@@ -2121,6 +2123,30 @@
       pan.hidden = true;
       for (const [label, action] of [["Scroll up", "scroll-up"], ["Scroll down", "scroll-down"]]) {
         button(label, () => request(action));
+      }
+      if (keyboard) {
+        const field = document.createElement("input");
+        field.autocomplete = "off";
+        field.maxLength = 500;
+        field.placeholder = localize("Type in the selected field");
+        field.setAttribute("aria-label", field.placeholder);
+        actions.append(field);
+        const type = button("Insert text", async () => {
+          if (!url || !field.value || pointer != null || missed || ending || type.disabled) return;
+          type.disabled = true;
+          const text = field.value;
+          if (await request("type", {text})) {
+            if (field.value === text) field.value = "";
+          } else if (dialog.open) {
+            field.setCustomValidity(localize("Tap a text field in the browser first."));
+            field.reportValidity();
+            field.setCustomValidity("");
+          }
+          type.disabled = false;
+        });
+        field.onkeydown = event => {
+          if (event.key === "Enter" && !event.isComposing) type.click();
+        };
       }
       const resume = button("Resume", async () => {
         ending = resume.disabled = true;
@@ -2316,6 +2342,7 @@
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
         const [state, label] = unlocking ? ["credentials", "Unlock your Mac to continue Computer Use."] :
           approval ? ["attention", "Waiting for terminal approval…"] : pending ? ["attention", "Waiting for you…"] :
+          current?.tool === "browser" && lastRun?.data?.background_browser ? ["tool", "Using the separate browser…"] :
           current ? ["tool", Object.hasOwn(toolActivityLabels, current.tool) ? toolActivityLabels[current.tool][0] : "Using a tool…"] :
           rows.some(e => e.kind === "draft" && e.data) ? ["receiving", "Receiving reply…"] :
           lastRun?.run && rows.some(e => e.kind === "assistant" && e.run === lastRun.run) && !pendingPrompt ?
@@ -2455,6 +2482,7 @@
             continue;
           }
           const verify = e.data.action === "verify";
+          const awayOrigin = e.remote && e.data.action === "allow";
           const handoff = verify || e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const computer = e.data.action === "computer";
@@ -2545,7 +2573,7 @@
               await update();
             };
             s.append(end);
-          } else if (e.local) {
+          } else if (e.local || awayOrigin) {
             const mac = app || computer;
             if (mac) {
               s.append(node("small", localize("Chat and Companion can open and control unblocked apps and share results and screenshots with your AI provider.")));
@@ -2580,7 +2608,11 @@
                       throw Error(localize("Location unavailable. Check browser permissions or share a city in chat."));
                     } finally { button.disabled = false; }
                   }
-                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
+                  if (awayOrigin) {
+                    await post("/browser-handoff", {id: active, token: e.data.token, action: allow ? "allow" : "decline"});
+                  } else {
+                    await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
+                  }
                   await update();
                 } catch (error) { alert(error.message); }
               };
@@ -3544,9 +3576,10 @@
         const messageHeaders = deviceAlerts.forMessage();
         const voiceTask = companion?.task();
         const computerOnly = companion?.computerOnly();
+        const call = companion?.call();
         const focus = companion?.focusKey();
         const message = await attachments.message(text, sent);
-        if (computerOnly) message.companion = true;
+        if (computerOnly) Object.assign(message, call, {companion: true});
         if (focus && computerOnly) message.voice_focus = focus;
         if (voiceTask) message.voice_task = voiceTask;
         else if (companion?.listening()) message.spoken_reply = true;

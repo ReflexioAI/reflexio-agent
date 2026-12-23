@@ -110,6 +110,10 @@ if (home() / "test-prompts").exists():
             session.add("fixture", "assistant", "Approved " + target)
     web.send = scripted_turn
 if (home() / "test-privacy").exists():
+    from reflexio_agent.interfaces import desktop_wait
+    web.desktop_state = desktop_wait.desktop_state = lambda: (
+        "locked" if (home() / "test-lock").exists() else "unlocked"
+    )
     from reflexio_agent.interfaces import mac_privacy
     web.operating_system = lambda: "macOS"
     from types import SimpleNamespace
@@ -1291,6 +1295,38 @@ def test_live_companion_rejects_attachment_before_binding(host):
     assert response.status_code == 400 and "Stop sharing" in response.json()["error"]
     assert host.post("/send", json=message).status_code == 200
     assert host.post("/send", json=message).status_code == 409
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_companion_continues_only_an_existing_call_when_locked(host, tmp_path):
+    def voice(action, key=""):
+        return host.post("/window-share", json={"action": "voice-" + action, "key": key})
+
+    def setting(enabled):
+        return host.post("/access-rules", json={"group": "apps", "mac_voice_locked": enabled})
+
+    assert setting("yes").status_code == 400
+    assert setting(True).json()["mac_voice_locked"]
+    key = voice("start").json()["key"]
+    (tmp_path / "test-lock").touch()
+    assert setting(True).status_code == 409
+    assert voice("start").status_code == 409
+    assert voice("check", key).json()["locked"]
+    msg = {"text": "Continue the story", "companion": True}
+    assert host.post("/send", json=msg).status_code == 403
+    assert host.post("/send", json=msg | {"locked_voice": True}).status_code == 409
+    msg.update(voice_call=key, locked_voice=True)
+    assert host.post("/send", json=msg | {"companion": False}).status_code == 403
+    sent = host.post("/send", json=msg)
+    assert sent.status_code == 200
+    turns = wait_for(
+        lambda: host.get("/" + sent.json()).json(),
+        lambda events: any(e["kind"] == "finished" for e in events),
+    )
+    assert any(e["kind"] == "assistant" for e in turns), turns
+    assert not any(e["kind"] == "tool_started" or key in str(e) for e in turns)
+    assert not setting(False).json()["mac_voice_locked"]
+    assert voice("check", key).status_code == 409
 
 
 @pytest.mark.parametrize("host", ["privacy"], indirect=True)

@@ -228,6 +228,23 @@
         </div>
         <p id="macAccessStatus" class="settings-status" role="status"></p>
       </section>
+      <section class="settings-card" aria-labelledby="awayHeading">
+        <h2 id="awayHeading">While away</h2>
+        <div class="settings-row">
+          <div>
+            <label for="macVoiceLocked">Continue Companion when locked</label>
+            <p id="macVoiceHint" class="settings-hint">For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.</p>
+          </div>
+          <input id="macVoiceLocked" class="settings-switch" type="checkbox" role="switch" aria-describedby="macVoiceHint" disabled>
+        </div>
+        <div class="settings-row">
+          <div>
+            <label for="macBackground">Use a separate background browser</label>
+            <p id="macBackgroundHint" class="settings-hint">New web tasks on this Mac and phones approved for Remote desktop use a fresh browser, even when locked. No saved sign-ins. Mac apps still wait for unlock.</p>
+          </div>
+          <input id="macBackground" class="settings-switch" type="checkbox" role="switch" aria-describedby="macBackgroundHint" disabled>
+        </div>
+      </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
         <h2 id="appPermissionsHeading">App exceptions</h2>
         <p class="settings-hint">Block always takes priority. Allow only skips the prompt to open an app.</p>

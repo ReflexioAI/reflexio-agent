@@ -2,6 +2,7 @@
 
 import http.client
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -702,7 +703,7 @@ def test_bridge_unreachable_retries_without_creating_a_session(monkeypatch):
 
 
 @contextmanager
-def desktop_clients(tmp_path, endpoint):
+def desktop_clients(tmp_path, endpoint, *, extra=""):
     from pathlib import Path
 
     origin = endpoint
@@ -751,7 +752,7 @@ if (root/"provider").exists():
             tmp_path,
             origin,
             "--host-commands",
-            setup=fake,
+            setup=fake + extra,
             demo=not (tmp_path / "provider").exists(),
         ) as link,
     ):
@@ -1143,6 +1144,75 @@ web.perform_task = run_task
         assert not (tmp_path / "claimed").exists()
         (tmp_path / "connected").unlink()
         wait_for("ran")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_away_browser_on_owner_phone(tmp_path, endpoint, route):
+    extra = """
+from reflexio_agent.core import engine
+from reflexio_agent.tools import browser
+web.desktop_state = lambda: "locked" if (root/"locked").exists() else "unlocked"
+desk.mac_control.desktop_locked = lambda: web.desktop_state() == "locked"
+def no_app_discovery():
+    raise ValueError("Saving a background permission must not enumerate Mac apps.")
+web.installed_apps = no_app_discovery
+async def sample(*args):
+    return 200, {"content-type":"text/html"}, b'''<div id="host"></div><script>
+        const root = document.querySelector("#host").attachShadow({mode: "open"});
+        root.innerHTML = '<input aria-label="Topic">';
+        root.querySelector("input").focus();
+    </script>'''
+browser.fetch_resource = sample
+def ask(self,messages,purpose,**kw):
+    if purpose != "chat": return {}
+    if not hasattr(self,"steps"):
+        self.steps = iter([
+          {"tool":"browser","args":{"op":"open","url":"https://example.org"}},
+          {"tool":"browser","args":{"op":"verify"}},
+          {"reply":"Control returned."}])
+    return next(self.steps)
+engine.Requests.ask = ask
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        toggle.click()
+        expect(toggle).to_be_checked()
+        phone.evaluate("refreshDevices()")
+        enable = """async () => (await api('/access-rules', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({group:'apps',mac_background:true})})).status"""
+        assert phone.evaluate(enable) == 403
+        assert host.evaluate(enable) == 200
+        (tmp_path / "locked").touch()
+        draft = phone.locator("#chat textarea")
+        dialog = phone.locator("dialog.verification")
+        for revoke in (False, True):
+            draft.fill("Open the sample in the separate browser")
+            draft.press("Enter")
+            allow = phone.get_by_role("button", name="Allow", exact=True)
+            expect(allow).to_be_visible(timeout=8000)
+            allow.tap()
+            take = phone.get_by_role("button", name="Take control", exact=True)
+            expect(take).to_be_visible(timeout=10000)
+            take.tap()
+            expect(dialog.locator("img")).to_have_attribute("src", re.compile("blob:.*"))
+            expect(dialog.locator("input")).to_be_visible()
+            assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+            if revoke:
+                toggle.click()
+                expect(toggle).not_to_be_checked()
+                expect(phone.locator("#stop")).to_be_hidden(timeout=10000)
+                expect(phone.locator("article")).to_contain_text("revoked")
+                break
+            dialog.locator("input").fill("火曜日　👩‍💻")
+            dialog.get_by_role("button", name="Insert text", exact=True).tap()
+            expect(dialog.locator("input")).to_have_value("")
+            dialog.get_by_role("button", name="Resume").tap()
+            expect(phone.locator("article")).to_contain_text("Control returned.")
+            expect(phone.locator("#stop")).to_be_hidden()
+        assert not (tmp_path / "input").exists()
 
 
 @pytest.mark.browser

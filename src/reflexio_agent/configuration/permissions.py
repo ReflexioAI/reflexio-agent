@@ -248,6 +248,10 @@ class PermissionRules:
             rules = self.read()
             if setting == "clear_sessions" and enabled is True:
                 rules.pop("mac_sessions", None)
+            elif setting in {"mac_voice_locked", "mac_background"} and isinstance(enabled, bool):
+                if rules.get(setting, False) != enabled:
+                    rules[setting] = enabled
+                    rules[setting + "_version"] = rules.get(setting + "_version", 0) + 1
             elif setting in {"mac_all", "mac_preview"} and isinstance(enabled, bool):
                 rules[setting] = enabled
                 if setting == "mac_all":
