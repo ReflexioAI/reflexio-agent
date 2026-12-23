@@ -458,17 +458,19 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     elif ending == "expired_key":
         # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
         now = captured + 3.1
-        display.snapshot.side_effect = [(now, b"pixels")]
+        display.snapshot.side_effect = [(now, b"pixels")] * 2
+        # An in-flight refresh completes ahead of the queued key.
+        assert not update("frame", 4)["image"]
         key = {"kind": "return"}
-        assert update("input", 4, input=key, frame=4, reportStale=True) == {
+        assert update("input", 5, input=key, frame=4, reportStale=True) == {
             "state": "stale",
-            "sequence": 5,
+            "sequence": 6,
         }
         display.perform.assert_not_called()
-        assert update("frame", 5)["image"]
-        assert update("input", 6, input=key, frame=6)["state"] == "connected"
+        assert update("frame", 6)["image"]
+        assert update("input", 7, input=key, frame=7)["state"] == "connected"
         display.perform.assert_called_once_with(key)
-        assert update("end", 7)["state"] == "ended"
+        assert update("end", 8)["state"] == "ended"
     elif ending == "stale":
         # A new picture at the server cannot refresh the one still on the phone.
         now = captured + 5.8

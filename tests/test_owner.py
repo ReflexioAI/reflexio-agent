@@ -1643,12 +1643,25 @@ desk.screen_sharing.lock_console=relock
         phone.locator("#desktopInput").press("a")
         phone.locator("#desktopInput").press("Enter")
         phone.wait_for_function("!!window.deliverKey")
+        # A touch beginning before rejection may finish after the new picture.
+        touch = phone.context.new_cdp_session(phone)
+        rect = phone.locator('[data-remote-key="return"]').bounding_box()
+        assert rect
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart",
+                "touchPoints": [{"x": rect["x"] + 20, "y": rect["y"] + rect["height"] - 7}],
+            },
+        )
         slow.unlink()
         phone.wait_for_timeout(200)
         phone.evaluate("deliverKey()")
         dropped = phone.locator("#desktopDropped")
         expect(dropped).to_be_visible()
         expect(viewer).to_be_visible()
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        expect(dropped).to_be_visible()
         assert not (tmp_path / "shared-input").exists()
         viewer.tap()
         expect(dropped).to_be_hidden()

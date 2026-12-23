@@ -477,8 +477,11 @@ class PrivateDesktop:
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence
                 self.last_frame = captured
+                # A shared picture may already be nearly three seconds old when
+                # requested. Remember its timestamp through the phone's own
+                # three-second window solely to identify rejected inputs.
                 self.frame_times = {
-                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 3
+                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 6
                 }
                 self.frame_times[self.sequence] = captured
                 self.expires = min(self.deadline, time.monotonic() + 12)
