@@ -1267,11 +1267,19 @@
         if (!sessionNotePage.hidden) showChat();
       }
     }
-    const privateDesktop = window.setupPrivateDesktop({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat});
-    let checkingDevices = false;
-    async function refreshDevices(retry = true) {
-      if (checkingDevices) return;
-      checkingDevices = true;
+    let checkingDevices;
+    const privateDesktop = window.setupPrivateDesktop({
+      el, node, api, local, localize, showMessagePopup, stopChat,
+      // A heartbeat already in flight may predate the device grant.
+      async refreshDevices() {
+        await checkingDevices;
+        await refreshDevices();
+      }
+    });
+    function refreshDevices(retry = true) {
+      return checkingDevices ??= readDevices(retry).finally(() => { checkingDevices = null; });
+    }
+    async function readDevices(retry) {
       const version = accessVersion;
       try {
         const state = await post("/device-presence", {id: deviceId, ipad});
@@ -1292,7 +1300,7 @@
         // labels and access stale until the next heartbeat.
         if (retry && error instanceof TypeError) setTimeout(() => refreshDevices(false), 1000);
         settingsView?.presenceError();
-      } finally { checkingDevices = false; }
+      }
     }
     const canManageAlerts = local && features.alert_host;
     const assistance = local && features.personal_access && window.setupAssistance({
@@ -2428,11 +2436,13 @@
       privateDesktop.recover(!stopping && (waitingForAccess || accessFailed), ticket);
       // A retry can be waiting for credentials before its worker journals the prompt.
       const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
-      const progress = stopping ? localize("Stopping…") : ticket ?
+      const macPermission = waiting === "capture" ? "Screen Recording" : waiting === "accessibility" ? "Accessibility" : "";
+      const progress = stopping ? localize("Stopping…") : macPermission ?
+        localize("Waiting for {permission} on the Mac…").replace("{permission}", localize(macPermission)) : ticket ?
         localize("Waiting for provider access. Check the computer running Reflexio, then resume this chat.") : waitingForAccess || waiting === "provider" ?
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
-      if (working) showProgress(stopping ? "stopping" : waitingForAccess || waiting === "provider" ?
+      if (working) showProgress(stopping ? "stopping" : macPermission ? "attention" : waitingForAccess || waiting === "provider" ?
         "credentials" : regenerating && !unlocking ? "reconnecting" : activity.dataset.stage, progress);
       if (!el("#companionBar").hidden) draft.title = working ? progress : "";
       if (regenerating) return;
@@ -2598,7 +2608,7 @@
             };
             if (target.permission) {
               const permission = localize(target.permission === "accessibility" ? "Accessibility" : "Screen Recording");
-              s.append(node("p", localize("Enable {permission} in System Settings, then return here to approve this action.").replace("{permission}", permission)),
+              s.append(node("p", localize("After approval, enable {permission} in System Settings. Reflexio will continue automatically.").replace("{permission}", permission)),
                 node("p", target.responsible
                   ? localize("Reflexio uses the macOS access of {app}.").replace("{app}", () => target.responsible)
                   : localize("Reflexio uses the macOS access of the app that started it.")));

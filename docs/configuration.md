@@ -212,13 +212,16 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
 
 1. Sign in on your phone with your Reflexio passkey. On the Mac, open
    **Devices** or type `/devices`. The older `/remote` shortcut also works
-   and opens a separate access manager if you removed Settings. Check **Permissions** if Accessibility or
-   Screen Recording is missing. Confirm any system requests yourself.
+   and opens a separate access manager if you removed Settings. For missing
+   Accessibility or Screen Recording access, choose **Open settings** in Devices.
+   Without Devices, open **System Settings → Privacy & Security** on the Mac
+   and select the missing permission. Confirm any system requests yourself.
 2. Open **Remote desktop** in the phone sidebar. Match the code shown there
    with the iPhone row on the Mac. Switch on **Remote desktop** for that
    device. Access is effective immediately. Switch it off to revoke access.
 3. On the phone, open **Remote desktop** in the sidebar or type `/remote`
-   in chat. Choose **Start remote desktop** and verify your passkey again.
+   in chat. Verify your passkey. If you left setup open while granting
+   access, choose **Start remote desktop** to begin verification.
    Tap to click, swipe vertically to scroll, or select **Double-click**
    before tapping. Use **Zoom** to pan around the screen and **Keyboard**
    for short text. Check the focused field before typing.
@@ -245,9 +248,9 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
    service. Leave guest requests and the separate VNC password off.
    Don't forward the Screen Sharing port on your router.
 2. In Reflexio **Devices**, enable **Remote desktop** for the matching
-   phone. Choose **Manage connection (…) → Allow Mac sign-in**. Existing
+   phone. Choose **Allow Mac sign-in**. Existing
    device grants don't include this permission.
-3. When the Mac is locked, use **Start remote desktop** on your phone and
+3. When the Mac is locked, open **Remote desktop** on your phone and
    verify your passkey. **Mac sign-in** shows the Mac account name. On
    iPhone, tap the password field, then **Passwords** above the keyboard.
    Choose your saved Mac login, check the account and tap **Sign in**.

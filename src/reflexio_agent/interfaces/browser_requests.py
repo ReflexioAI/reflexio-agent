@@ -75,7 +75,7 @@ class BrowserRequests:
             if not item or item["request"]["token"] != token or item["answer"] is not None:
                 return False
             if persist is not None:
-                persist(item["request"])
+                item["result"] = persist(item["request"])
             item["answer"] = allow
             item["signal"].set()
             return True
@@ -107,6 +107,7 @@ class BrowserRequests:
             check()
             if not item["answer"]:
                 raise ValueError(f"{kind} request declined.")
+            return item.get("result")
         finally:
             with self.lock:
                 self.pending.pop(session, None)

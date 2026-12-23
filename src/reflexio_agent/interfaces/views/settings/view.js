@@ -967,6 +967,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
     });
     // A return from System Settings can restore a tab without focusing its window.
     function refreshVisiblePermissions() {
+      if (local && ownerMode && !devicesPage.hidden) void refreshOwner();
       if (macPermissionsPage.hidden || permissionBusy) return;
       // A fresh reading replaces messages about an earlier one.
       void loadPermissions().then(state => {
@@ -1102,9 +1103,17 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           summary.setAttribute("aria-label", [summary.title, name, device.label].join(" · "));
           summary.append(lineIcon("M5 12h.01M12 12h.01M19 12h.01"));
           menu.append(summary);
-          if (state.desktop && device.desktop) menu.append(privateDesktop.signInGrant(state,device,devicesStatus,refreshOwner));
+          const permissions = node("div");
+          permissions.className = "device-permissions";
+          permissions.setAttribute("role", "group");
+          permissions.setAttribute("aria-label", name + " · " + device.label);
+          if (state.desktop) {
+            permissions.append(privateDesktop.grantSwitch(state, device, devicesStatus, refreshOwner));
+            if (device.desktop) permissions.append(privateDesktop.signInGrant(state, device, devicesStatus, refreshOwner));
+          }
           if (hostCommandsEnabled && local) {
             const box = node("div", "");
+            box.className = "device-terminal";
             const grant = node("button", localize(device.commands ? "Revoke terminal approvals" : "Allow terminal approvals"));
             grant.onclick = async () => {
               grant.disabled = true;
@@ -1117,15 +1126,14 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
               }
             };
             box.append(node("p", localize("This device can approve its own commands or use AI review. Commands run with your full user access on this computer.")), grant);
-            menu.append(box);
+            permissions.append(box);
           }
           menu.append(button);
           const icon = ["iPhone", "iPad", "Android"].includes(name)
             ? lineIcon("M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M12 18h.01")
             : el("#agentRow > svg").cloneNode(true);
-          row.append(icon, info);
-          if (state.desktop) row.append(privateDesktop.grantSwitch(state, device, devicesStatus, refreshOwner));
-          row.append(menu);
+          row.append(icon, info, menu);
+          if (permissions.childElementCount) row.append(permissions);
         } else {
           row.append(info,button);
           translateSetup = () => {
@@ -1200,11 +1208,25 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           : privateDesktop.scope));
         hint.className = "settings-hint";
         hint.id = "desktopScope";
-        text.append(node("h2",localize("Remote desktop")),hint);
+        text.append(node("h2",localize("Permissions")),hint);
         status.append(text);
         if (needs) {
-          const button = node("button",localize("Permissions"));
-          button.onclick = () => el("#macPermissionsNav").click();
+          const button = node("button", localize("Open settings"));
+          const guidance = hint.textContent;
+          button.setAttribute("aria-describedby", hint.id);
+          button.onclick = async () => {
+            button.disabled = true;
+            devicesStatus.textContent = "";
+            try {
+              const result = await post("/mac-permissions", {action:"open", kind:state.desktop});
+              if (button.isConnected && result.opened) {
+                const app = result.app || localize("the app that started Reflexio");
+                hint.textContent = guidance + " " + localize("Opened System Settings. Allow {app} there, then return here.").replace("{app}", () => app);
+              }
+            } catch {
+              devicesStatus.textContent = localize("Could not reach macOS settings.");
+            } finally { button.disabled = false; }
+          };
           status.append(button);
         }
         list.append(status);
@@ -1352,6 +1374,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         if (!local) {
           if (state.owner) {
             refreshTerminalSetting();
+            deviceTerminal.hidden = !canReviewCommands();
             deviceHint.hidden = el("#refreshAccess").hidden = true;
             el("#connectionRole").textContent = localize("This device") + " · " + state.owner;
             el("#connectionCode").textContent = typeof state.desktop === "boolean"
@@ -1397,6 +1420,14 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       el("#vaultManage").hidden = true;
       el("#vaultPage .page-intro").append(node("p", localize("Ask Reflexio about your notes in chat. Manage the folder on the server.")));
     }
+    const deviceTerminal = el("#deviceTerminal");
+    deviceTerminal.hidden = !local || !hostCommandsEnabled;
+    deviceTerminal.onclick = () => {
+      el("#generalNav").click();
+      terminalMode.focus();
+    };
+    el("#deviceApps").hidden = !local || !features.computer_use;
+    el("#deviceApps").onclick = () => el("#computerUseNav").click();
     el("#devicesNav").onclick = () => {
       if (session.captureBlocked()) return;
       showSettingsPage(devicesPage);

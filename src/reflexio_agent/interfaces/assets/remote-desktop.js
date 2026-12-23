@@ -72,7 +72,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       } catch { status.textContent = localize("Could not update devices. Try again."); }
       finally { toggle.disabled = !toggle.checked && state.desktop !== "ready"; }
     };
-    const label = node("label", standalone ? device.name + " · " + device.label : "");
+    const label = node("label", standalone ? device.name + " · " + device.label : localize("Remote desktop"));
     label.className = "desktop-grant";
     label.append(toggle);
     return label;
@@ -177,7 +177,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
   }
-  function open(startNow = false) {
+  function open() {
     ticket = recoveryTicket;
     if (local) {
       const devices = el("#devicesNav");
@@ -188,15 +188,21 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     reset(initial);
     dialog.showModal();
     showSetup();
-    if (startNow === true && approved) void start();
-    else void refreshDevices();
+    if (approved) void start();
+    else {
+      const attempt = generation;
+      void refreshDevices().then(() => {
+        if (attempt === generation && dialog.open && approved) void start();
+      });
+    }
   }
   openButton.onclick = () => open();
   recovery.onclick = async () => {
-    if (recoveryTicket || el("#stop").hidden || await stopChat({waitForEnd:true})) open(true);
+    if (recoveryTicket || el("#stop").hidden || await stopChat({waitForEnd:true})) open();
   };
   exit.onclick = () => dialog.close();
   dialog.onclose = () => {
+    if (dialog.open) return; // A queued close event can arrive after reopening.
     clearInterval(waiting);
     waiting = undefined;
     reset(initial);
@@ -514,7 +520,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       openButton.hidden = false;
       recover(recovering, recoveryTicket);
       if (dialog.open && (changed || !approved)) {
-        if (!approved) reset(initial);
+        if (changed && !approved) reset(initial);
         showSetup();
       }
     }

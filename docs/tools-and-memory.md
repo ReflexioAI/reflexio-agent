@@ -258,11 +258,11 @@ and scripts. The provider receives output, which also appears in chat history.
 | Ask for approval | Inspect each host batch. Choose **Run once** or **Decline**. The first failed command stops the batch. |
 | Review commands with AI | The provider reviews the request, arguments, directory and recent approvals. It can allow, block or ask. Unavailable reviews require human approval. |
 
-On the host, open **Devices → …** beside a trusted passkey device and choose
+On the host, open **Devices**, find the trusted passkey device and choose
 **Allow terminal approvals**. This grants substantial power. Commands run
 as the host user and can access that user’s files and services. The device
 can approve batches it requests from then on, including through the relay.
-Choose **Revoke terminal approvals** in the same menu to stop pending
+Choose **Revoke terminal approvals** on that device to stop pending
 requests and return future approvals to the host.
 
 On the requesting device, **After this run** can enable AI review for
@@ -313,12 +313,11 @@ to restore prompts. When only individual sessions have access, choose
 and is available for apps with a predefined identity. **Reset app rules**
 removes per-app exceptions, including blocks.
 
-When a local Mac action needs Accessibility, Reflexio opens that pane in
-System Settings once per turn. Some macOS versions call the pane **Device
-Control and Data Access**. Enable access for the app that started the
-service, then return to chat and choose a scope if prompted. The macOS
-grant is separate. Screenshots and optional window previews require Screen
-Recording. If macOS requires a restart, restart the service and retry.
+Choose a Computer Use scope in chat if prompted. Reflexio opens the missing
+macOS pane once per turn and waits up to a minute for access. Enable access
+for the app that started the service. The action can resume while its original
+approval is still valid. Some versions call Accessibility **Device Control
+and Data Access**. Screenshots and optional previews require Screen Recording. If macOS requires a restart, restart the service and retry.
 Try “Read the open TextEdit document and tell me its title.” After you
 grant access, Reflexio can edit fields without further prompts. An edited
 document may still need saving.

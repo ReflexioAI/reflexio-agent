@@ -209,6 +209,11 @@ decision it changes. Remove steps that only repeat a choice.
   switch in a consistent position. Distinguish an access grant, a last-seen
   timestamp and a live connection. A time update must preserve focus and
   open disclosures.
+- Put current grants and their controls beside the device they affect.
+  Reserve the connection menu for infrequent actions such as disconnecting.
+  When an approved action needs an OS permission, open the missing pane
+  and recheck the original scope before continuing. OS access alone never
+  authorizes a device, chat or command.
 - Start passkey creation with one action. Keep the action busy through system
   approval. If setup stops, leave retry available and offer the browser as
   an explicit alternative. After setup, show the sign-in address and place
@@ -254,14 +259,13 @@ beside a single host switch. Verify the user on each connection and keep
 Disconnect visible.
 Name any cancellation in the action label. Never insert frames or keyboard
 input into chat, or resend an interrupted request on disconnect.
-In an approved chat, **Take control** starts passkey verification directly.
-Offer a manual retry if verification is canceled. Keep the setup screen for
-standalone access. Keep **Disconnect** separate from **Resume**.
+On an approved device, **Remote desktop** and **Take control** start
+passkey verification directly. Show setup while waiting for a device grant.
+Offer a manual retry if verification is canceled. Keep **Disconnect** separate from **Resume**.
 Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view
 without replaying a gesture. Make uncertain outcomes explicit.
-Keep optional Mac account sign-in under the device's **Manage connection**
-disclosure. Show the effect on the physical display before enabling it.
+Show optional Mac account sign-in alongside an enabled remote desktop grant. Show the effect on the physical display before enabling it.
 Identify the source in the viewer header. Keep the same touch, keyboard
 and Disconnect controls for the local display and Apple Screen Sharing.
 Show controls only after the selected display supplies a live image.
