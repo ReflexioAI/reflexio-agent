@@ -41,11 +41,18 @@ def task_items(now, items):
         for t in items
         if not (t["done"] or t.get("archived") or t.get("paused") or t.get("until", "") > today)
     }
-    blocked = {
-        t["after"]: t
-        for t in sorted(active.values(), key=lambda task: task.get("due", ""), reverse=True)
-        if t.get("after") and t.get("due") and t["due"] <= tomorrow
-    }
+    # Visit each prerequisite once, carrying the earliest downstream deadline.
+    # Inactive or missing links cannot establish an actionable chain.
+    blocked = {}
+    for target in sorted(active.values(), key=lambda t: (t.get("due", ""), t["id"])):
+        if not target.get("due") or target["due"] > tomorrow:
+            continue
+        current = target
+        while prerequisite := current.get("after"):
+            if prerequisite in blocked or prerequisite not in active:
+                break
+            blocked[prerequisite] = target
+            current = active[prerequisite]
     for identity, task in active.items():
         if task.get("owner") == "reflexio" or (
             task.get("after") and task["after"] not in completed

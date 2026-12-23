@@ -568,3 +568,26 @@ def test_incomplete_check_preserves_brief_but_not_urgent_work(watch, inbox, tmp_
     recovered = watch("poll")
     assert [a["kind"] for a in recovered["alerts"]] == ["urgent", "briefing"]
     assert watch("poll")["alerts"] == []
+
+
+@pytest.mark.unit
+def test_earliest_deadline_reaches_the_actionable_prerequisite():
+    first = dict(id="a", title="Research", revision="r1", done=False)
+    second = dict(first, id="b", title="Draft", after="a")
+    third = dict(first, id="c", title="Submit", after="b", due="2026-12-23")
+    later = dict(first, id="d", title="Archive", after="a", due="2026-12-24")
+
+    def check(*items):
+        return list(assistance.task_items(NOW, items))
+
+    for items in [(first, second, third, later), (later, third, second, first)]:
+        (urgent,) = check(*items)
+        assert urgent["title"] == "Research" and urgent["level"] == "alert"
+        assert "Blocks Submit" in urgent["reason"]
+    (tomorrow,) = check(first, second, dict(third, done=True), later)
+    assert tomorrow["level"] == "brief" and tomorrow["id"] != urgent["id"]
+    (unblocked,) = check(dict(first, done=True), second, third)
+    assert unblocked["title"] == "Draft" and unblocked["level"] == "alert"
+    assert not check(first, dict(second, paused=True), third)
+    assert not check(first, third)
+    assert not check(dict(first, after="b"), second, third)
