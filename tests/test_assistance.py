@@ -21,7 +21,12 @@ def watch(monkeypatch, tmp_path):
             kwargs.setdefault("revision", run()["revision"])
         if action == "preview":
             kwargs["changes"] = assistance.DEFAULTS | kwargs.pop("changes", {})
-        return assistance.handle(dict(action=action, **kwargs), permissions, lambda: now)
+        result = assistance.handle(dict(action=action, **kwargs), permissions, lambda: now)
+        if action == "poll" and result.get("ready"):
+            return run("deliver", now, revision=result["revision"])
+        if action == "deliver" and result.get("id"):
+            assert run("confirm", now, id=result["id"])["accepted"]
+        return result
 
     return run
 
@@ -100,7 +105,7 @@ def test_corrections_are_scoped_and_reversible(watch, inbox):
     assert corrected["rules"] == {}
     with pytest.raises(ValueError, match="Refresh"):
         watch("correct", id=staging["id"], kind="alert", revision=old)
-    watch("correct", id=staging["id"], kind="ignore", similar=True)
+    watch("correct", id=staging["id"], kind="ignore", similar=True, scope=staging["scope"])
     inbox[:0] = [message("test2", staging["title"]), message("ok", 'OK: "staging-api" in West')]
     result = watch("review")
     replay = next(i for i in result["items"] if "staging" in i["title"])
@@ -143,7 +148,7 @@ def test_interrupt_on_page_boundary(watch, inbox, tmp_path, monkeypatch, interru
     with pytest.raises(ValueError, match="Refresh"):
         watch("poll")
     assert called == [1]
-    assert watch("poll") == {}
+    assert not watch("poll").get("alerts")
 
 
 @pytest.mark.integration
@@ -152,14 +157,16 @@ def test_incomplete_sources_and_permissions(watch, monkeypatch, tmp_path):
     for changes in [
         dict(account=ACCOUNT),
         dict(brief="25:00"),
-        dict(topics=42),
-        dict(subject='x" OR in:anywhere'),
         dict(tasks=False, calendar=False),
     ]:
         with pytest.raises(ValueError):
             watch("preview", changes=changes)
     assert not watch()["accounts"]
     PermissionRules(tmp_path).approve_gmail("test", ACCOUNT, all_sessions=True)
+    for extra in [dict(topics=42), dict(subject='x" OR in:anywhere')]:
+        with pytest.raises(ValueError):
+            watch("preview", changes=dict(account=ACCOUNT, **extra))
+    assert watch("preview", changes={"subject": "ALARM:"})["config"]["subject"] == ""
     watch("preview", changes=dict(account=ACCOUNT))
     monkeypatch.setattr(gmail, "account", lambda: "different")
     (tmp_path / "calendars").mkdir()
@@ -215,9 +222,8 @@ def test_tasks_and_calendar():
     assert "check-in" in items[0]["step"] and "agenda" in items[2]["step"]
 
 
-@pytest.mark.browser
-@pytest.mark.e2e
-def test_assistance_controls(chat_page, monkeypatch, tmp_path):
+@pytest.fixture
+def assistance_page(chat_page, monkeypatch, tmp_path):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     tasks.sidebar("create", "Review the quote", fields={"flagged": True})
     tasks.sidebar("create", "File report", fields={"priority": 1, "due": "2020-05-01"})
@@ -235,6 +241,14 @@ def test_assistance_controls(chat_page, monkeypatch, tmp_path):
     draft.fill("/noti")
     page.get_by_role("option", name="/notifications").click()
     page.locator("#chatAssistance").click()
+    return page
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_assistance_controls(assistance_page):
+    page = assistance_page
+    draft = page.locator("#chat textarea")
     panel = page.locator("#assistance")
 
     def click(label):
@@ -317,3 +331,156 @@ def test_overnight_quiet_hours_and_undo(watch):
     watch("correct", wake, id=items[0]["id"], kind="dismiss")
     watch("correct", wake, id=items[0]["id"], kind="reset")
     assert not watch("poll", wake)["alerts"]
+
+
+@pytest.mark.integration
+def test_poll_is_recoverable_until_handoff(watch, inbox, tmp_path):
+    watch("review")
+    watch("enable")
+    permissions = PermissionRules(tmp_path)
+
+    def poll():
+        return assistance.handle({"action": "poll"}, permissions, lambda: NOW)
+
+    pending = poll()
+    assert pending == poll() and pending["ready"]
+    inbox.insert(0, message("ok", 'OK: "prod-api" in West'))
+    assert [a["kind"] for a in watch("deliver", revision=pending["revision"])["alerts"]] == [
+        "briefing"
+    ]
+    inbox.insert(0, message("new", 'ALARM: "prod-api" in West'))
+    pending = poll()
+    item = watch("review")["items"][1]
+    watch("correct", id=item["id"], kind="dismiss")
+    assert watch("deliver", revision=pending["revision"]) == {}
+    assert poll()["ready"]
+    watch("stop")
+    assert watch("deliver", revision=pending["revision"]) == {}
+    assert poll() == {}
+
+
+@pytest.mark.integration
+def test_delivery_confirmation_is_single_use_and_cancelable(watch, inbox, tmp_path):
+    watch("review")
+    active = watch("enable")
+
+    def propose():
+        return assistance.handle(
+            dict(action="deliver", revision=active["revision"]),
+            PermissionRules(tmp_path),
+            lambda: NOW,
+        )["id"]
+
+    token = propose()
+    assert not watch("confirm", NOW + timedelta(minutes=1), id=token)["accepted"]
+    token = propose()
+    with notifications.store() as state:
+        state["prefs"]["sound"] = False
+    assert not watch("confirm", id=token)["accepted"]
+    token = propose()
+    assert watch("confirm", id=token)["accepted"]
+    assert not watch("confirm", id=token)["accepted"]
+    watch("release", id=token)
+    assert [a["kind"] for a in watch("poll")["alerts"]] == ["urgent", "briefing"]
+    watch("release", id=token)
+    assert watch("poll")["alerts"] == []
+    inbox.insert(0, message("prod2", 'ALARM: "prod-cache" in West'))
+    pending = propose()
+    watch("stop")
+    assert not watch("confirm", id=pending)["accepted"]
+
+
+@pytest.mark.integration
+def test_revoke_only_mail_and_prevent_duplicate_on_undo(watch, inbox, tmp_path):
+    tasks.sidebar("create", "Triage requests", fields={"flagged": True})
+    tasks.sidebar("create", "Fix outage", fields={"due": "2026-12-20", "priority": 1})
+    result = watch("review")["items"]
+    task = next(i for i in result if i["title"] == "Triage requests")
+    alert = next(i for i in result if i["title"] == "Fix outage")
+    watch("correct", id=task["id"], kind="quiet", similar=True, scope=task["scope"])
+    watch("correct", id=task["id"], kind="dismiss")
+    watch("enable")
+    watch("poll")
+    PermissionRules(tmp_path).revoke_gmail(ACCOUNT)
+    assistance.revoke(ACCOUNT)
+    after = watch("review")
+    assert not after["config"]["account"]
+    assert after["rules"] == {task["scope"]: "quiet"}
+    assert after["items"][1]["hidden"] == "Dismissed"
+    watch("correct", id=alert["id"], kind="snooze")
+    watch("correct", id=alert["id"], kind="reset")
+    assert watch("poll")["alerts"] == []
+    watch("correct", id=alert["id"], kind="snooze")
+    assert len(watch("poll", NOW + timedelta(hours=1))["alerts"]) == 1
+
+
+@pytest.mark.integration
+def test_similar_rule_cannot_cross_midnight(watch):
+    tasks.sidebar("create", "Check order", fields={"due": "2026-12-23"})
+    watch("preview")
+    item = watch("review")["items"][0]
+    with pytest.raises(ValueError, match="group changed"):
+        watch(
+            "correct",
+            NOW + timedelta(days=1),
+            id=item["id"],
+            kind="ignore",
+            similar=True,
+            scope=item["scope"],
+        )
+    assert not watch()["rules"]
+
+
+@pytest.mark.unit
+def test_waiting_and_urgent_prerequisites():
+    first = dict(id="one", title="First", priority=1, due="2026-12-22", done=False, revision="a")
+    second = dict(first, id="two", title="Next", after="one", due="2026-12-24")
+    assert list(assistance.task_items(NOW, [first, second]))[0]["level"] == "alert"
+    second["due"] = "2026-12-21"
+    for unavailable in [
+        [],
+        [dict(first, paused=True)],
+        [dict(first, until="2026-12-25")],
+        [dict(first, archived=True)],
+    ]:
+        assert not list(assistance.task_items(NOW, [*unavailable, second]))
+    assert list(assistance.task_items(NOW, [dict(first, done=True), second]))[0]["title"] == "Next"
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("stage", ["deliver", "confirm"])
+def test_stop_at_desktop_handoff(assistance_page, stage):
+    page = assistance_page
+    panel = page.locator("#assistance")
+    page.evaluate(
+        """stage=>{
+        const real=window.fetch;
+        window.fetch=async (url,options)=>{
+          const response=await real(url,options);
+          if(url==="/assistance" && JSON.parse(options.body).action===stage){
+            await new Promise(resolve=>window.resumeDelivery=resolve);
+          }
+          return response;
+        };
+    }""",
+        stage,
+    )
+    panel.get_by_role("button", name="Preview", exact=True).click()
+    panel.get_by_role("button", name="Enable assistance").click()
+    page.wait_for_function("!!window.resumeDelivery")
+    panel.get_by_text("Stop", exact=True).click()
+    expect(panel.locator("[data-mode]")).to_have_text("Off")
+    if stage == "confirm":
+        with page.expect_response(
+            lambda r: (
+                r.url.endswith("/assistance") and r.request.post_data_json["action"] == "release"
+            )
+        ):
+            page.evaluate("resumeDelivery()")
+    else:
+        page.evaluate("resumeDelivery()")
+    panel.get_by_role("button", name="Preview", exact=True).click()
+    expect(panel.get_by_text("File report")).to_be_visible()
+    expect(panel).not_to_contain_text("Notification attempted")
+    assert page.evaluate("notices") == []

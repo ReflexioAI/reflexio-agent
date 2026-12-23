@@ -49,7 +49,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     if (item.step && !item.hidden) row.append(node("p", localize(item.step)));
     const actions = node("details");
     actions.append(node("summary", localize("Adjust")));
-    const correct = (kind, similar = false) => request("correct", {id:item.id, kind, similar});
+    const correct = (kind, similar = false) => request("correct", {id:item.id, kind, similar, scope:item.scope});
     if (!item.hidden) {
       const choice = node("select");
       choice.setAttribute("aria-label", localize("Delivery"));
@@ -148,6 +148,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     entry.hidden = entry === link;
   }
   dialog.onclose = () => {
+    if (dialog.open) return;
     generation++;
     review.replaceChildren();
   };
@@ -163,8 +164,20 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     pending = true;
     next = Date.now() + 55000;
     try {
-      const data = await post("/assistance", {action:"poll"});
-      if (previous !== intent || !data.alerts) return;
+      let data = await post("/assistance", {action:"poll"});
+      if (previous !== intent) return;
+      if (data.ready) {
+        data = await post("/assistance", {action:"deliver", revision:data.revision});
+      }
+      if (!data.alerts || previous !== intent) return;
+      if (data.id) {
+        const {accepted} = await post("/assistance", {action:"confirm", id:data.id});
+        if (!accepted) return;
+        if (previous !== intent) {
+          await post("/assistance", {action:"release", id:data.id});
+          return;
+        }
+      }
       link.hidden = !data.count && !data.incomplete;
       link.textContent = localize("Proactive assistance") + " · " +
         (data.incomplete ? localize("Check sources") : data.count);

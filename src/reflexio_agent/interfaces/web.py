@@ -180,6 +180,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "id?": str,
         "kind?": str,
         "similar?": bool,
+        "scope?": str,
     },
     "/notifications": {
         "action": str,

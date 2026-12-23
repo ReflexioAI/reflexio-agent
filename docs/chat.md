@@ -674,7 +674,9 @@ or implement multi-recipient, scheduled or automatic sending.
   A new or branched chat needs its own approval unless you chose all sessions.
   Deleting a chat clears its session approval. To ask again for an account,
   open **Settings → Personal data → Gmail read access** and choose **Revoke access**.
-  This clears all saved approvals for that account. Sending always requires confirmation.
+  This clears all saved approvals and removes this account from proactive
+  assistance. Selected task and calendar sources keep their settings and
+  corrections. Sending always requires confirmation.
 - Narrow the query to find older messages. The model receives excerpts. Replies, draft proposals and
   submitted fields can appear in shared chat history.
 - Manual edits stay in the current tab and may disappear when it closes.
