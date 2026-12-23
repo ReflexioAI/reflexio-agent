@@ -161,7 +161,7 @@ def test_incomplete_sources_and_permissions(watch, monkeypatch, tmp_path):
             watch("preview", changes=changes)
     assert not watch()["accounts"]
     PermissionRules(tmp_path).approve_gmail("test", ACCOUNT, all_sessions=True)
-    for extra in [dict(topics=42), dict(subject='x" OR in:anywhere'), dict(subject="ALARM")]:
+    for extra in [dict(topics=42), dict(subject='x" OR in:anywhere')]:
         with pytest.raises(ValueError):
             watch("preview", changes=dict(account=ACCOUNT, **extra))
     assert watch("preview", changes={"subject": "ALARM:"})["config"]["subject"] == ""
@@ -509,4 +509,39 @@ def test_source_changes_while_poll_returns(watch, tmp_path, monkeypatch):
     assert len(next_poll["alerts"]) == 1
     events.clear()
     assert not watch("confirm", id=next_poll["id"])["accepted"]
+    assert not poll()["alerts"]
+
+
+@pytest.mark.integration
+def test_status_filter_does_not_block_other_sources(watch, tmp_path, monkeypatch):
+    PermissionRules(tmp_path).approve_gmail("test", ACCOUNT, all_sessions=True)
+    tasks.sidebar("create", "Review release", fields={"flagged": True})
+    watch("preview", changes=dict(account=ACCOUNT, subject="ALARM"))
+    review = watch("review")
+    assert "recovery" in review["errors"][0]
+    assert review["items"][0]["title"] == "Review release"
+    monkeypatch.setattr(gmail, "inbox_headers", lambda *args: [])
+    for name in ("alarm-prod-api", "Alarm maintenance"):
+        watch("preview", changes=dict(account=ACCOUNT, subject=name))
+        assert not watch("review")["errors"]
+
+
+@pytest.mark.integration
+def test_confirmation_refresh_and_brief_membership(watch, inbox, tmp_path):
+    watch("review")
+    watch("enable")
+    permissions = PermissionRules(tmp_path)
+
+    def poll():
+        return assistance.handle({"action": "poll"}, permissions, lambda: NOW)
+
+    token = poll()["id"]
+    inbox.insert(0, message("new-paper", "Personal Agents"))
+    assert not watch("confirm", id=token)["accepted"]
+    updated = poll()
+    # Confirmation reached the host promptly, then source reads took 25 seconds.
+    times = iter([NOW, NOW + timedelta(seconds=25), NOW + timedelta(seconds=25)])
+    assert assistance.handle(
+        dict(action="confirm", id=updated["id"]), permissions, lambda: next(times)
+    )["accepted"]
     assert not poll()["alerts"]

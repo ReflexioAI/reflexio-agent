@@ -232,8 +232,6 @@ def validate(config, permissions):
         raise ValueError("Gmail access changed. Select an authorized account.")
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", config["brief"]):
         raise ValueError("Choose a local brief time.")
-    if re.match(r"alarm(?:$|[ _-])", config["subject"].strip(), re.I):
-        raise ValueError("Filter by the alarm name so the check also includes recovery messages.")
     if not re.fullmatch(r"[\w -]{0,80}", config["subject"]) or len(config["topics"]) > 300:
         raise ValueError("Use a short subject filter with letters, numbers, spaces or hyphens.")
 
@@ -287,7 +285,9 @@ def settings(watch, prefs, permissions):
 
 def collect(config, check, clock):
     items, errors = [], []
-    if config["account"]:
+    if config["account"] and config["subject"].strip().casefold() == "alarm":
+        errors.append("Use the alarm name in the Gmail filter to include recovery messages.")
+    elif config["account"]:
         try:
             messages = gmail.inbox_headers(config["account"], config["subject"], check)
             items.extend(list(mail_items(config, messages)))
@@ -428,11 +428,18 @@ def confirm(watch, prefs, token, selected, now):
         return False
     del watch["proposal"]
     today = now.date().isoformat()
-    if proposal["expires"] <= now.isoformat() or proposal["policy"] != key(
-        prefs, notifications.quiet(prefs, now), today
-    ):
+    if proposal["policy"] != key(prefs, notifications.quiet(prefs, now), today):
         return False
     if any(selected.get(i) != decision for i, decision in proposal["selected"].items()):
+        return False
+
+    # Claim the daily slot only for a complete brief. Unrelated new alerts
+    # remain eligible for the next poll.
+    def brief_ids(decisions):
+        return {i for i, (level, _) in decisions.items() if level == "brief"}
+
+    batch = brief_ids(proposal["selected"])
+    if batch and batch != brief_ids(selected):
         return False
     for identity, (level, source) in proposal["selected"].items():
         watch["records"].setdefault(identity, {}).update(
@@ -468,8 +475,12 @@ def handle(args, permissions, clock=datetime.now) -> dict:
         if action == "read":
             return settings(watch, prefs, permissions)
         if polling:
-            if action == "confirm" and watch.get("proposal", {}).get("id") != args["id"]:
-                return dict(accepted=False)
+            if action == "confirm":
+                # Bound the client's response time. The subsequent source check
+                # can take longer and must still match the same proposal.
+                proposal = watch.get("proposal", {})
+                if proposal.get("id") != args["id"] or proposal["expires"] <= clock().isoformat():
+                    return dict(accepted=False)
             if mode != "live" or not (prefs["enabled"] and prefs["reminders"]):
                 return {}
         elif args.get("revision") != watch.get("revision", ""):
