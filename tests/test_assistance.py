@@ -23,7 +23,7 @@ def watch(monkeypatch, tmp_path):
             kwargs["changes"] = assistance.DEFAULTS | kwargs.pop("changes", {})
         result = assistance.handle(dict(action=action, **kwargs), permissions, lambda: now)
         if action == "poll" and result.get("id"):
-            assert run("confirm", now, id=result["id"])["accepted"]
+            return run("confirm", now, id=result["id"])
         return result
 
     return run
@@ -343,8 +343,8 @@ def test_poll_is_recoverable_until_handoff(watch, inbox, tmp_path):
     pending = poll()
     assert pending["id"]
     inbox.insert(0, message("ok", 'OK: "prod-api" in West'))
-    assert not watch("confirm", id=pending["id"])["accepted"]
-    assert [a["kind"] for a in watch("poll")["alerts"]] == ["briefing"]
+    confirmed = watch("confirm", id=pending["id"])
+    assert [a["kind"] for a in confirmed["alerts"]] == ["briefing"]
     inbox.insert(0, message("new", 'ALARM: "prod-api" in West'))
     pending = poll()
     item = watch("review")["items"][1]
@@ -502,11 +502,12 @@ def test_source_changes_while_poll_returns(watch, tmp_path, monkeypatch):
         return assistance.handle({"action": "poll"}, PermissionRules(tmp_path), lambda: NOW)
 
     first = poll()
-    assert len(first["alerts"]) == 2
+    assert first["id"] and not first["alerts"]
     tasks.sidebar("complete", item_id=tasks.sidebar("read")["items"][0]["id"])
-    assert not watch("confirm", id=first["id"])["accepted"]
+    assert len(watch("confirm", id=first["id"])["alerts"]) == 1
+    events[0]["title"] = "New flight"
     next_poll = poll()
-    assert len(next_poll["alerts"]) == 1
+    assert next_poll["id"]
     events.clear()
     assert not watch("confirm", id=next_poll["id"])["accepted"]
     assert not poll()["alerts"]
@@ -521,6 +522,8 @@ def test_status_filter_does_not_block_other_sources(watch, tmp_path, monkeypatch
     assert "recovery" in review["errors"][0]
     assert review["items"][0]["title"] == "Review release"
     monkeypatch.setattr(gmail, "inbox_headers", lambda *args: [])
+    assert assistance.status_filter("ALARM prod-api", [message("a", 'ALARM: "prod-api"')])
+    assert not assistance.status_filter("alarm-prod-api", [message("b", 'ALARM: "alarm-prod-api"')])
     for name in ("alarm-prod-api", "Alarm maintenance"):
         watch("preview", changes=dict(account=ACCOUNT, subject=name))
         assert not watch("review")["errors"]
@@ -535,13 +538,13 @@ def test_confirmation_refresh_and_brief_membership(watch, inbox, tmp_path):
     def poll():
         return assistance.handle({"action": "poll"}, permissions, lambda: NOW)
 
+    with notifications.store() as state:
+        state["prefs"]["previews"] = True
     token = poll()["id"]
     inbox.insert(0, message("new-paper", "Personal Agents"))
-    assert not watch("confirm", id=token)["accepted"]
-    updated = poll()
     # Confirmation reached the host promptly, then source reads took 25 seconds.
     times = iter([NOW, NOW + timedelta(seconds=25), NOW + timedelta(seconds=25)])
-    assert assistance.handle(
-        dict(action="confirm", id=updated["id"]), permissions, lambda: next(times)
-    )["accepted"]
+    result = assistance.handle(dict(action="confirm", id=token), permissions, lambda: next(times))
+    assert [a["kind"] for a in result["alerts"]] == ["urgent", "briefing"]
+    assert "4 to review" in result["alerts"][1]["body"]
     assert not poll()["alerts"]

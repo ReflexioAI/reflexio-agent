@@ -283,14 +283,36 @@ def settings(watch, prefs, permissions):
     )
 
 
+def status_filter(subject, messages):
+    # Gmail phrase matching can span punctuation, including the ALARM prefix.
+    # Do not broaden the authorized search to find missing recovery messages.
+    phrase = subject.strip().casefold()
+    return phrase == "alarm" or (
+        re.match(r"alarm\b", phrase)
+        and any(
+            (alarm := _ALARM.match((m.get("subject") or "").strip()))
+            and phrase not in (alarm[2] + alarm[3]).casefold()
+            for m in messages
+        )
+    )
+
+
 def collect(config, check, clock):
     items, errors = [], []
-    if config["account"] and config["subject"].strip().casefold() == "alarm":
-        errors.append("Use the alarm name in the Gmail filter to include recovery messages.")
-    elif config["account"]:
+    if config["account"]:
         try:
-            messages = gmail.inbox_headers(config["account"], config["subject"], check)
-            items.extend(list(mail_items(config, messages)))
+            subject = config["subject"]
+            messages = (
+                []
+                if status_filter(subject, [])
+                else gmail.inbox_headers(config["account"], subject, check)
+            )
+            if status_filter(subject, messages):
+                errors.append(
+                    "Use the alarm name in the Gmail filter to include recovery messages."
+                )
+            else:
+                items.extend(list(mail_items(config, messages)))
         except (ValueError, KeyError, TypeError):
             errors.append(
                 "Gmail unavailable or over 1,000 messages. Check access or narrow the filter."
@@ -397,57 +419,39 @@ def handoff(watch, prefs, items, errors, now, token=None):
         else:
             continue
         selected[item["id"]] = [item["level"], item["source"]]
-    if token is not None:
-        return dict(accepted=confirm(watch, prefs, token, selected, now))
-    if batch:
-        body = f"{len(batch)} to review · " + " · ".join(batch[:4])
-        alerts.append(dict(kind="briefing", body=body[:300] if prefs["previews"] else ""))
-    token = ""
-    if alerts:
-        token = uuid4().hex
-        watch["proposal"] = dict(
-            id=token,
-            selected=selected,
-            expires=(now + timedelta(seconds=20)).isoformat(),
-            policy=key(prefs, quiet, today),
-        )
-    return dict(
-        id=token,
-        alerts=alerts,
-        sound=prefs["sound"],
+    policy = key(prefs, quiet, today)
+    result = dict(
         incomplete=bool(errors),
         count=sum(1 for i in items if not i.get("hidden") and i["level"] != "ignore"),
     )
+    if token is None:
+        # A poll signals that the desktop should request a fresh handoff.
+        # No preview text, source data or delivery attempt is stored here.
+        if selected:
+            token = uuid4().hex
+            watch["proposal"] = dict(
+                id=token, expires=(now + timedelta(seconds=20)).isoformat(), policy=policy
+            )
+        return dict(**result, id=token, alerts=[])
 
-
-def confirm(watch, prefs, token, selected, now):
-    # Only one client can claim this exact batch. Delayed responses, policy
-    # changes and superseding decisions leave the next check free to retry.
     proposal = watch.get("proposal")
     if not proposal or proposal["id"] != token:
-        return False
+        return dict(accepted=False)
     del watch["proposal"]
-    today = now.date().isoformat()
-    if proposal["policy"] != key(prefs, notifications.quiet(prefs, now), today):
-        return False
-    if any(selected.get(i) != decision for i, decision in proposal["selected"].items()):
-        return False
+    if proposal["policy"] != policy:
+        return dict(accepted=False)
 
-    # Claim the daily slot only for a complete brief. Unrelated new alerts
-    # remain eligible for the next poll.
-    def brief_ids(decisions):
-        return {i for i, (level, _) in decisions.items() if level == "brief"}
-
-    batch = brief_ids(proposal["selected"])
-    if batch and batch != brief_ids(selected):
-        return False
-    for identity, (level, source) in proposal["selected"].items():
+    # Use only the fresh scan. A resolved alert drops out individually and the
+    # brief can include late arrivals without postponing independent alarms.
+    if batch:
+        body = f"{len(batch)} to review · " + " · ".join(batch[:4])
+        alerts.append(dict(kind="briefing", body=body[:300] if prefs["previews"] else ""))
+        watch.update(briefed=today, brief_attempt=token)
+    for identity, (level, source) in selected.items():
         watch["records"].setdefault(identity, {}).update(
             sent=level, source=source, seen=today, attempt=token
         )
-        if level == "brief":
-            watch.update(briefed=today, brief_attempt=token)
-    return True
+    return dict(**result, accepted=bool(alerts), alerts=alerts, sound=prefs["sound"])
 
 
 def release(watch, token):

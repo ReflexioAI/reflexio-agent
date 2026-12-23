@@ -164,13 +164,14 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     pending = true;
     next = Date.now() + 55000;
     try {
-      const data = await post("/assistance", {action:"poll"});
+      let data = await post("/assistance", {action:"poll"});
       if (!data.alerts || previous !== intent) return;
       if (data.id) {
-        const {accepted} = await post("/assistance", {action:"confirm", id:data.id});
-        if (!accepted) return;
+        const id = data.id;
+        data = await post("/assistance", {action:"confirm", id});
+        if (!data.alerts) return;
         if (previous !== intent) {
-          await post("/assistance", {action:"release", id:data.id});
+          if (data.accepted) await post("/assistance", {action:"release", id});
           return;
         }
       }
