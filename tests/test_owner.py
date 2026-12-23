@@ -839,7 +839,11 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         host.route("**/mac-permissions", settings)
         host.locator("#ownerDevices").get_by_role("button", name="Open settings").click()
         expect(host.locator("#ownerDevices button[aria-describedby=desktopScope]")).to_be_enabled()
-        host.evaluate("window.dispatchEvent(new Event('focus'))")
+        # Even an unchanged grant refresh replaces the last-seen timestamp.
+        stamp = host.locator("#ownerDevices time").element_handle()
+        with host.expect_response("**/sharing"):
+            host.evaluate("window.dispatchEvent(new Event('focus'))")
+        host.wait_for_function("stamp => !stamp.isConnected", arg=stamp)
         expect(host.locator("#desktopScope")).to_contain_text("Allow Terminal")
         expect(host.locator("#desktopScope")).to_contain_text("Screen Recording")
         assert opened == [{"action": "open", "kind": "capture"}]
