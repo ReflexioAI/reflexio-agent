@@ -360,14 +360,27 @@ class VoiceFocus:
             return None
         return cls(app, pid, window, field, mac.selection(field), page)
 
-    def verify(self, mac):
+    def verify(self, mac, *, prompted=False):
         if self.page:
             self.page.check(mac, active=True)
         owner = mac.ax.AXUIElementCreateApplication(self.pid)
+        # Clicking an explicit review in the Mac app can activate Reflexio.
+        # Only a targeted AX action can tolerate that change. The original
+        # window, field and selection must still match, even after approval.
+        front = mac.get(owner, "Frontmost")
+        if not front and prompted:
+            reviewers = mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(
+                "ai.reflexio.agent"
+            )
+            front = any(
+                mac.get(mac.ax.AXUIElementCreateApplication(app.processIdentifier()), "Frontmost")
+                for app in reviewers
+            )
         if (
-            not mac.get(owner, "Frontmost")
+            not front
             or mac.get(owner, "FocusedWindow") != self.window
             or mac.get(owner, "FocusedUIElement") != self.field
+            or mac.get(self.field, "Subrole") == "AXSecureTextField"
             or mac.selection(self.field) != self.selection
         ):
             raise InterruptedError("Focus changed. Ask again with the intended field selected.")

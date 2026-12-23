@@ -26,10 +26,11 @@ function createVoiceService(api) {
     if (domain) names.push(domain);
     // A partial name can prime the local decoder, never select an app for input.
     if (apps?.length && preview) {
-      const tokens = new Set(preview.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
+      const words = text => text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+      const tokens = new Set(words(preview));
       for (const app of apps) {
         if (app.length <= 48 && /^[\p{L}\p{N} .'-]+$/u.test(app) &&
-            app.toLowerCase().split(" ").some(word => tokens.has(word))) names.push(app);
+            words(app).some(word => tokens.has(word))) names.push(app);
         if (names.length === 3) break;
       }
     }

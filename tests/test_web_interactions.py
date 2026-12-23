@@ -5380,7 +5380,7 @@ def test_companion_one_click_and_late_correction(chat_page: Page, tmp_path, monk
     }""")
     page.route(
         "**/window-share",
-        lambda route: route.fulfill(json={"key": "opaque", "apps": ["Example Pad", "Unrelated"]}),
+        lambda route: route.fulfill(json={"key": "opaque", "apps": ["Example-Pad", "Unrelated"]}),
     )
     words = iter(["example bad", "Draft this.", "Change the day.", "Stop."])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
@@ -5392,10 +5392,10 @@ def test_companion_one_click_and_late_correction(chat_page: Page, tmp_path, monk
     expect(page.locator("#liveCaption")).to_have_text("example bad")
     with page.expect_request("**/send") as sent, page.expect_request("**/dictation") as final:
         page.evaluate("blocks(7,0)")
-    assert final.value.headers["x-reflexio-terms"] == "Example Pad"
+    assert final.value.headers["x-reflexio-terms"] == "Example-Pad"
     message = sent.value.post_data_json or {}
     assert message["voice_focus"] == "opaque" and message["companion"]
-    assert "Example Pad" not in str(message) and "Unrelated" not in str(message)
+    assert "Example-Pad" not in str(message) and "Unrelated" not in str(message)
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Draft this.")
     session = Session(page.evaluate("localStorage.session"))
     session.add("later", "started", {"companion": True})

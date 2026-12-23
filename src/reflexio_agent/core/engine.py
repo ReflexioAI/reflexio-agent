@@ -281,7 +281,7 @@ class Environment:
     def review_action(self, tool, args, target=None, *, confirmed_by_source=False):
         if self.judge.mode == "standard":
             return
-        self.judge.guard(
+        prompted = self.judge.guard(
             tool,
             args,
             self.requests,
@@ -292,6 +292,7 @@ class Environment:
         )
         if self.capabilities.steering:
             self.capabilities.steering.check_action()
+        return prompted
 
     def dispatch(self, tool, args, source):
         if self.capabilities.companion and tool not in {"computer", "open_app"}:

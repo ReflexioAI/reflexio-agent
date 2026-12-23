@@ -1061,7 +1061,11 @@ def test_companion_edits_verified_selection_and_checks_focus_after_review(deskto
         Computer(True).execute({"op": "inspect"}, approve, check)
     state = computer.execute({"op": "inspect"}, approve, check)
     assert state["focused"] == 2 and state["app"] == "TextEdit"
-    args = dict(op="insert_text", snapshot=state["snapshot"], element=2, value="Friday")
+    state = computer.execute({"op": "inspect", "app": "TextEdit"}, approve, check)
+    assert computer.items[state["focused"]] == "field"
+    args = dict(
+        op="insert_text", snapshot=state["snapshot"], element=state["focused"], value="Friday"
+    )
     with pytest.raises(InterruptedError, match="Focus changed"):
         computer.execute(
             args, approve, check, review=lambda *_: attrs["editor"].update(Frontmost=False)
@@ -1073,6 +1077,63 @@ def test_companion_edits_verified_selection_and_checks_focus_after_review(deskto
     mac.act.side_effect = lambda *_: attrs["field"].update(Value="Hi 🦊 Friday!")
     assert computer.execute(args, approve, check)["verification"] == "verified"
     mac.act.assert_called_once_with("field", "insert_text", "Friday")
+
+
+@pytest.mark.unit
+def test_voice_review_checks_the_field_while_reflexio_is_frontmost(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    attrs["editor"].update(Frontmost=True, FocusedWindow="editor", FocusedUIElement="field")
+    attrs["review"] = {"Frontmost": False}
+    mac.ax.AXUIElementCreateApplication.side_effect = {10: "editor", 12: "review"}.__getitem__
+    app = Mock()
+    app.processIdentifier.return_value = 12
+    mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_.return_value = [app]
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+    approve = Mock(return_value=None)
+    previous = computer.execute({"op": "inspect", "app": "TextEdit"}, approve, Mock())
+    attrs["editor"]["Frontmost"] = False
+    with pytest.raises(InterruptedError):
+        computer.execute({"op": "inspect"}, approve, Mock(), review=lambda *_: True)
+    assert not computer.snapshot and not computer.rows
+    args = dict(op="set_value", snapshot=previous["snapshot"], element=2, value="after")
+    with pytest.raises(ValueError, match="changed"):
+        computer.execute(args, approve, Mock())
+    attrs["review"]["Frontmost"] = True
+    with pytest.raises(InterruptedError):
+        computer.execute({"op": "inspect"}, approve, Mock())
+    state = computer.execute({"op": "inspect"}, approve, Mock(), review=lambda *_: True)
+    args.update(snapshot=state["snapshot"], element=state["focused"])
+    mac.act.side_effect = lambda *_: attrs["field"].update(Value="after")
+    assert (
+        computer.execute(args, approve, Mock(), review=lambda *_: True)["verification"]
+        == "verified"
+    )
+    mac.act.assert_called_once_with("field", "set_value", "after")
+
+
+@pytest.mark.unit
+def test_voice_target_survives_screenshot_and_pixel_retry(pad, monkeypatch):
+    from reflexio_agent.tools import visual
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, _, mac, _, _ = pad
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+
+    def run(op, **kwargs):
+        return computer.execute({"op": op, **kwargs}, Mock(return_value=None), Mock())
+
+    window = run("inspect")["window"]
+    frame = run("screenshot", window=window)["frame"]
+    mac.pixels.return_value = b"changed"
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 4]))
+    result = run("click", frame=frame, x=3, y=7)
+    assert not result["delivered"]
+    mac.selection.return_value = [1, 0]
+    with pytest.raises(InterruptedError, match="Focus changed"):
+        run("click", frame=result["frame"], x=3, y=7)
+    mac.quartz.CGEventPost.assert_not_called()
 
 
 @pytest.mark.unit

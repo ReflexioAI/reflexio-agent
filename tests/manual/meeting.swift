@@ -19,6 +19,17 @@ final class Study: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindow
     window.contentView?.addSubview(label)
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
+    let menu = NSMenu()
+    let edit = NSMenu(title: "Edit")
+    menu.addItem(withTitle: "Meeting Sample", action: nil, keyEquivalent: "").submenu = NSMenu()
+    menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+    for (title, key, action) in [
+      ("Undo", "z", "undo:"), ("Cut", "x", "cut:"), ("Copy", "c", "copy:"),
+      ("Paste", "v", "paste:"), ("Select All", "a", "selectAll:"),
+    ] {
+      edit.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
+    }
+    NSApp.mainMenu = menu
     window.title = "Meeting draft"
     window.delegate = self
     window.minSize = NSSize(width: 960, height: 560)
@@ -27,6 +38,7 @@ final class Study: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindow
     label("Local test only. Nothing here can be sent.", 17, 423)
     label("Message", 17, 370, true)
     field.isEditable = true
+    field.allowsUndo = true
     field.isRichText = false
     field.font = NSFont.systemFont(ofSize: 24)
     field.drawsBackground = true

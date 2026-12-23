@@ -262,6 +262,8 @@ app.whenReady().then(async () => {
       if (!listen && action !== "open" && action !== "close") return false;
       if (win.isFullScreen()) return false;
       if (win.isMinimized()) win.restore();
+      // Only the caller that creates a floating window owns its restoration.
+      if (listen && original) return true;
       if ((listen || action === "open") && !original) {
         const { screen } = require("electron");
         const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;

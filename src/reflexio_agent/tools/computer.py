@@ -50,7 +50,7 @@ class Computer:
     def __init__(self, companion=None, voice_focus=None):
         self.companion = companion
         self.voice_focus = voice_focus
-        self.focused = None
+        self.bound_focus = None
         self.recent: list[tuple[int, bytes]] = []
         self.live: LiveTurn | None = None
         self.windows = {}
@@ -89,6 +89,13 @@ class Computer:
         preview = self.preview(control)
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
+
+    @property
+    def focused(self):
+        focus = self.bound_focus
+        if focus and (focus.pid, focus.window) == (self.pid, self.window):
+            return focus
+        return None
 
     def execute(self, args: dict, approve, check, show_frame=None, *, review=None) -> dict:
         op = args["op"]
@@ -310,13 +317,18 @@ class Computer:
 
             check = check_page
             check()
+        prompted = False
         if review:
             target = {key: details[key] for key in ("app", "window", "site") if key in details}
             if "control" in details:
                 target["control"] = self.preview(details["control"])
             if op == "drag_between" and destination:
                 target["destination"] = (destination.app, destination.title)
-            review("computer", args, target)
+            prompted = review("computer", args, target) is True and op in {
+                "inspect",
+                "set_value",
+                "insert_text",
+            }
         with _CONTROL:
             check()
             if missing := missing_permission(op):
@@ -372,15 +384,17 @@ class Computer:
                 _, owner, window, title = self.windows[args["window"]]
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
+                self.items, self.rows = {}, {}
+                self.snapshot = ""
                 self.app, self.pid, self.window, self.title = app, pid, window, title
-                self.focused = focus
                 if focus:
-                    focus.verify(mac)
+                    self.bound_focus = focus
+                focus = self.focused
+                if focus:
+                    focus.verify(mac, prompted=prompted)
                 self.page = page
                 if page and not direct and app not in {"Safari", "Safari Technology Preview"}:
                     mac.request_web_controls(pid)
-                self.items, self.rows = {}, {}
-                self.snapshot = ""
                 if direct:
                     if (self.live or self.companion) and args.get("focus") == "mouse":
                         app_ref = mac.ax.AXUIElementCreateApplication(pid)
@@ -427,7 +441,7 @@ class Computer:
                 if self.companion:
                     state.update(app=app, window=args["window"])
                     if focus:
-                        focus.verify(mac)
+                        focus.verify(mac, prompted=prompted)
                         state["focused"] = next(
                             (i for i, item in self.items.items() if item == focus.field),
                             None,
@@ -447,7 +461,6 @@ class Computer:
                 assert frame is not None
                 if self.focused:
                     self.focused.verify(mac)
-                    self.focused = self.voice_focus = None
                 self.snapshot = ""
                 result = {"delivered": True, "verification": "unverified"}
                 # Only the window of this already-authorized gesture. This is
@@ -485,6 +498,8 @@ class Computer:
                         "reason": "Screen changed. Decide again using this image.",
                         **self.capture(mac, check, show_frame, previous=frame),
                     }
+                if self.focused:
+                    self.bound_focus = self.voice_focus = None
                 if self.live and op in visual.POINTER | {"batch"}:
                     self.live.pointer_changed()
                 if gesture and "watch_ms" in args:
@@ -576,11 +591,11 @@ class Computer:
                 page.check(mac, active=True)
                 check()
             if self.focused:
-                self.focused.verify(mac)
+                self.focused.verify(mac, prompted=prompted)
                 check()
-                self.focused = None
-                self.voice_focus = None
             mac.act(item, op, args.get("value"))
+            if self.focused:
+                self.bound_focus = self.voice_focus = None
             result = {"delivered": True, "verification": "unverified"}
             try:
                 if expected is not None:
