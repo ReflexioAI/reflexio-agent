@@ -472,11 +472,12 @@ def release(watch, token):
         watch.pop("brief_attempt")
 
 
-def handle(args, permissions, clock=datetime.now) -> dict:
+def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None) -> dict:
     action = args["action"]
     polling = action in ("poll", "confirm")
     stale = "Assistance changed. Refresh to see the latest settings."
     with notifications.store() as state:
+        authorize()
         watch = state.get("assistance", {})
         prefs = state["prefs"]
         mode = watch.get("mode", "off")
@@ -522,6 +523,7 @@ def handle(args, permissions, clock=datetime.now) -> dict:
 
     # Never block Stop or revocation on a network operation.
     def verify(state):
+        authorize()
         current = state.get("assistance", {})
         if current.get("revision") != revision:
             raise ValueError(stale)

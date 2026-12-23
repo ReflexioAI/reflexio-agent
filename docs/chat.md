@@ -45,6 +45,25 @@ use **Agent details → Alarms & reminders**. Until the destination
 accepts a change or cancellation, the earlier alert may still ring. Disconnecting
 a device or deleting a chat leaves confirmed alerts in place.
 
+### Settings from chat
+
+Ask “Mute notification sounds”, “Set quiet hours from 10 PM to 7 AM” or
+“Ask before reading my contacts”. Choose **Review change** to see the
+current and proposed values, scope and any effect on privacy. **Allow and
+apply** saves that one change. **Cancel** leaves the preference alone.
+If the value changes on another device, review it again. Personal data
+rules apply to local chats on the host. The model never receives the
+permission list through a card.
+
+You can also type a command directly in graphical chat, even with no
+model connected. Try `/settings sound off`, `/settings quiet 22:00-07:00`,
+`/settings read.contacts ask` or `/settings assistance`. To open the
+original controls, use `/settings`, `/settings voice` or
+`/settings providers`. Enter credentials only in the account setup flow.
+From a passkey device you can use [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device)
+for host-only steps if you've already enabled access. iPhone system
+permissions stay in **Permissions** on iPhone.
+
 ### Desktop notifications
 
 Keep the desktop client running and connected. Test alerts under **Settings →
@@ -61,7 +80,7 @@ the lock screen.
 | Your tasks | Chat finishes, stops or needs approval. Normally silent while viewing that conversation. |
 | Reminders and watches | Scheduled reminders bypass quiet hours. GitHub watches start paused. The first successful check establishes a baseline. |
 
-On the host, type `/notifications` in desktop or web chat to control delivery
+Type `/notifications` in graphical chat to control delivery
 and enable, pause or remove a schedule. This works with Settings removed and
 without a working model. The same schedules appear in **Settings → Notifications**.
 
@@ -75,12 +94,15 @@ grouped. Missed repeats collapse to one when the app reopens.
 
 ### Proactive assistance
 
-On the host, choose **Proactive assistance** under `/notifications` or
-**Settings → Notifications**. Select sources and a local brief time. Choose
+On the host or an [authorized device](#workspace-access), choose **Proactive
+assistance** under `/notifications` or **Settings → Notifications**. Select
+sources and a brief time in the host computer's time zone. Choose
 **Preview** to check once. Review the reasons and suggested next steps,
 including the collapsed list of ignored items. **Enable assistance** starts
 regular checks while Reflexio Desktop is running and connected. Web chat can
-configure, inspect, refresh or stop the watch.
+configure, inspect, refresh or stop the watch. Enabling this from your
+phone leaves automatic checks and proactive alerts on Reflexio Desktop.
+It does not schedule an iPhone alarm or enable iOS push delivery.
 
 | Source | What gets checked |
 | --- | --- |
@@ -195,7 +217,17 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
+| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and authorized Gmail accounts. |
+| Owner passkey | Includes workspace and notification access. Can change local-chat permissions for the current personal data sources. |
 | Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
+
+To manage notifications on a Wi-Fi pairing, match the code on the host
+under **Settings → Devices**, grant workspace access over HTTPS, then
+choose **Allow notifications and assistance**. Refresh **Notifications**
+on the paired device. Choose **Revoke notification access** to keep chat
+and workspace access. Revoking the workspace or restarting the service
+also clears this paired grant. Previously saved settings keep working.
+For a passkey device, use **Disconnect** to remove the device.
 
 ### Control Mac apps from a trusted device
 

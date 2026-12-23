@@ -70,6 +70,13 @@ invalidates an unused decision. History and requests from another device
 cannot trigger automatic installation. Presence can guide incidental
 updates, never silently move an alarm.
 
+A passkey owner can manage notification settings and the existing personal
+data sources' local-chat permissions. A paired workspace needs a separate
+HTTPS grant to manage notifications and see assistance previews. Check it
+again on source refresh and before saving. A device managing notification
+settings cannot claim a desktop delivery. A suggested setting in a reply
+confers no authority. Use trusted controls for the person's decision.
+
 Ordinary updates preserve trust. Resetting remote access invalidates remote
 credentials and sessions, leaving personal data and tool restrictions intact.
 Treat recovery from loss of the host and its data as a separate backup problem.

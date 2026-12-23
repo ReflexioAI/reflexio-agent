@@ -141,8 +141,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "Never claim success or use a shell. Examples: /interface remove dashboard "
             "or /interface restore tasks (built-ins: dashboard, tasks, notes, settings). Removing "
             "a page keeps data and tools. /interface save my-page keeps the last HTML preview as a "
-            "static page. /interface theme dark (light, dark or system), "
-            "/interface quiet 22:00-08:00."
+            "static page. /interface theme dark (light, dark or system)."
         )
     if endpoint := capabilities.endpoint:
         tools += (
@@ -408,6 +407,26 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     if app_access:
         stable += "\n" + VISIBLE_PAGE
     if html_preview and not capabilities.spoken_reply:
+        stable += (
+            "\nFor explicit Reflexio settings requests, offer a native review card by writing "
+            "one plain command as the entire reply. No punctuation, markdown or explanations. "
+            "The user reviews and approves. Never apply settings with tools, request secrets "
+            "or claim a change. Examples of complete replies:\n"
+            "Proactive assistance setup or changes → /settings assistance\n"
+            "Desktop notification settings → /settings notifications\n"
+            "Mute notification sounds → /settings sound off\n"
+            "Quiet hours (host time) → /settings quiet 22:00-08:00\n"
+            "Ask before reading contacts → /settings read.contacts ask\n"
+            "Switch names: enabled, tasks, brief, checks, reminders, quiet, sound, previews, "
+            "active. Choose on or off. Local chat permissions: read or update, dot, "
+            "contacts/calendar/tasks/health/finance/region/location, then ask/block or allow "
+            "for supported reads. "
+            "For other settings open the relevant control with /settings followed by one of "
+            "general, language, action-review, terminal, profile, providers, usage, model, "
+            "personal, permissions, devices, computer, browser, voice, search, shortcuts, "
+            "dictation, notes, tasks, login, updates, diagnostics, awake. Availability depends "
+            "on device permissions. Phone system permissions stay on the phone."
+        )
         stable += (
             "\nChat can pronounce text directly in a reply. Markdown format for playback:\n"
             "```speech <language tag>\n"

@@ -624,3 +624,106 @@ def test_overnight_alerts_and_partial_calendar(clock, tmp_path):
     assert sum(a["body"].count("Prepare") for a in call("read")["recent"]) == 3
     clock.current = datetime(2027, 1, 6, 0, 20)
     assert call()["alerts"][0]["body"] == "Follow up · Overnight"
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_native_settings_cards(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    rules = PermissionRules(tmp_path)
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 680})
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Turn off notification sound.")
+    session.add(
+        run,
+        "assistant",
+        "Review these choices.\n\n/settings sound off\n\n/settings read.contacts ask\n\n"
+        "/settings assistance\n\n/settings voice\n\n/settings notifications\n\n"
+        "/settings quiet 23:00-06:00\n\n/settings read.health allow\n\n"
+        "/settings update.tasks allow\n\n/settings quiet 22:00-22:00\n\n"
+        "/settings credential off\n\n```\n/settings enabled off\n```",
+    )
+    session.add(run, "finished", "complete")
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    cards = page.locator("article .setting-card")
+    expect(cards).to_have_count(7)
+    assert call("read")["prefs"]["sound"]
+    assert not rules.read()["personal"]
+    card = cards.first
+    card.get_by_text("Review change").click()
+    expect(card).to_contain_text("On → Off")
+    card.get_by_text("Cancel").click()
+    expect(card).to_contain_text("Cancelled")
+    assert call("read")["prefs"]["sound"]
+    contact = cards.nth(1)
+    contact.get_by_text("Review change").click()
+    expect(contact).to_contain_text("Local files")
+    assert not rules.read()["personal"]
+    rules.set("personal", "read:contacts", "allow")
+    contact.get_by_text("Allow and apply").click()
+    expect(contact).to_contain_text("changed")
+    assert rules.read()["personal"]["read:contacts"] == "allow"
+    contact.get_by_text("Review again").click()
+    expect(contact).to_contain_text("Allow reading → Ask every time")
+    contact.get_by_text("Allow and apply").click()
+    expect(contact).to_contain_text("Saved")
+    assert rules.read()["personal"]["read:contacts"] == "ask"
+    quiet = cards.nth(5)
+    quiet.get_by_text("Review change").click()
+    expect(quiet).to_contain_text("22:00–08:00 → 23:00–06:00")
+    call("save", changes={"sound": False})
+    quiet.get_by_text("Allow and apply").click()
+    expect(quiet).to_contain_text("changed")
+    quiet.get_by_text("Review again").click()
+    quiet.get_by_text("Allow and apply").click()
+    expect(quiet).to_contain_text("Saved")
+    assert call("read")["prefs"]["start"] == "23:00"
+    cards.last.get_by_text("Review change").click()
+    expect(cards.last).to_contain_text("Choose an available")
+    expect(cards.last.get_by_text("Allow and apply")).to_have_count(0)
+    cards.nth(2).get_by_text("Review assistance").click()
+    expect(page.locator("#assistance [name=tasks]")).to_be_checked()
+    page.keyboard.press("Escape")
+    cards.nth(3).get_by_text("Voice").click()
+    expect(page.locator("#voicePage")).to_be_visible()
+    page.locator("#back").click()
+    cards.nth(4).get_by_text("Notifications").click()
+    expect(page.locator("#alert-sound")).not_to_be_checked()
+    page.locator("#back").click()
+    modal = page.locator("#settingReview")
+    draft = page.locator("#chat textarea")
+    for command in [
+        "sound off",
+        "quiet on",
+        "read.region allow",
+        "previews on",
+        "enabled off",
+        "tasks off",
+    ]:
+        draft.fill("/settings " + command)
+        draft.press("Enter")
+        modal.get_by_text("Review change").click()
+        if command in {"sound off", "quiet on"}:
+            if command == "quiet on":
+                expect(modal).to_contain_text("23:00–06:00")
+            expect(modal.get_by_text("Allow and apply")).to_have_count(0)
+        else:
+            if command == "read.region allow":
+                expect(modal).to_contain_text("Use in every chat")
+            if command == "previews on":
+                expect(modal).to_contain_text("lock screen")
+            if command == "tasks off":
+                expect(modal).to_contain_text("Notifications are off.")
+            modal.get_by_text("Allow and apply").click()
+            expect(modal).to_contain_text("Saved")
+        modal.get_by_text("Done").click()
+    assert not call("read")["prefs"]["enabled"]
+    draft.fill("/settings")
+    draft.press("Enter")
+    expect(page.locator("#settingsSidebar")).to_be_visible()

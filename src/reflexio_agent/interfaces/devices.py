@@ -61,6 +61,7 @@ class DevicePresence:
         self.owners: dict[tuple[str, str], str] = {}
         self.computers: dict[str, object] = {}
         self.browsers: dict[str, object] = {}
+        self.alert_settings: dict[str, str] = {}
         self.push_tokens: dict[str, str] = {}
         self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
@@ -79,6 +80,7 @@ class DevicePresence:
         with self.lock:
             self.owners["https", key] = bearer
             self.grants["https", key] = (secrets.token_hex(6).upper(), Access.WORKSPACE)
+            self.alert_settings[key] = secrets.token_urlsafe(16)
             if computer:
                 self.computers[key] = object()
             if browser:
@@ -112,6 +114,7 @@ class DevicePresence:
                 self.grants.pop(client)
                 self.computers.pop(client[1], None)
                 self.browsers.pop(client[1], None)
+                self.alert_settings.pop(client[1], None)
                 self.push_tokens.pop(client[1], None)
                 self.devices.pop((False, client[1]), None)
 
@@ -169,6 +172,23 @@ class DevicePresence:
                     return
             raise ValueError("Computer Use requires a paired HTTPS workspace connection.")
 
+    def set_alert_settings(self, code, enabled):
+        with self.lock:
+            for (scheme, key), (label, role) in self.grants.items():
+                if label == code and scheme == "https" and role.workspace:
+                    if enabled:
+                        self.alert_settings.setdefault(key, secrets.token_urlsafe(16))
+                    else:
+                        self.alert_settings.pop(key, None)
+                    return
+            raise ValueError("Notification settings require an HTTPS workspace connection.")
+
+    def alert_grant(self, scheme, key, bearer):
+        with self.lock:
+            if scheme == "https" and bearer and self.owners.get((scheme, key)) == bearer:
+                return self.alert_settings.get(key)
+            return None
+
     def phone_push(self, key: str, token: str | None = None) -> str:
         with self.lock:
             if ("https", key) not in self.grants or not self.grants["https", key][1].workspace:
@@ -186,6 +206,7 @@ class DevicePresence:
                     if not enabled:
                         self.computers.pop(connection[1], None)
                         self.browsers.pop(connection[1], None)
+                        self.alert_settings.pop(connection[1], None)
                         self.push_tokens.pop(connection[1], None)
                     self.grants[connection] = (code, Access.WORKSPACE if enabled else Access.PAIRED)
                     return
@@ -223,6 +244,8 @@ class DevicePresence:
                     self.grants[scheme, connection] = (secrets.token_hex(6).upper(), Access.PAIRED)
                 code, role = self.grants[scheme, connection]
                 result.update(code=code, workspace=role.workspace)
+                if connection in self.alert_settings:
+                    result["alerts"] = True
                 if connection in self.computers:
                     result["computer"] = True
                 if connection in self.browsers:
@@ -240,6 +263,7 @@ class DevicePresence:
                 if not oldest[0]:
                     self.computers.pop(oldest[1], None)
                     self.browsers.pop(oldest[1], None)
+                    self.alert_settings.pop(oldest[1], None)
                     self.push_tokens.pop(oldest[1], None)
                     for protocol in ("http", "https"):
                         self.owners.pop((protocol, oldest[1]), None)
@@ -255,6 +279,7 @@ class DevicePresence:
                     "workspace": role.workspace,
                     "scheme": scheme,
                     **({"computer": True} if key in self.computers else {}),
+                    **({"alerts": True} if key in self.alert_settings else {}),
                     **({"browser": True} if key in self.browsers else {}),
                 }
                 for (scheme, key), (code, role) in self.grants.items()

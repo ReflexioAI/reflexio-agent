@@ -448,6 +448,11 @@ textarea { width: 100%; resize: none; min-height: 72px; max-height: 25dvh; overf
 footer, .compose-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 footer { margin-top: 4px; }
 footer { position: relative; }
+#settingReview { width: 26rem; padding: 16px; }
+#settingReview header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+#settingReview h2 { font-size:1.1rem; margin:0; }
+.setting-card { margin-block: 10px; font-size: .94rem; }
+.setting-card button, #assistance button { min-height:44px; }
 #chatAlerts { width: 26rem; padding: 0 20px 16px; overflow: auto; }
 #chatAlerts header { position: sticky; top: 0; padding: 14px 0 8px; background: var(--surface-elevated); }
 #chatAlerts :is(header, label, .settings-row) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

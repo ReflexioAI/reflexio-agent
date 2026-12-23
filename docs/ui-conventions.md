@@ -84,6 +84,16 @@ Send submits the draft.
 - A shortcut must respect text editors, selection, composition and dialogs.
   Plain typing can start a message when chat has focus.
 
+## Settings cards
+
+For a setting proposed in chat, name the control and proposed value using
+client labels. Show the current state, destination, scope and consequences
+before the user can approve. Offer cancellation and show the saved result
+in place. If the value or authority changed, require a fresh review.
+For multi-step setup, take the person to the existing preview or settings
+control. Keep settings discoverable on restricted devices and explain
+where to grant access. Label times with the clock that drives the schedule.
+
 ## Launcher and search
 
 - Start with a focused field. Grow downward from a stable top edge. Show

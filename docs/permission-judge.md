@@ -52,6 +52,16 @@ each command. Regranting cannot revive an old request. Keep interactive
 terminal input and host administration local. A chat or browser preference
 selects the reviewer for future turns. It never authorizes a command itself.
 
+## Settings in chat
+
+Treat a suggested setting as untrusted display text. Only render recognized
+preferences and destinations. A person reviews the actual saved value,
+scope and proposed value before submitting one change. Recheck the source,
+prior value and device access at the write. Keep personal permissions
+bound to the configured provider and existing allowed decisions. A direct
+preference change by the owner grants no tool call, command or future
+approval to a model. See [Settings from chat](chat.md#settings-from-chat).
+
 ## Host launcher
 
 The authenticated local user can directly open an installed app or
