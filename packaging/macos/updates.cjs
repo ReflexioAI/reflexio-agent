@@ -133,6 +133,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
         else if (action === "Restart Now") install();
         else if (action === "Try Again") void check(true);
         else if (action === "View Release") openRelease();
+        else if (action === "Download Installer") openRelease(true);
         else win.close();
       });
       win.webContents.once("did-finish-load", () => {
@@ -149,8 +150,12 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     }
   }
 
-  function openRelease() {
-    void shell.openExternal(releases + "/tag/" + tag).catch(() => notify("Could not open GitHub. Check your default browser."));
+  function installerName() {
+    return base + "-" + tag.slice(1) + ".dmg";
+  }
+  function openRelease(installer = false) {
+    const path = installer ? "/download/" + tag + "/" + installerName() : "/tag/" + tag;
+    void shell.openExternal(releases + path).catch(() => notify("Could not open GitHub. Check your default browser."));
   }
   function failed() {
     const downloadFailed = phase === "downloading";
@@ -268,7 +273,8 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       if (!canOffer()) return;
       assets = release.assets;
       const has = name => assets.some(asset => asset.name === name);
-      const native = has(base + ".json") && has(base + ".zip") && await verify();
+      const hasFeed = has(base + ".json") && has(base + ".zip");
+      const native = hasFeed && await verify();
       const title = "Reflexio " + tag.slice(1) + " is available";
       const detail = "You’re using version " + installed + ". ";
       legacy = !usable(assets.find(a => a.name === base + ".zip"));
@@ -279,7 +285,12 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       } else if (native) {
         render(title, detail + "Reflexio will download the update and restart automatically.", "Update and Restart", true);
       } else {
-        render(title, detail + "This build requires a manual update. Download the installer from GitHub, quit Reflexio and replace it in Applications.", "View Release");
+        const installer = has(installerName());
+        const reason = hasFeed ? "This copy of Reflexio couldn’t be verified." :
+          "An in-app update isn’t available for this Mac.";
+        const next = installer ? "Quit Reflexio and replace it in Applications using the disk image. Your chats and settings are kept." :
+          "Check GitHub for a compatible installer.";
+        render(title, reason + " " + next, installer ? "Download Installer" : "View Release", installer);
       }
       if (!panel) show(true);
     } catch { failed(); }

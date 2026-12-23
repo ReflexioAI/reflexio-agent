@@ -73,6 +73,13 @@ the update or choose **Remind Me Later** to silence that version for 24 hours.
 Use **Reflexio Agent → Check for Updates** anytime, even if you've turned off
 **Settings → General → Automatic updates**. The CLI updates separately.
 
+If the Mac app says it can't verify your copy or requires a manual update,
+choose **Download Installer** or get the latest
+[Mac disk image](https://github.com/ReflexioAI/reflexio-agent/releases/latest).
+Quit Reflexio, open the disk image and drag **Reflexio Agent** into
+**Applications**. Choose **Replace** and reopen the app. Your chats and
+settings live outside the app. Leave the files inside the app alone.
+
 **Source checkout** · From the original checkout, run
 
 ```sh
