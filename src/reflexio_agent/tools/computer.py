@@ -157,7 +157,7 @@ class Computer:
             "screenshot",
         }:
             raise ValueError("Unknown computer operation. Use help.")
-        details = {"operation": op}
+        details: dict = {"operation": op}
         frame, self.frame = self.frame, None
         destination, self.drop_target = self.drop_target, None
         dock_target = None
@@ -591,13 +591,27 @@ class Computer:
             if self.focused:
                 self.focused.verify(mac, prompted=prompted)
                 check()
-            mac.act(item, op, args.get("value"))
+            # Chromium can accept AXSelectedText without inserting anything.
+            # Only use AXValue when the verified selection spans the entire
+            # field (including an empty field). Never retry an uncertain edit.
+            whole_field = page and op == "insert_text" and expected == args["value"]
+            mac.act(item, "set_value" if whole_field else op, args.get("value"))
             if self.focused:
                 self.bound_focus = self.voice_focus = None
             result = {"delivered": True, "verification": "unverified"}
             try:
                 if expected is not None:
                     actual = mac.get(item, "Value")
+                    if page:
+                        # A browser may acknowledge the write before its AX
+                        # tree updates. Poll only while the old value remains.
+                        for delay in (0.05, 0.15, 0.3):
+                            if actual == expected or actual != details["control"]["Value"]:
+                                break
+                            time.sleep(delay)
+                            check()
+                            page.check(mac, active=True)
+                            actual = mac.get(item, "Value")
                     if actual is not None:
                         result["verification"] = (
                             "verified" if actual == expected else "value_mismatch"

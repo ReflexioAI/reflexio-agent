@@ -1840,6 +1840,25 @@ def test_voice_website_approval_with_reflexio_in_front(web_desktop, change):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("initial", ["", "replace me"])
+def test_browser_whole_selection_writes_once_and_waits_for_readback(
+    web_desktop, monkeypatch, initial
+):
+    run, mac, attrs, _ = web_desktop
+    attrs["page"]["Children"] = ["field"]
+    attrs["field"].update(Parent="page", Value=initial)
+    mac.selection.return_value = [0, len(initial)]
+    index = max(run("inspect", app="Safari")["elements"])
+    clock = SimpleNamespace(
+        monotonic=time.monotonic, sleep=lambda _: attrs["field"].update(Value="Hi")
+    )
+    monkeypatch.setattr("reflexio_agent.tools.computer.time", clock)
+    result = run("insert_text", element=index, value="Hi")
+    mac.act.assert_called_once_with("field", "set_value", "Hi")
+    assert result["verification"] == "verified"
+
+
+@pytest.mark.unit
 def test_browser_inspection_in_chat_and_companion(web_desktop):
     run, mac, attrs, approve = web_desktop
     result = run("inspect", app="Safari")
