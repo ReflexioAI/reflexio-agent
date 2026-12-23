@@ -361,6 +361,9 @@ def test_owner_access(tmp_path, endpoint, route):
                 "/local-start",
                 "/device-access",
                 "/sharing",
+                "/mail-accounts",
+                "/gmail-send",
+                "/calendars",
             ]:
                 assert (
                     page.evaluate(

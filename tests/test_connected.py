@@ -192,6 +192,14 @@ def test_mail_boundaries(env, monkeypatch):
     )
     with pytest.raises(ValueError):
         gog()
+    monkeypatch.setattr(
+        calendar_api,
+        "gog",
+        lambda *args: {"accounts": [dict(email=ADDRESS, services=["gmail"], valid=False)]},
+    )
+    assert ADDRESS in ma.local() and ADDRESS not in ma.local(verify=True)
+    with pytest.raises(KeyError):
+        gog("read")
 
 
 @pytest.mark.unit
@@ -417,10 +425,18 @@ def test_provider_mail_operations(env, monkeypatch, provider, tmp_path):
         "test", "tool_result", dict(tool="mail", result={**draft, "session": session.id})
     )["id"]
     payload["event"] = retry
-    monkeypatch.setattr(client, "submit", Mock(side_effect=OSError))
+    submit = Mock(side_effect=OSError)
+    monkeypatch.setattr(client, "submit", submit)
     assert gmail.send(session, payload) == {"status": "unknown"}
     with pytest.raises(ValueError):
         gmail.send(session, payload)
+    pending = session.add(
+        "test", "tool_result", dict(tool="mail", result={**draft, "session": session.id})
+    )["id"]
+    ma.handle(dict(action="disconnect", key=key))
+    with pytest.raises(ValueError, match="connected mailbox"):
+        gmail.send(session, dict(payload, event=pending))
+    submit.assert_called_once()
 
 
 @pytest.mark.integration
@@ -564,8 +580,17 @@ def test_mail_settings(chat_page):
     q("#mailAccounts summary").click()
     expect(q("#mailAccounts select")).to_have_value("manage")
     expect(q("#mailAccounts").get_by_text("Select at least one calendar.")).to_be_hidden()
+    # Changing the add-account selector must not affect an existing native account.
+    q("#mailSetup summary").click()
+    q("#mailSource").select_option(label="Gmail · " + ADDRESS)
+    expect(q('#mailMode option[value="manage"]')).to_be_disabled()
+    q("#mailAccounts").get_by_text("Reconnect", exact=True).click()
+    expect(q("#mailSource")).to_be_hidden()
+    assert actions[-1]["key"] == "key"
+    q("#mailAccounts summary").click()
+    expect(q('#mailAccounts option[value="manage"]')).to_be_enabled()
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     q("#mailAccounts").get_by_text("Disconnect", exact=True).click()
     expect(q("#mailAccounts summary")).to_have_count(0)
-    assert [x["action"] for x in actions] == ["list", "connect", "disconnect"]
+    assert [x["action"] for x in actions] == ["list", "connect", "connect", "disconnect"]
