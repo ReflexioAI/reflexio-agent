@@ -26,7 +26,7 @@ def watch(monkeypatch, tmp_path):
     return run
 
 
-def message(identity, subject):
+def message(identity, subject) -> dict:
     return {"id": identity, "subject": subject, "from": "Updates <alerts@example.org>"}
 
 
@@ -302,3 +302,18 @@ def test_assistance_controls(chat_page, monkeypatch, tmp_path):
     expect(panel.locator("[data-mode]")).to_have_text("Off")
     page.keyboard.press("Escape")
     expect(draft).to_have_value("Keep this draft")
+
+
+@pytest.mark.integration
+def test_overnight_quiet_hours_and_undo(watch):
+    tasks.sidebar("create", "Flight arrangements", fields={"flagged": True})
+    tasks.sidebar("create", "Check the outage", fields={"priority": 1, "due": "2026-12-20"})
+    assert watch("preview", changes=dict(brief="23:00", interrupt=True))["brief_time"] == "08:00"
+    items = watch("review")["items"]
+    watch("enable")
+    assert [a["kind"] for a in watch("poll", NOW.replace(hour=23))["alerts"]] == ["urgent"]
+    wake = (NOW + timedelta(days=1)).replace(hour=8)
+    assert [a["kind"] for a in watch("poll", wake)["alerts"]] == ["briefing"]
+    watch("correct", wake, id=items[0]["id"], kind="dismiss")
+    watch("correct", wake, id=items[0]["id"], kind="reset")
+    assert not watch("poll", wake)["alerts"]

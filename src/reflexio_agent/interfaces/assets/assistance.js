@@ -77,6 +77,8 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     for (const error of state.errors) review.append(node("p", localize(error)));
     if (state.quiet) review.append(node("small", localize("Quiet hours") + " · " + state.quiet + " · " +
       localize(state.config.interrupt ? "Urgent alerts allowed" : "Alerts wait until quiet hours end")));
+    if (state.brief_time !== state.config.brief) review.append(node("small",
+      localize("Brief moved to the end of quiet hours") + " · " + state.brief_time));
     const rules = node("details");
     rules.append(node("summary", localize("Saved rules")));
     for (const [scope, level] of Object.entries(state.rules)) {
@@ -91,7 +93,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
       const group = state.items.filter(i => i.level === kind && !i.hidden && kind !== "ignore");
       if (!group.length) continue;
       count += group.length;
-      review.append(node("h3", localize(label) + (kind === "brief" ? " · " + state.config.brief : "")));
+      review.append(node("h3", localize(label) + (kind === "brief" ? " · " + state.brief_time : "")));
       for (const item of group) review.append(card(item));
     }
     if (!count && !state.errors.length) review.append(node("p", localize("Nothing needs your attention right now.")));

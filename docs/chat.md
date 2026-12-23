@@ -98,7 +98,9 @@ existing incident paging. Quiet items appear only in the review.
 Checks run about once a minute. Unavailable sources and inbox searches
 over 1,000 results show a warning. Narrow the filter or restore access and
 try **Check now**. **Allow notifications** and **Reminders and watches**
-must both be on. Quiet hours apply unless you allow urgent interruptions.
+must both be on. Quiet hours apply unless you allow urgent interruptions. If your chosen
+brief time falls inside quiet hours, the daily brief uses the end of quiet
+hours instead.
 Desktop previews follow your lock-screen preference. A notification attempt
 does not establish that you saw it.
 

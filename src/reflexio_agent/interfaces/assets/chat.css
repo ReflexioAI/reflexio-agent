@@ -1400,7 +1400,8 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 #assistance label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 9px; }
 #assistance label:has(input[type=checkbox]) { display: block; }
 #assistance input[type=checkbox] { vertical-align: middle; margin: 0 5px 0 0; }
-#assistance :is(select, input:not([type=checkbox])) { background: var(--surface-inset); color: inherit; font: inherit; border: 1px solid var(--input); border-radius: var(--radius-control); padding: 7px; max-width: 100%; min-width: 0; }
+#assistance :is(select, input:not([type=checkbox])) { background-color: var(--surface-inset); max-width: 100%; min-width: 0; }
+#assistance input:not([type=checkbox]) { padding: 7px; }
 #assistance label :is(select,input:not([type=checkbox])) { margin-left: auto; flex: 0 1 14rem; }
 #assistance button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 #assistance section { padding-block: 12px; border-top: 1px solid var(--divider); }

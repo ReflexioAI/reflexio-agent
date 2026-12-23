@@ -50,7 +50,7 @@ def task_items(now, items):
             continue
         due = task.get("due")
         review = task.get("review_on")
-        high = task.get("flagged") or task.get("priority") == 1
+        high = task.get("flagged") or 0 < task.get("priority", 0) < 5
         urgent = False
         important = True
         if identity in blocked:
@@ -229,11 +229,20 @@ def revoke(account):
             change(watch, mode="off")
 
 
+def brief_time(config, prefs):
+    requested = config["brief"]
+    if notifications.quiet(prefs, datetime.strptime(requested, "%H:%M")):
+        return prefs["end"]
+    return requested
+
+
 def settings(watch, prefs, permissions):
+    config = watch.get("config", DEFAULTS)
     return dict(
+        brief_time=brief_time(config, prefs),
         revision=watch.get("revision", ""),
         mode=watch.get("mode", "off"),
-        config=watch.get("config", DEFAULTS),
+        config=config,
         accounts=accounts(permissions),
         rules=watch.get("rules", {}),
         enabled=prefs["enabled"] and prefs["reminders"],
@@ -241,7 +250,7 @@ def settings(watch, prefs, permissions):
     )
 
 
-def collect(config, check, now):
+def collect(config, check, clock):
     items, errors = [], []
     if config["account"]:
         try:
@@ -252,6 +261,8 @@ def collect(config, check, now):
                 "Gmail unavailable or over 1,000 messages. Check access or narrow the filter."
             )
     check()
+    # The inbox query can cross a deadline or midnight.
+    now = clock()
     if config["calendar"]:
         try:
             events, _ = task_calendar.mirror(now.date(), 2)
@@ -283,7 +294,12 @@ def correct(watch, items, args, now):
         record = watch.setdefault("records", {}).setdefault(identity, {})
         choice = args["kind"]
         if choice == "reset":
-            record.clear()
+            if record.get("dismissed"):
+                del record["dismissed"]
+            elif "until" in record:
+                del record["until"]
+            else:
+                record.pop("level", None)
         elif choice == "snooze":
             record["until"] = (now + timedelta(hours=1)).isoformat()
             record.pop("sent", None)
@@ -315,6 +331,8 @@ def prepare(watch, items, now):
             item["hidden"] = "Dismissed"
         elif record.get("until", "") > now.isoformat():
             item["hidden"] = "Snoozed until " + record["until"][11:16]
+        else:
+            record.pop("until", None)
         if record.get("sent") == item["level"]:
             item["attempted"] = True
     cutoff = (now.date() - timedelta(days=3)).isoformat()
@@ -326,7 +344,11 @@ def handoff(watch, prefs, items, errors, now):
     config = watch["config"]
     quiet = notifications.quiet(prefs, now)
     today = now.date().isoformat()
-    brief = not quiet and now.strftime("%H:%M") >= config["brief"] and watch.get("briefed") != today
+    brief = (
+        not quiet
+        and now.strftime("%H:%M") >= brief_time(config, prefs)
+        and watch.get("briefed") != today
+    )
     alerts, batch = [], []
     for item in items:
         if item.get("hidden") or item.get("attempted"):
@@ -404,15 +426,15 @@ def handle(args, permissions, clock=datetime.now):
         with notifications.store() as state:
             verify(state)
 
-    now = clock()
-    items, errors = collect(config, check, now)
+    items, errors = collect(config, check, clock)
     with notifications.store() as state:
         watch = verify(state)
         prefs = state["prefs"]
+        now = clock()
         if action in ("correct", "forget"):
             correct(watch, items, args, now)
         items = prepare(watch, items, now)
         if polling:
-            return handoff(watch, prefs, items, errors, clock())
+            return handoff(watch, prefs, items, errors, now)
         watch["reviewed"] = not errors
         return dict(**settings(watch, prefs, permissions), items=items, errors=errors)
