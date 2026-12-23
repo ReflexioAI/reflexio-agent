@@ -286,6 +286,12 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       silence();
       if (job.redirect) resetTurn(job);
     }
+    if (reading?.pending && performance.now() >= reading.playAt) {
+      const text = reading.pending;
+      reading.said += text;
+      reading.pending = "";
+      playback.say(text);
+    }
     const state = voiceState(job);
     // An approval pauses capture independently of a reply still playing.
     const paused = state === "paused";
@@ -350,22 +356,34 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     const run = rows.findLast(row => row.kind === "started")?.run;
     if (!run || run === reading.before) return;
     const prompt = rows.findLast(row => row.run === run && ["user", "direction"].includes(row.kind));
-    if (prompt?.data !== reading.prompt) return;
+    if (prompt?.data !== reading.prompt) {
+      reading.pending = "";
+      return;
+    }
     if (reading.run && reading.run !== run) return silence();
     reading.run = run;
     const final = rows.findLast(row => row.kind === "assistant" && row.run === run);
     // A correction may reach the journal just before the superseded draft clears.
     const delegated = rows.some(row => row.run === run && row.kind === "tool_started" &&
       ["delegate", "workflow"].includes(row.data));
-    if (!final && (reading.redirect || delegated)) return;
     const text = final?.data ?? rows.findLast(row => row.kind === "draft")?.data ?? "";
-    if (!text || !text.startsWith(reading.said)) return;
+    if ((!final && (reading.redirect || delegated)) || !text || !text.startsWith(reading.said)) {
+      reading.pending = "";
+      return;
+    }
     const tail = text.slice(reading.said.length);
     // A streaming chunk can end at the dot in a domain or decimal.
     const clause = final ? tail : tail.match(/^[\s\S]*(?:\.\s|[!?。！？](?:\s|$))/u)?.[0];
     if (clause) {
       reading.said += clause;
       playback.say(clause);
+    }
+    // Allow a brief gap for the next token. Repainting the same draft
+    // must not postpone playback indefinitely.
+    const pending = !final && text.endsWith(".") ? text.slice(reading.said.length) : "";
+    if (pending !== reading.pending) {
+      reading.pending = pending;
+      reading.playAt = performance.now() + 400;
     }
     if (final) reading = null;
   }

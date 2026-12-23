@@ -12,6 +12,7 @@ from reflexio_agent.configuration.permissions import (
     discover_apps,
     resolve_app,
 )
+from reflexio_agent.core.capabilities import ActionRedirected
 from reflexio_agent.tools import desktop_apps, mac_control, visual, wechat
 from reflexio_agent.tools.live_window import LiveTurn, Share
 
@@ -544,6 +545,8 @@ class Computer:
                         # The view that just left the screen is evidence only.
                         # Retain no extra action token or scroll history.
                         self.before_scroll = frame.image
+                except ActionRedirected as exc:
+                    result["observation_error"] = f"Input sent. Do not repeat it. {exc}"
                 except InterruptedError:
                     raise
                 except (ValueError, OSError):
@@ -647,11 +650,16 @@ class Computer:
     def refresh_window(self, mac, check, result):
         # A new document or even typing its name may change the title. Offer a
         # fresh reference for observation only. Never retarget an input frame.
-        check()
         try:
+            check()
             if mac.running().get(self.app) != self.pid or self.window not in mac.windows(self.pid):
                 return
             title = mac.get(self.window, "Title")
+        except ActionRedirected as exc:
+            result["observation_error"] = f"Input sent. Do not repeat it. {exc}"
+            return
+        except InterruptedError:
+            raise
         except (ValueError, OSError):
             return
         if title and title != self.title:

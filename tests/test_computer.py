@@ -20,6 +20,8 @@ def test_open_page_instructions_without_browser_driver(monkeypatch, companion):
     caps = Capabilities(app_access=True, companion=companion)
     instructions = prompt.build_system_prompt([], caps)
     assert prompt.VISIBLE_PAGE in instructions
+    if companion:
+        assert "mouse-only requests read computer help" in instructions
     assert "install.sh --browser" not in instructions
 
 
@@ -2004,10 +2006,12 @@ def browser_launch(monkeypatch, tmp_path):
 
 
 @pytest.mark.unit
-def test_companion_launch_url_resolves_default_and_verifies(browser_launch):
+def test_companion_launch_url_resolves_default_and_verifies(browser_launch, monkeypatch):
+    from reflexio_agent.tools import desktop_apps
+
     env, browser, grants, launch, mac, handler = browser_launch
     url = "https://www.example.com/path?q=A%20B"
-    mac.shows_url.side_effect = [False, True]
+    mac.shows_url.side_effect = [ValueError("Transient"), False, True]
     env.review_action = Mock()
     assert env.dispatch("open_app", {"url": url}, "") == {
         "opened": "Google Chrome",
@@ -2025,10 +2029,25 @@ def test_companion_launch_url_resolves_default_and_verifies(browser_launch):
     handler.path.return_value = "/Applications/Unknown.app"
     with pytest.raises(ValueError, match="which web browser"):
         env.dispatch("open_app", {"url": url}, "")
+    clock = Mock()
+    clock.monotonic.side_effect = [0, 1, 6]
+    monkeypatch.setattr(desktop_apps, "time", clock)
     mac.shows_url.side_effect = ValueError("other tab")
     result = env.dispatch("open_app", {"name": "Google Chrome", "url": url}, "")
     assert result["verification"] == "unverified" and "other tab" not in str(result)
     assert launch.call_count == 2
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("when", [1, 2])
+def test_companion_revoke_after_launch_keeps_delivery(browser_launch, when):
+    env, _, grants, launch, mac, _ = browser_launch
+    grants["computer"].side_effect = [None] * when + [ValueError("revoked")]
+    result = env.dispatch("open_app", {"url": "https://example.org"}, "")
+    assert result["verification"] == "unverified"
+    assert "Navigation sent" in result["next"] and "revoked" in result["next"]
+    assert mac.shows_url.call_count == when - 1
+    launch.assert_called_once()
 
 
 @pytest.mark.unit
@@ -2086,13 +2105,30 @@ def test_check_only_front_browser_address():
     assert not confirmed()
     state["browser"]["Frontmost"] = True
     assert not confirmed()
-    state["page"]["URL"] = requested + "/"
+    state["page"]["URL"] = "https://EXAMPLE.com:443/"
     assert confirmed()
     assert not confirmed("Google Chrome")
     state["window"]["Document"] = requested + "/"
     assert confirmed("Google Chrome")
     state["window"]["Document"] = requested + "/other"
     assert not confirmed("Google Chrome")
+
+
+@pytest.mark.unit
+def test_navigation_url_comparison():
+    address = "https://Example.com:443/wiki/東京?city=東京#東京"
+    encoded = (
+        "https://example.com/wiki/%E6%9D%B1%E4%BA%AC?city=%E6%9D%B1%E4%BA%AC#%E6%9D%B1%E4%BA%AC"
+    )
+    assert mac_control.same_address(encoded, address)
+    for different in (
+        encoded.split("#")[0],
+        encoded + "X",
+        "about:blank",
+        encoded.replace("https:", "http:"),
+        encoded.replace("/wiki/", "/wiki%2F"),
+    ):
+        assert not mac_control.same_address(different, address)
 
 
 @pytest.mark.unit
@@ -2129,3 +2165,9 @@ def test_companion_document_rename_requires_fresh_frame(pad, monkeypatch):
     mac.windows.side_effect = OSError()
     computer.refresh_window(mac, Mock(), result)
     assert not result
+    from reflexio_agent.core.capabilities import ActionRedirected
+
+    computer.refresh_window(mac, Mock(side_effect=ActionRedirected("redirect")), result)
+    assert "Input sent" in result["observation_error"] and "redirect" in result["observation_error"]
+    with pytest.raises(InterruptedError):
+        computer.refresh_window(mac, Mock(side_effect=InterruptedError()), result)

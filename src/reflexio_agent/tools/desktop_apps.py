@@ -11,6 +11,7 @@ from reflexio_agent.configuration.permissions import (
     resolve_app,
     website_origin,
 )
+from reflexio_agent.core.capabilities import ActionRedirected
 from reflexio_agent.tools.shell import command
 
 
@@ -85,14 +86,20 @@ def open_website(args, approve, check, review):
     result = {"opened": name, "verification": "unverified"}
     deadline = time.monotonic() + 5
     mac = mac_control.Mac()
-    while time.monotonic() < deadline:
-        guard()
-        try:
-            visible = mac.shows_url(name, url)
-        except (ValueError, OSError):
-            break
-        if visible:
+    try:
+        while time.monotonic() < deadline:
             guard()
-            return {**result, "verification": "verified"}
-        time.sleep(0.15)
+            try:
+                visible = mac.shows_url(name, url)
+            except InterruptedError:
+                raise
+            except (ValueError, OSError):
+                # A starting browser may miss an Accessibility request.
+                visible = False
+            if visible:
+                guard()
+                return {**result, "verification": "verified"}
+            time.sleep(0.15)
+    except (ActionRedirected, ValueError) as exc:
+        return {**result, "next": f"Navigation sent. Do not open it again. {exc}"}
     return {**result, "next": "Navigation sent. Do not open it again. Report uncertainty."}

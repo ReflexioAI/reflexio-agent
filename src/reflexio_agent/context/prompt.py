@@ -71,6 +71,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "or caret, set_value to replace a whole field, press to toggle a checkbox if needed. "
             "Use the latest snapshot after each action. Verify the resulting value and state. "
             "Do not submit a draft unless requested. Clarify ambiguous targets by voice. "
+            "For mouse-only requests read computer help first, use dock_click to launch, "
+            "and avoid open_app, shortcuts and focus:true. "
             "For a truncated app view or unsupported control, use the same window visually. "
             'Use {"op":"screenshot","window":"...","focus":true} then one action per fresh '
             'frame: {"op":"click","frame":"...","x":120,"y":90}, {"op":"type","frame":"...",'

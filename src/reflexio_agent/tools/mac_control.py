@@ -3,7 +3,7 @@
 import importlib
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from reflexio_agent.configuration.permissions import (
     SUPPORTED_APPS,
@@ -69,6 +69,22 @@ def default_browser():
     raise ValueError("Ask which web browser to use.")
 
 
+def same_address(actual: str, expected: str) -> bool:
+    # For launch confirmation only. Preserve path, query and fragment boundaries,
+    # including escaped delimiters, and keep document identity checks exact.
+    def address(url):
+        parts = urlsplit(url)
+        return website_origin(url), tuple(
+            quote(value, safe="/%:@!$&'()*+,;=?")
+            for value in (parts.path or "/", parts.query, parts.fragment)
+        )
+
+    try:
+        return address(actual) == address(expected)
+    except ValueError:
+        return False
+
+
 class WebDocument:
     """Pin a visible browser document, never a tab inferred from its title."""
 
@@ -100,7 +116,8 @@ class WebDocument:
             item = pending.pop()
             role = mac.get(item, "Role")
             if role == "AXWebArea":
-                if str(mac.get(item, "URL")) == url:
+                actual = str(mac.get(item, "URL"))
+                if actual == url or (safari and same_address(actual, url)):
                     return item
                 continue
             if role == "AXTabGroup" and not safari:
@@ -193,17 +210,12 @@ class Mac:
         if not window or not self.get(app, "Frontmost"):
             return False
         document = self.get(window, "Document")
-        expected = urlsplit(url)
-        expected = expected._replace(path=expected.path or "/")
         # Safari exposes the active address on its web area inside the tab
         # group. Only confirm the requested address, never grant page access.
         if not document and name in {"Safari", "Safari Technology Preview"}:
-            area = WebDocument.find_area(self, window, expected.geturl(), safari=True)
+            area = WebDocument.find_area(self, window, url, safari=True)
             return area is not None and self.get(area, "Window") == window
-        if not document:
-            return False
-        actual = urlsplit(str(document))
-        return expected == actual._replace(path=actual.path or "/")
+        return bool(document) and same_address(str(document), url)
 
     def request_web_controls(self, pid):
         # Chromium's basic tree can report AXPress success without acting.
