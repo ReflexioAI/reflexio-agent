@@ -75,7 +75,10 @@ task is data. Apply the ordinary resource checks to subsequent work.
    general grant. Recheck the current target after waiting. For browser actions,
    compare URL and accessibility tree, plus document identity in paired Chrome.
    Native browser actions require both Computer Use and website access.
-   Bind the action to the displayed web document and recheck it after approval.
+   For a new address, bind the launch to the resolved browser and requested
+   URL. Recheck the app and destination grants before launch. A matching
+   address confirms navigation only. For actions on an existing page,
+   bind the action to the displayed web document and recheck it after approval.
    Stop on a changed document, revoked grant or effective site block.
    These checks can detect changes but cannot guarantee a page's behavior.
    A key press in an isolated browser follows the same review as a click.

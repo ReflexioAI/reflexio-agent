@@ -2183,7 +2183,7 @@ requires-dist = [
     { name = "rich", specifier = ">=15.0.0" },
     { name = "safetensors", specifier = ">=0.5,<1" },
     { name = "segno", specifier = ">=1.6.6" },
-    { name = "sherpa-onnx" },
+    { name = "sherpa-onnx", specifier = ">=2.0.4" },
     { name = "spake2", specifier = ">=0.9" },
     { name = "tokenizers", specifier = ">=0.21,<0.24" },
     { name = "tzlocal", specifier = ">=5" },

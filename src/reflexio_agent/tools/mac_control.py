@@ -2,6 +2,8 @@
 
 import importlib
 import sys
+from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from reflexio_agent.configuration.permissions import (
     SUPPORTED_APPS,
@@ -55,6 +57,34 @@ BROWSERS = {
 }
 
 
+def default_browser():
+    kit = importlib.import_module("AppKit")
+    handler = kit.NSWorkspace.sharedWorkspace().URLForApplicationToOpenURL_(
+        kit.NSURL.URLWithString_("https://example.com/")
+    )
+    if handler:
+        path = Path(handler.path()).resolve()
+        if discover_apps().get(path.stem) == path:
+            return path.stem
+    raise ValueError("Ask which web browser to use.")
+
+
+def same_address(actual: str, expected: str) -> bool:
+    # For launch confirmation only. Preserve path, query and fragment boundaries,
+    # including escaped delimiters, and keep document identity checks exact.
+    def address(url):
+        parts = urlsplit(url)
+        return website_origin(url), tuple(
+            quote(value, safe="/%:@!$&'()*+,;=?")
+            for value in (parts.path or "/", parts.query, parts.fragment)
+        )
+
+    try:
+        return address(actual) == address(expected)
+    except ValueError:
+        return False
+
+
 class WebDocument:
     """Pin a visible browser document, never a tab inferred from its title."""
 
@@ -71,20 +101,30 @@ class WebDocument:
         self.check(mac)
 
     def active_root(self, mac):
+        root = self.find_area(mac, self.window, self.url)
+        if root is None:
+            raise ValueError("Cannot verify the active browser page. Ask to show the page.")
+        return root
+
+    @staticmethod
+    def find_area(mac, window, url, *, safari=False):
         # Find the displayed web area without reading tabs, address fields or page text.
-        pending = [self.window]
+        pending = [window]
         for _ in range(200):
             if not pending:
                 break
             item = pending.pop()
             role = mac.get(item, "Role")
             if role == "AXWebArea":
-                if str(mac.get(item, "URL")) == self.url:
+                actual = str(mac.get(item, "URL"))
+                if actual == url or (safari and same_address(actual, url)):
                     return item
                 continue
-            if role not in {"AXToolbar", "AXTabGroup", "AXMenu", "AXButton"}:
+            if role == "AXTabGroup" and not safari:
+                continue
+            if role not in {"AXToolbar", "AXMenu", "AXButton", "AXRadioButton"}:
                 pending.extend(reversed((mac.get(item, "Children") or [])[:200]))
-        raise ValueError("Cannot verify the active browser page. Ask the user to show the page.")
+        return None
 
     def check(self, mac, *, active=False):
         if (
@@ -160,6 +200,22 @@ class Mac:
     def windows(self, pid):
         app = self.ax.AXUIElementCreateApplication(pid)
         return list(self.get(app, "Windows") or [])[:32]
+
+    def shows_url(self, name, url):
+        pid = self.running().get(name)
+        if not pid:
+            return False
+        app = self.ax.AXUIElementCreateApplication(pid)
+        window = self.get(app, "FocusedWindow")
+        if not window or not self.get(app, "Frontmost"):
+            return False
+        document = self.get(window, "Document")
+        # Safari exposes the active address on its web area inside the tab
+        # group. Only confirm the requested address, never grant page access.
+        if not document and name in {"Safari", "Safari Technology Preview"}:
+            area = WebDocument.find_area(self, window, url, safari=True)
+            return area is not None and self.get(area, "Window") == window
+        return bool(document) and same_address(str(document), url)
 
     def request_web_controls(self, pid):
         # Chromium's basic tree can report AXPress success without acting.

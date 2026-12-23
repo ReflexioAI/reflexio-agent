@@ -5921,3 +5921,38 @@ def test_local_result_disclosure(chat_page, tmp_path, monkeypatch):
     file.unlink()
     summary.click()
     expect(report).to_have_text("Unavailable")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_stream_waits_for_partial_domains_but_flushes_on_pause(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read it."}))
+    page.evaluate("""() => {
+      document.addEventListener("submit",e=>{
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        window.stream = (data,kind="draft")=>companion.reply([
+          {kind:"started",run:"voice"}, {kind:"user",run:"voice",data:"Read it."},
+          {kind,run:"voice",data}]);
+      },{capture:true,once:true});
+      void voiceShortcut();
+    }""")
+    page.wait_for_function("voiceState === 'listening'")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    page.wait_for_function("!!window.stream")
+    page.evaluate("""() => {
+      stream("See example.");
+      stream("See example.com for 1.");
+      stream("See example.com for 1.5 seconds.");
+      stream("See example.com for 1.5 seconds.");
+    }""")
+    page.wait_for_function("spoken.length === 1")
+    assert page.evaluate("spoken") == ["See example.com for 1.5 seconds."]
+    page.evaluate("""() => {
+      utterance.onend();
+      stream("See example.com for 1.5 seconds. Done.");
+      stream("See example.com for 1.5 seconds. Done.", "assistant");
+    }""")
+    page.wait_for_function("spoken.length === 2")
+    assert page.evaluate("spoken.at(-1)") == "Done."

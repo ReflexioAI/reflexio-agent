@@ -357,7 +357,7 @@ Select it to hear just that example. Select it again to pause or resume.
 Simple US English words use the English pack when Local is selected.
 Otherwise they require a matching on-device voice. Playback starts only when you select the example.
 
-Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline. Reflexio selects an English or Mandarin speaker for each passage and spells out unfamiliar abbreviations that the voice would otherwise skip.
+Click the speaker beneath a reply to listen, pause, or resume. Desktop and web use the connected agent host’s local neural voice by default. English uses [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) ([model terms](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), 129 MB). Mandarin and mixed English–Mandarin passages use the bilingual Kokoro pack (132 MB). The host downloads and verifies each pack on first playback and reuses it offline.
 
 Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. On Linux it needs speech-dispatcher and a voice such as espeak-ng. Without them, Settings marks **Device voice** as not installed. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
 

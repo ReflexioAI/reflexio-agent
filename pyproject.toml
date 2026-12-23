@@ -29,7 +29,7 @@ dependencies = [
     "markdown-it-py>=4.2",
     "nh3>=0.3",
     "pygments>=2.19",
-    "sherpa-onnx",
+    "sherpa-onnx>=2.0.4",
     "pypdf>=7.3.1",
     "defusedxml>=0.7.1",
     "vobject>=0.9.9",
