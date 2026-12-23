@@ -687,6 +687,7 @@
     "Recent chats": "最近のチャット",
     "Recently updated": "最近更新",
     "Recents": "最近使った項目",
+    "Screen out of date. Input discarded. Check the screen before continuing.": "画面が古いため入力を破棄しました。続ける前に画面を確認してください。",
     "Reconnecting…": "再接続中…",
     "Recording from your default microphone…": "既定のマイクで録音中…",
     "Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.": "録音はエージェントホスト上のローカルWhisperモデルで文字起こしされるため、音声がクラウドサービスに送信されることはありません。初回の録音時にモデルがダウンロードされます。",
