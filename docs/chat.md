@@ -84,7 +84,7 @@ configure, inspect, refresh or stop the watch.
 
 | Source | What gets checked |
 | --- | --- |
-| Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and prerequisites for work due today or tomorrow. |
+| Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and the first actionable prerequisite in a chain blocking work due today or tomorrow. |
 | Calendar | Upcoming starts today and tomorrow. Travel preparation includes check-in and time to leave. Availability alone provides no meeting details. |
 | [Gmail](#gmail) | Choose an account with all-session read access. Optionally narrow by subject. Use an alarm name in place of its status so recovery messages match too. Match inbox subjects and senders from the last two days against authors or topics separated by commas. |
 
