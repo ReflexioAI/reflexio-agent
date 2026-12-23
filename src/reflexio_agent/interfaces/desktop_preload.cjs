@@ -52,6 +52,7 @@ if (process.argv.includes("--reflexio-notifications")) {
     },
     schedule: item => ipcRenderer.invoke("reflexio:schedule",item),
     show: (session, kind, options) => ipcRenderer.send("reflexio:notify", session, kind, options),
+    onAssistance: callback => ipcRenderer.on("reflexio:open-assistance", () => callback()),
     onOpen: callback => {
       ipcRenderer.on("reflexio:open-chat", (_event, session) => callback(session));
     },

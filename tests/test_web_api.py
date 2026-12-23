@@ -1016,6 +1016,7 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
         )
         assert client.post("/context-diagnostics", json={}).status_code == 403
         assert client.post("/context-diagnostics", json={"enabled": True}).status_code == 403
+        assert client.post("/assistance", json={"action": "read"}).status_code == 403
         assert client.post("/notifications", json={"action": "read"}).status_code == 403
         assert (
             client.post(

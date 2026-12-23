@@ -141,7 +141,7 @@ command that opens the profile migrates it automatically. Use
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
-| `.internal/state/` | Profile, permissions, notifications, usage, task metadata, pins, connection and desktop preferences |
+| `.internal/state/` | Profile, permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |

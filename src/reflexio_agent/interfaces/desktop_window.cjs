@@ -837,6 +837,8 @@ app.whenReady().then(async () => {
       ipcMain.removeHandler("reflexio:schedule");
     });
     const messages = new Map([
+      ["urgent", ["Urgent · Review now", "Open proactive assistance to check the source."]],
+      ["briefing", ["Your personal brief", "Open proactive assistance to review your updates."]],
       ["brief", ["Morning brief", "Open Reflexio Agent for today's plan."]],
       ["check", ["Check-in", "Open Tasks to review your deadlines."]],
       ["reminder", ["Reminder", "Open Reflexio Agent for details."]],
@@ -870,7 +872,8 @@ app.whenReady().then(async () => {
         win.focus();
         if (new URL(win.webContents.getURL()).origin !== page.origin) return;
         closeOverlay();
-        win.webContents.send("reflexio:open-chat", session);
+        if (kind === "urgent" || kind === "briefing") win.webContents.send("reflexio:open-assistance");
+        else win.webContents.send("reflexio:open-chat", session);
       });
       notification.once("close", () => notifications.delete(notification));
       notification.once("failed", () => {

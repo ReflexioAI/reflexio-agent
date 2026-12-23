@@ -235,3 +235,28 @@ def recent_context(history, recent, sources):
             "submitted.\n" + json.dumps(visible, ensure_ascii=False)
         )
     return ""
+
+
+def inbox_headers(sender, subject, check):
+    """Bound a watch to recent inbox headers. A partial read cannot establish recovery."""
+    check()
+    if account() != sender:
+        raise ValueError("Check the selected account.")
+    query = "in:inbox newer_than:2d"
+    if subject:
+        query += f' subject:"{subject}"'
+    messages = []
+    page = []
+    for _ in range(10):
+        check()
+        result = _run(
+            "--account", sender, "gmail", "messages", "search", "--max=100", *page, "--", query
+        )
+        if "messages" not in result or not isinstance(result["messages"], list | None):
+            raise ValueError("Could not read Gmail.")
+        messages.extend(result["messages"] or [])
+        token = result.get("nextPageToken")
+        if not token:
+            return messages
+        page = ["--page=" + token]
+    raise ValueError("Narrow the inbox watch.")

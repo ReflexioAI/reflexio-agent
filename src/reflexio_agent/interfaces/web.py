@@ -89,6 +89,7 @@ from reflexio_agent.models.choices import choices, options, resolve, save_defaul
 from reflexio_agent.secrets import credential, waiting_for_credentials
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
+    assistance,
     device_alerts,
     gmail,
     live_window,
@@ -132,6 +133,7 @@ HOST_ONLY_POSTS = frozenset(
         "/launcher",
         "/vault",
         "/notifications",
+        "/assistance",
         "/calendars",
         "/mac-permissions",
         "/keep-awake",
@@ -171,6 +173,14 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/sharing": {"action": str, "code?": str},
     "/device-computer": {"code": str, "enabled": bool},
     "/device-access": {"code": str, "enabled": bool, "browser?": bool},
+    "/assistance": {
+        "action": str,
+        "revision?": str,
+        "changes?": dict,
+        "id?": str,
+        "kind?": str,
+        "similar?": bool,
+    },
     "/notifications": {
         "action": str,
         "changes?": dict,
@@ -535,6 +545,7 @@ def serve(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
     ).encode()
     assets = {
+        "/assets/assistance.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
@@ -2069,6 +2080,7 @@ def serve(
                     if len(args) != 2 or not isinstance(args["revoke_gmail"], str):
                         raise ValueError()
                     permissions.revoke_gmail(args["revoke_gmail"])
+                    assistance.revoke(args["revoke_gmail"])
                 elif "provider" in args:
                     source = args["source"]
                     options = (
@@ -2755,6 +2767,14 @@ def serve(
                     "/device-presence",
                 }:
                     return self.device_action(args)
+                if self.path == "/assistance":
+                    if not personal_host or not self.local():
+                        return self.reply(403, {"error": "Open assistance on the host computer."})
+                    try:
+                        result = assistance.handle(args, None if demo else permissions)
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
+                    return self.reply(200, result)
                 if self.path == "/notifications":
                     return self.reply(
                         200,

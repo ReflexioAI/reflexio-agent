@@ -193,6 +193,15 @@ test("macOS posts a sounded native notification and clicking it opens the chat",
   assert.equal(selected, session);
   ipcRenderer.emit(open, {}, selected);
   assert.deepEqual(onOpen.mock.calls[0].arguments, [session]);
+  const review = mock.fn();
+  bridge.onAssistance(review);
+  for (const kind of ["urgent", "briefing"]) {
+    ipcMain.emit(channel, { sender: win.webContents, senderFrame: frame }, "", kind, {sound:false});
+    assert.equal(notifications.at(-1).options.silent, true);
+    notifications.at(-1).emit("click");
+    ipcRenderer.emit(win.webContents.send.mock.calls.at(-1).arguments[0], {});
+  }
+  assert.equal(review.mock.callCount(), 2);
   const onMinimized = mock.fn();
   bridge.onMinimized(onMinimized);
   ipcRenderer.emit("reflexio:minimized", {}, true);
