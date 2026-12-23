@@ -625,11 +625,12 @@ footer { position: relative; }
 
 
 
+.activity-icon, #viewRecents svg { width: 15px; height: 15px; }
 .activity-icon {
-  width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.session-link .activity-icon { margin-inline-end: 8px; vertical-align: -2px; }
+.session-link .activity-icon, #viewRecents svg { margin-inline-end: 8px; vertical-align: -2px; }
 .activity-icon:is([data-state=attention],[data-state=credentials]) { color: light-dark(#925010, #f0ba6c); stroke-width: 2.2; }
 .activity-icon:is([data-state=working],[data-state=tool],[data-state=delegating],[data-state=background]) { color: light-dark(#23645f, #89cbc3); }
 @media (prefers-reduced-motion: no-preference) {
