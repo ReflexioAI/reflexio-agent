@@ -39,12 +39,25 @@ def verify_target(name, target, identity):
         validate_bundle(name)
 
 
-def _launch(name, target, identity, check, *arguments):
+def _launch(name, target, identity, check, url=None):
     verify_target(name, target, identity)
     check()
-    result = command(["/usr/bin/open", "-a", str(target), *arguments], timeout=10, check=check)
+    args = ["/usr/bin/open", "-a", str(target)]
+    if url:
+        args.append(url)
+    # The polling callback runs after Popen. By then Launch Services may
+    # already have handed the address to the browser, even if open is killed.
+    try:
+        result = command(args, timeout=10, check=check)
+    except (ActionRedirected, ValueError) as exc:
+        if not url:
+            raise
+        return str(exc) or "Launch interrupted."
+    if url and result.get("exception_info"):
+        return result["exception_info"]
     if result["returncode"]:
         raise ValueError(f"Could not open {name} on the Mac.")
+    return None
 
 
 def open_app(name, approve, check):
@@ -80,7 +93,12 @@ def open_website(args, approve, check, review):
         app_check()
         site_check()
 
-    _launch(name, target, identity, guard, url)
+    if interrupted := _launch(name, target, identity, guard, url):
+        return {
+            "browser": name,
+            "verification": "unverified",
+            "next": f"Navigation may have been sent. Do not open it again. {interrupted}",
+        }
     # Launch Services acceptance alone does not establish navigation. Never
     # expose the previous page, a different profile or an unexpected redirect.
     result = {"opened": name, "verification": "unverified"}

@@ -2039,6 +2039,39 @@ def test_companion_launch_url_resolves_default_and_verifies(browser_launch, monk
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("reason", ["correction", "revoked", "cancel", "timeout"])
+def test_website_interruption_during_launch_is_not_a_retry(browser_launch, reason):
+    import sys
+
+    from reflexio_agent.core.capabilities import ActionRedirected
+    from reflexio_agent.tools import shell
+
+    env, _, grants, launch, mac, _ = browser_launch
+    if reason == "timeout":
+        launch.return_value = {"returncode": -1, "exception_info": "Command timed out"}
+    else:
+        # Run a harmless subprocess through the real post-spawn polling loop.
+        launch.side_effect = lambda args, **options: shell.command(
+            [sys.executable, "-c", "pass"], **options
+        )
+        interrupt = {
+            "correction": ActionRedirected,
+            "revoked": ValueError,
+            "cancel": InterruptedError,
+        }
+        grants["website"].side_effect = [None, interrupt[reason](reason)]
+    if reason == "cancel":
+        with pytest.raises(InterruptedError, match="cancel"):
+            env.dispatch("open_app", {"url": "https://example.org"}, "")
+    else:
+        result = env.dispatch("open_app", {"url": "https://example.org"}, "")
+        assert "opened" not in result and result["verification"] == "unverified"
+        assert "may have been sent. Do not open it again" in result["next"]
+    launch.assert_called_once()
+    mac.shows_url.assert_not_called()
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("when", [1, 2])
 def test_companion_revoke_after_launch_keeps_delivery(browser_launch, when):
     env, _, grants, launch, mac, _ = browser_launch
