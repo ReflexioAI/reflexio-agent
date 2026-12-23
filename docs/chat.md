@@ -86,7 +86,7 @@ configure, inspect, refresh or stop the watch.
 | --- | --- |
 | Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and prerequisites for work due today or tomorrow. |
 | Calendar | Upcoming starts today and tomorrow. Travel preparation includes check-in and time to leave. Availability alone provides no meeting details. |
-| [Gmail](#gmail) | Choose an account with all-session read access. Optionally narrow by subject. Match inbox subjects and senders from the last two days against authors or topics separated by commas. |
+| [Gmail](#gmail) | Choose an account with all-session read access. Optionally narrow by subject. Use an alarm name in place of its status so recovery messages match too. Match inbox subjects and senders from the last two days against authors or topics separated by commas. |
 
 Checks use local rules. No message bodies or model calls are needed.
 Insurance updates, invitations and topic matches usually go into a single

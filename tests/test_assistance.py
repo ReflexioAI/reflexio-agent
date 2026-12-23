@@ -22,9 +22,7 @@ def watch(monkeypatch, tmp_path):
         if action == "preview":
             kwargs["changes"] = assistance.DEFAULTS | kwargs.pop("changes", {})
         result = assistance.handle(dict(action=action, **kwargs), permissions, lambda: now)
-        if action == "poll" and result.get("ready"):
-            return run("deliver", now, revision=result["revision"])
-        if action == "deliver" and result.get("id"):
+        if action == "poll" and result.get("id"):
             assert run("confirm", now, id=result["id"])["accepted"]
         return result
 
@@ -163,7 +161,7 @@ def test_incomplete_sources_and_permissions(watch, monkeypatch, tmp_path):
             watch("preview", changes=changes)
     assert not watch()["accounts"]
     PermissionRules(tmp_path).approve_gmail("test", ACCOUNT, all_sessions=True)
-    for extra in [dict(topics=42), dict(subject='x" OR in:anywhere')]:
+    for extra in [dict(topics=42), dict(subject='x" OR in:anywhere'), dict(subject="ALARM")]:
         with pytest.raises(ValueError):
             watch("preview", changes=dict(account=ACCOUNT, **extra))
     assert watch("preview", changes={"subject": "ALARM:"})["config"]["subject"] == ""
@@ -343,30 +341,30 @@ def test_poll_is_recoverable_until_handoff(watch, inbox, tmp_path):
         return assistance.handle({"action": "poll"}, permissions, lambda: NOW)
 
     pending = poll()
-    assert pending == poll() and pending["ready"]
+    assert pending["id"]
     inbox.insert(0, message("ok", 'OK: "prod-api" in West'))
-    assert [a["kind"] for a in watch("deliver", revision=pending["revision"])["alerts"]] == [
-        "briefing"
-    ]
+    assert not watch("confirm", id=pending["id"])["accepted"]
+    assert [a["kind"] for a in watch("poll")["alerts"]] == ["briefing"]
     inbox.insert(0, message("new", 'ALARM: "prod-api" in West'))
     pending = poll()
     item = watch("review")["items"][1]
     watch("correct", id=item["id"], kind="dismiss")
-    assert watch("deliver", revision=pending["revision"]) == {}
-    assert poll()["ready"]
+    assert not watch("confirm", id=pending["id"])["accepted"]
+    pending = poll()
+    assert pending["id"]
     watch("stop")
-    assert watch("deliver", revision=pending["revision"]) == {}
+    assert not watch("confirm", id=pending["id"])["accepted"]
     assert poll() == {}
 
 
 @pytest.mark.integration
 def test_delivery_confirmation_is_single_use_and_cancelable(watch, inbox, tmp_path):
     watch("review")
-    active = watch("enable")
+    watch("enable")
 
     def propose():
         return assistance.handle(
-            dict(action="deliver", revision=active["revision"]),
+            dict(action="poll"),
             PermissionRules(tmp_path),
             lambda: NOW,
         )["id"]
@@ -435,7 +433,12 @@ def test_similar_rule_cannot_cross_midnight(watch):
 def test_waiting_and_urgent_prerequisites():
     first = dict(id="one", title="First", priority=1, due="2026-12-22", done=False, revision="a")
     second = dict(first, id="two", title="Next", after="one", due="2026-12-24")
-    assert list(assistance.task_items(NOW, [first, second]))[0]["level"] == "alert"
+    original = list(assistance.task_items(NOW, [first, second]))[0]
+    assert original["level"] == "alert"
+    assert (
+        list(assistance.task_items(NOW, [first, dict(second, revision="b")]))[0]["id"]
+        != original["id"]
+    )
     second["due"] = "2026-12-21"
     for unavailable in [
         [],
@@ -449,7 +452,7 @@ def test_waiting_and_urgent_prerequisites():
 
 @pytest.mark.browser
 @pytest.mark.e2e
-@pytest.mark.parametrize("stage", ["deliver", "confirm"])
+@pytest.mark.parametrize("stage", ["poll", "confirm"])
 def test_stop_at_desktop_handoff(assistance_page, stage):
     page = assistance_page
     panel = page.locator("#assistance")
@@ -484,3 +487,26 @@ def test_stop_at_desktop_handoff(assistance_page, stage):
     expect(panel.get_by_text("File report")).to_be_visible()
     expect(panel).not_to_contain_text("Notification attempted")
     assert page.evaluate("notices") == []
+
+
+@pytest.mark.integration
+def test_source_changes_while_poll_returns(watch, tmp_path, monkeypatch):
+    tasks.sidebar("create", "Check service", fields=dict(priority=1, due="2026-12-20"))
+    events = [dict(day="2026-12-23", start=20 * 60, begins=True, all_day=False, title="Flight")]
+    monkeypatch.setattr(assistance.task_calendar, "mirror", lambda *a: (events, "v1"))
+    watch("preview")
+    watch("review")
+    watch("enable")
+
+    def poll():
+        return assistance.handle({"action": "poll"}, PermissionRules(tmp_path), lambda: NOW)
+
+    first = poll()
+    assert len(first["alerts"]) == 2
+    tasks.sidebar("complete", item_id=tasks.sidebar("read")["items"][0]["id"])
+    assert not watch("confirm", id=first["id"])["accepted"]
+    next_poll = poll()
+    assert len(next_poll["alerts"]) == 1
+    events.clear()
+    assert not watch("confirm", id=next_poll["id"])["accepted"]
+    assert not poll()["alerts"]

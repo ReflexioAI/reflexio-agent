@@ -99,7 +99,13 @@ def task_items(now, items):
             continue
         yield suggestion(
             "Tasks",
-            [identity, task["revision"], blocked.get(identity, {}).get("id")],
+            [
+                identity,
+                task["revision"],
+                [blocked[identity]["id"], blocked[identity]["revision"]]
+                if identity in blocked
+                else None,
+            ],
             task["title"],
             reason,
             step,
@@ -226,6 +232,8 @@ def validate(config, permissions):
         raise ValueError("Gmail access changed. Select an authorized account.")
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", config["brief"]):
         raise ValueError("Choose a local brief time.")
+    if re.match(r"alarm(?:$|[ _-])", config["subject"].strip(), re.I):
+        raise ValueError("Filter by the alarm name so the check also includes recovery messages.")
     if not re.fullmatch(r"[\w -]{0,80}", config["subject"]) or len(config["topics"]) > 300:
         raise ValueError("Use a short subject filter with letters, numbers, spaces or hyphens.")
 
@@ -369,7 +377,7 @@ def prepare(watch, items, now):
     return sorted(items, key=lambda i: LEVELS.index(i["level"]))
 
 
-def handoff(watch, prefs, items, errors, now, *, commit):
+def handoff(watch, prefs, items, errors, now, token=None):
     config = watch["config"]
     quiet = notifications.quiet(prefs, now)
     today = now.date().isoformat()
@@ -388,11 +396,9 @@ def handoff(watch, prefs, items, errors, now, *, commit):
             batch.append(item["title"])
         else:
             continue
-        if not commit:
-            # A delayed or abandoned poll cannot consume a notice. The client must
-            # request a fresh check at the same watch revision before handoff.
-            return dict(ready=True, revision=watch["revision"])
-        selected[item["id"]] = (item["level"], item["source"])
+        selected[item["id"]] = [item["level"], item["source"]]
+    if token is not None:
+        return dict(accepted=confirm(watch, prefs, token, selected, now))
     if batch:
         body = f"{len(batch)} to review · " + " · ".join(batch[:4])
         alerts.append(dict(kind="briefing", body=body[:300] if prefs["previews"] else ""))
@@ -414,7 +420,7 @@ def handoff(watch, prefs, items, errors, now, *, commit):
     )
 
 
-def confirm(watch, prefs, token, permissions, now):
+def confirm(watch, prefs, token, selected, now):
     # Only one client can claim this exact batch. Delayed responses, policy
     # changes and superseding decisions leave the next check free to retry.
     proposal = watch.get("proposal")
@@ -426,7 +432,8 @@ def confirm(watch, prefs, token, permissions, now):
         prefs, notifications.quiet(prefs, now), today
     ):
         return False
-    validate(watch["config"], permissions)
+    if any(selected.get(i) != decision for i, decision in proposal["selected"].items()):
+        return False
     for identity, (level, source) in proposal["selected"].items():
         watch["records"].setdefault(identity, {}).update(
             sent=level, source=source, seen=today, attempt=token
@@ -447,24 +454,22 @@ def release(watch, token):
         watch.pop("brief_attempt")
 
 
-def handle(args, permissions, clock=datetime.now):
+def handle(args, permissions, clock=datetime.now) -> dict:
     action = args["action"]
-    polling = action in ("poll", "deliver")
+    polling = action in ("poll", "confirm")
     stale = "Assistance changed. Refresh to see the latest settings."
     with notifications.store() as state:
         watch = state.get("assistance", {})
         prefs = state["prefs"]
         mode = watch.get("mode", "off")
-        if action == "confirm":
-            return dict(accepted=confirm(watch, prefs, args["id"], permissions, clock()))
         if action == "release":
             release(watch, args["id"])
             return {}
         if action == "read":
             return settings(watch, prefs, permissions)
         if polling:
-            if action == "deliver" and args.get("revision") != watch.get("revision"):
-                return {}
+            if action == "confirm" and watch.get("proposal", {}).get("id") != args["id"]:
+                return dict(accepted=False)
             if mode != "live" or not (prefs["enabled"] and prefs["reminders"]):
                 return {}
         elif args.get("revision") != watch.get("revision", ""):
@@ -516,6 +521,8 @@ def handle(args, permissions, clock=datetime.now):
             correct(watch, items, args, now)
         items = prepare(watch, items, now)
         if polling:
-            return handoff(watch, prefs, items, errors, now, commit=action == "deliver")
+            return handoff(
+                watch, prefs, items, errors, now, args["id"] if action == "confirm" else None
+            )
         watch["reviewed"] = not errors
         return dict(**settings(watch, prefs, permissions), items=items, errors=errors)
