@@ -267,3 +267,8 @@ def test_wait_stops_on_revocation_or_timeout(monkeypatch):
     with pytest.raises(ValueError, match="Accessibility access is still missing"):
         mac_privacy.wait_for_access("accessibility", lambda: None, timeout=0)
     assert opened == ["capture", "accessibility"]
+    with pytest.raises(ValueError, match="restart the service"):
+        mac_privacy.wait_for_access("capture", lambda: None, timeout=0)
+    # The pane can grant access even at the deadline.
+    monkeypatch.setattr(mac_privacy.mac_control, "access", iter([{}, {"capture": True}]).__next__)
+    mac_privacy.wait_for_access("capture", lambda: None, timeout=0)

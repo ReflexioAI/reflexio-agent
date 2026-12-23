@@ -184,9 +184,12 @@ def wait_for_access(kind, check, *, timeout=60):
             f"→ Privacy & Security → {label}, then retry."
         ) from None
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    while True:
         check()
         if mac_control.access().get(kind):
             return
-        time.sleep(0.5)
-    raise ValueError(f"macOS {label} access is still missing. Enable it and retry.")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            hint = " If already enabled, restart the service." if kind == "capture" else ""
+            raise ValueError(f"macOS {label} access is still missing. Enable it and retry.{hint}")
+        time.sleep(min(0.5, remaining))

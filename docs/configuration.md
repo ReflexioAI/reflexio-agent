@@ -212,8 +212,10 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
 
 1. Sign in on your phone with your Reflexio passkey. On the Mac, open
    **Devices** or type `/devices`. The older `/remote` shortcut also works
-   and opens a separate access manager if you removed Settings. If Accessibility
-   or Screen Recording is missing, choose **Open settings** in Devices. Confirm any system requests yourself.
+   and opens a separate access manager if you removed Settings. For missing
+   Accessibility or Screen Recording access, choose **Open settings** in Devices.
+   Without Devices, open **System Settings → Privacy & Security** on the Mac
+   and select the missing permission. Confirm any system requests yourself.
 2. Open **Remote desktop** in the phone sidebar. Match the code shown there
    with the iPhone row on the Mac. Switch on **Remote desktop** for that
    device. Access is effective immediately. Switch it off to revoke access.
