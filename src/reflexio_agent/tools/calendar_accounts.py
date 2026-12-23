@@ -59,7 +59,13 @@ def sync(a, client=None):
         api.update(client or transport(a), a)
         a.update(updated=int(time.time()), error=False)
     except Exception as exc:
-        logging.getLogger(__name__).warning("Calendar sync failed (%s)", type(exc).__name__)
+        # Keep provider output and account names out of the service log.
+        code = getattr(exc, "returncode", None)
+        logging.getLogger(__name__).warning(
+            "Calendar sync failed (%s%s)",
+            type(exc).__name__,
+            f", exit {code}" if code is not None else "",
+        )
         a.update(error=True)
 
 

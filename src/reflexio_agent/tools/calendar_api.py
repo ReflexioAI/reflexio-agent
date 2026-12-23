@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 from datetime import UTC, date, datetime, timedelta
+from time import monotonic, sleep
 from urllib.parse import quote
 
 import httpx
@@ -13,16 +14,17 @@ from reflexio_agent.configuration import host_search_path
 
 GRAPH = "https://graph.microsoft.com/v1.0/me/"
 GOOGLE = "https://www.googleapis.com/calendar/v3/"
+GOG_TIMEOUT = 40
 
 
-def gog(*args):
+def gog(*args, timeout=GOG_TIMEOUT):
     result = subprocess.run(
         ["gog", "--json", "--no-input", *args],
         cwd="/",
         env={**os.environ, "PATH": host_search_path()},
         capture_output=True,
         text=True,
-        timeout=40,
+        timeout=timeout,
         check=True,
     )
     return json.loads(result.stdout or "{}")
@@ -46,8 +48,8 @@ class Client:
         self.ms = provider == "outlook"
         self.root = GRAPH if self.ms else GOOGLE
 
-    def cli(self, *args):
-        return gog("--account=" + self.token, "calendar", *args)
+    def cli(self, *args, **options):
+        return gog("--account=" + self.token, "calendar", *args, **options)
 
     def call(self, url, method="GET", params=None, body=None, etag=None):
         if not url.startswith(GRAPH.removesuffix("me/") if self.ms else GOOGLE):
@@ -121,9 +123,23 @@ class Client:
                 },
             )
         if self.provider == "gog":
-            return self.cli("events", cid, "--all-pages", "--from=" + first, "--to=" + last).get(
-                "events"
-            ) or [], ""
+            args = ("events", cid, "--max=250", "--all-pages", "--from=" + first, "--to=" + last)
+            deadline = monotonic() + GOG_TIMEOUT
+            try:
+                page = self.cli(*args)
+            except subprocess.CalledProcessError as exc:
+                # Only retry the event listing. The preceding write may already
+                # have committed. `gog exit-codes` reserves 8 for retryable errors.
+                if exc.returncode != 8 or deadline - monotonic() <= 1:
+                    raise
+                # Both reads hold the sync lock. Share the original timeout so
+                # a disconnect can still acquire it during a slow refresh.
+                sleep(1)
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise
+                page = self.cli(*args, timeout=remaining)
+            return page.get("events") or [], ""
         if self.ms:
             url = cursor or (
                 GRAPH + "calendarView/delta" if not cid else self.base(cid) + "calendarView"
