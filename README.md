@@ -88,7 +88,7 @@ Restart the service with the same sharing options. Use the newly printed links.
 | --- | --- |
 | Use files, speech or a second device | [Chat](docs/chat.md) · [Mac Companion](docs/chat.md#mac-companion) · [iPhone](ios/README.md) |
 | Plan work or organize documents | [Tasks](docs/workspace.md#tasks) · [Files](docs/workspace.md#files) · [Notes](docs/workspace.md#notes) · [Calendars](docs/configuration.md#calendar-availability) |
-| Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail](docs/chat.md#gmail) |
+| Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail and Outlook](docs/configuration.md#mail-and-events) |
 | Customize behavior | [Instructions](docs/configuration.md#personal-instructions) · [Learning and recovery](docs/learning.md) · [Optional pages](docs/workspace.md#optional-pages) |
 | Update or recover a profile | [Updates](#update-an-installation) · [Backup and migration](docs/configuration.md#profile-storage) |
 | Find code and tests | [Repository map](docs/design.md#repository-map) · [Development](docs/development.md) · [Agent instructions](AGENTS.md) |

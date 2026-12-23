@@ -1,6 +1,16 @@
 {
   "label": "한국어",
   "messages": {
+    "Connected mailboxes": "연결된 메일함",
+    "Mailbox": "메일함",
+    "Manage mail": "메일 관리",
+    "Local chats can search mail. Only you can send from a draft card.": "로컬 채팅에서 메일을 검색할 수 있습니다. 초안 카드에서 직접 전송해야 합니다.",
+    "To manage Gmail, authorize gmail.modify in gog.": "Gmail을 관리하려면 gog에서 gmail.modify를 허용하세요.",
+    "Set up Google or Outlook": "Google 또는 Outlook 설정",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "접근 권한을 업데이트했습니다. 이전 인증 정보를 삭제하지 못했습니다. 제공업체에서 직접 취소하세요.",
+    "Could not connect. Check mail access and try again.": "연결할 수 없습니다. 메일 접근 권한을 확인하고 다시 시도하세요.",
+    "Submitted to Outlook": "Outlook에 전송 요청됨",
+    "Check Sent before trying again.": "다시 시도하기 전에 보낸편지함을 확인하세요.",
     "While away": "자리 비움",
     "Continue Companion when locked": "잠금 상태에서도 Companion 계속 사용",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "최대 15분간 주변 목소리나 앱 소리로 대화가 이어지고 답변이 주변에 들릴 수 있습니다. 작업은 실행되지 않으며 잠금을 해제하면 통화가 끝납니다.",

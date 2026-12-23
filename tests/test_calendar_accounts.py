@@ -1,5 +1,7 @@
+import subprocess
 from datetime import date, timedelta
 from threading import Thread
+from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -19,7 +21,6 @@ def profile(monkeypatch, tmp_path):
     monkeypatch.setenv("REFLEXIO_GOOGLE_CLIENT_ID", "desktop")
     monkeypatch.setenv("REFLEXIO_GOOGLE_CLIENT_SECRET", "test")
     monkeypatch.setattr(api, "gog", lambda *args: {})
-    monkeypatch.setattr(ca, "credential", lambda *args: "stored")
     monkeypatch.setattr(auth, "credential", lambda *args: "stored")
 
 
@@ -149,15 +150,63 @@ def test_provider_pages_and_writes(ms, monkeypatch):
     api.update(client, a)
     assert next(iter(c["events"].values()))["title"] == ""
     assert not api.editable(dict(row, attendees=[{}]))
-    assert not api.normalize(dict(row, showAs="free"), "read")
+    assert not api.normalize(dict(row, showAs="free"), "busy")
     all_day = api.normalize(
         dict(row, start={"date": "2026-01-01"}, end={"date": "2026-01-02"}), "read"
     )
     assert all_day and all_day["all_day"]
 
 
+@pytest.mark.unit
+def test_retry_only_transient_calendar_reads(monkeypatch):
+    client = api.Client("gog", "test")
+    retry = subprocess.CalledProcessError(8, "gog")
+    events = [sample()]
+    cli = Mock(side_effect=[retry, {"events": events}])
+    monkeypatch.setattr(client, "cli", cli)
+    monkeypatch.setattr(api, "sleep", Mock())
+    monkeypatch.setattr(api, "monotonic", Mock(side_effect=[0, 31, 32]))
+    rows, _ = client.changes("calendar", "start", "end", "")
+    assert rows == events
+    assert cli.call_args_list[0].args == cli.call_args_list[1].args
+    assert cli.call_args.kwargs == {"timeout": 8}
+    assert "--all-pages" in cli.call_args.args and "--max=250" in cli.call_args.args
+
+    monkeypatch.setattr(api, "monotonic", lambda: 0)
+    cli.reset_mock()
+    cli.side_effect = subprocess.CalledProcessError(6, "gog")
+    with pytest.raises(subprocess.CalledProcessError):
+        client.changes("calendar", "start", "end", "")
+    cli.assert_called_once()
+
+    cli.reset_mock()
+    cli.side_effect = retry
+    with pytest.raises(subprocess.CalledProcessError):
+        client.changes("calendar", "start", "end", "")
+    assert cli.call_count == 2
+
+    cli.reset_mock()
+    with pytest.raises(subprocess.CalledProcessError):
+        client.write("calendar", dict(title="Test", start="start", end="end"), {}, private=True)
+    cli.assert_called_once()
+    assert cli.call_args.args[0] == "create"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("times", [[0, 39.5], [0, 38, 41]])
+def test_calendar_retry_exhausted_budget(monkeypatch, times):
+    client = api.Client("gog", "test")
+    cli = Mock(side_effect=subprocess.CalledProcessError(8, "gog"))
+    monkeypatch.setattr(client, "cli", cli)
+    monkeypatch.setattr(api, "sleep", Mock())
+    monkeypatch.setattr(api, "monotonic", Mock(side_effect=times))
+    with pytest.raises(subprocess.CalledProcessError):
+        client.changes("calendar", "start", "end", "")
+    cli.assert_called_once()
+
+
 @pytest.mark.integration
-def test_connected_planner(monkeypatch):
+def test_connected_planner(monkeypatch, caplog):
     calls = []
 
     def cli(*args):
@@ -209,10 +258,12 @@ def test_connected_planner(monkeypatch):
     run("poll")
 
     def fail(*args):
-        raise OSError
+        raise subprocess.CalledProcessError(6, "private command", stderr="private provider output")
 
     monkeypatch.setattr(api, "gog", fail)
     assert run("sync", key=key)["accounts"][0]["error"]
+    assert "Calendar sync failed (CalledProcessError, exit 6)" in caplog.text
+    assert "private" not in caplog.text
     with pytest.raises(ValueError):
         day_plan.plan([], {})
     assert not ca.availability(date.today(), 1, True)

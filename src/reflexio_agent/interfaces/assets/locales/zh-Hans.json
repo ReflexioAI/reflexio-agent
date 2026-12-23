@@ -1,6 +1,16 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Connected mailboxes": "已连接的邮箱",
+    "Mailbox": "邮箱",
+    "Manage mail": "管理邮件",
+    "Local chats can search mail. Only you can send from a draft card.": "本机聊天可搜索邮件。只有你能从草稿卡片发送邮件。",
+    "To manage Gmail, authorize gmail.modify in gog.": "要管理 Gmail，请在 gog 中授权 gmail.modify。",
+    "Set up Google or Outlook": "设置 Google 或 Outlook",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "访问权限已更新。无法删除旧凭据，请在服务提供商处撤销。",
+    "Could not connect. Check mail access and try again.": "无法连接。请检查邮件访问权限后重试。",
+    "Submitted to Outlook": "已提交给 Outlook",
+    "Check Sent before trying again.": "请先查看已发送邮件，再决定是否重试。",
     "While away": "离开时",
     "Continue Companion when locked": "锁屏后继续使用 Companion",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "最多持续 15 分钟。附近的人声或应用音频可以继续对话，旁人可能听到回复。此时不会执行操作。解锁后通话结束。",

@@ -1,6 +1,16 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Connected mailboxes": "已連線的信箱",
+    "Mailbox": "信箱",
+    "Manage mail": "管理郵件",
+    "Local chats can search mail. Only you can send from a draft card.": "本機聊天可搜尋郵件。只有你能從草稿卡片傳送郵件。",
+    "To manage Gmail, authorize gmail.modify in gog.": "如要管理 Gmail，請在 gog 中授權 gmail.modify。",
+    "Set up Google or Outlook": "設定 Google 或 Outlook",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "存取權限已更新。無法刪除舊憑證，請向服務供應商撤銷。",
+    "Could not connect. Check mail access and try again.": "無法連線。請檢查郵件存取權限後再試一次。",
+    "Submitted to Outlook": "已提交給 Outlook",
+    "Check Sent before trying again.": "請先查看寄件備份，再決定是否重試。",
     "While away": "離開時",
     "Continue Companion when locked": "鎖定後繼續使用 Companion",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "最多持續 15 分鐘。附近的人聲或 App 音訊可繼續對話，旁人可能聽到回覆。此時不會執行操作。解鎖後通話結束。",

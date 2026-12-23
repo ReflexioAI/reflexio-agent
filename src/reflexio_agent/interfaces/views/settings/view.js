@@ -757,10 +757,11 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       }
     }
     el("#personalNav").hidden = !features.personal_access;
-    el("#personalPage details").hidden = hostOS !== "macOS";
+    el("#personalPage .personal-shortcuts").hidden = hostOS !== "macOS";
     el("#personalNav").onclick = () => {
       showSettingsPage(el("#personalPage"));
       void personalRules();
+      void loadAccounts("mail");
     };
     el("#computerUseNav").hidden = !features.computer_use;
     el("#computerUseNav").onclick = () => {
@@ -1525,26 +1526,26 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         shareTasks.disabled = false;
       }
     };
-    const calendarBox = el("#calendarAccounts"),
-      calendarStatus = el("#calendarStatus"),
-      calendarMode = el("#calendarMode");
-    async function calendars(action = "list", options = {}) {
-      const card = el("#calendarCard");
+    async function loadAccounts(kind, action = "list", options = {}) {
+      const mail = kind === "mail";
+      const field = suffix => el("#" + kind + suffix);
+      const card = field("Card"), list = field("Accounts"), status = field("Status"), mode = field("Mode");
       if (card.inert) return;
       card.inert = true;
-      calendarStatus.textContent = localize(
+      status.textContent = localize(
         action === "connect" && options.provider !== "gog" ? "Finish sign-in in your browser." : "Loading…"
       );
       try {
-        const data = await post("/calendars", { action, ...options });
-        calendarBox.replaceChildren();
-        calendarStatus.textContent = "";
+        const data = await post(mail ? "/mail-accounts" : "/calendars", { action, ...options });
+        list.replaceChildren();
+        status.textContent = data.cleanup_failed ? localize("Access updated. Could not remove the old credential. Revoke it with your provider.") : "";
         function command(label, run) {
           const b = node("button", label);
           b.type = "button";
           b.onclick = run;
           return b;
         }
+        const local = mail ? Object.keys(data.local) : data.local;
         for (const a of data.accounts) {
           const row = node("div", "");
           row.className = "settings-row";
@@ -1553,45 +1554,48 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
             node("strong", a.label),
             node(
               "p",
-              calendarMode.querySelector('[value="' + a.mode + '"]').textContent +
+              mode.querySelector('[value="' + a.mode + '"]').textContent +
                 " · " +
-                (a.error ? localize("Sync failed") : new Date(a.updated * 1000).toLocaleString())
+                (mail ? (a.provider === "outlook" ? "Outlook" : "Gmail") : a.error ? localize("Sync failed") : new Date(a.updated * 1000).toLocaleString())
             )
           );
           const details = node("details", "");
           details.append(node("summary", localize("Manage account")));
           details.className = "settings-disclosure";
-          const selected = new Set(a.calendars.filter(c => c.selected).map(c => c.id));
+          const calendars = a.calendars || [];
+          const selected = new Set(calendars.filter(c => c.selected).map(c => c.id));
           const save = command(localize("Save selection"), () =>
-            calendars("select", { key: a.key, selected: [...selected] })
+            loadAccounts(kind, "select", { key: a.key, selected: [...selected] })
           );
           const hint = node("p", localize("Select at least one calendar."));
           hint.className = "settings-hint";
-          const sync = command(localize("Sync now"), () => calendars("sync", { key: a.key }));
-          const access = calendarMode.cloneNode(true);
+          const sync = command(localize("Sync now"), () => loadAccounts(kind, "sync", { key: a.key }));
+          const access = mode.cloneNode(true);
           access.removeAttribute("id");
           access.setAttribute("aria-label", localize("Access"));
           access.value = a.mode;
+          if (mail)
+            access.querySelector('[value="manage"]').disabled = a.provider === "gog" && !data.local[a.label];
           const reconnect = command(localize("Reconnect"), () =>
-            calendars("connect", { provider: a.provider, login: a.label, mode: access.value })
+            loadAccounts(kind, "connect", { key: a.key, provider: a.provider, login: a.label, mode: access.value })
           );
           const disconnect = command(localize("Disconnect"), () => {
             if (window.confirm(localize("Disconnect") + " · " + a.label + "?"))
-              void calendars("disconnect", { key: a.key });
+              void loadAccounts(kind, "disconnect", { key: a.key });
           });
-          const canReconnect = a.provider === "gog" ? data.local.includes(a.label) : data.providers.includes(a.provider);
+          const canReconnect = a.provider === "gog" ? local.includes(a.label) : data.providers.includes(a.provider);
           function updateActions() {
-            const changed = a.calendars.some(c => selected.has(c.id) !== c.selected);
+            const changed = calendars.some(c => selected.has(c.id) !== c.selected);
             save.hidden = !changed;
             save.disabled = !selected.size;
-            hint.hidden = selected.size > 0;
+            hint.hidden = mail || selected.size > 0;
             access.hidden = reconnect.hidden = changed || !canReconnect;
             disconnect.hidden = changed || access.value !== a.mode;
-            sync.hidden = details.open || changed;
+            sync.hidden = mail || details.open || changed;
           }
           details.ontoggle = access.onchange = updateActions;
           updateActions();
-          for (const c of a.calendars) {
+          for (const c of calendars) {
             const label = node("label", c.name);
             const check = node("input", "");
             check.type = "checkbox";
@@ -1610,40 +1614,50 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           details.append(bar);
           info.append(details);
           row.append(info, sync);
-          calendarBox.append(row);
+          list.append(row);
         }
-        const setup = el("#calendarSetup"), source = el("#calendarSource");
+        const setup = field("Setup"), source = field("Source");
         const choices = [];
-        for (const [provider, label] of [["google", "Google Calendar"], ["outlook", "Outlook"]]) {
+        for (const [provider, label] of [["google", mail ? "Gmail" : "Google Calendar"], ["outlook", "Outlook"]]) {
           if (data.providers.includes(provider)) choices.push({ provider, label });
         }
-        for (const login of data.local) {
+        for (const login of local) {
           if (!data.accounts.some(a => a.provider === "gog" && a.label === login))
-            choices.push({ provider: "gog", login, label: "Google Calendar · " + login });
+            choices.push({ provider: "gog", login, label: (mail ? "Gmail" : "Google Calendar") + " · " + login });
         }
         setup.hidden = !choices.length;
         setup.open = !data.accounts.length;
         setup.querySelector("summary").hidden = setup.open;
-        calendarMode.value = "read";
+        mode.value = "read";
         source.replaceChildren(...choices.map(({label}) => new Option(label)));
-        el("#calendarSourceRow").hidden = choices.length < 2;
-        if (!choices.length && !data.accounts.length) calendarStatus.textContent = localize("Unavailable in this build");
-        const connect = el("#calendarConnect");
+        field("SourceRow").hidden = choices.length < 2;
+        field("Help").hidden = data.providers.includes("outlook") && (data.providers.includes("google") || local.length > 0);
+        const connect = field("Connect");
         connect.textContent = choices.length === 1 ? localize("Connect") + " · " + choices[0].label : localize("Connect");
-        source.onchange = () => { calendarMode.value = "read"; };
+        function pickSource() {
+          mode.value = "read";
+          if (mail && choices.length) {
+            const { provider, login } = choices[source.selectedIndex];
+            const limited = provider === "gog" && !data.local[login];
+            mode.querySelector('[value="manage"]').disabled = limited;
+            el("#mailScope").hidden = !limited;
+          }
+        }
+        source.onchange = pickSource;
+        pickSource();
         connect.onclick = () => {
           const { provider, login } = choices[source.selectedIndex];
-          void calendars("connect", { provider, login, mode: calendarMode.value });
+          void loadAccounts(kind, "connect", { provider, login, mode: mode.value });
         };
       } catch {
-        calendarStatus.textContent = localize("Could not connect. Check calendar access and try again.");
+        status.textContent = localize(mail ? "Could not connect. Check mail access and try again." : "Could not connect. Check calendar access and try again.");
       } finally {
         card.inert = false;
       }
     }
     tasksNav.onclick = async () => {
       showSettingsPage(el("#taskSettingsPage"));
-      void calendars();
+      void loadAccounts("calendar");
       const folder = el("#taskFolder");
       folder.textContent = localize("Loading…");
       shareTasks.disabled = true;
@@ -2185,7 +2199,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [
           settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
-          settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region", "gmail"], "#personalNav"),
+          settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region", "gmail", "outlook", "mail"], "#personalNav"),
         ]),
         settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect model accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic", "minimax", "glm", "z.ai", "deepseek", "kimi", "moonshot", "subscription"], "#connectionNav"),

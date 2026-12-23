@@ -408,7 +408,7 @@ app and the website when prompted. Keep the requested tab selected. If the
 page changes, Reflexio needs a fresh look before acting.
 
 For a separate task tab or isolated session, see [Browser access](tools-and-memory.md#browser-access).
-For Gmail searches and draft cards, see [Gmail in chat](#gmail).
+For Gmail and Outlook, see [mail and events](configuration.md#mail-and-events).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
@@ -606,6 +606,10 @@ terminal commands, browser access and app launching have separate controls.
 
 
 ## Gmail
+
+For connected accounts and provider drafts, see [mail and events](configuration.md#mail-and-events).
+The instructions below cover the original single-account Gmail tool, which
+uses a separate reading grant and supports replies in the same thread.
 
 Ask for a search or a proposed reply in a local chat. Review the account,
 query, recipient and quoted thread. Edit the proposal before confirming.

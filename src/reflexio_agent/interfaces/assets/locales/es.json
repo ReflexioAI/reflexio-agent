@@ -1,6 +1,16 @@
 {
   "label": "Español",
   "messages": {
+    "Connected mailboxes": "Buzones conectados",
+    "Mailbox": "Buzón",
+    "Manage mail": "Gestionar correo",
+    "Local chats can search mail. Only you can send from a draft card.": "Los chats locales pueden buscar correos. Solo tú puedes enviar desde el borrador.",
+    "To manage Gmail, authorize gmail.modify in gog.": "Para gestionar Gmail, autoriza gmail.modify en gog.",
+    "Set up Google or Outlook": "Configurar Google u Outlook",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "Acceso actualizado. No se pudo eliminar la credencial anterior. Revócala en tu proveedor.",
+    "Could not connect. Check mail access and try again.": "No se pudo conectar. Revisa los permisos del correo e inténtalo de nuevo.",
+    "Submitted to Outlook": "Enviado a Outlook",
+    "Check Sent before trying again.": "Revisa Enviados antes de volver a intentarlo.",
     "While away": "En tu ausencia",
     "Continue Companion when locked": "Continuar con Companion al bloquear",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "Durante 15 minutos como máximo, las voces cercanas y el audio de otras apps pueden continuar la conversación. Las respuestas se oyen en voz alta. No se ejecutan acciones. Al desbloquear, la llamada finaliza.",

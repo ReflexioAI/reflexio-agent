@@ -142,6 +142,8 @@ command that opens the profile migrates it automatically. Use
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
 | `.internal/state/` | Profile, permissions, notifications, usage, task metadata, pins, connection and desktop preferences |
+| `.internal/state/mail-accounts.json` | Local mailbox labels, provider, grant keys and access levels. Mail content stays with the provider. Native refresh credentials use the OS credential store. |
+| `.internal/state/calendar-accounts.json` | Selected calendars and the planning window, including permitted event titles. The mail and calendar locks coordinate changes in this same folder. |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |
@@ -262,6 +264,63 @@ after five minutes or twelve seconds without contact. Reconnect with your
 passkey. Other active chats, terminals and window sharing can prevent
 a connection. A locked screen or a protected
 system dialog may require someone at the Mac. Never put passwords in chat.
+
+## Mail and events
+
+In the desktop app or a local web chat on the host, open **Settings → Personal
+data → Connected mailboxes**. Choose Gmail or Outlook and select **Connect**.
+Complete sign-in in your browser. Connect calendars separately under
+[**Settings → Tasks → Connected calendars**](#calendar-availability).
+Each connection grants access to local chats on this host. A paired device
+cannot add an account, query a mailbox or approve a change. Full workspace
+clients may see shared chat history and the Tasks schedule.
+
+- **Read only** is the default. Try “Check my Outlook email from Alex and
+  tomorrow’s Google Calendar. What should I prepare?” The agent can search
+  messages, read excerpts and inspect drafts. Name the account if you use
+  several. Gmail accepts Gmail search operators. Outlook accepts keywords.
+- **Manage mail** adds saving, replacing and discarding plain-text drafts,
+  marking messages read or unread, archiving and moving mail to Trash or
+  Deleted Items. A received message's text cannot be edited. Review the
+  account and exact change before approving. Discarding a Gmail draft is
+  permanent. Use the mail app to preserve rich formatting and attachments.
+- Ask for a send card to compose a new message to one recipient. Editing the
+  card leaves saved drafts alone. Only the local user can confirm **Send**.
+  Outlook can accept a request before delivery completes. Check Sent if the
+  outcome is unclear. Never resend until you verify the first attempt.
+- With **Manage events**, ask to create a private timed event without guests,
+  move it or delete it. Chat and Tasks share the selected calendars, schedule
+  window and edit restrictions below. Changes require one-time confirmation.
+  Use **Sync now** after an external change or if a refresh fails.
+
+Reflexio looks up relevant mail on demand. Message excerpts and selected
+event details can reach the AI provider. Replies, reviewed actions and
+composed messages may appear in chat history. Mailbox connection alone
+doesn't import your inbox into memory. Ask explicitly to remember a preference.
+
+Under **Manage account**, reconnect to change access or disconnect to remove
+the local connection. A new connection invalidates pending approvals and
+send cards. Revoke the provider grant separately. The [original Gmail
+integration](chat.md#gmail) has an independent read grant under Personal data.
+A gog sign-in also remains available to other apps using that CLI.
+
+### Mail provider setup
+
+Use the [desktop client setup](#publisher-setup) below. Enable the Gmail API
+for Google. Reflexio requests `gmail.readonly` or `gmail.modify`. For Microsoft
+Graph, allow delegated `offline_access` and `User.Read`, plus `Mail.Read` or
+`Mail.ReadWrite` and `Mail.Send`. Connecting a calendar never grants mail access.
+
+For an existing [gog](chat.md#gmail) installation, keep the services you
+already use when renewing your Google login. For example, to enable mail
+management alongside an existing calendar and send grant, run
+
+```sh
+gog auth add you@example.com --services gmail,calendar --gmail-scope readonly --extra-scopes=https://www.googleapis.com/auth/gmail.send,https://www.googleapis.com/auth/gmail.modify
+```
+
+Run `gog auth list --check` to verify the login before connecting. Keep
+credentials and sign-in codes out of chat.
 
 ## Calendar availability
 

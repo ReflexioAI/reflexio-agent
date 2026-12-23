@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 from datetime import UTC, date, datetime, timedelta
+from time import monotonic, sleep
 from urllib.parse import quote
 
 import httpx
@@ -13,16 +14,17 @@ from reflexio_agent.configuration import host_search_path
 
 GRAPH = "https://graph.microsoft.com/v1.0/me/"
 GOOGLE = "https://www.googleapis.com/calendar/v3/"
+GOG_TIMEOUT = 40
 
 
-def gog(*args):
+def gog(*args, timeout=GOG_TIMEOUT):
     result = subprocess.run(
         ["gog", "--json", "--no-input", *args],
         cwd="/",
         env={**os.environ, "PATH": host_search_path()},
         capture_output=True,
         text=True,
-        timeout=40,
+        timeout=timeout,
         check=True,
     )
     return json.loads(result.stdout or "{}")
@@ -46,8 +48,8 @@ class Client:
         self.ms = provider == "outlook"
         self.root = GRAPH if self.ms else GOOGLE
 
-    def cli(self, *args):
-        return gog("--account=" + self.token, "calendar", *args)
+    def cli(self, *args, **options):
+        return gog("--account=" + self.token, "calendar", *args, **options)
 
     def call(self, url, method="GET", params=None, body=None, etag=None):
         if not url.startswith(GRAPH.removesuffix("me/") if self.ms else GOOGLE):
@@ -121,9 +123,23 @@ class Client:
                 },
             )
         if self.provider == "gog":
-            return self.cli("events", cid, "--all-pages", "--from=" + first, "--to=" + last).get(
-                "events"
-            ) or [], ""
+            args = ("events", cid, "--max=250", "--all-pages", "--from=" + first, "--to=" + last)
+            deadline = monotonic() + GOG_TIMEOUT
+            try:
+                page = self.cli(*args)
+            except subprocess.CalledProcessError as exc:
+                # Only retry the event listing. The preceding write may already
+                # have committed. `gog exit-codes` reserves 8 for retryable errors.
+                if exc.returncode != 8 or deadline - monotonic() <= 1:
+                    raise
+                # Both reads hold the sync lock. Share the original timeout so
+                # a disconnect can still acquire it during a slow refresh.
+                sleep(1)
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise
+                page = self.cli(*args, timeout=remaining)
+            return page.get("events") or [], ""
         if self.ms:
             url = cursor or (
                 GRAPH + "calendarView/delta" if not cid else self.base(cid) + "calendarView"
@@ -133,7 +149,7 @@ class Client:
         params.update(dict(syncToken=cursor) if cursor else dict(timeMin=first, timeMax=last))
         return self.pages(self.base(cid) + "events", params)
 
-    def write(self, cid, data, old):
+    def write(self, cid, data, old, *, check=None, private=False):
         uid = old.get("id", "")
         method = "DELETE" if not data else "PATCH" if uid else "POST"
         url = self.base(cid) + "events"
@@ -151,6 +167,10 @@ class Client:
                 args.extend(
                     ["--summary=" + data["title"], "--from=" + data["start"], "--to=" + data["end"]]
                 )
+            if private:
+                args.append("--visibility=private")
+            if check:
+                check()
             self.cli(*args, "--send-updates=none", "--force")
             return
         body = None
@@ -162,6 +182,10 @@ class Client:
                     dateTime=(stamp.replace(tzinfo=None) if self.ms else stamp).isoformat(),
                     timeZone="UTC",
                 )
+            if private:
+                body["sensitivity" if self.ms else "visibility"] = "private"
+        if check:
+            check()
         self.call(url, method, body=body, etag=old.get("etag"))
 
 
@@ -192,12 +216,15 @@ def editable(row):
 
 
 def normalize(row, mode):
+    free = row.get("transparency") == "transparent" or row.get("showAs") in (
+        "free",
+        "workingElsewhere",
+    )
     if (
         "@removed" in row
         or row.get("isCancelled")
         or row.get("status") == "cancelled"
-        or row.get("transparency") == "transparent"
-        or row.get("showAs") in ("free", "workingElsewhere")
+        or (free and mode == "busy")
         or row.get("responseStatus", {}).get("response") == "declined"
         or any(
             a.get("self") and a.get("responseStatus") == "declined"
@@ -218,6 +245,7 @@ def normalize(row, mode):
 
     return dict(
         id=row["id"],
+        free=free,
         start=stamp(row["start"]),
         end=stamp(row["end"]),
         title="" if mode == "busy" else (row.get("summary") or row.get("subject") or "")[:200],
@@ -239,7 +267,11 @@ def update(client, account):
             c.pop("cursor", None)
             continue
         source = "" if client.ms and c["primary"] and account["mode"] != "busy" else cid
-        cursor = c.get("cursor") if account.get("window") == window else ""
+        # Older schedule snapshots dropped free events. Rebuild them once so
+        # calendar reads do not miss unchanged events on incremental providers.
+        cursor = (
+            c.get("cursor") if account.get("window") == window and c.get("includes_free") else ""
+        )
         try:
             rows, next_page = client.changes(source, *window, cursor, account["mode"] == "busy")
         except httpx.HTTPStatusError as exc:
@@ -254,5 +286,5 @@ def update(client, account):
                 events[row["id"]] = event
             else:
                 events.pop(row["id"], None)
-        c.update(events=events, cursor=next_page)
+        c.update(events=events, cursor=next_page, includes_free=True)
     account.update(window=window, zone=tzlocal.get_localzone_name())
