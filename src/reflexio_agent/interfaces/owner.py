@@ -128,7 +128,7 @@ class Owner:
                         **({"desktop": True} if v.get("desktop") else {}),
                         **(
                             {"signIn": True}
-                            if v.get("desktop") and v.get("signIn") == v["desktop"]
+                            if v.get("desktop") and v.get("sharedDisplay") == v["desktop"]
                             else {}
                         ),
                     )
@@ -216,11 +216,12 @@ class Owner:
                 raise PermissionError
             # A change of scope revokes outstanding challenges, leases and waits.
             device.pop("signIn", None)
+            device.pop("sharedDisplay", None)
             if enabled:
                 device["desktop"] = secrets.token_urlsafe(24)
                 if sign_in:
                     # Older builds can rotate desktop grants without knowing this scope.
-                    device["signIn"] = device["desktop"]
+                    device["sharedDisplay"] = device["desktop"]
             else:
                 device.pop("desktop", None)
             devices[identity] = device
@@ -230,7 +231,8 @@ class Owner:
         with self.lock:
             grant = self.desktop_grant(access)
             return bool(
-                grant and self.record["devices"][self.sessions[access][0]].get("signIn") == grant
+                grant
+                and self.record["devices"][self.sessions[access][0]].get("sharedDisplay") == grant
             )
 
     def desktop_grant(self, access):

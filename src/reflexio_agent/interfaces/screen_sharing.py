@@ -1,4 +1,4 @@
-"""A single account sign-in to the local Apple Screen Sharing service.
+"""A single authenticated connection to the local Apple Screen Sharing service.
 
 The phone's isolated noVNC client owns the authentication exchange. Never
 forward arbitrary RFB traffic or expose a socket address to the caller.
@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 
+from reflexio_agent.interfaces.shared_display import SharedDisplay
 from reflexio_agent.tools import mac_control, visual
 
 ASSETS = Path(__file__).parent / "assets" / "screen-sharing"
@@ -119,10 +120,16 @@ class SignIn:
             return None
         if self.reply != bytes(4):
             return False
-        # Ask Apple for a shared session. No RFB display or input is proxied.
+        # ClientInit requests a shared session. Keep this exact socket for ServerInit.
         self.socket.sendall(b"\x01")
         self.accepted = True
         return True
+
+    def open_display(self):
+        if not self.accepted:
+            raise PermissionError
+        self.socket.settimeout(1)
+        return SharedDisplay(self.socket)
 
     def close(self):
         self.socket.close()

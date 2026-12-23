@@ -56,6 +56,31 @@ class MacDisplay:
         )
         if not image:
             raise InterruptedError
+        return self.jpeg(image)
+
+    def render_shared(self, display):
+        # These are Apple's session pixels. Never capture the console as a fallback.
+        pixels = display.snapshot()
+        if not pixels:
+            raise ConnectionError
+        q = self.q
+        image = q.CGImageCreate(
+            display.width,
+            display.height,
+            8,
+            32,
+            display.width * 4,
+            q.CGColorSpaceCreateDeviceRGB(),
+            q.kCGImageAlphaNoneSkipFirst | q.kCGBitmapByteOrder32Little,
+            q.CGDataProviderCreateWithCFData(pixels),
+            None,
+            False,
+            q.kCGRenderingIntentDefault,
+        )
+        return self.jpeg(image)
+
+    def jpeg(self, image):
+        q = self.q
         if self.compact:
             width, height = q.CGImageGetWidth(image), q.CGImageGetHeight(image)
             if max(width, height) > 960:
@@ -136,12 +161,16 @@ class PrivateDesktop:
         self.lock = threading.RLock()
         self.waiting: dict[str, ProviderWait] = {}
         self.login: screen_sharing.SignIn | None = None
+        self.shared = None
         self.relock_failed = False
         self.failed_connection: bytes | None = None
         self.close()
 
     def close(self):
         with self.lock:
+            if self.shared:
+                self.shared.close()
+                self.shared = None
             if self.login:
                 self.login.close()
                 # Physical activity ends control, but doesn't identify the person at the Mac.
@@ -151,7 +180,7 @@ class PrivateDesktop:
                         self.failed_connection = self.connection_id(self.access, self.lease)
                 self.login = None
             self.awaiting_login = False
-            self.unlock_deadline = None
+            self.saw_unlocked = False
             self.intervention: ProviderWait | None = None
             self.lease = ""
             self.screen = None
@@ -310,6 +339,10 @@ class PrivateDesktop:
                 login.submit(args["response"])
                 self.login_deadline = time.monotonic() + 25
             accepted = login.poll()
+            if accepted and not self.shared:
+                self.shared = login.open_display()
+                self.login_deadline = time.monotonic() + 12
+            ready = self.shared and self.shared.snapshot() is not None
         except OSError:
             self.close()
             return {"state": "sharingClosed"}
@@ -318,18 +351,24 @@ class PrivateDesktop:
             return {"state": "rejected"}
         if not self.active(owner):
             raise InterruptedError
-        # Screen Sharing can accept the account and leave loginwindow active.
-        # Bound that wait separately, without extending it on each phone poll.
-        now = time.monotonic()
-        if accepted and self.unlock_deadline is None:
-            self.unlock_deadline = now + 10
-        if now >= (self.unlock_deadline or self.login_deadline):
+        if time.monotonic() >= self.login_deadline:
             self.close()
-            return {"state": "stillLocked" if accepted else "signInTimeout"}
-        if accepted and state == "ready" and mac_control.desktop_state() == "unlocked":
+            return {"state": "displayTimeout" if accepted else "signInTimeout"}
+        # A Screen Sharing session can show a different display from the local console.
+        if ready:
+            self.saw_unlocked = state == "ready"
             self.awaiting_login = False
             return {"state": "connected", "sequence": self.sequence}
-        return {"state": "unlocking" if accepted else "verifying", "sequence": self.sequence}
+        return {"state": "opening" if accepted else "verifying", "sequence": self.sequence}
+
+    def display_allowed(self, state):
+        if not self.shared:
+            return state == "ready"
+        if state == "ready":
+            self.saw_unlocked = True
+        elif state != "locked" or self.saw_unlocked:
+            return False
+        return mac_control.desktop_state() != "unavailable"
 
     @staticmethod
     def connection_id(access, lease):
@@ -361,11 +400,9 @@ class PrivateDesktop:
                 if self.awaiting_login:
                     screen.check()
                     return self.sign_in(owner, args, state)
-                if state != "ready":
-                    if state == "locked" and self.login:
-                        state = "stillLocked"
+                if not self.display_allowed(state):
                     self.close()
-                    return {"state": state}
+                    return {"state": state if state != "ready" else "interrupted"}
                 screen.check()
                 # A lost read may have reached the Mac. Allow one missing reply
                 # only for a fresh, input-free capture after another read.
@@ -403,7 +440,10 @@ class PrivateDesktop:
                     captured = self.frame_times.get(target) if type(target) is int else None
                     if captured is None or time.monotonic() - captured > 3:
                         raise InterruptedError
-                    screen.perform(command)
+                    if self.shared:
+                        self.shared.perform(command)
+                    else:
+                        screen.perform(command)
                     if action == "input":
                         # Acknowledge input independently of JPEG capture. It never grants more
                         # time to act on an old frame. Require a new frame before Resume.
@@ -412,9 +452,9 @@ class PrivateDesktop:
                         return {"state": "connected", "sequence": self.sequence}
                 screen.compact = args.get("compact") is True
                 captured = time.monotonic()
-                image = screen.capture()
+                image = screen.render_shared(self.shared) if self.shared else screen.capture()
                 screen.check()
-                if not image or not self.active(owner) or mac_control.desktop_locked():
+                if not image or not self.active(owner) or not self.display_allowed(readiness()):
                     raise InterruptedError
                 self.sequence += 1
                 self.last_poll = "input" not in args

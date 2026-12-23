@@ -123,3 +123,129 @@ def test_lock_verifies_state(monkeypatch):
     assert not sharing.lock_console()
     mac.quartz.CGEventPost.side_effect = RuntimeError
     assert not sharing.lock_console()
+
+
+@pytest.fixture
+def display():
+    import socket
+
+    from reflexio_agent.interfaces.shared_display import SharedDisplay
+
+    client, peer = socket.socketpair()
+    peer.settimeout(3)
+    client.settimeout(1)
+    screen = SharedDisplay(client)
+    try:
+        yield screen, peer
+    finally:
+        screen.close()
+        peer.close()
+        screen._thread.join(2)
+        assert not screen._thread.is_alive()
+
+
+def receive(peer, n):
+    data = bytearray()
+    while len(data) < n:
+        chunk = peer.recv(n - len(data))
+        assert chunk
+        data.extend(chunk)
+    return data
+
+
+def initialize(peer):
+    peer.sendall(bytes([0, 4, 0, 2]) + bytes(16) + bytes([0, 0, 0, 4]) + b"Demo")
+    messages = receive(peer, 42)
+    assert messages[:8] == bytes([0, 0, 0, 0, 32, 24, 0, 1])
+    assert messages[20:24] == bytes([2, 0, 0, 2])
+    assert messages[-10:] == bytes([3, 0, 0, 0, 0, 0, 0, 4, 0, 2])
+
+
+def update_header(x=0, y=0, w=4, h=2, encoding=0):
+    import struct
+
+    return struct.pack(">BxHHHHHi", 0, 1, x, y, w, h, encoding)
+
+
+def test_shared_picture_and_input(display):
+    screen, peer = display
+    assert screen.snapshot() is None
+    with pytest.raises(InterruptedError):
+        screen.perform({"kind": "return"})
+    initialize(peer)
+    # Fragmented picture with an unrelated bell and clipboard event.
+    peer.sendall(b"\x02\x03" + bytes(6) + b"\x04omit" + update_header()[:5])
+    peer.sendall(update_header()[5:] + bytes(range(32)))
+    assert receive(peer, 10)[0:2] == b"\x03\x01"
+    assert screen.snapshot() == bytes(range(32))
+    peer.sendall(update_header(2, 0, 1, 2) + b"ThisThat")
+    receive(peer, 10)
+    expected = bytearray(range(32))
+    expected[8:12] = b"This"
+    expected[24:28] = b"That"
+    assert screen.snapshot() == expected
+    screen.perform(dict(kind="double", x=0.75, y=0.5))
+    move = b"\x05\x00\x00\x03\x00\x01"
+    assert receive(peer, 30) == move + (b"\x05\x01" + move[2:] + move) * 2
+    screen.perform(dict(kind="scroll", x=0.75, y=0.5, delta=-50))
+    assert receive(peer, 18) == move + b"\x05\x10" + move[2:] + move
+    screen.perform(dict(kind="text", text="A界"))
+    screen.perform(dict(kind="return"))
+    from struct import pack
+
+    assert receive(peer, 48) == b"".join(
+        pack(">BB2xI", 4, d, k) for k in (65, 0x0100754C, 0xFF0D) for d in (1, 0)
+    )
+    # Static images must also be renewed while the phone is polling.
+    assert receive(peer, 10)[0:2] == b"\x03\x00"
+    screen._frame = (-4, bytes(32))
+    with pytest.raises(ConnectionError):
+        screen.perform({"kind": "return"})
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        update_header(0, 0, 1, 1) + bytes(4),
+        update_header(3, 1, 2, 2),
+        update_header(encoding=-223),
+        b"\x00\x00\xff\xff",
+        b"\x03" + bytes(3) + b"\xff" * 4,
+        b"\x01",
+        b"",
+    ],
+)
+def test_unusable_stream_closes(display, bad):
+    screen, peer = display
+    initialize(peer)
+    if bad:
+        peer.sendall(bad)
+    else:
+        peer.close()
+    assert screen._closed.wait(2)
+    with pytest.raises(ConnectionError):
+        screen.snapshot()
+
+
+def test_oversize_display(display):
+    screen, peer = display
+    peer.sendall(b"\xff" * 4 + bytes(20))
+    assert screen._closed.wait(2)
+
+
+def test_bounded_input(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    for invalid in [
+        dict(kind="scroll", x=0.5, y=0.5, delta=601),
+        dict(kind="tap", x=-1, y=0.5),
+        dict(kind="text", text="x" * 11),
+        dict(kind="text", text="\n"),
+        dict(kind="shell"),
+    ]:
+        with pytest.raises(ValueError):
+            screen.perform(invalid)
+    screen.perform({"kind": "tap", "x": 0, "y": 0})
+    assert receive(peer, 18) == (b"\x05" + bytes(5) + b"\x05\x01" + bytes(4) + b"\x05" + bytes(5))

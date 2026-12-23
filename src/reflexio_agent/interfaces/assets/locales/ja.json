@@ -1,10 +1,11 @@
 {
   "label": "日本語",
   "messages": {
-    "Screen Sharing accepted your sign-in. Unlock the Mac locally before reconnecting.": "画面共有にサインインしました。再接続する前に Mac 本体でロックを解除してください。",
-    "Signed in to Screen Sharing. Waiting up to 10 seconds for the Mac to unlock…": "画面共有にサインインしました。Mac のロック解除を最大 10 秒間待ちます…",
-    "Opening the Mac display…": "Mac の画面を開いています…",
-    "The Mac may stay locked after sign-in. If it unlocks, anyone nearby can see the screen.": "サインイン後も Mac がロックされたままの場合があります。ロックが解除されると、近くの人に画面が見えます。",
+    "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "サインインしましたが、画面共有から画像が届きませんでした。再接続してください。",
+    "Mac · Screen Sharing": "Mac · 画面共有",
+    "Opening the shared display…": "共有画面を開いています…",
+    "Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished.": "Mac のアカウントを使って画面共有に接続します。Apple のロック画面が表示されたら、そこでサインインしてください。終了後は接続を解除してください。",
+    "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.": "パスキーで認証し Mac にサインインすると、Mac のロック中もこの電話から Apple の共有画面を表示・操作できます。周囲の人にも画面が見える場合があります。",
     "Connecting to Screen Sharing…": "画面共有に接続しています…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac の画面共有が時間内に応答しませんでした。少し待ってから再接続してください。",
     "Apple Screen Sharing closed the connection during sign-in.": "ログイン中に Apple の画面共有が接続を閉じました。",
@@ -15,7 +16,6 @@
     "Couldn’t confirm the Mac locked. Check the Mac.": "Mac のロックを確認できませんでした。Mac を確認してください。",
     "Allow Mac sign-in": "Mac へのログインを許可",
     "Remove Mac sign-in": "Mac へのログイン許可を取り消す",
-    "After your passkey, use your Mac account to unlock this display. Reflexio requests a lock on disconnect. Anyone nearby can see the screen.": "パスキーの確認後、Mac のアカウントでロックを解除できます。切断時に Reflexio がロックを要求します。近くの人にも画面が見えます。",
     "Mac sign-in": "Mac にログイン",
     "Mac account name": "Mac のアカウント名",
     "Mac password": "Mac のパスワード",

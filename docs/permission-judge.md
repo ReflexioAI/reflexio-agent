@@ -87,8 +87,11 @@ task is data. Apply the ordinary resource checks to subsequent work.
    Mac sign-in is a human-only extension of a device's remote desktop
    grant. A local administrator must enable it separately. Bind both
    scopes to the same revocable generation and each connection to fresh
-   passkey verification. Apple verifies the Mac account. Check console
-   unlock independently before allowing any native capture or input.
+   passkey verification. Apple verifies the Mac account. A session started
+   while locked uses only the display and input of that same authenticated
+   Apple connection. Never fall back to native capture or event injection.
+   Native desktop control still requires an unlocked console. Keep the
+   physical takeover check, grant checks and frame freshness in both paths.
    Never send the sign-in exchange to a model, tool or chat transcript.
 5. Pass the judge into subagents and workflows. Preserve narrowed capabilities.
    Nested program calls return through dispatch. Parallel workers cannot

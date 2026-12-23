@@ -1408,10 +1408,16 @@ class Login:
             self.pending=True
             return None
         if (root/'reject').exists(): return False
-        if (root/'stays-locked').exists(): return True
-        (root/'locked').unlink(missing_ok=True)
         return True
+    def open_display(self): return self
+    def snapshot(self):
+        if (root/'no-picture').exists(): return None
+        return Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes()
+    def perform(self,command):
+        assert locked()=='locked'
+        with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
     def close(self): pass
+Display.render_shared=lambda self, session: session.snapshot()
 def relock():
     (root/'locked').touch()
     return not (root/'failed').exists()
@@ -1491,21 +1497,32 @@ desk.screen_sharing.lock_console=relock
         assert locked.exists()
         (tmp_path / "reject").unlink()
         # Apple account authentication is independent of a console unlock.
-        (tmp_path / "stays-locked").touch()
+        (tmp_path / "no-picture").touch()
         submit()
-        expect(notice).to_contain_text("Signed in to Screen Sharing")
+        expect(notice).to_contain_text("Opening the shared display")
         expect(viewer).to_be_hidden()
-        expect(notice).to_contain_text("Unlock the Mac locally", timeout=15000)
-        expect(connect).to_be_hidden()
+        expect(notice).to_contain_text("didn’t send a display", timeout=18000)
+        expect(connect).to_be_visible()
         assert not (tmp_path / "input").exists()
-        (tmp_path / "stays-locked").unlink()
+        (tmp_path / "no-picture").unlink()
         exit_button.click()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         submit()
         expect(viewer).to_be_visible()
-        assert not locked.exists()
+        assert locked.exists()
+        expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")
         viewer.tap()
+        phone.locator("#desktopInput").press("a")
+        phone.locator("#desktopInput").press("Enter")
+        log = tmp_path / "shared-input"
+        for _ in range(100):
+            if log.exists() and "return" in log.read_text():
+                break
+            phone.wait_for_timeout(50)
+        assert log.read_text().splitlines() == ["tap", "text", "return"]
+        assert not (tmp_path / "input").exists()
+        assert locked.exists()
         expect(exit_button).to_have_text("Disconnect")
         exit_button.click()
         for _ in range(60):
