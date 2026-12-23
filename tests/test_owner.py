@@ -1410,6 +1410,8 @@ class Login:
         if (root/'reject').exists(): return False
         return True
     def open_display(self): return self
+    @property
+    def partial(self): return (root/'partial').exists()
     def snapshot(self):
         if (root/'no-picture').exists(): return None
         return Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes()
@@ -1498,13 +1500,17 @@ desk.screen_sharing.lock_console=relock
         (tmp_path / "reject").unlink()
         # Apple account authentication is independent of a console unlock.
         (tmp_path / "no-picture").touch()
+        if route is not None:
+            (tmp_path / "partial").touch()
         submit()
         expect(notice).to_contain_text("Opening the shared display")
         expect(viewer).to_be_hidden()
-        expect(notice).to_contain_text("didn’t send a display", timeout=18000)
+        error = "only part of the display arrived" if route is not None else "didn’t send a display"
+        expect(notice).to_contain_text(error, timeout=18000)
         expect(connect).to_be_visible()
         assert not (tmp_path / "input").exists()
         (tmp_path / "no-picture").unlink()
+        (tmp_path / "partial").unlink(missing_ok=True)
         exit_button.click()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
