@@ -2728,20 +2728,19 @@ def test_phone_rich_reply_scrolls_with_the_conversation(
         card = page.locator(".rich-reply")
         expect(card.get_by_text("Itinerary")).to_be_in_viewport()
         assert card.evaluate("c => c.scrollHeight <= c.clientHeight + 1")
-        # Swipe down from the table to reveal the preceding message.
+        # End the swipe before scrolling in the opposite direction.
         prompt = page.locator("article [data-kind=user]")
         expect(prompt).not_to_be_in_viewport()
-        touch = context.new_cdp_session(page)
-        for motion, y in [
-            ("touchStart", 170),
-            ("touchMove", 350),
-            ("touchMove", 610),
-            ("touchEnd", 0),
-        ]:
-            touch.send(
-                "Input.dispatchTouchEvent",
-                {"type": motion, "touchPoints": [{"x": 180, "y": y}] if y else []},
-            )
+        context.new_cdp_session(page).send(
+            "Input.synthesizeScrollGesture",
+            {
+                "x": 180,
+                "y": 210,
+                "yDistance": 260,
+                "gestureSourceType": "touch",
+                "preventFling": True,
+            },
+        )
         expect(prompt).to_be_in_viewport()
         assert card.evaluate("c => c.scrollTop") == 0
         jump = page.get_by_role("button", name="Jump to latest")
