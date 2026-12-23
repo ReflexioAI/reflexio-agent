@@ -1607,15 +1607,17 @@
       }
     }
     function latestInterface() {
-      const frames = transcriptView.lastElementChild?.querySelectorAll(".automatic-preview:has(> .interactive) iframe");
-      return frames?.[frames.length - 1];
+      const previews = transcriptView.lastElementChild?.querySelectorAll(
+        ".automatic-preview:has(> .interactive) iframe, :scope > .rich-reply:has(+ .reply-actions)"
+      );
+      return previews?.[previews.length - 1];
     }
     function atLatest() {
       if (transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24) return true;
       // Don't cover the last controls just because the action row is below the fold.
-      const frame = latestInterface();
-      return !!frame?.closest(".code-card").nextElementSibling?.matches(".reply-actions") &&
-        frame.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
+      const preview = latestInterface();
+      return !!preview?.closest(".code-card, .rich-reply").nextElementSibling?.matches(".reply-actions") &&
+        preview.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
     }
     function updateJumpToLatest() {
       jumpToLatest.hidden = atLatest();
@@ -1623,9 +1625,9 @@
     const pinnedToBottom = new WeakSet();
     function scrollToLatest() {
       followLatest = true;
-      const frame = latestInterface();
-      if (frame && !pinnedToBottom.has(frame)) {
-        const rect = frame.getBoundingClientRect();
+      const preview = latestInterface();
+      if (preview && !pinnedToBottom.has(preview)) {
+        const rect = preview.getBoundingClientRect();
         // At the minimum readable scale there may be less than 6px to spare.
         const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
         transcriptView.scrollTop += rect.top - transcriptView.getBoundingClientRect().top - inset;
@@ -1662,8 +1664,8 @@
     }).observe(transcriptView);
     jumpToLatest.onclick = () => {
       transcriptView.focus({preventScroll: true});
-      const frame = latestInterface();
-      if (frame) pinnedToBottom.add(frame);
+      const preview = latestInterface();
+      if (preview) pinnedToBottom.add(preview);
       scrollToLatest();
     };
     const pendingDrafts = new Map();
