@@ -1079,17 +1079,21 @@ def test_companion_edits_verified_selection_and_checks_focus_after_review(deskto
     mac.act.assert_called_once_with("field", "insert_text", "Friday")
 
 
-@pytest.mark.unit
-def test_voice_review_checks_the_field_while_reflexio_is_frontmost(desktop):
-    from reflexio_agent.tools.live_window import VoiceFocus
-
-    _, mac, attrs, _ = desktop
+def prepare_voice_review(mac, attrs):
     attrs["editor"].update(Frontmost=True, FocusedWindow="editor", FocusedUIElement="field")
     attrs["review"] = {"Frontmost": False}
     mac.ax.AXUIElementCreateApplication.side_effect = {10: "editor", 12: "review"}.__getitem__
     app = Mock()
     app.processIdentifier.return_value = 12
     mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_.return_value = [app]
+
+
+@pytest.mark.unit
+def test_voice_review_checks_the_field_while_reflexio_is_frontmost(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    prepare_voice_review(mac, attrs)
     computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
     approve = Mock(return_value=None)
     previous = computer.execute({"op": "inspect", "app": "TextEdit"}, approve, Mock())
@@ -1791,6 +1795,48 @@ def web_desktop(desktop, monkeypatch):
         other=dict(Role="AXStaticText", Value="private"),
     )
     return run, mac, attrs, approve
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("change", ["unchanged", "saved_grant", "tab", "selection"])
+def test_voice_website_approval_with_reflexio_in_front(web_desktop, change):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = web_desktop
+    prepare_voice_review(mac, attrs)
+    attrs["page"]["Children"] = ["field"]
+    attrs["field"]["Parent"] = "page"
+    page = mac_control.WebDocument(mac, "editor")
+    computer = Computer(True, VoiceFocus("Safari", 10, "editor", "field", [0, 0], page))
+
+    def approve(action, target, _):
+        if action == "website":
+            assert target == page.site
+            attrs["editor"]["Frontmost"] = False
+            attrs["review"]["Frontmost"] = True
+            return lambda: change != "saved_grant"
+
+    def run(**args):
+        return computer.execute(args, approve, Mock(), review=lambda *_: None)
+
+    if change == "saved_grant":
+        with pytest.raises(InterruptedError, match="Focus changed"):
+            run(op="inspect")
+        return
+    state = run(op="inspect")
+    args = dict(op="insert_text", snapshot=state["snapshot"], element=state["focused"], value="Hi")
+    if change == "unchanged":
+        assert run(**args)["delivered"]
+        mac.act.assert_called_once_with("field", "insert_text", "Hi")
+        return
+    if change == "tab":
+        attrs["copy"] = attrs["page"].copy()
+        attrs["editor"]["Children"] = ["copy"]
+    else:
+        mac.selection.return_value = [0, 1]
+    with pytest.raises((ValueError, InterruptedError), match="changed"):
+        run(**args)
+    mac.act.assert_not_called()
 
 
 @pytest.mark.unit

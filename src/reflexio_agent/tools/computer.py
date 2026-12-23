@@ -293,6 +293,7 @@ class Computer:
 
             check = check_both
         page = None
+        prompted = False
         if "window" in details and details["app"] in mac_control.BROWSERS:
             if mark_drop or pair or op == "drag_between":
                 raise ValueError("Cross-window dragging is unavailable for browser pages.")
@@ -312,23 +313,20 @@ class Computer:
                 app_check()
                 if not site_check:
                     raise ValueError("Website access requires approval.")
-                site_check()
+                site_prompted = site_check() is True
                 page.check(mac)
+                return site_prompted
 
             check = check_page
-            check()
-        prompted = False
+            prompted = check_page()
         if review:
             target = {key: details[key] for key in ("app", "window", "site") if key in details}
             if "control" in details:
                 target["control"] = self.preview(details["control"])
             if op == "drag_between" and destination:
                 target["destination"] = (destination.app, destination.title)
-            prompted = review("computer", args, target) is True and op in {
-                "inspect",
-                "set_value",
-                "insert_text",
-            }
+            prompted = review("computer", args, target) is True or prompted
+        prompted = prompted and op in {"inspect", "set_value", "insert_text"}
         with _CONTROL:
             check()
             if missing := missing_permission(op):

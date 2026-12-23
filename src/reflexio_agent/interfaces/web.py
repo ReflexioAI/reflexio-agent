@@ -1682,6 +1682,9 @@ def serve(
                         check_browser_grant()
                         chrome.check_pairing(native_pairing)
                         chrome.authorize(s.id, target, native_sites)
+                        # Only a prompt accepted in this turn could have moved
+                        # focus to Reflexio. A saved website grant cannot.
+                        return target in native_sites
 
                     try:
                         guard_site()
