@@ -795,17 +795,34 @@
     }
     const attachments = createAttachments();
     let hostCommandsEnabled = window.resumeOwner ? sessionStorage.ownerCommands === "true" : "{{host_commands}}" === "true";
-    const canReviewCommands = local && hostCommandsEnabled;
+    let commandPermission = local;
+    const canReviewCommands = () => hostCommandsEnabled && commandPermission;
     document.addEventListener("owner-renewed", () => {
       hostCommandsEnabled = sessionStorage.ownerCommands === "true";
       features.task_host = sessionStorage.ownerTasks === "true";
       if (el("#openTasks")) el("#openTasks").hidden = !features.task_host;
       document.documentElement.dataset.theme = sessionStorage.ownerTheme;
     });
-    const terminalPreference = () => {
+    function terminalPreference(chat = id) {
       if (!hostCommandsEnabled || localStorage.terminalMode === "workspace") return "workspace";
-      return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";
-    };
+      if (!canReviewCommands()) return "ask";
+      if (localStorage.terminalMode === "review") return "review";
+      return chat && sessionStorage.getItem("review:" + chat) ? "chat" : "ask";
+    }
+    function setTerminalPreference(mode, chat = id) {
+      if (mode === "chat" && chat) {
+        sessionStorage.setItem("review:" + chat, "true");
+      } else {
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith("review:")) sessionStorage.removeItem(key);
+        }
+      }
+      localStorage.terminalMode = mode === "chat" ? "ask" : mode;
+    }
+    function terminalModeFor(chat) {
+      const preference = terminalPreference(chat);
+      return preference === "chat" ? "review" : preference;
+    }
     const voiceService = createVoiceService(api);
     const composer = createComposer(voiceService, () =>
       !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView,
@@ -1260,6 +1277,7 @@
         const state = await post("/device-presence", {id: deviceId, ipad});
         if (version !== accessVersion) return;
         if (!local) {
+          commandPermission = state.commands === true;
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
           applyAccess(state.workspace === true);
         }
@@ -1541,7 +1559,7 @@
       activity.hidden = false;
       try {
         const original = id, selection = models.selection();
-        const branch = await post("/retry", {id, reply: eventId, selection, terminal_mode: terminalPreference()});
+        const branch = await post("/retry", {id, reply: eventId, selection, terminal_mode: terminalModeFor(id)});
         models.sent(original, branch, selection);
         if (view === chatView) await select(branch, {retry: {prompt, runStart, failed: false}});
         await list();
@@ -1984,6 +2002,18 @@
           input.hidden = Boolean(hostApprovalKey);
           banner.append(input);
         }
+        const future = document.createElement("select");
+        if (!e.data.job && e.data.reviewable && (local ? e.data.local : !e.needsKey) && terminalPreference(active) === "ask") {
+          const label = node("label", localize("After this run") + " ");
+          future.append(new Option(localize("Ask for approval"), "ask"),
+            new Option(localize("AI review for this chat"), "chat"),
+            new Option(localize("AI review for all chats"), "review"));
+          label.append(future);
+          const hint = node("small", localize("AI can run future commands on this device’s behalf without asking. It may also ask or block."));
+          hint.hidden = true;
+          future.onchange = () => { hint.hidden = future.value === "ask"; };
+          banner.append(label, hint);
+        }
         const actions = node("div", "");
         actions.className = "host-actions";
         banner.append(actions);
@@ -1993,14 +2023,18 @@
           button.onclick = async () => {
             try {
               const key = e.needsKey ? hostApprovalKey || input.value : undefined;
+              const preference = future.value;
               await post("/host-decision", {id: active, token: e.data.token, key, allow});
               if (e.needsKey) hostApprovalKey = key;
+              if (allow && preference && preference !== "ask" && terminalPreference(active) === "ask") setTerminalPreference(preference, active);
               await update();
             } catch (error) { hostApprovalKey = ""; input?.removeAttribute("hidden"); alert(error.message); }
           };
           actions.append(button);
         }
-      } else banner.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
+      } else banner.append(node("small", localize(window.resumeOwner
+        ? "Approve on the server. To approve future commands here, enable terminal approvals for this device in the server’s Devices settings."
+        : "Approve on the host or in the paired HTTPS chat.")));
     }
     let transcriptRequest = 0, latestTranscript = 0;
     const dismissedJobs = new Set();
@@ -3590,7 +3624,7 @@
       const input = el("#chat form textarea");
       const text = input.value;
       const voiceError = companion?.submissionError();
-      const terminal_mode = terminalPreference();
+      const terminal_mode = terminalModeFor(target);
       const pending = el("#commandPending");
       if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
         closeCommands();
@@ -4152,7 +4186,7 @@
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

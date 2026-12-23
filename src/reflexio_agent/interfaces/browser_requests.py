@@ -6,10 +6,11 @@ from uuid import uuid4
 
 @dataclass(frozen=True)
 class OriginDecision:
-    """One requesting client can decide one isolated origin for this turn."""
+    """Bind one approval to the requesting client and connection."""
 
     viewer: str
     connection: str
+    grant: str | None = None
 
 
 class BrowserRequests:

@@ -693,7 +693,7 @@ def serve(
                 self.headers.get("X-Reflexio-Alerts", ""),
                 (lambda: None)
                 if self.local()
-                else self.registry.alert_check(
+                else self.registry.access_check(
                     self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
                 ),
                 self.headers.get("X-Reflexio-Alert-Request", "") if self.path == "/send" else "",
@@ -1198,8 +1198,9 @@ def serve(
                                     "kind": "host_request",
                                     "data": pending,
                                     "canApprove": access.administer
+                                    or self.controls_command(s.id, pending["token"])
                                     or (not self.remote and self.scheme() == "https"),
-                                    "needsKey": not access.administer,
+                                    "needsKey": not access.administer and not self.remote,
                                 }
                             )
                         if offer := browser_requests.available(
@@ -1349,13 +1350,36 @@ def serve(
                 return self.reply(409, {"error": "This browser request has ended."})
             return self.reply(200, {})
 
+        def controls_command(self, session_id, token):
+            return bool(
+                self.remote
+                and owner
+                and self.access().workspace
+                and (
+                    control := host_requests.control(
+                        session_id,
+                        token,
+                        self.bearer(),
+                        self.headers.get("X-Reflexio-Connection", ""),
+                    )
+                )
+                and control.grant
+                and control.grant == owner.command_grant(self.bearer())
+            )
+
         def decide_host(self, session_id, args):
-            if self.remote or not (self.local() or self.scheme() == "https") or not approval_key:
+            if self.remote and not self.controls_command(session_id, args.get("token")):
+                return self.reply(403, {})
+            if not (self.local() or self.scheme() == "https") or not approval_key:
                 return self.reply(403, {"error": "Use local chat or the paired HTTPS link."})
             key = args.get("key")
-            if not self.local() and (
-                not isinstance(key, str)
-                or not secrets.compare_digest(key.encode(), approval_key.encode())
+            if (
+                not self.remote
+                and not self.local()
+                and (
+                    not isinstance(key, str)
+                    or not secrets.compare_digest(key.encode(), approval_key.encode())
+                )
             ):
                 return self.reply(
                     403, {"error": "Enter the host command key from the service terminal."}
@@ -1638,7 +1662,17 @@ def serve(
             def request_host(details, check):
                 show_frame("", "", b"")
                 queue = terminal_requests if "job" in details else host_requests
-                queue.request(s.id, details, check)
+                control = OriginDecision(viewer, key, command_grant) if command_grant else None
+                queue.request(
+                    s.id,
+                    {
+                        **details,
+                        "local": not viewer,
+                        "reviewable": permissions.review_mode() != "ask",
+                    },
+                    check,
+                    control=control,
+                )
 
             opened_panes = set()
             native_sites: set[str] = set()
@@ -1828,9 +1862,10 @@ def serve(
                     )
                 browser_requests.ask(s.id, action, target, check, pump)
 
-            access = self.access()
             key = self.headers.get("X-Reflexio-Connection", "")
             scheme = self.scheme()
+            check_access = self.registry.access_check(scheme, key, viewer)
+            access = self.access()
             grant = self.registry.computer_grant(scheme, key, viewer)
             tab_grant = self.registry.computer_grant(scheme, key, viewer, browser=True)
 
@@ -1841,6 +1876,20 @@ def serve(
                     and self.registry.computer_grant(scheme, key, viewer, browser=browser)
                     is original
                 )
+
+            command_grant = (
+                owner.command_grant(viewer)
+                if owner and self.remote and access.workspace and key and host_commands
+                else None
+            )
+
+            def check_command():
+                try:
+                    check_access()
+                except ValueError as exc:
+                    raise InterruptedError(str(exc)) from exc
+                if not owner or owner.command_grant(viewer) != command_grant:
+                    raise InterruptedError("Terminal approval access was revoked.")
 
             def report_wait(waiting):
                 with activity_lock:
@@ -1941,7 +1990,8 @@ def serve(
                 terminals=terminals
                 if access.administer and host_commands and terminal_mode != "workspace"
                 else None,
-                review_host=access.administer and terminal_mode == "review",
+                host_check=check_command if command_grant else None,
+                review_host=bool(access.administer or command_grant) and terminal_mode == "review",
                 app_access=apps,
                 before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
@@ -2545,6 +2595,14 @@ def serve(
                         return self.reply(400, {})
                 if self.path == "/owner/setup":
                     return self.reply(200, owner.setup())
+                if self.path == "/owner/commands" and host_commands:
+                    if type(args.get("enabled")) is not bool:
+                        return self.reply(400, {})
+                    try:
+                        owner.set_commands(args["id"], args["enabled"])
+                    except (KeyError, TypeError):
+                        return self.reply(400, {})
+                    return self.reply(200, {})
                 if self.path == "/owner/remove":
                     owner.remove(args["id"])
                     return self.reply(200, {})
@@ -2610,6 +2668,9 @@ def serve(
                 if self.remote:
                     state.pop("code", None)
                     state["owner"] = self.owner_label
+                    state["commands"] = bool(
+                        host_commands and owner and owner.command_grant(self.bearer())
+                    )
                     if owner and mac_apps:
                         state["desktop"] = bool(owner.desktop_grant(self.presented_token()))
                 elif self.local() and owner and mac_apps:
@@ -2684,6 +2745,7 @@ def serve(
                     "/owner/setup",
                     "/owner/native",
                     "/owner/remove",
+                    "/owner/commands",
                     "/owner/disconnect",
                 }:
                     return self.owner_action(size)

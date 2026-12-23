@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -150,8 +150,10 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
     }
     reviewMode.onchange = () => loadReview({mode:reviewMode.value});
     const terminalMode = el("#terminalMode");
-    el("#reviewTerminalMode").hidden = !canReviewCommands;
+
     function refreshTerminalSetting() {
+      el("#reviewTerminalMode").hidden = !canReviewCommands();
+      el("#chatTerminalMode").hidden = !canReviewCommands() || !session.id;
       terminalMode.value = terminalPreference();
       el("#terminalHint").textContent = !hostCommandsEnabled
         ? localize("Host commands are disabled on this agent.")
@@ -159,8 +161,8 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           ask: "Review each batch before it runs on the agent host.",
           review: "Your model reviews the request, commands, and recent approvals in this chat. It can run, ask, or block.",
           workspace: "Keep terminal commands in the isolated Docker workspace.",
-        }[terminalMode.value]) +
-          " " + localize("This preference is saved in this browser and applies to new messages and regenerated replies.");
+        }[terminalMode.value === "chat" ? "review" : terminalMode.value]) +
+          " " + localize(terminalMode.value === "chat" ? "Applies to this chat until you close this tab." : "This preference is saved in this browser and applies to new messages and regenerated replies.");
     }
     terminalMode.disabled = !hostCommandsEnabled;
     document.addEventListener("owner-renewed", () => {
@@ -169,7 +171,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       refreshTerminalSetting();
     });
     terminalMode.onchange = () => {
-      localStorage.terminalMode = terminalMode.value;
+      setTerminalPreference(terminalMode.value);
       refreshTerminalSetting();
     };
     window.addEventListener("storage", event => {
@@ -1101,6 +1103,22 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           summary.append(lineIcon("M5 12h.01M12 12h.01M19 12h.01"));
           menu.append(summary);
           if (state.desktop && device.desktop) menu.append(privateDesktop.signInGrant(state,device,devicesStatus,refreshOwner));
+          if (hostCommandsEnabled && local) {
+            const box = node("div", "");
+            const grant = node("button", localize(device.commands ? "Revoke terminal approvals" : "Allow terminal approvals"));
+            grant.onclick = async () => {
+              grant.disabled = true;
+              try {
+                await post("/owner/commands", {id, enabled: !device.commands});
+                await refreshOwner();
+              } catch {
+                devicesStatus.textContent = localize("Could not update devices. Try again.");
+                grant.disabled = false;
+              }
+            };
+            box.append(node("p", localize("This device can approve its own commands or use AI review. Commands run with your full user access on this computer.")), grant);
+            menu.append(box);
+          }
           menu.append(button);
           const icon = ["iPhone", "iPad", "Android"].includes(name)
             ? lineIcon("M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M12 18h.01")
@@ -1333,6 +1351,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         }
         if (!local) {
           if (state.owner) {
+            refreshTerminalSetting();
             deviceHint.hidden = el("#refreshAccess").hidden = true;
             el("#connectionRole").textContent = localize("This device") + " · " + state.owner;
             el("#connectionCode").textContent = typeof state.desktop === "boolean"

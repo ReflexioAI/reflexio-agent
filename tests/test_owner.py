@@ -285,7 +285,7 @@ def test_native_owner(tmp_path, monkeypatch):
         host.locator("#ownerDevices summary").click(timeout=5000)
         pending = []
         host.route("**/owner/remove", pending.append)
-        disconnect = host.locator("#ownerDevices button")
+        disconnect = host.locator("#ownerDevices details > button")
         with host.expect_request("**/owner/remove"):
             disconnect.click()
         device.update(seen=10000, name="Updated phone")
@@ -386,7 +386,7 @@ def test_owner_access(tmp_path, endpoint, route):
                     expect(tab.get_by_label("Message", exact=True)).to_be_visible()
                     tab.close()
             draft = page.get_by_label("Message", exact=True)
-            assert page.evaluate("hostCommandsEnabled && !canReviewCommands")
+            assert page.evaluate("hostCommandsEnabled && !canReviewCommands()")
             assert page.evaluate("features.task_host") == (sys.platform in {"darwin", "linux"})
             page.evaluate("""async () => await post("/appearance", {theme:"dark"})""")
             draft.fill("Hello from my phone")
@@ -449,7 +449,7 @@ def test_owner_access(tmp_path, endpoint, route):
             host.goto(link)
             host.locator("#sidebarSettings").click()
             host.locator("#devicesNav").click()
-            rows = host.locator("#ownerDevices button")
+            rows = host.locator("#ownerDevices details > button")
             expect(rows).to_have_count(2)
             host.locator("#ownerDevices summary").last.click()
             rows.last.click()
@@ -1558,3 +1558,107 @@ desk.screen_sharing.lock_console=relock
         assert locked.exists()
         toggle.click()
         expect(button).to_have_count(0)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_phone_command_approval(tmp_path, endpoint, route):
+    extra = """
+from reflexio_agent.core import engine
+start = web.DevicePresence.owner_session
+def remember_device(self, **kwargs):
+    global registry, code
+    viewer, key = start(self, **kwargs)
+    registry, code = self, self.grants["https", key][0]
+    return viewer, key
+web.DevicePresence.owner_session = remember_device
+def ask(self, messages, purpose, **kw):
+    if purpose == "host_review":
+        if (root/"replace").exists():
+            registry.approve(code, False)
+            registry.approve(code, True)
+            (root/"replaced").touch()
+        return {"decision": (root/"verdict").read_text()}
+    if purpose != "chat": return {}
+    if "Tool observation:" in str(messages[-1]):
+        return {"reply": "Finished check."}
+    return {"tool":"host_command","args":{"commands":[["/usr/bin/touch", str(root/"ran")]]}}
+engine.Requests.ask = ask
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        menu = host.locator("#ownerDevices details")
+        menu.locator("summary").click()
+        identity = menu.get_attribute("data-device")
+        assert (
+            phone.evaluate(
+                """async id => (await api("/owner/commands", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({id, enabled:true})})).status""",
+                identity,
+            )
+            == 403
+        )
+        enable = menu.get_by_text("Allow terminal approvals", exact=True)
+        revoke = menu.get_by_text("Revoke terminal approvals", exact=True)
+        draft = phone.locator("#chat textarea")
+        banner = phone.locator("#hostApproval")
+        run = banner.get_by_text("Run once", exact=True)
+        marker = tmp_path / "ran"
+
+        def send():
+            draft.fill("Create the test marker")
+            draft.press("Enter")
+
+        send()
+        expect(banner).to_contain_text("Approve on the server")
+        expect(run).to_have_count(0)
+        enable.click()
+        expect(revoke).to_be_visible()
+        phone.evaluate("refreshDevices()")
+        expect(run).to_have_count(0)
+        phone.locator("#stop").click()
+        expect(banner).to_be_hidden()
+        assert not marker.exists()
+        send()
+        expect(run).to_be_visible()
+        pending = phone.evaluate(
+            "() => ({id, token:banner.dataset.key.split(':').pop(), allow:true})"
+        )
+        decide = """async data => (await api('/host-decision', {method:'POST',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).status"""
+        assert phone.evaluate(decide, {**pending, "token": "stale"}) == 403
+        assert phone.evaluate(decide, {**pending, "scope": "always"}) == 400
+        banner.locator("select").select_option("chat")
+        run.tap()
+        expect(phone.locator("article")).to_contain_text("Finished check.")
+        assert marker.exists()
+        marker.unlink()
+        assert phone.evaluate(decide, pending) == 403
+        assert phone.evaluate("terminalPreference()") == "chat"
+        assert phone.evaluate("terminalPreference('another')") == "ask"
+        (tmp_path / "verdict").write_text("allow")
+        send()
+        expect(phone.get_by_text("Finished check.", exact=True)).to_have_count(2)
+        assert marker.exists()
+        marker.unlink()
+        (tmp_path / "verdict").write_text("ask")
+        send()
+        expect(run).to_be_visible()
+        revoke.click()
+        expect(enable).to_be_visible()
+        enable.click()
+        expect(banner).to_be_hidden()
+        assert not marker.exists()
+        expect(revoke).to_be_visible()
+        expect(phone.locator("#stop")).to_be_hidden()
+        phone.evaluate("refreshDevices()")
+        (tmp_path / "verdict").write_text("allow")
+        (tmp_path / "replace").touch()
+        stop = phone.locator("#stop")
+        previous = stop.get_attribute("data-run")
+        send()
+        expect(stop).not_to_have_attribute("data-run", previous)
+        expect(stop).to_be_hidden()
+        assert (tmp_path / "replaced").exists()
+        assert not marker.exists()
