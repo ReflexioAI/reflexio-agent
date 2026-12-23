@@ -21,6 +21,22 @@ STALE = "Window or control changed. Inspect again before acting."
 ACTIONS = {"set_value", "insert_text", "press", "scroll_up", "scroll_down"}
 
 
+def inserted(control, text):
+    # AX ranges count UTF-16 code units, including both halves of emoji.
+    start, length = control["selection"]
+    original = control["Value"].encode("utf-16-le")
+    if start < 0 or length < 0 or 2 * (start + length) > len(original):
+        raise ValueError(STALE)
+    try:
+        return (
+            original[: 2 * start].decode("utf-16-le")
+            + text
+            + original[2 * (start + length) :].decode("utf-16-le")
+        )
+    except UnicodeDecodeError:
+        raise ValueError(STALE) from None
+
+
 def missing_permission(op):
     access = mac_control.access()
     if not access.get("accessibility"):
@@ -31,8 +47,10 @@ def missing_permission(op):
 
 
 class Computer:
-    def __init__(self, companion=None):
+    def __init__(self, companion=None, voice_focus=None):
         self.companion = companion
+        self.voice_focus = voice_focus
+        self.focused = None
         self.recent: list[tuple[int, bytes]] = []
         self.live: LiveTurn | None = None
         self.windows = {}
@@ -79,16 +97,25 @@ class Computer:
         self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
-        if (
-            op == "inspect"
-            and "window" not in args
-            and isinstance(args.get("app"), str)
-            and args["app"] in mac_control.BROWSERS
-        ):
+        focus = None
+        if op == "inspect" and "app" not in args and "window" not in args:
+            focus = self.voice_focus
+            if not self.companion or self.live or not focus:
+                raise ValueError("No voice target. Ask which app to use.")
+            args = {**args, "app": focus.app}
+        if op == "inspect" and "window" not in args and isinstance(args.get("app"), str):
             # The ordinary window listing still performs all app and sharing checks.
             choices = self.execute(
                 {"op": "windows", "app": args["app"]}, approve, check, review=review
             )["windows"]
+            if focus:
+                choices = {
+                    k: title
+                    for k, title in choices.items()
+                    if self.windows[k][1:3] == (focus.pid, focus.window)
+                }
+                if not choices:
+                    raise InterruptedError(STALE)
             if len(choices) != 1:
                 return {
                     "windows": choices,
@@ -195,11 +222,18 @@ class Computer:
                 "selection" not in self.rows[index] or "Value" not in self.rows[index]
             ):
                 raise ValueError("Selection unavailable. Inspect a text field first.")
+            if (
+                op in {"set_value", "insert_text"}
+                and self.focused
+                and self.items[index] != self.focused.field
+            ):
+                raise ValueError("Not the focused field. Ask which field to edit.")
             if self.rows[index].get("shortened"):
                 raise ValueError(
                     "Control contents are truncated. Ask the user to edit it manually."
                 )
             self.require_unique(control)
+        expected = None
         if op in {"set_value", "insert_text"}:
             if "Value" not in details["control"]:
                 raise ValueError("Cannot replace unreadable contents.")
@@ -207,6 +241,7 @@ class Computer:
             if not isinstance(value, str) or len(value) > 4000:
                 raise ValueError("Provide up to 4000 characters.")
             details["value"] = value
+            expected = inserted(details["control"], value) if op == "insert_text" else value
         query = args.get("query", "")
         if not isinstance(query, str) or (op == "wait" and not query.strip()):
             raise ValueError("Provide query text.")
@@ -338,6 +373,9 @@ class Computer:
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
                 self.app, self.pid, self.window, self.title = app, pid, window, title
+                self.focused = focus
+                if focus:
+                    focus.verify(mac)
                 self.page = page
                 if page and not direct and app not in {"Safari", "Safari Technology Preview"}:
                     mac.request_web_controls(pid)
@@ -385,7 +423,16 @@ class Computer:
                     )
                     self.validate_window(mac, check)
                     return result
-                return observed(self.observe(mac, check, query))
+                state = self.observe(mac, check, query)
+                if self.companion:
+                    state.update(app=app, window=args["window"])
+                    if focus:
+                        focus.verify(mac)
+                        state["focused"] = next(
+                            (i for i, item in self.items.items() if item == focus.field),
+                            None,
+                        )
+                return observed(state)
             if (
                 pid != self.pid
                 or self.window not in windows
@@ -398,6 +445,9 @@ class Computer:
                 return self.capture(mac, check, show_frame)
             if op in visual.ACTIONS:
                 assert frame is not None
+                if self.focused:
+                    self.focused.verify(mac)
+                    self.focused = self.voice_focus = None
                 self.snapshot = ""
                 result = {"delivered": True, "verification": "unverified"}
                 # Only the window of this already-authorized gesture. This is
@@ -525,14 +575,19 @@ class Computer:
             if page:
                 page.check(mac, active=True)
                 check()
+            if self.focused:
+                self.focused.verify(mac)
+                check()
+                self.focused = None
+                self.voice_focus = None
             mac.act(item, op, args.get("value"))
             result = {"delivered": True, "verification": "unverified"}
             try:
-                if op == "set_value":
+                if expected is not None:
                     actual = mac.get(item, "Value")
                     if actual is not None:
                         result["verification"] = (
-                            "verified" if actual == args["value"] else "value_mismatch"
+                            "verified" if actual == expected else "value_mismatch"
                         )
                 # Browser dispatch is asynchronous. Retry only the observation.
                 state = self.observe(mac, check, "", diff=True)

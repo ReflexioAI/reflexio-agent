@@ -7,6 +7,7 @@ import threading
 import time
 from collections import Counter
 from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
 from hashlib import sha256
 from uuid import uuid4
 
@@ -330,6 +331,48 @@ class LiveTurn:
             self.share.point_until = time.monotonic() + 8
 
 
+@dataclass(frozen=True)
+class VoiceFocus:
+    """Local identity at speech onset. No pixels, titles or field contents."""
+
+    app: str
+    pid: int
+    window: object
+    field: object
+    selection: list | None
+    page: mac_control.WebDocument | None = None
+
+    @classmethod
+    def capture(cls, mac, running, rules):
+        owner = mac.get(mac.ax.AXUIElementCreateSystemWide(), "FocusedApplication")
+        if not owner:
+            return None
+        error, pid = mac.ax.AXUIElementGetPid(owner, None)
+        app = next((name for name, p in running.items() if p == pid), "")
+        if error or not app or app in WECHAT_APPS:
+            return None
+        window = mac.get(owner, "FocusedWindow")
+        field = mac.get(owner, "FocusedUIElement")
+        if not window or not field or mac.get(field, "Subrole") == "AXSecureTextField":
+            return None
+        page = mac_control.WebDocument(mac, window) if app in mac_control.BROWSERS else None
+        if page and rules.website_decision(page.site) == "block":
+            return None
+        return cls(app, pid, window, field, mac.selection(field), page)
+
+    def verify(self, mac):
+        if self.page:
+            self.page.check(mac, active=True)
+        owner = mac.ax.AXUIElementCreateApplication(self.pid)
+        if (
+            not mac.get(owner, "Frontmost")
+            or mac.get(owner, "FocusedWindow") != self.window
+            or mac.get(owner, "FocusedUIElement") != self.field
+            or mac.selection(self.field) != self.selection
+        ):
+            raise InterruptedError("Focus changed. Ask again with the intended field selected.")
+
+
 class Windows:
     def __init__(self, rules):
         self.rules = rules
@@ -337,6 +380,16 @@ class Windows:
         self.choices = {}
         self.active = None
         self.key = ""
+        self.focus = None
+
+    def take_focus(self, key, session):
+        with self.lock:
+            if self.focus and self.focus[:2] == (key, session):
+                _, _, expiry, focus = self.focus
+                self.focus = None
+                if time.monotonic() < expiry:
+                    return focus
+            return None
 
     def choices_for(self, mac):
         access = mac_control.access()
@@ -376,6 +429,32 @@ class Windows:
 
     def request(self, action, key="", panel=None, revision=""):
         with self.lock:
+            if action == "focus":
+                self.focus = None
+                if self.active or not self.rules.mac_allowed(key) or mac_control.desktop_locked():
+                    return {}
+                if not mac_control.access().get("accessibility"):
+                    return {}
+                mac = mac_control.Mac()
+                blocked = self.rules.read()["apps"]
+                running = {
+                    name: pid
+                    for name, pid in mac.running().items()
+                    if name != "Reflexio Agent" and blocked.get(name) != "block"
+                }
+                # Only the local client receives vocabulary, never the model.
+                result: dict = {"apps": list(running)}
+                try:
+                    focus = VoiceFocus.capture(mac, running, self.rules)
+                except ValueError:
+                    # The focused app can decline AX while speech is starting.
+                    # Named tasks and conversation still work.
+                    return result
+                if focus:
+                    token = uuid4().hex
+                    self.focus = (token, key, time.monotonic() + 45, focus)
+                    result["key"] = token
+                return result
             if action == "list":
                 return self.choices_for(mac_control.Mac())
             if action == "start":

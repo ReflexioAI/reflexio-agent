@@ -167,6 +167,9 @@ and permission checks survive. Report observations in the PR.
 
 The [dictation cases](../tests/data/dictation-cases.jsonl) provide reference
 transcripts for comparing recognition across languages and input conditions.
+For a paired Mac voice-control trial, use the
+[disposable editor and recorded request](../tests/benchmark_companion.py).
+Check the field and checkbox directly and count any manual insertion steps.
 
 ### Measure local delivery
 

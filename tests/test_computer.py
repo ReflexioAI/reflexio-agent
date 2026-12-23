@@ -1046,6 +1046,48 @@ def test_computer_approval(chat_page, tmp_path):
 
 
 @pytest.mark.unit
+def test_companion_edits_verified_selection_and_checks_focus_after_review(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    attrs["editor"].update(Frontmost=True, FocusedWindow="editor", FocusedUIElement="field")
+    attrs["field"]["Value"] = "Hi 🦊 Thursday!"
+    mac.selection.return_value = [6, 8]
+    focus = VoiceFocus("TextEdit", 10, "editor", "field", [6, 8])
+    computer = Computer(True, focus)
+    approve = Mock(return_value=None)
+    check = Mock()
+    with pytest.raises(ValueError, match="No voice target"):
+        Computer(True).execute({"op": "inspect"}, approve, check)
+    state = computer.execute({"op": "inspect"}, approve, check)
+    assert state["focused"] == 2 and state["app"] == "TextEdit"
+    args = dict(op="insert_text", snapshot=state["snapshot"], element=2, value="Friday")
+    with pytest.raises(InterruptedError, match="Focus changed"):
+        computer.execute(
+            args, approve, check, review=lambda *_: attrs["editor"].update(Frontmost=False)
+        )
+    mac.act.assert_not_called()
+    attrs["editor"]["Frontmost"] = True
+    state = computer.execute({"op": "inspect"}, approve, check)
+    args.update(snapshot=state["snapshot"], element=state["focused"])
+    mac.act.side_effect = lambda *_: attrs["field"].update(Value="Hi 🦊 Friday!")
+    assert computer.execute(args, approve, check)["verification"] == "verified"
+    mac.act.assert_called_once_with("field", "insert_text", "Friday")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("selection", [[0, 3], [1, 0], [-1, 0]])
+def test_invalid_selection_cannot_split_an_emoji(desktop, selection):
+    run, mac, attrs, _ = desktop
+    attrs["field"]["Value"] = "🦊"
+    mac.selection.return_value = selection
+    run("inspect", app="TextEdit")
+    with pytest.raises(ValueError, match="changed"):
+        run("insert_text", element=2, value="no")
+    mac.act.assert_not_called()
+
+
+@pytest.mark.unit
 def test_changed_window_selection_and_clipped_field(desktop):
     run, mac, attrs, approve = desktop
     (window,) = run("windows", app="TextEdit")["windows"]
@@ -1404,10 +1446,19 @@ def test_running_app_outside_applications(monkeypatch, tmp_path):
     external.activationPolicy.return_value = 0
     external.bundleURL.return_value.path.return_value = str(tmp_path / "External.app")
     background.activationPolicy.return_value = 1
-    kit.NSWorkspace.sharedWorkspace.return_value.runningApplications.return_value = [
-        external,
-        background,
+    background.processIdentifier.return_value = 1
+    background.isTerminated.return_value = external.isTerminated.return_value = False
+    kit.NSWorkspace.sharedWorkspace.return_value.runningApplications.return_value = [background]
+    kit.CGWindowListCopyWindowInfo.return_value = [
+        {"kCGWindowOwnerPID": 2, "kCGWindowLayer": 0},
+        {"kCGWindowOwnerPID": 3, "kCGWindowLayer": 0},
+        {"kCGWindowOwnerPID": 4, "kCGWindowLayer": 1},
     ]
+    kit.NSRunningApplication.runningApplicationWithProcessIdentifier_.side_effect = {
+        1: background,
+        2: external,
+        3: None,
+    }.__getitem__
     monkeypatch.setattr(permissions, "importlib", SimpleNamespace(import_module=lambda _: kit))
     monkeypatch.setattr(permissions, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(desktop_apps, "sys", permissions.sys)

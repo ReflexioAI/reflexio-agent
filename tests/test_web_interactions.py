@@ -4736,8 +4736,8 @@ def prepare_voice(page):
 def test_compact_companion_states(chat_page: Page):
     page = chat_page
     prepare_voice(page)
+    open_floating_chat(page)
     page.set_viewport_size({"width": 510, "height": 60})
-    page.evaluate("document.querySelector('#openCompanion').click()")
     draft = page.locator("#chat form textarea")
     share = page.locator("#liveChoose")
     voice = page.locator("#liveVoice")
@@ -5365,6 +5365,64 @@ def test_global_voice_conversations(chat_page: Page):
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_one_click_and_late_correction(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      window.calls = [];
+      reflexioCompanion.request = async (...args) => {
+        calls.push(args);
+        return args[0] === 'present' && args[1] === 'companion' ? "floating" : true;
+      };
+    }""")
+    page.route(
+        "**/window-share",
+        lambda route: route.fulfill(json={"key": "opaque", "apps": ["Example Pad", "Unrelated"]}),
+    )
+    words = iter(["example bad", "Draft this.", "Change the day.", "Stop."])
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
+    page.locator("#openCompanion").click()
+    expect(page.locator("#companionBar")).to_be_visible()
+    expect(page.locator("#liveChoose")).to_be_hidden()
+    page.wait_for_function("voiceState === 'listening'")
+    page.evaluate("blocks(12,.3)")
+    expect(page.locator("#liveCaption")).to_have_text("example bad")
+    with page.expect_request("**/send") as sent, page.expect_request("**/dictation") as final:
+        page.evaluate("blocks(7,0)")
+    assert final.value.headers["x-reflexio-terms"] == "Example Pad"
+    message = sent.value.post_data_json or {}
+    assert message["voice_focus"] == "opaque" and message["companion"]
+    assert "Example Pad" not in str(message) and "Unrelated" not in str(message)
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Draft this.")
+    session = Session(page.evaluate("localStorage.session"))
+    session.add("later", "started", {"companion": True})
+    session.add("later", "user", "Please edit")
+    expect(page.locator("#stop")).to_be_visible()
+    page.evaluate("blocks(3,.3)")
+    session.add("later", "finished", "complete")
+    expect(page.locator("#stop")).to_be_hidden()
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(7,0)")
+    message = sent.value.post_data_json or {}
+    assert message["text"] == "Change the day." and "voice_focus" not in message
+    expect(page.locator("section[data-kind=assistant]").last).to_contain_text("Change the day.")
+    session.add("running", "started", {"companion": True})
+    session.add("running", "user", "Wait for stop")
+    expect(page.locator("#stop")).to_be_visible()
+    with page.expect_request("**/stop") as stopped:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    assert (stopped.value.post_data_json or {})["run"] == "running"
+    page.evaluate("void voiceShortcut()")
+    page.wait_for_function(
+        "voiceState === 'off' && stopped && calls.some(([op]) => op === 'restore')"
+    )
+    expect(page.locator("#companionBar")).to_be_hidden()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     from reflexio_agent.core.sessions import Session
 
@@ -5570,7 +5628,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("ready();document.querySelector('#chat').hidden=false")
     assert page.evaluate("window.released")
     expect(page.locator("#companionBar")).to_be_hidden()
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     page.evaluate("() => {navigator.mediaDevices.getUserMedia = async () => {throw Error()}}")
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()

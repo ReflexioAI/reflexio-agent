@@ -126,7 +126,7 @@ class Environment:
         self.examples = {}
         self.outcomes = {}
         self.mail_sources = {}
-        self.computer = computer.Computer(capabilities.companion)
+        self.computer = computer.Computer(capabilities.companion, capabilities.voice_focus)
         self.computer.live = capabilities.live
         self.visual_checks = 0
         self.capabilities = capabilities

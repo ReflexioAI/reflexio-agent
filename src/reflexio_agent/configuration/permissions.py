@@ -42,8 +42,19 @@ def running_bundles() -> Iterator[tuple[Path, Any]]:
     """Regular Mac applications, including those started outside Applications."""
     if not APP_ROOTS or sys.platform != "darwin":
         return
-    workspace = importlib.import_module("AppKit").NSWorkspace.sharedWorkspace()
-    for app in workspace.runningApplications():
+    kit = importlib.import_module("AppKit")
+    workspace = kit.NSWorkspace.sharedWorkspace()
+    # NSWorkspace's list advances with the main run loop. The HTTP service has
+    # no AppKit event loop, so include current window owners and resolve live
+    # processes again. Never infer a launch path or an app name from a window.
+    quartz = importlib.import_module("Quartz")
+    pids = {app.processIdentifier() for app in workspace.runningApplications()}
+    windows = quartz.CGWindowListCopyWindowInfo(quartz.kCGWindowListOptionAll, 0)
+    pids.update(w["kCGWindowOwnerPID"] for w in windows or () if w.get("kCGWindowLayer") == 0)
+    for pid in pids:
+        app = kit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        if not app or app.isTerminated():
+            continue
         if app.activationPolicy() == 0 and (url := app.bundleURL()):
             yield Path(url.path()).resolve(), app
 

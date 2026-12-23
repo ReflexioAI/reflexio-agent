@@ -632,8 +632,29 @@ or implement multi-recipient, scheduled or automatic sending.
 
 ## Mac Companion
 
-Select **Companion** or **Search → Floating chat** to float your current
-conversation above other apps. The bar starts with sharing and voice off.
+Select **Companion** to start hands-free voice control in your current chat.
+Pausing sends your words to the agent. Replies play aloud. Say the app and
+what you want done, including any correction. For example, “In TextEdit,
+write Let’s meet Thursday at three, actually make that four.” With Computer
+Use enabled, the agent can edit the draft directly and check the result.
+
+For “type here” or “rewrite this selection”, put the cursor in the other app
+first and press **⌘⇧J**. The floating controls leave that app in front.
+After Mac access is granted, Reflexio can locally identify the window, field
+and selection when you speak. The local recognizer can use matching names
+of running apps to improve spelling. If focus moves, select the field and ask again.
+Some apps don't expose editable controls. Name the app and ask to use the
+mouse and keyboard if needed. Check the result before repeating an edit.
+
+Interrupt a reply by speaking. Say “Stop” during a task or click **Stop**
+to cancel it. To end voice, click the waveform or say “End voice”. A change
+already made in another app can remain there. Ask to undo the specific change
+and verify the result. **⌘D** still dictates into a draft for review.
+
+### Floating chat
+
+Use **Search → Floating chat** for a compact text chat and window sharing.
+The bar starts with sharing and voice off.
 Drag its edge to move it. Click the Reflexio mark to return to the full chat.
 Dismissing a reply leaves it in the conversation.
 
@@ -647,8 +668,8 @@ Dismissing a reply leaves it in the conversation.
 - **Stop** interrupts the running task. Ending voice or stopping a share
   leaves work already in progress alone.
 
-From full chat, use **⌘⇧J** or **Search → Start voice control** for
-voice control in the current conversation. **⌘⇧K** starts a new voice chat.
+From full chat, **Search → Start voice control** also opens Companion.
+**⌘⇧K** starts a new voice chat.
 
 ### Use the mouse and keyboard
 

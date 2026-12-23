@@ -165,6 +165,7 @@
     "End voice": "음성 모드 종료",
     "Microphone unavailable. Check your audio input and try again.": "마이크를 사용할 수 없습니다. 오디오 입력을 확인하고 다시 시도하세요.",
     "Floating chat": "플로팅 채팅",
+    "Pausing sends your words to chat. Replies play aloud.": "말을 멈추면 채팅으로 전송되고 답변을 소리 내어 읽습니다.",
     "Start voice control": "음성 제어 시작",
     "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "Reflexio Agent가 이미 켜져 있다면 시스템 설정에서 해당 항목을 제거하고 응용 프로그램 폴더에서 다시 추가하세요. 권한을 켠 후 Reflexio를 종료하고 다시 여세요.",
     "New voice chat": "새 음성 채팅",

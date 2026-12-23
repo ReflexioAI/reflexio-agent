@@ -21,9 +21,18 @@ function createVoiceService(api) {
 
   // Only bias recognition with a few terms from this draft and conversation.
   // Never take vocabulary from tool output, attachments or another app's input.
-  function dictationHeaders({target = draft, destination, domain} = {}) {
+  function dictationHeaders({target = draft, destination, domain, apps, preview} = {}) {
     const names = [];
     if (domain) names.push(domain);
+    // A partial name can prime the local decoder, never select an app for input.
+    if (apps?.length && preview) {
+      const tokens = new Set(preview.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
+      for (const app of apps) {
+        if (app.length <= 48 && /^[\p{L}\p{N} .'-]+$/u.test(app) &&
+            app.toLowerCase().split(" ").some(word => tokens.has(word))) names.push(app);
+        if (names.length === 3) break;
+      }
+    }
     const contexts = destination === undefined ? [target.value.slice(-500)] : [];
     let question = "";
     if (destination === undefined && target === draft && !document.querySelector("#chat").hidden) {

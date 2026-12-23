@@ -1,6 +1,6 @@
 /* exported createLiveCompanion */
 function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup, canShare, busy,
-  voiceService, stopReading}) {
+  voiceService, stopReading, session}) {
   const choose = el("#liveChoose"), picker = el("#livePicker"), options = el("#liveOptions");
   const strip = el("#liveStrip"), label = el("#liveLabel"), image = el("#liveImage");
   const pause = el("#livePause"), voice = el("#liveVoice"), caption = el("#liveCaption");
@@ -332,6 +332,10 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     voiceButton(false);
     caption.hidden = true;
     caption.textContent = "";
+    if (job?.compact) {
+      panel(false);
+      void bridge.request("restore");
+    }
   }
   function end() {
     if (picker.open) picker.close("cancel");
@@ -377,6 +381,8 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     caption.removeAttribute("data-interim");
     caption.textContent = listeningLabel(job);
     job.domain = "";
+    job.preview = "";
+    job.apps = [];
     job.lead = [];
     job.blocks = [];
     job.quiet = job.voiced = 0;
@@ -390,9 +396,16 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       return stopVoice();
     const stop = el("#stop");
     if (offscreen()) return stopVoice();
-    if (job.run !== stop.dataset.run || job.redirect === stop.hidden ||
+    // The same task may have completed during recognition. Its correction
+    // is now a follow-up. Never redirect a different run or replay a failure.
+    const completed = job.companion && job.redirect && stop.hidden && !stop.hasAttribute("data-failed");
+    if (job.run !== stop.dataset.run || (job.redirect === stop.hidden && !completed) ||
         draft.value || occupied() || busy() || dialogOpen()) {
       return showMessagePopup(text);
+    }
+    if (job.companion && job.redirect && /^(stop|cancel)[.!]?$/i.test(text)) {
+      if (!stop.hidden) stop.click();
+      return;
     }
     if (job.mode?.exit.test(text)) {
       job.mode = null;
@@ -426,11 +439,14 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     blocks.forEach((block, i) => pcm.set(block, i * 2048));
     try {
       const text = await voiceService.transcribe(pcm, job.abort.signal,
-        boundary ? "live" : "live-preview", {domain: job.domain});
+        boundary ? "live" : "live-preview", {domain: job.domain, apps: job.apps, preview: job.preview});
       if (microphone !== job || job.blocks !== blocks || (boundary && boundary !== job.boundary)) return;
       caption.toggleAttribute("data-interim", !!text);
       caption.textContent = text || listeningLabel(job);
-      if (!boundary) return;
+      if (!boundary) {
+        job.preview = text;
+        return;
+      }
 
       // A completed clause may identify a site across a thinking pause.
       // Don't feed uncertain preview spellings back into the recognizer.
@@ -486,7 +502,19 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       if (job.lead.length > 2) job.lead.shift();
       return;
     }
-    if (loud && job.voiced === 2) silence();
+    if (loud && job.voiced === 2) {
+      silence();
+      if (job.companion && !job.redirect) {
+        job.focus = null;
+        const blocks = job.blocks;
+        // Local only. A late observation cannot migrate to another utterance.
+        void request("focus", {key: session()}).then(result => {
+          if (job.blocks !== blocks) return;
+          job.focus = result.key;
+          job.apps = result.apps;
+        }).catch(() => {});
+      }
+    }
     if (loud && !job.blocks.length) {
       notice(job);
       job.blocks.push(...job.lead);
@@ -598,9 +626,17 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     try {
       if (standalone) {
         // A global shortcut can start while the main window is minimized.
-        const shown = await bridge.request("present");
-        if (microphone !== job) return;
+        const shown = await bridge.request("present", job.companion ? "companion" : "chat");
+        if (microphone !== job) {
+          if (shown === "floating" && !microphone) void bridge.request("restore");
+          return;
+        }
         if (!shown) return stopVoice();
+        if (shown === "floating") {
+          job.compact = true;
+          panel(true);
+          choose.hidden = true;
+        }
       }
       void checkVisibility(job);
       job.startup = setTimeout(() => {
@@ -683,5 +719,6 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   return {panel, showTurn, end, silence, submissionError, dialogOpen, confirmShortcut: () => confirmVoice(true),
     startShortcut: () => startVoice("shortcut"), startCompanion: () => startVoice("companion"),
     computerOnly: () => !!microphone?.companion,
+    focusKey: () => microphone?.submitting && !microphone.redirect && microphone.focus,
     task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

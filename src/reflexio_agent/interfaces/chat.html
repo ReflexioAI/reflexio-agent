@@ -3544,8 +3544,10 @@
         const messageHeaders = deviceAlerts.forMessage();
         const voiceTask = companion?.task();
         const computerOnly = companion?.computerOnly();
+        const focus = companion?.focusKey();
         const message = await attachments.message(text, sent);
         if (computerOnly) message.companion = true;
+        if (focus && computerOnly) message.voice_focus = focus;
         if (voiceTask) message.voice_task = voiceTask;
         else if (companion?.listening()) message.spoken_reply = true;
         const share = companion?.key();
@@ -3617,7 +3619,7 @@
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
-        stopReading: replyActions.stop, voiceService,
+        stopReading: replyActions.stop, voiceService, session: () => id,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
@@ -3672,9 +3674,11 @@
       };
       el("#redirect").onclick = redirectTurn;
       el("#openCompanion").hidden = false;
-      el("#openCompanion").onclick = () => { showChat(); void togglePanel(); };
       el("#expandChat").onclick = togglePanel;
       if (features.computer_use && !el("#liveVoice").hidden) voiceControl = toggleCompanion;
+      el("#openCompanion").onclick = voiceControl || (() => { showChat(); void togglePanel(); });
+      if (voiceControl) el("#openCompanion").title = localize("Start voice control") + " · " +
+        localize("Pausing sends your words to chat. Replies play aloud.");
       bridge.onToggle(toggleCompanion);
       void bridge.request("register");
       capture.onclick = () => { el("#livePicker").close(); void captureArea(false); };

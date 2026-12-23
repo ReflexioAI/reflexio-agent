@@ -242,6 +242,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "voice_task?": str,
         "spoken_reply?": bool,
         "companion?": bool,
+        "voice_focus?": str,
         "share?": str,
         "text": str,
         "document?": str,
@@ -1833,6 +1834,9 @@ def serve(
                 voice_task=handlers[mode](nonce) if voice_task else None,
                 spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
                 companion=permissions if companion else None,
+                voice_focus=windows.take_focus(args["voice_focus"], args.get("id", ""))
+                if companion and args.get("voice_focus")
+                else None,
                 steering=Steering(s.clear_draft)
                 if not voice_task and access.administer and self.local()
                 else None,
@@ -2573,7 +2577,7 @@ def serve(
                             prepare_local()
                     return self.reply(200, {})
                 if self.path == "/window-share":
-                    if not self.local() or not mac_apps:
+                    if not self.local() or not mac_apps or not self.access().administer:
                         return self.reply(403, {})
                     try:
                         with activity_lock:

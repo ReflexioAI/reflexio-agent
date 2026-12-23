@@ -165,6 +165,7 @@
     "End voice": "Arrêter le mode vocal",
     "Microphone unavailable. Check your audio input and try again.": "Microphone indisponible. Vérifiez votre entrée audio et réessayez.",
     "Floating chat": "Discussion flottante",
+    "Pausing sends your words to chat. Replies play aloud.": "Une pause envoie vos paroles dans le chat. Les réponses sont lues à voix haute.",
     "Start voice control": "Démarrer la commande vocale",
     "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "Si Reflexio Agent est déjà activé, supprimez son entrée dans Réglages Système et ajoutez-le à nouveau depuis Applications. Activez-le, quittez Reflexio et rouvrez-le.",
     "New voice chat": "Nouvelle discussion vocale",
