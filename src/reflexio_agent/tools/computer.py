@@ -87,6 +87,11 @@ class Computer:
 
     def require_unique(self, control):
         preview = self.preview(control)
+        if self.incomplete and self.companion and not self.page and self.app not in WECHAT_APPS:
+            raise ValueError(
+                "Incomplete controls. No input sent. Use a fresh screenshot of this window "
+                "with focus:true and act on the verified visual target."
+            )
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
@@ -190,14 +195,14 @@ class Computer:
             dock_target = desktop_apps.resolve_target(args["app"])
             details["app"] = dock_target[0]
         elif op in {"inspect", "windows"}:
-            app = args["app"]
+            selected = self.windows.get(args.get("window", "")) if op == "inspect" else None
+            app = args.get("app", selected[0] if selected else None)
             if not isinstance(app, str):
                 raise ValueError("Choose a supported Mac app.")
             if app not in SUPPORTED_APPS:
                 app = resolve_app(app, discover_apps())
             details["app"] = app
             if op == "inspect":
-                selected = self.windows.get(args.get("window", ""))
                 if not selected or selected[0] != app:
                     raise ValueError("List windows and choose a current window ID.")
                 details["window"] = selected[3]
@@ -438,6 +443,11 @@ class Computer:
                 state = self.observe(mac, check, query)
                 if self.companion:
                     state.update(app=app, window=args["window"])
+                    if self.incomplete and not page and not focus:
+                        state["next"] = (
+                            "For input, use screenshot with this window ID and focus:true. "
+                            "This partial list cannot verify a control. Check the image first."
+                        )
                     if focus:
                         focus.verify(mac, prompted=prompted)
                         state["focused"] = next(
@@ -537,7 +547,12 @@ class Computer:
                 except InterruptedError:
                     raise
                 except (ValueError, OSError):
-                    result["observation_error"] = "Input sent. Inspect the outcome before retrying."
+                    result["observation_error"] = (
+                        "Input sent. Do not repeat it. List windows again and verify the result "
+                        "with a fresh screenshot of the intended window."
+                    )
+                    if self.companion and not self.live and not page and op != "drag_between":
+                        self.refresh_window(mac, check, result)
                 return result
             if op == "wait":
                 deadline = time.monotonic() + 5
@@ -628,6 +643,28 @@ class Computer:
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
+
+    def refresh_window(self, mac, check, result):
+        # A new document or even typing its name may change the title. Offer a
+        # fresh reference for observation only. Never retarget an input frame.
+        check()
+        try:
+            if mac.running().get(self.app) != self.pid or self.window not in mac.windows(self.pid):
+                return
+            title = mac.get(self.window, "Title")
+        except (ValueError, OSError):
+            return
+        if title and title != self.title:
+            key = uuid4().hex[:10]
+            self.windows = {key: (self.app, self.pid, self.window, title)}
+            result.update(
+                window=key,
+                title=title,
+                observation_error=(
+                    "Input sent. Title changed. If this is the intended document, use screenshot "
+                    "with this window ID to verify the result and continue. Do not repeat input."
+                ),
+            )
 
     def pair_frames(self, destination, result):
         assert self.frame

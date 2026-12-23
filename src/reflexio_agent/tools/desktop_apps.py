@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 
 from reflexio_agent.configuration.permissions import (
@@ -8,6 +9,7 @@ from reflexio_agent.configuration.permissions import (
     bundle_id,
     discover_apps,
     resolve_app,
+    website_origin,
 )
 from reflexio_agent.tools.shell import command
 
@@ -36,12 +38,61 @@ def verify_target(name, target, identity):
         validate_bundle(name)
 
 
+def _launch(name, target, identity, check, *arguments):
+    verify_target(name, target, identity)
+    check()
+    result = command(["/usr/bin/open", "-a", str(target), *arguments], timeout=10, check=check)
+    if result["returncode"]:
+        raise ValueError(f"Could not open {name} on the Mac.")
+
+
 def open_app(name, approve, check):
     name, target, identity = resolve_target(name)
     approve("app", name, None)
-    check()
-    verify_target(name, target, identity)
-    result = command(["/usr/bin/open", "-a", str(target)], timeout=10, check=check)
-    if result["returncode"]:
-        raise ValueError(f"Could not open {name} on the Mac.")
+    _launch(name, target, identity, check)
     return {"opened": name}
+
+
+def open_website(args, approve, check, review):
+    """Launch a requested web address without taking control of an unrelated tab."""
+    from reflexio_agent.tools import mac_control
+
+    url = args["url"]
+    site = website_origin(url)
+    if set(args) - {"name", "url"} or any(c.isspace() for c in url):
+        raise ValueError("Use only a browser name and an encoded HTTP or HTTPS URL.")
+    requested = args.get("name")
+    if requested is None:
+        requested = mac_control.default_browser()
+    name, target, identity = resolve_target(requested)
+    if name not in mac_control.BROWSERS:
+        raise ValueError("Choose a supported web browser.")
+    details = {"operation": "open_url", "app": name, "site": site}
+    review("open_app", args, details)
+    app_check = approve("computer", details, None)
+    site_check = approve("website", site, None)
+    if not app_check or not site_check:
+        raise ValueError("Browser and website access are required.")
+
+    def guard():
+        check()
+        app_check()
+        site_check()
+
+    _launch(name, target, identity, guard, url)
+    # Launch Services acceptance alone does not establish navigation. Never
+    # expose the previous page, a different profile or an unexpected redirect.
+    result = {"opened": name, "verification": "unverified"}
+    deadline = time.monotonic() + 5
+    mac = mac_control.Mac()
+    while time.monotonic() < deadline:
+        guard()
+        try:
+            visible = mac.shows_url(name, url)
+        except (ValueError, OSError):
+            break
+        if visible:
+            guard()
+            return {**result, "verification": "verified"}
+        time.sleep(0.15)
+    return {**result, "next": "Navigation sent. Do not open it again. Report uncertainty."}

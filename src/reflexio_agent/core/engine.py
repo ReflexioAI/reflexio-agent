@@ -355,9 +355,11 @@ class Environment:
             and args.get("op") in ("click", "fill", "scroll", "press")
         )
         review_computer = tool == "computer" and self.judge.mode in ("automatic", "ask", "observe")
+        open_website = tool == "open_app" and "url" in args
         if (
             not review_page
             and not review_computer
+            and not open_website
             and tool not in ("run_tool", "build_tool", "use_tool", "personal")
         ):
             self.review_action(tool, args)
@@ -432,7 +434,7 @@ class Environment:
             # screenshot, even when the screen changed before delivery.
             if (
                 not self.depth
-                and "frame" in result
+                and ("frame" in result or "window" in result)
                 and "delivered" in result
                 and self.visual_checks < self.requests.config.get("visual_reserve", 0)
             ):
@@ -442,6 +444,10 @@ class Environment:
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             if self.capabilities.live:
                 raise ValueError("Stop window sharing before opening another app.")
+            if open_website:
+                return desktop_apps.open_website(
+                    args, self.browser.prompt, self.requests.check, self.review_action
+                )
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool == "run_tool":
             name = args["name"]

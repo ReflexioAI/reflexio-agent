@@ -2065,7 +2065,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       deviceVoice.disabled = !deviceVoices && speechEngine.value !== "system";
       el("#previewVoice").hidden = speechEngine.value === "system" && !deviceVoices;
       el("#speechHint").textContent = {
-        local: localize("First playback downloads a 132 MB English and Mandarin voice model to the agent host."),
+        local: localize("First playback downloads the voice for that language to the agent host (English 129 MB, Mandarin 132 MB)."),
         system: localize(deviceVoices ? ""
           : navigator.platform.startsWith("Linux")
             ? "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio."
@@ -2193,7 +2193,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         ...(el("#macPermissionsNav").hidden ? [] : [
           settingsItem("permissions", "Permissions", hostOS, ["privacy", "permissions", "microphone", "accessibility"], "#macPermissionsNav"),
         ]),
-        settingsItem("voice", "Voice", "Dictation, microphone and read aloud", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio", "dictation", "microphone", "whisper"], "#voiceNav", "#speechEngine"),
+        settingsItem("voice", "Voice", "Dictation, microphone and read aloud", ["speech", "tts", "supertonic", "kokoro", "elevenlabs", "read aloud", "audio", "dictation", "microphone", "whisper"], "#voiceNav", "#speechEngine"),
         settingsItem("search", "Search", "Manage aliases", ["launcher", "search shortcuts", "commands", "keywords", "aliases", "open", "in", "find"], "#searchSettingsNav", "#launcherShortcut"),
         ...(el("#shortcutsNav").hidden ? [] : [
           settingsItem("shortcuts", "Keyboard shortcuts", "Search shortcuts", ["keys", "bindings"], "#shortcutsNav", "#shortcutSearch"),

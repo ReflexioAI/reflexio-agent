@@ -361,7 +361,8 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     const text = final?.data ?? rows.findLast(row => row.kind === "draft")?.data ?? "";
     if (!text || !text.startsWith(reading.said)) return;
     const tail = text.slice(reading.said.length);
-    const clause = final ? tail : tail.match(/^[\s\S]*[.!?。！？](?:\s|$)/u)?.[0];
+    // A streaming chunk can end at the dot in a domain or decimal.
+    const clause = final ? tail : tail.match(/^[\s\S]*(?:\.\s|[!?。！？](?:\s|$))/u)?.[0];
     if (clause) {
       reading.said += clause;
       playback.say(clause);

@@ -2536,7 +2536,10 @@
             }
             const control = target.control;
             const replacing = target.operation === "insert_text" && control.selection[1] > 0;
-            s.append(node("strong", localize(replacing ? "Replace selection" : labels[target.operation])));
+            const label = target.operation === "open_url"
+              ? localize("Open {site}").replace("{site}", () => target.site)
+              : localize(replacing ? "Replace selection" : labels[target.operation]);
+            s.append(node("strong", label));
             const details = [target.app, target.window, target.container, control?.Subrole || control?.Role,
               control?.Title, control?.Description, control?.Value, target.query && JSON.stringify(target.query)];
             if (details.some(Boolean)) s.append(node("pre", details.filter(Boolean).join("\n")));
