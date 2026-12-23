@@ -42,7 +42,7 @@ def server(monkeypatch):
     [b"", b"RFB 003.008\n", b"RFB 003.889\n\x02\x01\x02", b"RFB 003.889\n\x01\x1e" + bytes(4)],
 )
 def test_no_unverified_service(server, reply, monkeypatch):
-    server.return_value.recv.side_effect = lambda n, flags: source.read(n)
+    server.return_value.recv.side_effect = lambda n: source.read(n)
     source = io.BytesIO(reply)
     with pytest.raises(ConnectionError):
         sharing.SignIn()
@@ -54,21 +54,29 @@ def test_no_unverified_service(server, reply, monkeypatch):
 
 
 @pytest.mark.parametrize("accepted", [False, True])
-def test_account_only(server, accepted):
+def test_account_only(server, accepted, monkeypatch):
+    monkeypatch.setattr(
+        sharing.select,
+        "select",
+        MagicMock(side_effect=[([], [], []), ([1], [], []), ([1], [], [])]),
+    )
     # Pre-recorded framing only. Opaque sample bytes never leave this test.
     header = b"RFB 003.889\n\x03\x01\x02\x1e" + bytes([0, 0, 0, 4])
     source = io.BytesIO(header + bytes(8) + bytes([0, 0, 0, int(not accepted)]))
     channel = server.return_value
-    channel.recv.side_effect = lambda n, flags: source.read(n)
+    channel.recv.side_effect = lambda n: source.read(min(n, 2))
     client = sharing.SignIn()
     server.assert_called_once_with(("127.0.0.1", 5900), timeout=4)
     assert base64.b64decode(client.offer)[12:14] == b"\x01\x1e"
     with pytest.raises(ValueError):
-        client.authenticate("AAAA")
+        client.submit("AAAA")
     packet = base64.b64encode(bytes(132))
-    assert client.authenticate(packet) == accepted
+    client.submit(packet)
+    assert client.poll() is None
+    assert client.poll() is None
+    assert client.poll() == accepted
     with pytest.raises(ValueError):
-        client.authenticate(packet)
+        client.submit(packet)
     assert [call.args[0] for call in channel.sendall.call_args_list] == [
         b"RFB 003.008\n",
         b"\x1e",

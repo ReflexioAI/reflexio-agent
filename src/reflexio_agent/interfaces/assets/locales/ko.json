@@ -1,6 +1,10 @@
 {
   "label": "한국어",
   "messages": {
+    "Apple Screen Sharing closed the connection during sign-in.": "로그인 중 Apple 화면 공유가 연결을 종료했습니다.",
+    "Apple accepted sign-in, but the Mac display is still locked.": "Apple에서 로그인을 승인했지만 Mac은 여전히 잠겨 있습니다.",
+    "Apple Screen Sharing didn’t confirm sign-in in time.": "Apple 화면 공유가 시간 내에 로그인을 확인하지 못했습니다.",
+    "Verifying Mac sign-in…": "Mac 로그인 확인 중…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Mac의 시스템 설정 → 일반 → 공유에서 화면 공유를 확인하세요.",
     "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Mac에 로그인하지 못했습니다. 계정과 화면 공유 권한을 확인한 후 다시 연결하세요.",
     "Couldn’t confirm the Mac locked. Check the Mac.": "Mac이 잠겼는지 확인할 수 없습니다. Mac을 확인하세요.",

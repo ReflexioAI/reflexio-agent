@@ -1,6 +1,10 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Apple Screen Sharing closed the connection during sign-in.": "Apple 屏幕共享在登录过程中关闭了连接。",
+    "Apple accepted sign-in, but the Mac display is still locked.": "Apple 已接受登录，但 Mac 屏幕仍处于锁定状态。",
+    "Apple Screen Sharing didn’t confirm sign-in in time.": "Apple 屏幕共享未能及时确认登录。",
+    "Verifying Mac sign-in…": "正在验证 Mac 登录…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "请在 Mac 的「系统设置 → 通用 → 共享」中检查屏幕共享。",
     "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Mac 登录失败。请检查你的账户和屏幕共享权限，然后重新连接。",
     "Couldn’t confirm the Mac locked. Check the Mac.": "无法确认 Mac 是否已锁定，请检查 Mac。",

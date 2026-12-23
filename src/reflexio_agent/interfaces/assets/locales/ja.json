@@ -1,6 +1,10 @@
 {
   "label": "日本語",
   "messages": {
+    "Apple Screen Sharing closed the connection during sign-in.": "ログイン中に Apple の画面共有が接続を閉じました。",
+    "Apple accepted sign-in, but the Mac display is still locked.": "Apple がログインを承認しましたが、Mac はまだロックされています。",
+    "Apple Screen Sharing didn’t confirm sign-in in time.": "Apple の画面共有で時間内にログインを確認できませんでした。",
+    "Verifying Mac sign-in…": "Mac へのログインを確認中…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Mac の「システム設定」→「一般」→「共有」で「画面共有」を確認してください。",
     "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Mac にログインできませんでした。アカウントと画面共有のアクセス権を確認してから再接続してください。",
     "Couldn’t confirm the Mac locked. Check the Mac.": "Mac のロックを確認できませんでした。Mac を確認してください。",

@@ -6,6 +6,7 @@ forward arbitrary RFB traffic or expose a socket address to the caller.
 
 import base64
 import gzip
+import select
 import socket
 import subprocess
 import sys
@@ -55,6 +56,8 @@ class SignIn:
             raise ConnectionError
         self.socket = socket.create_connection(("127.0.0.1", 5900), timeout=4)
         self.submitted = False
+        self.reply = b""
+        self.accepted = False
         try:
             banner = self.read(12)
             if banner != b"RFB 003.889\n" or not available():
@@ -75,21 +78,43 @@ class SignIn:
             raise
 
     def read(self, size):
-        data = self.socket.recv(size, socket.MSG_WAITALL)
-        if len(data) != size:
-            raise ConnectionError
-        return data
+        deadline = time.monotonic() + 4
+        data = bytearray()
+        while len(data) < size:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            self.socket.settimeout(remaining)
+            chunk = self.socket.recv(size - len(data))
+            if not chunk:
+                raise ConnectionError
+            data.extend(chunk)
+        return bytes(data)
 
-    def authenticate(self, response):
+    def submit(self, response):
         packet = base64.b64decode(response, validate=True)
         if self.submitted or len(packet) != self.length:
             raise ValueError
         self.submitted = True
         self.socket.sendall(packet)
-        if self.read(4) != bytes(4):
+
+    def poll(self):
+        """Read a bounded result without blocking revocation or the host UI."""
+        if self.accepted:
+            return True
+        if not select.select([self.socket], [], [], 0.05)[0]:
+            return None
+        chunk = self.socket.recv(4 - len(self.reply))
+        if not chunk:
+            raise ConnectionError
+        self.reply += chunk
+        if len(self.reply) < 4:
+            return None
+        if self.reply != bytes(4):
             return False
         # Ask Apple for a shared session. No RFB display or input is proxied.
         self.socket.sendall(b"\x01")
+        self.accepted = True
         return True
 
     def close(self):

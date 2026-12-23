@@ -391,8 +391,9 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         login.submitted = True
         return True
 
-    login.authenticate.side_effect = accept
-    lock = MagicMock(return_value=ending != "failed")
+    login.submit.side_effect = accept
+    login.poll.return_value = True
+    lock = MagicMock(return_value=ending not in ("failed", "expiry"))
     monkeypatch.setattr(sharing, "lock_console", lock)
     monkeypatch.setattr(sharing, "SignIn", lambda: login)
     owner = MagicMock()
@@ -411,26 +412,33 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         )
 
     assert update("sign-in", 0)["state"] == "waiting"
-    assert update("sign-in", 1, response="sample")["state"] == "connected"
-    assert update("frame", 2)["image"]
+    assert update("sign-in", 1, response="sample")["state"] == "unlocking"
+    assert update("sign-in", 2)["state"] == "connected"
+    assert update("frame", 3)["image"]
     if ending == "expiry":
         control.expires = 0
     elif ending == "revoke":
         owner.desktop_grant.return_value = "replacement"
     elif ending == "takeover":
         monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
-        assert update("frame", 3)["state"] == "local"
+        assert update("frame", 4)["state"] == "local"
     elif ending == "error":
-        assert update("sign-in", 3, response="sample")["state"] == "interrupted"
+        assert update("sign-in", 4, response="sample")["state"] == "interrupted"
     elif ending == "resume":
         control.intervention = desktop.ProviderWait("device", "grant", ready=True)
-        assert update("resume", 3)["state"] == "resumed"
+        assert update("resume", 4)["state"] == "resumed"
     else:
-        assert update("end", 3)["state"] == ("lockFailed" if ending == "failed" else "ended")
+        assert update("end", 4)["state"] == ("lockFailed" if ending == "failed" else "ended")
     assert not control.active(owner)
     control.close()
+    if ending in ("failed", "expiry"):
+        assert update("frame", 4) == {"state": "lockFailed"}
+        assert update("end", 4) == {"state": "lockFailed"}
+        assert control.update(owner, "different", {"lease": begin["lease"], "action": "end"}) == {
+            "state": "ended"
+        }
     lock.assert_called_once()
-    login.authenticate.assert_called_once()
+    login.submit.assert_called_once()
     login.close.assert_called_once()
 
 
@@ -450,7 +458,8 @@ def test_no_control_before_console_unlock(mac, monkeypatch, failure):
             control.expires = 0
         return True
 
-    login.authenticate.side_effect = accept
+    login.submit.side_effect = accept
+    login.poll.return_value = True
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
     monkeypatch.setattr(sharing, "lock_console", lambda: True)
@@ -464,6 +473,7 @@ def test_no_control_before_console_unlock(mac, monkeypatch, failure):
     start = control.begin(owner, "phone", "scope", sign_in=True)
     if failure == "local_unlock":
         monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "unlocked")
+        monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: False)
     result = control.update(
         owner,
         "phone",
@@ -474,7 +484,13 @@ def test_no_control_before_console_unlock(mac, monkeypatch, failure):
             response="sample",
         ),
     )
-    assert result == {"state": "locked" if failure == "still_locked" else "interrupted"}
+    if failure == "still_locked":
+        assert result["state"] == "unlocking"
+        control.login_deadline = 0
+        result = control.update(
+            owner, "phone", dict(action="sign-in", lease=start["lease"], sequence=1)
+        )
+    assert result == {"state": "stillLocked" if failure == "still_locked" else "interrupted"}
     mac.quartz.CGWindowListCreateImage.assert_not_called()
     login.close.assert_called_once()
     assert not control.active(owner)

@@ -11,6 +11,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     busy: "Finish other tasks and window sharing on the Mac, then reconnect.",
     locked: "Unlock the Mac locally before connecting.",
     sharing: "Check Screen Sharing in System Settings → General → Sharing on the Mac.",
+    sharingClosed: "Apple Screen Sharing closed the connection during sign-in.",
+    stillLocked: "Apple accepted sign-in, but the Mac display is still locked.",
+    signInTimeout: "Apple Screen Sharing didn’t confirm sign-in in time.",
     rejected: "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.",
     lockFailed: "Couldn’t confirm the Mac locked. Check the Mac.",
     accessibility: "Allow Accessibility in Permissions on the Mac.",
@@ -151,7 +154,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed) void release(live.lease, live.signedIn);
+      if (!live.resumed && message !== errors.lockFailed) void release(live.lease, live.signedIn);
       live.queue.length = 0;
       live = null;
     }
@@ -303,7 +306,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
     }
   };
-  function signIn(session, {viewer, offer}) {
+  function signIn(session, {viewer, offer, account}) {
     const frame = session.login = node("iframe");
     frame.title = localize("Mac sign-in");
     frame.setAttribute("sandbox","allow-scripts");
@@ -317,6 +320,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (session !== live || session.busy) return;
       session.busy = true;
       const response = pending;
+      pending = undefined;
       try {
         const result = await request("sign-in", {lease:session.lease, sequence:session.sequence, response});
         if (session !== live) return;
@@ -324,14 +328,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.sequence = result.sequence;
         if (result.state === "waiting" && !response) {
           session.timer = setTimeout(exchange, pending ? 0 : 3000);
-        } else if (result.state === "connected" && response) {
+        } else if (result.state === "unlocking" || result.state === "verifying") {
+          if (result.state === "unlocking") notice.textContent = localize("Waiting for the Mac…");
+          session.timer = setTimeout(exchange, 250);
+        } else if (result.state === "connected" && session.signedIn) {
           clearLogin(session);
           void pump(session);
         } else reset(errors[result.state]);
       } catch { if (session === live) reset(errors.interrupted); }
     }
     port1.onmessage = ({data}) => {
-      if (session !== live || !session.login || pending) return;
+      if (session !== live || !session.login || session.signedIn) return;
       if (data === true) {
         clearTimeout(session.timeout);
         intro.hidden = true;
@@ -340,14 +347,15 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       } else if (typeof data === "string") {
         pending = data;
         session.signedIn = true;
-        frame.hidden = true;
+        clearLogin(session);
+        notice.textContent = localize("Verifying Mac sign-in…");
         intro.hidden = false;
         clearTimeout(session.timer);
         void exchange();
       } else reset(errors.interrupted);
     };
     frame.onload = () => {
-      if (session === live) frame.contentWindow.postMessage({offer, labels:{
+      if (session === live) frame.contentWindow.postMessage({offer, account, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
         hint:localize("Apple Screen Sharing will unlock the visible display. Disconnect to lock it again."),
         submit:localize("Sign in"),
@@ -364,7 +372,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     connect.hidden = connect.disabled = true;
     notice.textContent = localize("Connecting…");
     try {
-      const challenge = await request("challenge");
+      const challenge = await request("challenge", {pollSignIn:true});
       if (generation !== attempt) return;
       if (challenge.state) return reset(errors[challenge.state]);
       verifying = true;
@@ -452,10 +460,15 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   controls.querySelectorAll("[data-remote-key]").forEach(button => {
     button.onclick = () => send({kind:button.dataset.remoteKey});
   });
+  let warned = false;
+  function hostStatus(result) {
+    banner.hidden = !result.active;
+    if (result.lockFailed && !warned) void showMessagePopup(localize(errors.lockFailed));
+    warned = !!result.lockFailed;
+  }
   banner.querySelector("button").onclick = async () => {
     try {
-      await request("end");
-      banner.hidden = true;
+      hostStatus(await request("end"));
     } catch {
       showMessagePopup(localize("Couldn’t disconnect. Move the mouse on this Mac to stop control."));
     }
@@ -476,7 +489,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (local && typeof state.desktopActive === "boolean") {
       banner.hidden = !state.desktopActive;
       monitor ??= setInterval(async () => {
-        try { banner.hidden = !(await request("status")).active; }
+        try { hostStatus(await request("status")); }
         catch { /* Keep the host's disconnect action available. */ }
       }, 2000);
     }

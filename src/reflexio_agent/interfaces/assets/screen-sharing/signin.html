@@ -52,6 +52,7 @@ window.initial.then(event => {
     field("p").textContent = labels.hint;
     field("label span").textContent = labels.name;
     field("label + label span").textContent = labels.password;
+    account.value = event.data.account || "";
     submit.textContent = labels.submit;
     field("main").hidden = false;
     port.postMessage(true);

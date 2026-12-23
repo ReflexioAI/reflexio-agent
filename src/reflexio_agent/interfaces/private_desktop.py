@@ -1,6 +1,7 @@
 """Human-only desktop access. Frames and input stay out of agent sessions."""
 
 import base64
+import getpass
 import hashlib
 import secrets
 import threading
@@ -136,6 +137,7 @@ class PrivateDesktop:
         self.waiting: dict[str, ProviderWait] = {}
         self.login: screen_sharing.SignIn | None = None
         self.relock_failed = False
+        self.failed_connection: bytes | None = None
         self.close()
 
     def close(self):
@@ -145,7 +147,10 @@ class PrivateDesktop:
                 # Physical activity ends control, but doesn't identify the person at the Mac.
                 if self.login.submitted:
                     self.relock_failed = not screen_sharing.lock_console()
+                    if self.relock_failed:
+                        self.failed_connection = self.connection_id(self.access, self.lease)
                 self.login = None
+            self.awaiting_login = False
             self.intervention: ProviderWait | None = None
             self.lease = ""
             self.screen = None
@@ -244,6 +249,8 @@ class PrivateDesktop:
                     result["viewer"] = screen_sharing.viewer()
                     self.login = screen_sharing.SignIn()
                     result["offer"] = self.login.offer
+                    result["account"] = getpass.getuser()
+                    self.awaiting_login = True
                 except OSError:
                     self.close()
                     return {"state": "sharing"}
@@ -260,49 +267,70 @@ class PrivateDesktop:
 
     def sign_in(self, owner, args, state):
         login = self.login
-        screen = self.screen
         if (
             not login
-            or not screen
-            or login.submitted
             or args["action"] != "sign-in"
             or type(args.get("sequence")) is not int
             or args["sequence"] != self.sequence
-            or state != "locked"
-            or mac_control.desktop_state() != "locked"
+            or state not in ("ready", "locked")
+            or mac_control.desktop_state() == "unavailable"
+            or (not login.submitted and state != "locked")
         ):
             raise InterruptedError
         self.sequence += 1
         self.expires = min(self.deadline, time.monotonic() + 12)
-        if "response" not in args:
+        if not login.submitted and "response" not in args:
             return {"state": "waiting", "sequence": self.sequence}
-        if not login.authenticate(args["response"]):
+        try:
+            if "response" in args:
+                login.submit(args["response"])
+                self.login_deadline = time.monotonic() + 25
+            accepted = login.poll()
+        except OSError:
+            self.close()
+            return {"state": "sharingClosed"}
+        if accepted is False:
             self.close()
             return {"state": "rejected"}
-        # A successful account check alone does not grant access to the console.
-        for _ in range(50):
-            screen.check()
-            if not self.active(owner):
-                raise InterruptedError
-            if readiness() == "ready" and mac_control.desktop_state() == "unlocked":
-                return {"state": "connected", "sequence": self.sequence}
-            time.sleep(0.05)
-        self.close()
-        return {"state": "locked"}
+        if not self.active(owner):
+            raise InterruptedError
+        # Do not hold the server lock waiting for Apple or for the console to transition.
+        if accepted and state == "ready" and mac_control.desktop_state() == "unlocked":
+            self.awaiting_login = False
+            return {"state": "connected", "sequence": self.sequence}
+        if time.monotonic() >= self.login_deadline:
+            self.close()
+            return {"state": "stillLocked" if accepted else "signInTimeout"}
+        return {"state": "unlocking" if accepted else "verifying", "sequence": self.sequence}
+
+    @staticmethod
+    def connection_id(access, lease):
+        return hashlib.sha256(f"{access}:{lease}".encode()).digest()
 
     def update(self, owner, access, args):
+        with self.lock:
+            result = self._update(owner, access, args)
+            # The watchdog or a local revoke may have already ended this lease.
+            if (
+                self.failed_connection
+                and self.connection_id(access, args.get("lease")) == self.failed_connection
+            ):
+                return {"state": "lockFailed"}
+            return result
+
+    def _update(self, owner, access, args):
         with self.lock:
             if not self.active(owner) or access != self.access or args.get("lease") != self.lease:
                 return {"state": "ended"}
             if args["action"] == "end":
                 self.close()
-                return {"state": "lockFailed" if self.relock_failed else "ended"}
+                return {"state": "ended"}
             try:
                 screen = self.screen
                 if not screen:
                     raise InterruptedError
                 state = readiness()
-                if self.login and not self.login.submitted:
+                if self.awaiting_login:
                     screen.check()
                     return self.sign_in(owner, args, state)
                 if state != "ready":

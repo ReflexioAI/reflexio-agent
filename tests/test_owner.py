@@ -1398,11 +1398,15 @@ desk.screen_sharing.available=lambda: not (root/'disabled').exists()
 class Login:
     offer=base64.b64encode(b'RFB 003.889\n\x01\x1e\x00').decode()
     submitted=False
-    def authenticate(self,response):
+    def submit(self,response):
         assert response=='c2FtcGxl'
         self.submitted=True
+    def poll(self):
+        if not hasattr(self,'pending'):
+            self.pending=True
+            return None
         if (root/'reject').exists(): return False
-        (root/'locked').unlink()
+        (root/'locked').unlink(missing_ok=True)
         return True
     def close(self): pass
 def relock():
@@ -1431,6 +1435,12 @@ desk.screen_sharing.lock_console=relock
         button.click()
         expect(button).to_have_text("Remove Mac sign-in")
         locked.touch()
+        # A viewer cached across an upgrade cannot process intermediate
+        # verification states. Do not offer Mac sign-in to that page.
+        assert phone.evaluate("""async () => (await api('/private-desktop', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'challenge'})
+        })).json()""") == {"state": "locked"}
         form = phone.frame_locator("#privateDesktop iframe")
         viewer = phone.locator("#desktopFrame")
         exit_button = phone.locator("#exitDesktop")
@@ -1446,6 +1456,14 @@ desk.screen_sharing.lock_console=relock
         assert locked.exists()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
+        connect.click()
+        # A missing or too-long field cannot be silently truncated by the library.
+        form.locator("#secret").press("Enter")
+        expect(form.locator("button")).to_be_enabled()
+        form.locator("#secret").fill("x" * 64)
+        form.locator("#secret").press("Enter")
+        expect(notice).to_contain_text("interrupted")
+        assert locked.exists()
 
         def submit():
             connect.click()
@@ -1457,7 +1475,7 @@ desk.screen_sharing.lock_console=relock
                     this._sock._websocket.send(new TextEncoder().encode('sample'));
                 };
             }""")
-            form.locator("button").click()
+            form.locator("#secret").press("Enter")
 
         (tmp_path / "reject").touch()
         submit()

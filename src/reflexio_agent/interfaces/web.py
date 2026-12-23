@@ -2455,6 +2455,9 @@ def serve(
                         state = private_desktop.readiness()
                         sign_in = (
                             state == "locked"
+                            # An older page can survive a service restart. It must not
+                            # present credentials if it can't wait for Apple's decision.
+                            and args.get("pollSignIn") is True
                             and owner.allows_sign_in(access)
                             and desktop_state() == "locked"
                         )

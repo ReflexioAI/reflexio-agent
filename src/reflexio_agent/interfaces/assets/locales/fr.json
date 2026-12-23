@@ -1,6 +1,10 @@
 {
   "label": "Français",
   "messages": {
+    "Apple Screen Sharing closed the connection during sign-in.": "Le partage d’écran Apple a fermé la connexion pendant l’identification.",
+    "Apple accepted sign-in, but the Mac display is still locked.": "Apple a accepté la connexion, mais le Mac reste verrouillé.",
+    "Apple Screen Sharing didn’t confirm sign-in in time.": "Le partage d’écran Apple n’a pas confirmé la connexion à temps.",
+    "Verifying Mac sign-in…": "Vérification de la connexion au Mac…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Vérifiez Partage d’écran dans Réglages Système → Général → Partage sur le Mac.",
     "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Échec de la connexion au Mac. Vérifiez votre compte et l’accès au partage d’écran avant de réessayer.",
     "Couldn’t confirm the Mac locked. Check the Mac.": "Impossible de confirmer le verrouillage du Mac. Vérifiez le Mac.",
