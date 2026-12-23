@@ -301,10 +301,11 @@ update. Closing the invitation records the tag and dismissal time in
 newer tags bypass the 24-hour reminder delay.
 
 Keep the signed bundle free of generated files. Run Python helpers with
-`-B` to avoid unnecessary writes. The Mac build also creates an empty,
-read-only `__pycache__` beside Python sources before signing. This protects
-imports by other interpreters and helpers that omit `-B`. The release step
-checks that the update ZIP preserves those directories and modes. Test a
+`-B` to avoid unnecessary writes. The Mac build also creates an empty
+regular file named `__pycache__` beside Python sources before signing.
+This blocks cache directory creation even when an interpreter omits `-B`.
+Keep the file owner-writable so ShipIt can clear quarantine metadata.
+The release step verifies these markers in the update ZIP. Test a
 writable copy from the disk image and an extracted update by importing
 `reflexio_agent.interfaces.web` with bundled Python without `-B`, then run
 `codesign --verify --strict --deep` on each copy. If verification fails,

@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 
 def verify_bytecode_protection(archive: Path) -> None:
-    """Check what an in-app update actually ships, including directory modes."""
+    """Check what an in-app update actually ships, including cache markers."""
     with ZipFile(archive) as package:
         sources = {
             PurePosixPath(name).parent
@@ -23,12 +23,13 @@ def verify_bytecode_protection(archive: Path) -> None:
         if not sources:
             raise ValueError("Missing bundled Python sources")
         for directory in sources:
-            cache = f"{directory}/__pycache__/"
+            cache = f"{directory}/__pycache__"
             try:
-                mode = package.getinfo(cache).external_attr >> 16
+                marker = package.getinfo(cache)
+                mode = marker.external_attr >> 16
             except KeyError:
                 raise ValueError(f"Missing bytecode protection: {cache}") from None
-            if not stat.S_ISDIR(mode) or mode & 0o222:
+            if not stat.S_ISREG(mode) or marker.file_size or not mode & stat.S_IWUSR:
                 raise ValueError(f"Invalid bytecode protection: {cache}")
 
 
