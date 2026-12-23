@@ -5397,10 +5397,15 @@ def test_companion_one_click_and_late_correction(chat_page: Page, tmp_path, monk
     assert message["voice_focus"] == "opaque" and message["companion"]
     assert "Example-Pad" not in str(message) and "Unrelated" not in str(message)
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Draft this.")
+    # An assistant message can render before its turn finishes. Don't inject
+    # speech into the previous run while the next journal update is pending.
+    stop = page.locator("#stop")
+    expect(stop).to_be_hidden()
     session = Session(page.evaluate("localStorage.session"))
     session.add("later", "started", {"companion": True})
     session.add("later", "user", "Please edit")
-    expect(page.locator("#stop")).to_be_visible()
+    expect(stop).to_have_attribute("data-run", "later")
+    expect(stop).to_be_visible()
     page.evaluate("blocks(3,.3)")
     session.add("later", "finished", "complete")
     expect(page.locator("#stop")).to_be_hidden()
@@ -5409,9 +5414,11 @@ def test_companion_one_click_and_late_correction(chat_page: Page, tmp_path, monk
     message = sent.value.post_data_json or {}
     assert message["text"] == "Change the day." and "voice_focus" not in message
     expect(page.locator("section[data-kind=assistant]").last).to_contain_text("Change the day.")
+    expect(stop).to_be_hidden()
     session.add("running", "started", {"companion": True})
     session.add("running", "user", "Wait for stop")
-    expect(page.locator("#stop")).to_be_visible()
+    expect(stop).to_have_attribute("data-run", "running")
+    expect(stop).to_be_visible()
     with page.expect_request("**/stop") as stopped:
         page.evaluate("blocks(3,.3);blocks(7,0)")
     assert (stopped.value.post_data_json or {})["run"] == "running"
