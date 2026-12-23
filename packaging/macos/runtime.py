@@ -11,16 +11,14 @@ ARCHIVED = ("markdown_it", "prompt_toolkit", "pygments", "pytz", "rich", "tzdata
 
 def protect_bytecode(resources: Path) -> None:
     """Keep even external Python imports from adding files to the signed app."""
-    # Python skips caching when __pycache__ is read-only. Protect just these
-    # empty directories so installers can still replace and remove the app.
+    # A regular file blocks creation of the cache directory. ShipIt needs
+    # owner write access to remove quarantine metadata during installation.
     for directory in {source.parent for source in resources.rglob("*.py")}:
         cache = directory / "__pycache__"
-        if cache.is_symlink():
-            raise ValueError(f"Unexpected cache symlink: {cache}")
-        cache.mkdir(exist_ok=True)
-        if any(cache.iterdir()):
-            raise ValueError(f"Unexpected bundled bytecode: {cache}")
-        cache.chmod(0o555)
+        try:
+            cache.touch(mode=0o644, exist_ok=False)
+        except FileExistsError:
+            raise ValueError(f"Unexpected bytecode cache or symlink: {cache}") from None
 
 
 def archive(package: Path) -> Path:

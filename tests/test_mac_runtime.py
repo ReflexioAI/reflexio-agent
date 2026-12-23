@@ -2,10 +2,11 @@
 
 import os
 import runpy
+import stat
 import subprocess
 import sys
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
@@ -24,29 +25,29 @@ def test_bundled_sources_resist_imports_without_launcher_flags(tmp_path):
     protect(resources)
     for folder in modules:
         cache = resources / folder / "__pycache__"
-        assert cache.stat().st_mode & 0o777 == 0o555
-    if os.geteuid() != 0:  # Root ignores directory write permissions.
-        subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-S",
-                "-c",
-                """
+        assert cache.read_bytes() == b""
+        assert cache.stat().st_mode & stat.S_IWUSR
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            """
 import sys
 assert not sys.dont_write_bytecode
 sys.path[:0] = sys.argv[1:]
 import host, agent, dependency
 assert host.value == agent.value == dependency.value == 42
 """,
-                *(resources / folder for folder in modules),
-            ],
-            check=True,
-        )
-        assert not list(resources.rglob("*.pyc"))
+            *(resources / folder for folder in modules),
+        ],
+        check=True,
+    )
+    assert not list(resources.rglob("*.pyc"))
     # An installer must still be able to remove the old app.
     for folder in modules:
-        (resources / folder / "__pycache__").rmdir()
+        (resources / folder / "__pycache__").unlink()
 
 
 @pytest.mark.unit
@@ -73,12 +74,14 @@ def test_release_inspects_cache_permissions_in_the_zip(tmp_path):
     verify = runpy.run_path(str(SCRIPT.with_name("release.py")))["verify_bytecode_protection"]
     archive = tmp_path / "update.zip"
     directory = "Reflexio Agent.app/Contents/Resources/agent/"
-    for mode in (None, 0o755, 0o555):
+    for mode in (None, stat.S_IFDIR | 0o555, stat.S_IFREG | 0o444, stat.S_IFREG | 0o644):
         with ZipFile(archive, "w") as package:
             package.writestr(directory + "module.py", "")
             if mode:
-                package.mkdir(directory + "__pycache__/", mode=mode)
-        if mode == 0o555:
+                marker = ZipInfo(directory + "__pycache__")
+                marker.external_attr = mode << 16
+                package.writestr(marker, b"")
+        if mode == stat.S_IFREG | 0o644:
             verify(archive)
         else:
             with pytest.raises(ValueError, match="bytecode protection"):
