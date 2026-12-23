@@ -1296,6 +1296,46 @@ engine.Requests.ask = ask
         assert not (tmp_path / "input").exists()
 
 
+def held_during_refresh(phone, viewer, button, slow=None):
+    """Hold a control across an expired key. Release must not act on the new view."""
+    phone.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+            if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                window.fetch = original;
+                await new Promise(resolve => { window.deliverKey = resolve; });
+            }
+            return original(...args);
+        };
+    }""")
+    phone.locator("#desktopInput").press("a")
+    if slow:
+        phone.locator("#desktopInput").press("Enter")
+    phone.wait_for_function("!!window.deliverKey")
+    # A touch beginning before rejection may finish after the new picture.
+    touch = phone.context.new_cdp_session(phone)
+    rect = button.bounding_box()
+    assert rect
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {
+            "type": "touchStart",
+            "touchPoints": [
+                {"x": rect["x"] + 20, "y": rect["y"] + (rect["height"] - 7 if slow else 7)}
+            ],
+        },
+    )
+    if slow:
+        slow.unlink()
+    phone.wait_for_timeout(200 if slow else 3100)
+    phone.evaluate("deliverKey()")
+    dropped = phone.locator("#desktopDropped")
+    expect(dropped).to_be_visible()
+    expect(viewer).to_be_visible()
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    expect(dropped).to_be_visible()
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_resume_original_phone_request(tmp_path, endpoint, route):
@@ -1357,6 +1397,8 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         expect(resume).to_be_visible()
         assert phone.evaluate("checks") == 3
         assert not phone.evaluate("document.documentElement.scrollWidth>innerWidth")
+        held_during_refresh(phone, frame, resume)
+        expect(resume).to_be_enabled()
         phone.locator("#desktopInput").press_sequentially("sample")
         expect(resume).to_be_enabled()
         resume.click()
@@ -1630,38 +1672,8 @@ desk.screen_sharing.lock_console=relock
         expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")
         # An old shared picture plus a little network delay can expire before
         # the first key reaches the Mac. Return queued behind it must not run.
-        phone.evaluate("""() => {
-            const original = window.fetch;
-            window.fetch = async (...args) => {
-                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
-                    window.fetch = original;
-                    await new Promise(resolve => { window.deliverKey = resolve; });
-                }
-                return original(...args);
-            };
-        }""")
-        phone.locator("#desktopInput").press("a")
-        phone.locator("#desktopInput").press("Enter")
-        phone.wait_for_function("!!window.deliverKey")
-        # A touch beginning before rejection may finish after the new picture.
-        touch = phone.context.new_cdp_session(phone)
-        rect = phone.locator('[data-remote-key="return"]').bounding_box()
-        assert rect
-        touch.send(
-            "Input.dispatchTouchEvent",
-            {
-                "type": "touchStart",
-                "touchPoints": [{"x": rect["x"] + 20, "y": rect["y"] + rect["height"] - 7}],
-            },
-        )
-        slow.unlink()
-        phone.wait_for_timeout(200)
-        phone.evaluate("deliverKey()")
+        held_during_refresh(phone, viewer, phone.locator('[data-remote-key="return"]'), slow)
         dropped = phone.locator("#desktopDropped")
-        expect(dropped).to_be_visible()
-        expect(viewer).to_be_visible()
-        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        expect(dropped).to_be_visible()
         assert not (tmp_path / "shared-input").exists()
         viewer.tap()
         expect(dropped).to_be_hidden()

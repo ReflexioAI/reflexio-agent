@@ -31,7 +31,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   const code = el("#desktopCode"), handoff = el("#desktopHandoff");
   const resume = handoff.querySelector("button"), hint = handoff.querySelector("span");
   let recoveryTicket = "", ticket = "";
-  let live, generation = 0, point, pressedKey, monitor, waiting, approved = false;
+  let live, generation = 0, point, pressedControl, monitor, waiting, approved = false;
   const scope = "Match the code on your phone before allowing it to view and control this Mac and its apps. Each connection requires your passkey.";
   function signInGrant(state, device, status, refresh) {
     const box = node("div"), on = !!device.signIn;
@@ -162,7 +162,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       live.queue.length = 0;
       live = null;
     }
-    point = pressedKey = null;
+    point = pressedControl = null;
     URL.revokeObjectURL(image.src);
     image.removeAttribute("src");
     handoff.hidden = resume.hidden = true;
@@ -267,9 +267,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
         session.queue.length = 0;
-        point = pressedKey = null;
+        point = pressedControl = null;
         controls.hidden = viewport.hidden = handoff.hidden = true;
-        keyboard.blur();
+        // Cancel keyboard activation (e.g. a held Space) even when the
+        // controls reappear before the browser has processed the layout.
+        dialog.querySelector(":focus")?.blur();
         keyboard.value = "";
         double.setAttribute("aria-pressed", "false");
         dropped.hidden = false;
@@ -310,7 +312,20 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (live === session) reset(errors.interrupted);
     }
   }
-  resume.onclick = async () => {
+  // A held press can finish after recovery. Require a new gesture on
+  // the refreshed controls while preserving keyboard and voice activation.
+  function onPress(button, action) {
+    button.onpointerdown = () => { pressedControl = {button, frame:live?.frame}; };
+    button.onpointercancel = () => { pressedControl = null; };
+    button.onclick = event => {
+      const press = pressedControl;
+      pressedControl = null;
+      const pointer = event.detail || event.pointerType;
+      if (pointer && press?.button !== button) return;
+      return action(pointer ? press.frame : live?.frame);
+    };
+  }
+  onPress(resume, async () => {
     const session = live;
     if (!session || session.finishing || point || session.queue.length || resume.disabled || resume.hidden) return;
     resume.disabled = true;
@@ -331,7 +346,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         void showMessagePopup(localize("Couldn’t confirm Resume. Check the chat before trying again."));
       }
     }
-  };
+  });
   function signIn(session, {viewer, offer, account}) {
     title.textContent = localize("Mac · Screen Sharing");
     const frame = session.login = node("iframe");
@@ -446,11 +461,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     button.setAttribute("aria-pressed", String(on));
     return on;
   }
-  zoom.onclick = () => {
+  onPress(zoom, () => {
     image.classList.toggle("zoomed", toggle(zoom));
     if (live) void pump(live);
-  };
-  double.onclick = () => toggle(double);
+  });
+  onPress(double, () => toggle(double));
   image.onpointerdown = event => {
     if (!event.isPrimary || !event.isTrusted || !live || live.finishing) return;
     image.setPointerCapture(event.pointerId);
@@ -490,16 +505,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
   };
   controls.querySelectorAll("[data-remote-key]").forEach(button => {
-    // A held touch may finish after a rejection has cleared the queue.
-    button.onpointerdown = () => { pressedKey = {button, frame:live?.frame}; };
-    button.onpointercancel = () => { pressedKey = null; };
-    button.onclick = event => {
-      const press = pressedKey;
-      pressedKey = null;
-      const pointer = event.detail || event.pointerType;
-      if (pointer && press?.button !== button) return;
-      send({kind:button.dataset.remoteKey}, pointer ? press.frame : live?.frame);
-    };
+    onPress(button, frame => send({kind:button.dataset.remoteKey}, frame));
   });
   let warned = false;
   function hostStatus(result) {
