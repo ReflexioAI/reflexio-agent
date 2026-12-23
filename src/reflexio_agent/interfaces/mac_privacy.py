@@ -11,6 +11,7 @@ import os
 import platform
 import socket
 import subprocess
+import time
 from pathlib import Path
 
 from reflexio_agent.tools import mac_control
@@ -165,3 +166,27 @@ def open_settings(kind):
     subprocess.run(
         ["/usr/bin/open", "x-apple.systempreferences:" + PANES[kind]], check=True, timeout=10
     )
+
+
+def wait_for_access(kind, check, *, timeout=60):
+    """Wait only for the OS prerequisite of an already approved operation."""
+    if kind not in ("accessibility", "capture"):
+        raise ValueError("Choose a Computer Use permission.")
+    label = "Accessibility" if kind == "accessibility" else "Screen Recording"
+    check()
+    if mac_control.access().get(kind):
+        return
+    try:
+        open_settings(kind)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError(
+            f"Could not open {label}. Open System Settings "
+            f"→ Privacy & Security → {label}, then retry."
+        ) from None
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        check()
+        if mac_control.access().get(kind):
+            return
+        time.sleep(0.5)
+    raise ValueError(f"macOS {label} access is still missing. Enable it and retry.")

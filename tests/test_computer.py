@@ -1350,18 +1350,23 @@ def test_only_prompt_for_required_access(desktop, monkeypatch):
 @pytest.mark.browser
 @pytest.mark.integration
 @pytest.mark.parametrize("launch_link", ["computer_privacy"], indirect=True)
-def test_chat_permission_guidance(chat_page):
+def test_chat_permission_guidance(chat_page, tmp_path):
     from playwright.sync_api import expect
 
     message = chat_page.get_by_role("textbox", name="Message")
     message.fill("accessibility")
     message.press("Enter")
     expect(
-        chat_page.get_by_text("Enable Accessibility in System Settings", exact=False)
+        chat_page.get_by_text("enable Accessibility in System Settings", exact=False)
     ).to_be_visible()
     expect(chat_page.get_by_text("Reflexio uses the macOS access of Terminal.")).to_be_visible()
     chat_page.get_by_role("button", name="Allow all Mac apps this session").click()
-    expect(chat_page.get_by_text("Opened accessibility", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text("Waiting for Accessibility on the Mac…")).to_be_visible()
+    (tmp_path / "granted").touch()
+    expect(chat_page.get_by_text("Waiting for Screen Recording on the Mac…")).to_be_visible()
+    (tmp_path / "screen").touch()
+    expect(chat_page.get_by_text("Opened accessibility,capture", exact=True)).to_be_visible()
+    (tmp_path / "screen").unlink()
     message.fill("capture")
     message.press("Enter")
     expect(chat_page.get_by_text("Could not open Screen Recording.", exact=False)).to_be_visible()

@@ -224,9 +224,15 @@ web.send = scripted_turn
         setup = """
 web.operating_system = lambda: "macOS"
 web.mac_privacy.responsible_app = lambda: "Terminal"
+import os
+from pathlib import Path
+permission = Path(os.environ["REFLEXIO_HOME"]) / "granted"
+web.mac_privacy.mac_control.access = lambda: {
+    "accessibility": permission.exists(), "capture": permission.with_name("screen").exists()
+}
 opened = []
 def open_pane(kind):
-    if kind == "capture":
+    if kind in opened:
         raise OSError()
     opened.append(kind)
 web.mac_privacy.open_settings = open_pane
@@ -234,7 +240,7 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     session.add("fixture", "started", {})
     session.add("fixture", "user", text)
     try:
-        capabilities.browser_prompt("computer", {"operation": "windows", "app": "TextEdit",
+        capabilities.browser_prompt("computer", {"operation": "screenshot", "app": "TextEdit",
                                     "permission": text}, lambda: None, None)
     except ValueError as exc:
         result = str(exc)

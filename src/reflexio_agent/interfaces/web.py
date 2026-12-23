@@ -90,6 +90,7 @@ from reflexio_agent.secrets import credential, waiting_for_credentials
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
     assistance,
+    computer,
     device_alerts,
     gmail,
     live_window,
@@ -420,6 +421,7 @@ def serve(
     active_chats: dict[str, str] = {}
     replies: dict[str, ReplyUpdates] = {}
     waiting_unlock: set[str] = set()
+    waiting_permission: dict[str, str] = {}
     steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
     frames: dict[str, LiveFrame] = {}
@@ -1099,7 +1101,7 @@ def serve(
                     updates = replies.get(s.id)
                     version = updates.version if updates and render else ""
                     working = s.id in active_chats
-                    waiting = "unlock" if s.id in waiting_unlock else None
+                    waiting = "unlock" if s.id in waiting_unlock else waiting_permission.get(s.id)
                     if working:
                         paused, ticket = desktop_control.provider_status(
                             s.id, self.owner_viewer if self.remote else None
@@ -1815,20 +1817,6 @@ def serve(
                     check_control()
                     if kind := target.get("permission"):
                         target["responsible"] = mac_privacy.responsible_app()
-                        if kind not in opened_panes:
-                            try:
-                                mac_privacy.open_settings(kind)
-                            except (OSError, subprocess.SubprocessError):
-                                label = (
-                                    "Accessibility"
-                                    if kind == "accessibility"
-                                    else "Screen Recording"
-                                )
-                                raise ValueError(
-                                    f"Could not open {label}. Open System Settings "
-                                    f"→ Privacy & Security → {label}, then retry."
-                                ) from None
-                            opened_panes.add(kind)
                     approve_mac(action, target, check_control, pump)
                     if target.get("can_preview") and permissions.read().get("mac_preview"):
                         target["preview"] = True
@@ -1838,6 +1826,16 @@ def serve(
                         if not permissions.mac_allowed(s.id):
                             raise ValueError("Mac app access was revoked.")
 
+                    while kind and kind not in opened_panes:
+                        opened_panes.add(kind)
+                        with activity_lock:
+                            waiting_permission[s.id] = kind
+                        try:
+                            mac_privacy.wait_for_access(kind, check_approved)
+                        finally:
+                            with activity_lock:
+                                waiting_permission.pop(s.id, None)
+                        kind = computer.missing_permission(target["operation"])
                     return check_approved
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)

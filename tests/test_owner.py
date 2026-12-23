@@ -825,8 +825,18 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(phone.locator("#connectionRole")).to_contain_text(code)
         expect(toggle).to_be_disabled()
         expect(host.locator("#ownerDevices")).to_contain_text("Screen Recording")
+        opened = []
+
+        def settings(route):
+            opened.append(route.request.post_data_json)
+            route.fulfill(json={"opened": True})
+
+        host.route("**/mac-permissions", settings)
+        host.locator("#ownerDevices").get_by_role("button", name="Open settings").click()
+        expect(host.locator("#ownerDevices button[aria-describedby=desktopScope]")).to_be_enabled()
+        assert opened == [{"action": "open", "kind": "capture"}]
         (tmp_path / "missing").unlink()
-        host.locator("#devicesNav").click()
+        host.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(toggle).to_be_enabled()
         expect(toggle).not_to_be_checked()
         toggle.click()
@@ -858,9 +868,6 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(phone).to_have_url(origin + "/")
         assert phone.evaluate("async () => (await api('/models')).status") == 200
         assert phone.evaluate("window.desktopChecks") == 1
-        phone.locator("#chat textarea").fill("/remote")
-        phone.locator("#chat textarea").press("Enter")
-        expect(connect).to_be_visible()
         # Lose a successful start reply, then reconnect immediately. No frame
         # or user input reached the abandoned connection.
         phone.evaluate("""() => {
@@ -875,7 +882,8 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
                 return response;
             };
         }""")
-        connect.click()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
         expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact")
         expect(host.locator("#remoteActive")).to_be_visible()
         connect.click()
@@ -1059,7 +1067,6 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         phone.unroute("**/private-desktop")
         assert frame.get_attribute("src") is None
         phone.evaluate("privateDesktop.open()")
-        connect.click()
         expect(frame).to_be_visible()
         toggle.click()
         expect(toggle).not_to_be_checked()
@@ -1431,7 +1438,6 @@ desk.screen_sharing.lock_console=relock
         host.locator("#devicesNav").click()
         toggle = host.locator("#ownerDevices [role=switch]")
         toggle.click()
-        host.locator("#ownerDevices summary").click()
         button = host.locator(".desktop-signin button")
         expect(button).to_be_enabled()
         locked = tmp_path / "locked"
@@ -1440,7 +1446,6 @@ desk.screen_sharing.lock_console=relock
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         connect = phone.locator("#connectDesktop")
-        connect.click()
         notice = phone.locator("#desktopNotice")
         expect(notice).to_contain_text("Unlock the Mac locally")
         locked.unlink()
@@ -1481,7 +1486,6 @@ desk.screen_sharing.lock_console=relock
         assert locked.exists()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
-        connect.click()
         # A missing or too-long field cannot be silently truncated by the library.
         expect(password).to_have_value("")
         form.locator("#secret").press("Enter")
@@ -1492,7 +1496,6 @@ desk.screen_sharing.lock_console=relock
         assert locked.exists()
 
         def submit():
-            connect.click()
             expect(account).to_have_value("sample")
             form.locator("#secret").fill("disposable")
             # Stub the unavailable account service at the noVNC boundary.
@@ -1504,6 +1507,7 @@ desk.screen_sharing.lock_console=relock
             form.locator("#secret").press("Enter")
 
         (tmp_path / "reject").touch()
+        connect.click()
         submit()
         expect(notice).to_contain_text("Mac sign-in failed")
         assert locked.exists()
@@ -1512,6 +1516,7 @@ desk.screen_sharing.lock_console=relock
         (tmp_path / "no-picture").touch()
         if route is not None:
             (tmp_path / "partial").touch()
+        connect.click()
         submit()
         expect(notice).to_contain_text("Opening the shared display")
         expect(viewer).to_be_hidden()
@@ -1588,7 +1593,7 @@ engine.Requests.ask = ask
     with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
         host.locator("#devicesNav").click()
         menu = host.locator("#ownerDevices details")
-        menu.locator("summary").click()
+        expect(menu).not_to_have_attribute("open", "")
         identity = menu.get_attribute("data-device")
         assert (
             phone.evaluate(
@@ -1599,8 +1604,8 @@ engine.Requests.ask = ask
             )
             == 403
         )
-        enable = menu.get_by_text("Allow terminal approvals", exact=True)
-        revoke = menu.get_by_text("Revoke terminal approvals", exact=True)
+        enable = host.get_by_text("Allow terminal approvals", exact=True)
+        revoke = host.get_by_text("Revoke terminal approvals", exact=True)
         draft = phone.locator("#chat textarea")
         banner = phone.locator("#hostApproval")
         run = banner.get_by_text("Run once", exact=True)
