@@ -285,7 +285,7 @@ def test_native_owner(tmp_path, monkeypatch):
         host.locator("#ownerDevices summary").click(timeout=5000)
         pending = []
         host.route("**/owner/remove", pending.append)
-        disconnect = host.locator("#ownerDevices button")
+        disconnect = host.locator("#ownerDevices details > button")
         with host.expect_request("**/owner/remove"):
             disconnect.click()
         device.update(seen=10000, name="Updated phone")
@@ -386,7 +386,7 @@ def test_owner_access(tmp_path, endpoint, route):
                     expect(tab.get_by_label("Message", exact=True)).to_be_visible()
                     tab.close()
             draft = page.get_by_label("Message", exact=True)
-            assert page.evaluate("hostCommandsEnabled && !canReviewCommands")
+            assert page.evaluate("hostCommandsEnabled && !canReviewCommands()")
             assert page.evaluate("features.task_host") == (sys.platform in {"darwin", "linux"})
             page.evaluate("""async () => await post("/appearance", {theme:"dark"})""")
             draft.fill("Hello from my phone")
@@ -449,7 +449,7 @@ def test_owner_access(tmp_path, endpoint, route):
             host.goto(link)
             host.locator("#sidebarSettings").click()
             host.locator("#devicesNav").click()
-            rows = host.locator("#ownerDevices button")
+            rows = host.locator("#ownerDevices details > button")
             expect(rows).to_have_count(2)
             host.locator("#ownerDevices summary").last.click()
             rows.last.click()
