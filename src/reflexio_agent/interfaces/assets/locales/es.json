@@ -1,6 +1,18 @@
 {
   "label": "Español",
   "messages": {
+    "While away": "En tu ausencia",
+    "Continue Companion when locked": "Continuar con Companion al bloquear",
+    "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "Durante 15 minutos como máximo, las voces cercanas y el audio de otras apps pueden continuar la conversación. Las respuestas se oyen en voz alta. No se ejecutan acciones. Al desbloquear, la llamada finaliza.",
+    "Use a separate background browser": "Usar un navegador aparte en segundo plano",
+    "New web tasks on this Mac and phones approved for Remote desktop use a fresh browser, even when locked. No saved sign-ins. Mac apps still wait for unlock.": "Las nuevas tareas web de este Mac y de los teléfonos con permiso de Escritorio remoto usan un navegador nuevo sin sesiones guardadas, incluso con la pantalla bloqueada. Las apps del Mac esperan al desbloqueo.",
+    "Using the separate browser…": "Usando el navegador independiente…",
+    "Separate browser. Tap a field before typing. Don’t enter passwords.": "Navegador independiente. Toca un campo antes de escribir. No introduzcas contraseñas.",
+    "Type in the selected field": "Escribir en el campo seleccionado",
+    "Insert text": "Insertar texto",
+    "Tap a text field in the browser first.": "Primero toca un campo de texto en el navegador.",
+    "Unlock your Mac to start Companion.": "Desbloquea el Mac para iniciar Companion.",
+    "End remote desktop before starting Companion.": "Finaliza el escritorio remoto antes de iniciar Companion.",
     "The connection timed out. Check what changed before asking Reflexio to continue.": "Se agotó el tiempo de conexión. Revisa los cambios antes de pedirle a Reflexio que continúe.",
     "Website access and browser automation": "Acceso a sitios y automatización del navegador",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "Pregunta a Chat o Companion sobre una página abierta en este Mac. No necesitas extensiones.",

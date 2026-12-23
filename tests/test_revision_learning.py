@@ -115,6 +115,26 @@ def review(session, req, auto=False):
         )
 
 
+def test_manual_tune_after_locked_voice(monkeypatch):
+    from reflexio_agent.core import engine
+
+    path = install("memory", "I have two packets.")
+    session = chat()
+    quote = "Please fix garden-check. I have four packets."
+    feedback = turn(session, quote)
+    session.add("locked", "started", {"locked_voice": True})
+    session.add("locked", "user", "Ambient speech about garden-check.")
+    session.add("locked", "finished", "complete")
+
+    after = "I have four packets."
+    item = dict(kind="memory", name=NAME, sources=[feedback["id"]], quote=quote, body=after)
+    ask = Mock(side_effect=[dict(changes=[item]), {"keep": [0]}])
+    monkeypatch.setattr(Requests, "ask", ask)
+    engine.run(session, "", tune=True, demo=True)
+    assert "Ambient speech" not in str(ask.call_args_list)
+    assert path.read_text() == after
+
+
 @pytest.mark.parametrize(
     ("kind", "use", "body", "after"),
     [

@@ -16,7 +16,14 @@ from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core import topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT, split_document_turn
-from reflexio_agent.core.sessions import RUN_COMPLETE, Session, conversation_role, run_completed
+from reflexio_agent.core.sessions import (
+    RUN_COMPLETE,
+    Session,
+    conversation_role,
+    locked_voice_runs,
+    run_completed,
+    without_locked_voice,
+)
 from reflexio_agent.models import Requests
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential, wait_for_credentials
 from reflexio_agent.tools import vault
@@ -229,6 +236,7 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
     with nullcontext() if reservation is not None else session.run_lock():
         rows = session.events()
         session.close_abandoned_runs(rows)
+        rows = without_locked_voice(rows)
         run = str(uuid4())
         session.add(run, "started", {"command": "/summarize"})
 
@@ -258,6 +266,7 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
 
 def review_media(rows, after, reviewed):
     completed = {row["run"] for row in rows if run_completed(row) and row["time"] >= after}
+    completed.difference_update(locked_voice_runs(rows))
     # Review two new attachments at a time to bound the size of a provider request.
     media = [
         row
@@ -270,7 +279,7 @@ def review_media(rows, after, reviewed):
 
 
 def completed_turns(rows, after, reviewed=0):
-    user_runs = {row["run"] for row in rows if row["kind"] == "user"}
+    user_runs = {row["run"] for row in rows if row["kind"] == "user"} - locked_voice_runs(rows)
     return [
         row
         for row in rows

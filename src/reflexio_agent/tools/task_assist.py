@@ -12,7 +12,13 @@ from filelock import FileLock
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.documents import extract_text
-from reflexio_agent.core.sessions import Session, conversation_role, run_completed, sidebar_sessions
+from reflexio_agent.core.sessions import (
+    Session,
+    conversation_role,
+    run_completed,
+    sidebar_sessions,
+    without_locked_voice,
+)
 from reflexio_agent.tools import tasks
 
 CAPTURE = """Return JSON {"tasks":[{"title":"action","reason":"why, citing source",
@@ -95,7 +101,7 @@ def sources(data):
         rows = []
         for item in sidebar_sessions("")[:5]:
             try:
-                events = Session(item["id"]).events()
+                events = without_locked_voice(Session(item["id"]).events())
             except FileNotFoundError:
                 continue
             turns = [
@@ -103,6 +109,8 @@ def sources(data):
                 for e in events
                 if conversation_role(e) in {"user", "assistant"}
             ]
+            if not turns:
+                continue
             rows.append(
                 ({"source": item["title"][:200], "session": item["id"]}, "\n".join(turns[-6:]))
             )

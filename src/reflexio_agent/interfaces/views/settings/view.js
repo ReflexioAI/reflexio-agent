@@ -476,12 +476,17 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
     el("#browserNav").hidden = !local;
     const macAll = el("#macAll"), macPreview = el("#macPreview");
     const clearMacSessions = el("#clearMacSessions");
+    const away = {mac_voice_locked: el("#macVoiceLocked"), mac_background: el("#macBackground")};
+    for (const [key, control] of Object.entries(away)) {
+      control.onchange = () => showAccessRules("apps", {[key]: control.checked});
+    }
     macAll.onchange = () => showAccessRules("apps", {mac_all: macAll.checked});
     macPreview.onchange = () => showAccessRules("apps", {mac_preview: macPreview.checked});
     clearMacSessions.onclick = () => showAccessRules("apps", {clear_sessions: true});
 
     function disableMacSettings(disabled) {
       macAll.disabled = macPreview.disabled = clearMacSessions.disabled = disabled;
+      for (const control of Object.values(away)) control.disabled = disabled;
     }
     async function showAccessRules(group, change = {}) {
       const site = group === "sites";
@@ -492,7 +497,15 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       card.inert = true;
       if (!site) disableMacSettings(true);
       try {
-        const {rules, apps, rememberable = apps, browser_default, mac_all, mac_preview, has_sessions} = await post("/access-rules", {group, ...change});
+        const result = await post("/access-rules", {group, ...change});
+        const changed = Object.keys(away).find(key => key in change);
+        if (changed) {
+          away[changed].checked = result[changed] === true;
+          disableMacSettings(false);
+          status.textContent = localize("Permission saved.");
+          return true;
+        }
+        const {rules, apps, rememberable = apps, browser_default, mac_all, mac_preview, has_sessions} = result;
         if (site) {
           const choice = el("#browserDefault");
           choice.value = choice.dataset.saved = browser_default;
@@ -501,6 +514,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         list.replaceChildren();
         if (!site) {
           macAll.checked = mac_all;
+          for (const [key, control] of Object.entries(away)) control.checked = result[key] === true;
           macPreview.checked = mac_preview;
           el("#sessionApprovals").hidden = !has_sessions;
           renderAppRules(list, apps, rules, rememberable);
@@ -538,6 +552,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         if (!site && Object.keys(change).length) disableMacSettings(false);
         if ("mac_all" in change) macAll.checked = !change.mac_all;
         if ("mac_preview" in change) macPreview.checked = !change.mac_preview;
+        for (const [key, control] of Object.entries(away)) if (key in change) control.checked = !change[key];
         status.textContent = error.message;
         return false;
       } finally {

@@ -28,6 +28,20 @@ CORRECTION = "\n\nUser correction: "
 TASK_ENVELOPE = "Carry out this delegated task in your workspace. Report the result and evidence. "
 
 
+def locked_voice_runs(events):
+    """Keep ambient speech visible in chat but out of later work and learning."""
+    return {
+        e["run"]
+        for e in events
+        if e["kind"] == "started" and isinstance(e["data"], dict) and e["data"].get("locked_voice")
+    }
+
+
+def without_locked_voice(events):
+    locked = locked_voice_runs(events)
+    return [event for event in events if event["run"] not in locked] if locked else events
+
+
 def conversation_role(event):
     """Keep corrections distinct in the journal and user-authored in conversation views."""
     return "user" if event["kind"] == "direction" else event["kind"]

@@ -96,15 +96,20 @@ class WebDocument:
             raise ValueError("Browser page changed. Inspect the current page before continuing.")
 
 
-def desktop_locked():
+def desktop_state():
     if sys.platform != "darwin":
-        return False
-    state = importlib.import_module("Quartz").CGSessionCopyCurrentDictionary()
-    return (
-        not state
-        or bool(state.get("CGSSessionScreenIsLocked"))
-        or not state.get("kCGSSessionOnConsoleKey", False)
-    )
+        return "unlocked"
+    try:
+        state = importlib.import_module("Quartz").CGSessionCopyCurrentDictionary()
+        if state and state.get("kCGSSessionOnConsoleKey", False):
+            return "locked" if state.get("CGSSessionScreenIsLocked") else "unlocked"
+    except Exception:
+        pass
+    return "unavailable"
+
+
+def desktop_locked():
+    return desktop_state() != "unlocked"
 
 
 def access():

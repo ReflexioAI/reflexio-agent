@@ -158,6 +158,11 @@ decision it changes. Remove steps that only repeat a choice.
   screen control each has its own consequences. Keep a review when the
   user first learns the actual content, scope or recipient there.
 
+- Keep opt-ins for an absent user on the host. Say which already active
+  session can continue, what others might hear or control and when it ends.
+  In a remote view, show only the actions available to this device for
+  the current target. Keep ordinary chat usable when access ends.
+
 - Choose the shortest reliable path for the person doing the work. Reuse
   the same operation across chat and dedicated controls. Keep stopping work,
   declining access and recovering from errors reachable when the model or an

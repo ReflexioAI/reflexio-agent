@@ -412,6 +412,21 @@ For Gmail searches and draft cards, see [Gmail in chat](#gmail).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
+**Work with the Mac locked.** On the unlocked Mac, open **Settings → Computer
+Use → While away**. Turn on **Use a separate background browser** to run web
+tasks from new chat messages in a fresh browser, even while the Mac is locked.
+Keep the computer awake and the service running. This does not change sleep
+or lock settings. The browser closes after each turn and doesn't load your
+personal tabs, cookies or saved sign-ins. Ask for all steps in the same message.
+
+On a passkey device with **Remote desktop** enabled in **Devices**, start the
+task from chat on that device. You can allow an isolated site for the current
+turn from that chat. Other permissions can still require the Mac. During
+takeover tap a plain text field in the page, enter text below the view and
+tap **Insert text**. Keep passwords and private information out of this view.
+Turning off either grant stops the affected browser task. Native apps and
+the full Remote desktop viewer still require an unlocked Mac.
+
 **Take over from your phone.** Start the task from a paired chat. For a human
 check, choose **Take control** on that device. If Reflexio misses a blocker,
 choose **Request control** while it considers the next browser action. The
@@ -650,6 +665,16 @@ Interrupt a reply by speaking. Say “Stop” during a task or click **Stop**
 to cancel it. To end voice, click the waveform or say “End voice”. A change
 already made in another app can remain there. Ask to undo the specific change
 and verify the result. **⌘D** still dictates into a draft for review.
+
+Companion normally stops when you lock the Mac. To keep talking, enable
+**Settings → Computer Use → While away → Continue Companion when locked**
+before you start a call. For up to 15 minutes after lock, sounds from nearby
+people and apps can send messages and hear spoken replies based on the recent
+exchange. Your provider receives the text and the conversation stays in chat.
+Reflexio skips locked turns in later actions, note summaries and task scans.
+Locked voice can't start a call, approve actions, use tools or see the screen.
+Unlocking, sleeping, switching users or losing the service ends the call.
+Start Companion again after unlocking to use actions.
 
 ### Floating chat
 
