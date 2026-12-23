@@ -271,7 +271,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         controls.hidden = viewport.hidden = handoff.hidden = true;
         // Cancel keyboard activation (e.g. a held Space) even when the
         // controls reappear before the browser has processed the layout.
-        dialog.querySelector(":focus")?.blur();
+        controls.querySelector(":focus")?.blur();
+        resume.blur();
         keyboard.value = "";
         double.setAttribute("aria-pressed", "false");
         dropped.hidden = false;
