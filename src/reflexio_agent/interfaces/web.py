@@ -520,6 +520,8 @@ def serve(
         def service_actions(self):
             # Reconcile completed background jobs and restart a lost helper even
             # when no desktop window or browser is connected.
+            if desktop_control.lease:
+                desktop_control.active(owner)
             if awake:
                 awake.refresh()
 
@@ -853,6 +855,8 @@ def serve(
                     # Do not load macOS capture frameworks on the passkey enrollment path.
                     if mac_apps and info["owner"]["devices"]:
                         info["owner"]["desktop"] = private_desktop.readiness()
+                        if any(d.get("desktop") for d in info["owner"]["devices"]):
+                            info["owner"]["sharing"] = private_desktop.screen_sharing.available()
                 return self.reply(200, info)
             if path == "/devices":
                 if not access.administer:
@@ -2409,27 +2413,62 @@ def serve(
                 self.close_connection = True
                 return self.reply(403, {})
             args = self.read_owner_body(size)
-            action = args["action"]
+            action = args.get("action")
             if self.local():
                 if action == "end":
                     desktop_control.close()
-                elif action == "grant" and type(args["enabled"]) is bool:
-                    owner.set_desktop(args["id"], args["enabled"])
+                elif action in ("grant", "sign-in-grant") and type(args.get("enabled")) is bool:
+                    enabled = args["enabled"]
+                    if (
+                        action == "sign-in-grant"
+                        and enabled
+                        and (
+                            private_desktop.readiness() != "ready"
+                            or not private_desktop.screen_sharing.available()
+                        )
+                    ):
+                        return self.reply(403, {})
+                    try:
+                        if action == "grant":
+                            owner.set_desktop(args["id"], enabled)
+                        else:
+                            owner.set_desktop(args["id"], True, sign_in=enabled)
+                    except (KeyError, TypeError, PermissionError):
+                        return self.reply(400, {})
                 elif action != "status":
                     return self.reply(400, {})
-                return self.reply(200, {"active": desktop_control.active(owner)})
+                return self.reply(
+                    200,
+                    {
+                        "active": desktop_control.active(owner),
+                        "lockFailed": desktop_control.relock_failed,
+                    },
+                )
             if not self.remote:
                 return self.reply(403, {})
             access = self.presented_token()
             try:
                 if action in {"challenge", "start"}:
-                    verified = owner.verify_desktop(access, args, duration=desktop_control.duration)
+                    sign_in = args.get("signIn") is True
+                    state = None
+                    if action == "challenge":
+                        state = private_desktop.readiness()
+                        sign_in = (
+                            state == "locked"
+                            # An older page can survive a service restart. Only offer
+                            # this scope to a viewer that identifies the shared display.
+                            and args.get("sharedDisplay") is True
+                            and owner.allows_sign_in(access)
+                            and desktop_state() == "locked"
+                        )
+                    verified = owner.verify_desktop(
+                        access, args, duration=desktop_control.duration, sign_in=sign_in
+                    )
                     if action == "challenge":
                         if verified is None:
                             return self.reply(401, {})
                         # Warn before asking for a passkey. Admission repeats this check.
-                        state = private_desktop.readiness()
-                        result = verified if state == "ready" else {"state": state}
+                        result = verified if state == "ready" or sign_in else {"state": state}
                     else:
                         # Serialize admission with chat, window sharing and scheduled work.
                         with activity_lock:
@@ -2448,8 +2487,11 @@ def serve(
                                     chats=active_chats,
                                     ticket=args.get("ticket"),
                                     viewer=self.owner_viewer,
+                                    sign_in=sign_in,
                                 )
-                elif action in {"end", "frame", "input", "resume"}:
+                        if sign_in and "lease" in result:
+                            result = desktop_control.open_login(owner, result["lease"])
+                elif action in {"end", "frame", "input", "resume", "sign-in"}:
                     result = desktop_control.update(owner, access, args)
                 else:
                     return self.reply(403, {})
@@ -2962,6 +3004,7 @@ def serve(
 
     with ExitStack() as stack:
         stack.callback(chrome.close)
+        stack.callback(desktop_control.close)
         try:
             stack.enter_context(FileLock(internal(root, "service.lock"), timeout=0))
         except Timeout as exc:

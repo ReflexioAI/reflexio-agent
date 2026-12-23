@@ -1383,3 +1383,168 @@ def test_phone_intervention_ends_without_replay(tmp_path, endpoint, outcome):
         assert kinds.count("assistant") == (1 if outcome == "lost_resume" else 0)
         if outcome == "lost_resume":
             assert phone.evaluate("resumes") == 1
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_mac_sign_in(tmp_path, endpoint, route):
+    """The real sandbox with a disposable user, no Apple service or real credentials."""
+    extra = r"""
+import base64
+def locked(): return 'locked' if (root/'locked').exists() else 'unlocked'
+desk.readiness=lambda: 'locked' if locked()=='locked' else 'ready'
+desk.mac_control.desktop_state=web.desktop_state=locked
+desk.screen_sharing.available=lambda: not (root/'disabled').exists()
+class Login:
+    offer=base64.b64encode(b'RFB 003.889\n\x01\x1e\x00').decode()
+    submitted=False
+    def __init__(self):
+        if (root/'timeout').exists(): raise TimeoutError
+    def submit(self,response):
+        assert response=='c2FtcGxl'
+        self.submitted=True
+    def poll(self):
+        if not hasattr(self,'pending'):
+            self.pending=True
+            return None
+        if (root/'reject').exists(): return False
+        return True
+    def open_display(self): return self
+    @property
+    def partial(self): return (root/'partial').exists()
+    def snapshot(self):
+        if (root/'no-picture').exists(): return None
+        return Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes()
+    def perform(self,command):
+        assert locked()=='locked'
+        with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
+    def close(self): pass
+Display.render_shared=lambda self, session: (time.monotonic(), session.snapshot())
+def relock():
+    (root/'locked').touch()
+    return not (root/'failed').exists()
+desk.screen_sharing.SignIn=Login
+desk.screen_sharing.lock_console=relock
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        toggle.click()
+        host.locator("#ownerDevices summary").click()
+        button = host.locator(".desktop-signin button")
+        expect(button).to_be_enabled()
+        locked = tmp_path / "locked"
+        locked.touch()
+        phone.evaluate("refreshDevices()")
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        connect = phone.locator("#connectDesktop")
+        connect.click()
+        notice = phone.locator("#desktopNotice")
+        expect(notice).to_contain_text("Unlock the Mac locally")
+        locked.unlink()
+        button.click()
+        expect(button).to_have_text("Remove Mac sign-in")
+        locked.touch()
+        # A viewer cached across an upgrade cannot process intermediate
+        # verification states. Do not offer Mac sign-in to that page.
+        assert phone.evaluate("""async () => (await api('/private-desktop', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'challenge'})
+        })).json()""") == {"state": "locked"}
+        form = phone.frame_locator("#privateDesktop iframe")
+        viewer = phone.locator("#desktopFrame")
+        exit_button = phone.locator("#exitDesktop")
+        (tmp_path / "timeout").touch()
+        connect.click()
+        expect(notice).to_contain_text("didn’t respond in time")
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        (tmp_path / "timeout").unlink()
+        connect.click()
+        expect(form.locator("#account")).to_be_visible()
+        expect(viewer).to_be_hidden()
+        assert phone.evaluate(
+            'document.querySelector("#privateDesktop iframe").contentDocument === null'
+        )
+        phone.wait_for_timeout(3200)
+        exit_button.click()
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        assert locked.exists()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        connect.click()
+        # A missing or too-long field cannot be silently truncated by the library.
+        form.locator("#secret").press("Enter")
+        expect(form.locator("button")).to_be_enabled()
+        form.locator("#secret").fill("x" * 64)
+        form.locator("#secret").press("Enter")
+        expect(notice).to_contain_text("interrupted")
+        assert locked.exists()
+
+        def submit():
+            connect.click()
+            form.locator("#account").fill("sample")
+            form.locator("#secret").fill("disposable")
+            # Stub the unavailable account service at the noVNC boundary.
+            form.locator("button").evaluate("""button => {
+                window.ScreenClient.prototype.sendCredentials = function() {
+                    this._sock._websocket.send(new TextEncoder().encode('sample'));
+                };
+            }""")
+            form.locator("#secret").press("Enter")
+
+        (tmp_path / "reject").touch()
+        submit()
+        expect(notice).to_contain_text("Mac sign-in failed")
+        assert locked.exists()
+        (tmp_path / "reject").unlink()
+        # Apple account authentication is independent of a console unlock.
+        (tmp_path / "no-picture").touch()
+        if route is not None:
+            (tmp_path / "partial").touch()
+        submit()
+        expect(notice).to_contain_text("Opening the shared display")
+        expect(viewer).to_be_hidden()
+        error = "only part of the display arrived" if route is not None else "didn’t send a display"
+        expect(notice).to_contain_text(error, timeout=18000)
+        expect(connect).to_be_visible()
+        assert not (tmp_path / "input").exists()
+        (tmp_path / "no-picture").unlink()
+        (tmp_path / "partial").unlink(missing_ok=True)
+        exit_button.click()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        submit()
+        expect(viewer).to_be_visible()
+        assert locked.exists()
+        expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")
+        viewer.tap()
+        phone.locator("#desktopInput").press("a")
+        phone.locator("#desktopInput").press("Enter")
+        log = tmp_path / "shared-input"
+        for _ in range(100):
+            if log.exists() and "return" in log.read_text():
+                break
+            phone.wait_for_timeout(50)
+        assert log.read_text().splitlines() == ["tap", "text", "return"]
+        assert not (tmp_path / "input").exists()
+        assert locked.exists()
+        expect(exit_button).to_have_text("Disconnect")
+        exit_button.click()
+        for _ in range(60):
+            if locked.exists():
+                break
+            time.sleep(0.05)
+        assert locked.exists()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        submit()
+        expect(viewer).to_be_visible()
+        (tmp_path / "disabled").touch()
+        button.click()
+        expect(button).to_have_text("Allow Mac sign-in")
+        expect(button).to_be_disabled()
+        expect(notice).to_contain_text("ended")
+        assert locked.exists()
+        toggle.click()
+        expect(button).to_have_count(0)

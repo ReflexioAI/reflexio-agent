@@ -260,6 +260,13 @@ standalone access. Keep **Disconnect** separate from **Resume**.
 Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view
 without replaying a gesture. Make uncertain outcomes explicit.
+Keep optional Mac account sign-in under the device's **Manage connection**
+disclosure. Show the effect on the physical display before enabling it.
+Identify the source in the viewer header. Keep the same touch, keyboard
+and Disconnect controls for the local display and Apple Screen Sharing.
+Show controls only after the selected display supplies a live image.
+Request credentials only inside the isolated sign-in view after passkey
+verification. Keep Disconnect available throughout sign-in and control.
 
 ### Desktop engineering guidance
 

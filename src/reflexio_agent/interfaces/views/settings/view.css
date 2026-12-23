@@ -224,7 +224,7 @@
 .owner-device summary { grid-column: 4; }
 .owner-device details { display: contents; }
 .owner-device details::details-content { grid-column: 1 / -1; justify-self: end; }
-.owner-device details button { color: var(--danger); grid-column: 1 / -1; justify-self: end; }
+.owner-device details > button { color: var(--danger); grid-column: 1 / -1; justify-self: end; }
 @container (max-width: 440px) {
   #agentRow { flex-wrap: wrap; }
   #agentRow .device-info { flex-basis: calc(100% - 36px); }
