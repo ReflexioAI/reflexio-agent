@@ -82,6 +82,7 @@ if (process.argv.includes("--reflexio-privacy")) {
   contextBridge.exposeInMainWorld("reflexioCompanion", {
     request: (action, ...args) => ipcRenderer.invoke("reflexio:companion", action, ...args),
     onHidden: callback => { ipcRenderer.on("reflexio:companion-hidden", () => callback()); },
+    onScreenLock: callback => { ipcRenderer.on("reflexio:screen-lock", () => callback()); },
     onOverlay: callback => { ipcRenderer.on("reflexio:companion-overlay", (_, shown) => callback(shown)); },
     onToggle: callback => { ipcRenderer.on("reflexio:companion-toggle", () => callback()); },
   });

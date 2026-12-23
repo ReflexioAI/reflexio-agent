@@ -73,9 +73,9 @@ from reflexio_agent.interfaces import (
     private_desktop,
     workspace_files,
 )
-from reflexio_agent.interfaces.browser_requests import BrowserRequests
+from reflexio_agent.interfaces.browser_requests import BrowserRequests, OriginDecision
 from reflexio_agent.interfaces.connection import proof, save_link
-from reflexio_agent.interfaces.desktop_wait import DesktopWait
+from reflexio_agent.interfaces.desktop_wait import CompanionCall, DesktopWait, desktop_state
 from reflexio_agent.interfaces.devices import Access, DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.keep_awake import KeepAwake
@@ -226,6 +226,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "id": str,
         "token": str,
         "action": str,
+        "text?": str,
         "x?": (float, int),
         "y?": (float, int),
     },
@@ -242,6 +243,8 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "voice_task?": str,
         "spoken_reply?": bool,
         "companion?": bool,
+        "voice_call?": str,
+        "locked_voice?": bool,
         "voice_focus?": str,
         "share?": str,
         "text": str,
@@ -503,6 +506,7 @@ def serve(
     permissions = PermissionRules(root)
     shortcuts = launcher.Launcher(permissions)
     windows = live_window.Windows(permissions)
+    call = CompanionCall(permissions)
     mac_host = operating_system() == "macOS"
     desktop_control = private_desktop.PrivateDesktop()
 
@@ -1563,6 +1567,21 @@ def serve(
                 or text.lstrip().startswith("/")
             ):
                 return self.reply(403, {})
+            locked_voice = args.get("locked_voice", False)
+            voice_check = None
+            if "voice_call" in args or locked_voice:
+                if not companion or self.path != "/send":
+                    return self.reply(403, {})
+                try:
+                    voice_check = call.bind(args.get("voice_call", ""), s.id, locked_voice)
+                except InterruptedError as exc:
+                    return self.reply(409, {"error": str(exc)})
+            elif (
+                mac_apps
+                and (companion or voice_task or args.get("spoken_reply"))
+                and desktop_state() != "unlocked"
+            ):
+                return self.reply(403, {"error": "Unlock your Mac to start voice."})
             mode, _, nonce = voice_task.partition(":")
             handlers = {"gmail": voice_mail.bind}
             if voice_task and (
@@ -1639,20 +1658,33 @@ def serve(
 
                     def check_pair():
                         check()
+                        if background:
+                            if (
+                                not owner
+                                or not desktop_grant
+                                or not owner.keeps_desktop(viewer, desktop_grant)
+                            ):
+                                raise InterruptedError("Device access revoked.")
+                            if permissions.website_decision(target) == "block":
+                                raise InterruptedError("Website access revoked.")
                         if isinstance(page, ConnectedPage) and not authorized(browser=True):
                             raise ValueError("Browser control for this device was revoked.")
                         if not self.registry.paired(scheme, viewer):
                             raise ValueError("Browser device disconnected.")
 
                     check_pair()
-                    tab = ManualTab(viewer, target, page, check_pair)
-                    if isinstance(page, ConnectedPage):
+                    tab = ManualTab(viewer, target, page, check_pair, keyboard=background)
+                    if isinstance(page, ConnectedPage) or background:
                         tab.connection = key
 
                     try:
                         return browser_requests.request(
                             s.id,
-                            {"action": "verify", "site": target},
+                            {
+                                "action": "verify",
+                                "site": target,
+                                **({"keyboard": True} if tab.keyboard else {}),
+                            },
                             tab.check_site,
                             tab.pump,
                             control=tab,
@@ -1770,6 +1802,14 @@ def serve(
                     if permissions.read()["apps"].get(target) == "block":
                         raise ValueError(f"{target} is blocked in Computer Use settings.")
                     return
+                if action == "allow" and background and desktop_grant and viewer and key:
+                    return browser_requests.request(
+                        s.id,
+                        {"action": action, "site": target},
+                        check,
+                        pump,
+                        control=OriginDecision(viewer, key),
+                    )
                 browser_requests.ask(s.id, action, target, check, pump)
 
             access = self.access()
@@ -1822,7 +1862,33 @@ def serve(
                 ):
                     apple_push.send(push, attention=True)
 
+            background = False
+            generation = 0
+            if (
+                mac_apps
+                and not (live or companion or voice_task)
+                and (self.local() or desktop_grant)
+            ):
+                rules = permissions.read()
+                background = rules.get("mac_background") is True
+                generation = rules.get("mac_background_version", 0)
+
+            def check_workspace():
+                current = permissions.read()
+                if (
+                    current.get("mac_background") is not True
+                    or current.get("mac_background_version", 0) != generation
+                    or (
+                        desktop_grant
+                        and (not owner or not owner.keeps_desktop(viewer, desktop_grant))
+                    )
+                ):
+                    raise InterruptedError("Background browser access revoked.")
+
             capabilities = Capabilities(
+                locked_voice=locked_voice,
+                background_browser=background,
+                continuity_check=check_workspace if background else voice_check,
                 turn_activity=lambda phase: report_activity(s.id, phase),
                 endpoint=endpoint,
                 provider_wait=desktop_control.provider_wait(
@@ -1838,10 +1904,10 @@ def serve(
                 spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
                 companion=permissions if companion else None,
                 voice_focus=windows.take_focus(args["voice_focus"], args.get("id", ""))
-                if companion and args.get("voice_focus")
+                if companion and not locked_voice and args.get("voice_focus")
                 else None,
                 steering=Steering(s.clear_draft)
-                if not voice_task and access.administer and self.local()
+                if not voice_task and not locked_voice and access.administer and self.local()
                 else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,
@@ -1900,7 +1966,7 @@ def serve(
                     finish_chat(s.id, reservation)
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
-                if not demo and capabilities.task_access and access.administer:
+                if not demo and not locked_voice and capabilities.task_access and access.administer:
                     with suppress(Exception):
                         task_assist.review_chat(
                             s, lambda check: session_notes.single_request(secret, config, check)
@@ -1933,6 +1999,26 @@ def serve(
                 return self.reply(503, {"error": "Could not start the chat worker."})
             return self.reply(200, s.id, task_after=task_after)
 
+        def window_share(self, args):
+            if not self.local() or not mac_apps or not self.access().administer:
+                return self.reply(403, {})
+            try:
+                if args["action"] in {"voice-start", "voice-check", "voice-end"}:
+                    if args["action"] != "voice-end" and desktop_control.active(owner):
+                        raise ValueError("End remote desktop before starting Companion.")
+                    return self.reply(200, call.request(args["action"], args.get("key", "")))
+                with activity_lock:
+                    if desktop_control.active(owner):
+                        return self.reply(
+                            409, {"error": "End remote desktop before starting a task."}
+                        )
+                    result = windows.request(**args)
+            except (ValueError, InterruptedError) as exc:
+                return self.reply(409, {"error": str(exc)})
+            except Exception:
+                return self.reply(409, {"error": live_window.EXPIRED})
+            return self.reply(200, result)
+
         def set_awake(self, mode):
             if not awake:
                 return self.reply(403, {})
@@ -1950,11 +2036,25 @@ def serve(
                 if "mode" in args:
                     permissions.set_review_mode(args["mode"])
                 return self.reply(200, {"mode": permissions.review_mode()})
-            mac_settings = {"mac_all", "mac_preview", "clear_sessions"}.intersection(args)
+            mac_settings = {
+                "mac_all",
+                "mac_preview",
+                "mac_voice_locked",
+                "mac_background",
+                "clear_sessions",
+            }.intersection(args)
             if mac_settings:
+                if not self.local() or not self.access().administer:
+                    return self.reply(403, {})
                 if group != "apps" or not mac_apps or len(args) != 2:
                     raise ValueError()
                 setting = mac_settings.pop()
+                if (
+                    setting in {"mac_voice_locked", "mac_background"}
+                    and args[setting] is True
+                    and desktop_state() != "unlocked"
+                ):
+                    return self.reply(409, {"error": "Unlock your Mac to enable access."})
                 permissions.configure_mac(setting, args[setting])
             if group == "personal" and personal_host:
                 if "revoke_gmail" in args:
@@ -1989,6 +2089,8 @@ def serve(
                     "rememberable": SUPPORTED_APPS if group == "apps" else [],
                     "mac_all": rules.get("mac_all", False),
                     "mac_preview": rules.get("mac_preview", False),
+                    "mac_voice_locked": rules.get("mac_voice_locked") is True,
+                    "mac_background": rules.get("mac_background") is True,
                     "has_sessions": bool(rules.get("mac_sessions")),
                     "browser_default": rules["browser_default"],
                 },
@@ -2219,6 +2321,11 @@ def serve(
                 if not tab:
                     return self.reply(403, {})
                 action = args["action"]
+                if isinstance(tab, OriginDecision):
+                    if action not in ("allow", "decline"):
+                        return self.reply(403, {})
+                    accepted = browser_requests.answer(s.id, token, action == "allow")
+                    return self.reply(200 if accepted else 409, {})
                 if action == "resume" and (not tab.active or tab.held):
                     return self.reply(409, {})
                 if action in {"resume", "decline"}:
@@ -2580,20 +2687,7 @@ def serve(
                             prepare_local()
                     return self.reply(200, {})
                 if self.path == "/window-share":
-                    if not self.local() or not mac_apps or not self.access().administer:
-                        return self.reply(403, {})
-                    try:
-                        with activity_lock:
-                            if desktop_control.active(owner):
-                                return self.reply(
-                                    409, {"error": "End remote desktop before starting a task."}
-                                )
-                            result = windows.request(**args)
-                    except (ValueError, InterruptedError) as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    except Exception:
-                        return self.reply(409, {"error": live_window.EXPIRED})
-                    return self.reply(200, result)
+                    return self.window_share(args)
                 if self.path == "/interfaces":
                     return self.manage_interface(args)
                 if self.path == "/context-diagnostics":

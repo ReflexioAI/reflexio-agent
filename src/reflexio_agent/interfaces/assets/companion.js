@@ -14,7 +14,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   // An inline editor on a hidden page may still have the open attribute.
   const dialogOpen = () => [...document.querySelectorAll("dialog[open]")].some(dialog => dialog.getClientRects().length);
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
-  const offscreen = () => document.hidden || el("#chat").hidden ||
+  const offscreen = () => (document.hidden && !microphone?.locked) || el("#chat").hidden ||
     (!microphone?.standalone && el("#companionBar").hidden);
 
   // Keep the original composer, transcript and approval controls. Only their
@@ -317,6 +317,8 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     for (const button of document.querySelectorAll(".spoken-phrase button")) button.disabled = false;
     choose.hidden = !!selection;
     if (job) {
+      if (job.call) void request("voice-end", {key: job.call}).catch(() => {});
+      clearTimeout(job.heartbeat);
       notice(job);
       cancelBoundary(job);
       clearInterval(job.refresh);
@@ -403,6 +405,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
         draft.value || occupied() || busy() || dialogOpen()) {
       return showMessagePopup(text);
     }
+    if (job.locked && !stop.hidden) return;
     if (job.companion && job.redirect && /^(stop|cancel)[.!]?$/i.test(text)) {
       if (!stop.hidden) stop.click();
       return;
@@ -476,7 +479,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
 
   // 128 ms blocks. Retain two quiet blocks ahead of the onset for soft consonants.
   function audio(job, samples) {
-    if (microphone !== job || job.paused) return;
+    if (microphone !== job || job.paused || job.locking) return;
     const level = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
     const loud = level > Math.max(job.blocks.length ? 0.003 : 0.005, job.noise * 1.8);
     if (!loud && !job.blocks.length) job.noise += (level - job.noise) * 0.2;
@@ -504,7 +507,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     }
     if (loud && job.voiced === 2) {
       silence();
-      if (job.companion && !job.redirect) {
+      if (job.companion && !job.redirect && !job.locked) {
         job.focus = null;
         const blocks = job.blocks;
         // Local only. A late observation cannot migrate to another utterance.
@@ -594,8 +597,27 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   async function checkVisibility(job) {
     const visible = await bridge.request("visible").catch(() => false);
     if (microphone !== job) return;
-    if (!visible) return end();
+    if (!visible && !job.locked && !job.locking) return end();
     job.visibility = setTimeout(() => checkVisibility(job), 250);
+  }
+  async function checkCall(job) {
+    clearTimeout(job.heartbeat);
+    const attempt = job.checking = Symbol();
+    // A stalled local service must not leave an unattended microphone open.
+    job.heartbeat = setTimeout(() => { if (microphone === job) end(); }, 4000);
+    const status = await request("voice-check", {key: job.call}).catch(() => null);
+    if (microphone !== job || job.checking !== attempt) return;
+    if (!status || ((job.locked || job.locking) && !status.locked)) return end();
+    if (status.locked && !job.locked) {
+      silence();
+      resetTurn(job);
+      if (!job.stream) return end();
+      job.apps = job.focus = null;
+      job.locked = true;
+      job.locking = false;
+    }
+    clearTimeout(job.heartbeat);
+    job.heartbeat = setTimeout(() => checkCall(job), 1000);
   }
   async function startVoice(source = "panel") {
     if (microphone || opening) return stopVoice();
@@ -638,6 +660,15 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
           choose.hidden = true;
         }
       }
+      if (job.companion && bridge.onScreenLock) {
+        const call = await request("voice-start", {key: session() || ""});
+        if (microphone !== job) {
+          void request("voice-end", {key: call.key}).catch(() => {});
+          return;
+        }
+        job.call = call.key;
+        void checkCall(job);
+      }
       void checkVisibility(job);
       job.startup = setTimeout(() => {
         if (microphone !== job) return;
@@ -671,10 +702,11 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
         job.refresh = setInterval(() => updateStage(job), 100);
         updateStage(job);
       }
-    } catch {
+    } catch (error) {
       if (microphone === job) {
         stopVoice();
-        void showMessagePopup(localize("Allow microphone access to record."));
+        void showMessagePopup(error.detail?.error ? localize(error.detail.error) :
+          localize("Allow microphone access to record."));
       }
     }
   }
@@ -708,7 +740,18 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       void bridge.request("close");
     }
   }).observe(chat, {attributes:true, attributeFilter:["hidden"]});
-  document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && !microphone?.locked && !microphone?.locking) end();
+  });
+  bridge.onScreenLock?.(() => {
+    const job = microphone;
+    if (!job?.call || !job.stream) return end();
+    if (job.locked || job.locking) return;
+    job.locking = true;
+    silence();
+    resetTurn(job);
+    void checkCall(job);
+  });
   bridge.onHidden?.(end);
   bridge.onOverlay?.(shown => {
     overlay = shown;
@@ -719,6 +762,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   return {panel, showTurn, end, silence, submissionError, dialogOpen, confirmShortcut: () => confirmVoice(true),
     startShortcut: () => startVoice("shortcut"), startCompanion: () => startVoice("companion"),
     computerOnly: () => !!microphone?.companion,
+    call: () => microphone?.call ? {voice_call: microphone.call, locked_voice: !!microphone.locked} : {},
     focusKey: () => microphone?.submitting && !microphone.redirect && microphone.focus,
     task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

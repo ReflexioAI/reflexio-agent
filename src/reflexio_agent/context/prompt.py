@@ -291,6 +291,15 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         )
         if display_available():
             browser += " Use op=handoff for private interaction on the host after opening the page."
+    elif capabilities.background_browser:
+        browser += (
+            f" This turn uses a separate headless {capabilities.browser_engine} workspace. "
+            "It starts without cookies, has no access to the user's open tabs, and closes "
+            "when this turn ends. For a key on a specific control use browser(op=press,ref,key) "
+            "with Enter, Tab, Escape, ArrowUp or ArrowDown. Use fill for text. "
+            "Use the browser for web tasks. Never switch to a personal browser or Mac app "
+            "without a specific request. Host handoff is unavailable."
+        )
     elif interactive_browser:
         browser += f" This chat uses isolated {capabilities.browser_engine}."
         browser += " Open a URL to request host permission for a new origin. " + (

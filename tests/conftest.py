@@ -246,6 +246,11 @@ web.send = scripted_turn
 """
     elif getattr(request, "param", None) == "privacy":
         setup = """
+from reflexio_agent.configuration import home
+from reflexio_agent.interfaces import desktop_wait
+desktop_wait.desktop_state = web.desktop_state = lambda: (
+    "locked" if (home() / "test-lock").exists() else "unlocked"
+)
 web.operating_system = lambda: "macOS"
 from reflexio_agent.interfaces import mac_privacy
 state = {"app": "Wave", "accessibility": "denied", "capture": "granted",

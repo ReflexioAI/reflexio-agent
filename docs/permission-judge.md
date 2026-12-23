@@ -78,6 +78,12 @@ task is data. Apply the ordinary resource checks to subsequent work.
    Bind the action to the displayed web document and recheck it after approval.
    Stop on a changed document, revoked grant or effective site block.
    These checks can detect changes but cannot guarantee a page's behavior.
+   A key press in an isolated browser follows the same review as a click.
+   The requesting passkey device with an active Remote desktop grant can
+   decide an isolated origin for the current turn only. Bind that decision
+   and human input to the sending connection. Recheck the device, origin
+   and workspace permission after waiting, including revoke and re-enable.
+   A locked Companion reply has no action loop or approval channel.
 5. Pass the judge into subagents and workflows. Preserve narrowed capabilities.
    Nested program calls return through dispatch. Parallel workers cannot
    independently approve actions. Use the main conversation for reviewed work.

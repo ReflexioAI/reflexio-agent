@@ -1192,6 +1192,7 @@ dialog.verification {
   margin-top: 12px;
 }
 .verification button { min-height: 44px; }
+.verification input { flex: 1 1 60%; min-width: 0; min-height: 44px; font-size: 16px; }
 .verification button:last-child {
   background: var(--primary);
   color: var(--on-primary);

@@ -4698,6 +4698,9 @@ def prepare_voice(page):
         onHidden(fn){window.hidePanel=fn},
         onOverlay(fn){window.switcher=fn},
         request: async () => true};
+      if (localStorage.monitorLock) {
+        window.reflexioCompanion.onScreenLock = fn => {window.lockNow = fn};
+      }
       Object.defineProperty(window, 'voiceState', {get: () => {
         const stage = document.querySelector("#voiceStage");
         return stage.hidden ? 'off' : stage.dataset.state;
@@ -5362,6 +5365,47 @@ def test_global_voice_conversations(chat_page: Page):
     expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
     assert page.evaluate("localStorage.session") not in ("", previous, first)
     expect(page.locator("article")).not_to_contain_text("Follow up")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+@pytest.mark.parametrize("allow", [False, True])
+def test_locked_companion_is_conversation_only(chat_page: Page, tmp_path, allow):
+    page = chat_page
+    page.evaluate("localStorage.monitorLock = 'true'")
+    prepare_voice(page)
+    if allow:
+        page.get_by_role("button", name="Open settings").click()
+        page.get_by_role("button", name="Computer Use").click()
+        voice = page.locator("#macVoiceLocked")
+        background = page.locator("#macBackground")
+        expect(voice).not_to_be_checked()
+        expect(background).not_to_be_checked()
+        for control in (voice, background):
+            control.check()
+            expect(control).to_be_enabled()
+            expect(control).to_be_checked()
+        page.get_by_role("button", name="Back to chat").click()
+    page.locator("#openCompanion").click()
+    page.wait_for_function("voiceState === 'listening'")
+    (tmp_path / "test-lock").touch()
+    with page.expect_response(
+        lambda r: (
+            r.url.endswith("/window-share")
+            and (r.request.post_data_json or {}).get("action") == "voice-check"
+        )
+    ):
+        page.evaluate("lockNow()")
+    if allow:
+        page.route(
+            "**/dictation", lambda route: route.fulfill(json={"text": "What is two plus two?"})
+        )
+        with page.expect_request("**/send") as sent:
+            page.evaluate("blocks(4,.05); blocks(7,0)")
+        message = sent.value.post_data_json or {}
+        assert message["locked_voice"] and message["voice_call"] and "voice_focus" not in message
+        expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+        (tmp_path / "test-lock").unlink()
+    page.wait_for_function("voiceState === 'off' && stopped", timeout=5000)
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)

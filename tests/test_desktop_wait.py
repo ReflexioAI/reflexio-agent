@@ -12,6 +12,57 @@ from reflexio_agent.tools import mac_control
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.parametrize("end", ["unlock", "expired", "revoke", "missing", "stop", "idle"])
+def test_active_voice_call_cannot_expand_on_lock(tmp_path, monkeypatch, end):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    state = Mock(return_value="unlocked")
+    clock = Mock(return_value=0)
+    monkeypatch.setattr(desktop_wait, "desktop_state", state)
+    monkeypatch.setattr(desktop_wait, "time", SimpleNamespace(monotonic=clock))
+    permissions = PermissionRules(tmp_path)
+    call = desktop_wait.CompanionCall(permissions)
+    initial = call.request("voice-start")["key"]
+    assert isinstance(initial, str)
+    state.return_value = "locked"
+    with pytest.raises(InterruptedError):
+        call.request("voice-check", initial)
+    with pytest.raises(ValueError):
+        call.request("voice-start")
+    state.return_value = "unlocked"
+    permissions.configure_mac("mac_voice_locked", True)
+    key = call.request("voice-start", "chat")["key"]
+    assert isinstance(key, str)
+    before = call.bind(key, "chat", False)
+    state.return_value = "locked"
+    with pytest.raises(InterruptedError):
+        before()
+    with pytest.raises(InterruptedError):
+        call.bind(key, "other", True)
+    during = call.bind(key, "chat", True)
+    assert call.request("voice-check", key) == {"locked": True}
+    if end == "unlock":
+        state.return_value = "unlocked"
+    elif end == "revoke":
+        permissions.configure_mac("mac_voice_locked", False)
+        permissions.configure_mac("mac_voice_locked", True)
+    elif end == "missing":
+        state.return_value = "unavailable"
+    elif end == "idle":
+        clock.return_value = 7
+    elif end == "stop":
+        call.request("voice-end", key)
+    else:
+        for tick in range(5, 900, 5):
+            clock.return_value = tick
+            call.request("voice-check", key)
+        clock.return_value = 900
+    with pytest.raises(InterruptedError):
+        during()
+    with pytest.raises(InterruptedError):
+        call.request("voice-check", key)
+
+
 def test_computer_consent_requires_https_workspace_and_matching_owner():
     registry = DevicePresence()
     for scheme in ("http", "https"):
@@ -103,3 +154,42 @@ def test_console_state(monkeypatch):
     monkeypatch.setattr(mac_control, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(mac_control, "importlib", SimpleNamespace(import_module=lambda _: quartz))
     assert [mac_control.desktop_locked() for _ in range(5)] == [True, True, True, True, False]
+    quartz.CGSessionCopyCurrentDictionary.side_effect = [
+        {"kCGSSessionOnConsoleKey": True, "CGSSessionScreenIsLocked": True},
+        OSError(),
+    ]
+    assert mac_control.desktop_state() == "locked"
+    assert mac_control.desktop_state() == "unavailable"
+
+
+def test_locked_messages_do_not_become_instructions(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.context.related import eligible
+    from reflexio_agent.core import engine, session_notes
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    seen = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose == "chat":
+            seen.append(str(messages))
+            if len(seen) == 1:
+                return {"tool": "open_app", "args": {"name": "Calculator"}}
+        return {"reply": "All done."}
+
+    monkeypatch.setattr(engine.Requests, "ask", ask)
+    engine.run(
+        session, "Ambient voice sample", demo=True, capabilities=Capabilities(locked_voice=True)
+    )
+    rows = session.events()
+    assert [e["data"] for e in rows if e["kind"] == "assistant"] == [
+        "Unlock your Mac to use actions."
+    ]
+    assert not list(eligible(rows))
+    assert not session_notes.review_inputs(rows, 0, 0, True)
+    assert not session_notes.review_media(rows, 0, 0)[0]
+    engine.run(session, "Next request", demo=True)
+    assert len(seen) == 2 and "Ambient voice sample" not in seen[1]

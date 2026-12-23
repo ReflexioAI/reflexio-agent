@@ -10,7 +10,8 @@ from reflexio_agent.tools.paired_chrome import ConnectedPage
 
 
 class ManualTab:
-    def __init__(self, viewer, site, page, check=None):
+    def __init__(self, viewer, site, page, check=None, *, keyboard=False):
+        self.keyboard = keyboard and isinstance(page, ManagedPage)
         self.check = check
         self.connection = ""
         self.viewer = viewer
@@ -28,6 +29,15 @@ class ManualTab:
         x, y = args.get("x", -1), args.get("y", -1)
         if action in {"down", "move", "up"}:
             if not all(type(v) in (float, int) and 0 <= v <= 1 for v in (x, y)):
+                raise ValueError
+        elif action == "type":
+            x = args.get("text")
+            if (
+                not self.keyboard
+                or not isinstance(x, str)
+                or not 0 < len(x) <= 500
+                or not x.isprintable()
+            ):
                 raise ValueError
         elif action not in {"frame", "release", "scroll-up", "scroll-down"}:
             raise ValueError
@@ -84,6 +94,32 @@ class ManualTab:
             raise
 
     def execute(self, action, x, y):
+        if action == "type":
+            if self.held or not self.keyboard or not isinstance(self.target, ManagedPage):
+                raise ValueError
+            page = self.target.page
+            # No global events, shortcuts, submit key or clipboard access.
+            field = page.locator(
+                "textarea:focus, input:not([type]):focus, "
+                'input[type="text"]:focus, input[type="search"]:focus'
+            ).element_handles()
+            if len(field) != 1 or not field[0].is_editable():
+                return {"typed": False}
+            self.check_site()
+            # Resolve focus again inside the page. A changed field must not
+            # receive the previous field's input.
+            return {
+                "typed": field[0].evaluate(
+                    """(element, text) => {
+                        if (element !== document.activeElement || element.disabled ||
+                            element.readOnly ||
+                            !['textarea','text','search'].includes(element.type))
+                            return false;
+                        return document.execCommand('insertText', false, text);
+                    }""",
+                    x,
+                )
+            }
         if action == "release":
             self.release()
             return {}

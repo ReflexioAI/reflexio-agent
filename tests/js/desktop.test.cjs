@@ -118,7 +118,8 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
       views.push(this);
     }
   }
-  const electron = { screen: { getDisplayMatching() { return this.getDisplayNearestPoint(); }, getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
+  const powerMonitor = new EventEmitter();
+  const electron = { powerMonitor, screen: { getDisplayMatching() { return this.getDisplayNearestPoint(); }, getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const execFile = mock.fn();
   const location = { start: mock.fn(), read: mock.fn(), cancel: mock.fn() };
   const mainProcess = { pid: 1234, resourcesPath: "/app", stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
@@ -136,7 +137,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
   }
   load(path.join(root, "src/reflexio_agent/interfaces/desktop_window.cjs"));
   await startup;
-  return { app, dialog, shell, location, execFile, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
+  return { app, powerMonitor, dialog, shell, location, execFile, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
 }
 
 function navigate(contents, url, kind = "will-navigate") {
@@ -581,7 +582,7 @@ test("only local Mac chat can request a profile position", async () => {
 });
 
 test("Mac Companion scopes selection to the local floating chat and restores bounds", async () => {
-  const { windows, views, handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
+  const { windows, views, handlers, registeredKeys, execFile, app, powerMonitor, contextBridge, load, ipcRenderer } =
     await start(launch, { platform: "darwin" });
   const [win] = windows;
   const invoke = handlers.get("reflexio:companion");
@@ -683,6 +684,16 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   const toggle = mock.fn();
   const interrupt = mock.fn();
   bridge.onHidden(interrupt);
+  const locked = mock.fn();
+  bridge.onScreenLock(locked);
+  for (const event of ["lock-screen", "user-did-resign-active", "unlock-screen", "suspend"]) {
+    powerMonitor.emit(event);
+    const [channel] = sender.send.mock.calls.at(-1).arguments;
+    ipcRenderer.emit(channel);
+  }
+  assert.equal(locked.mock.callCount(), 2);
+  assert.equal(interrupt.mock.callCount(), 2);
+  interrupt.mock.resetCalls();
   const overlay = mock.fn();
   bridge.onOverlay(overlay);
   ipcRenderer.emit("reflexio:companion-overlay", {}, true);
@@ -706,6 +717,7 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.ok(!registeredKeys.has(key));
   win.emit("closed");
   assert.ok(!handlers.has("reflexio:companion"));
+  assert.equal(powerMonitor.listenerCount("lock-screen"), 0);
 });
 
 test("Mac insertion requires an opted-in shortcut, an editable target and native confirmation", async () => {

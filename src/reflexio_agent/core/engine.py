@@ -33,7 +33,7 @@ from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
-from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
+from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, locked_voice_runs
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
@@ -352,7 +352,7 @@ class Environment:
         review_page = (
             tool == "browser"
             and self.judge.mode in ("ask", "automatic", "observe")
-            and args.get("op") in ("click", "fill", "scroll")
+            and args.get("op") in ("click", "fill", "scroll", "press")
         )
         review_computer = tool == "computer" and self.judge.mode in ("automatic", "ask", "observe")
         if (
@@ -1032,6 +1032,10 @@ def run(
             )
 
         def check():
+            if capabilities.continuity_check and (
+                not capabilities.background_browser or browser.started
+            ):
+                capabilities.continuity_check()
             if permissions.review_policy() != (mode, version):
                 raise InterruptedError("Action review settings changed. Start a new turn.")
             if capabilities.live:
@@ -1043,6 +1047,10 @@ def run(
 
         chrome_pairing = None
         paired_chrome = capabilities.paired_chrome
+        if capabilities.background_browser:
+            engine = paired_chrome.selection()[0] if paired_chrome else capabilities.browser_engine
+            capabilities = replace(capabilities, browser_engine=engine, paired_chrome=None)
+            paired_chrome = None
         if paired_chrome:
             engine, connected, chrome_pairing = paired_chrome.selection()
             capabilities = replace(capabilities, browser_engine=engine)
@@ -1061,8 +1069,14 @@ def run(
             else None,
             remote=capabilities.can_take_over,
             engine=capabilities.browser_engine,
-            state_file=session.path / "browser-state.json" if browser_prompt else None,
+            state_file=session.path / "browser-state.json"
+            if browser_prompt and not capabilities.background_browser
+            else None,
         )
+        if capabilities.background_browser:
+            browser.visible = False
+            browser.background = True
+            browser.check_site = permissions.website_decision
         browser.before_action = check
         if paired_chrome:
             chrome_sites: set[str] = set()
@@ -1080,13 +1094,19 @@ def run(
             capabilities = replace(capabilities, chat_recall=False)
         history = session.events()
         session.close_abandoned_runs(history)
+        if not capabilities.locked_voice and (ambient := locked_voice_runs(history)):
+            history = [e for e in history if e["run"] not in ambient]
         session.clear_draft()
         catalog = Catalog.load()
         started = {
             "components": catalog.versions(),
             "model": "fixture" if demo else config["model"],
         }
-        if not demo and capabilities.vault_access and not (tune or extract_only):
+        if (
+            not demo
+            and capabilities.vault_access
+            and not (tune or extract_only or capabilities.locked_voice)
+        ):
             from reflexio_agent.core.topic_notes import review_scope
 
             with suppress(OSError):
@@ -1097,6 +1117,10 @@ def run(
             started["voice_task"] = True
             if capabilities.companion:
                 started["companion"] = True
+        if capabilities.locked_voice:
+            started["locked_voice"] = True
+        if capabilities.background_browser:
+            started["background_browser"] = True
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
@@ -1348,7 +1372,35 @@ def run(
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():
                     event("trace", format(operation.get_span_context().trace_id, "032x"))
-                if tune:
+                if capabilities.locked_voice:
+                    # No tool loop, retrieval, attachments or learning from ambient speech.
+                    check()
+                    event("user", message)
+                    prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
+                    answer = requests.ask(
+                        [
+                            {
+                                "role": "system",
+                                "content": (
+                                    "The Mac is locked. Give a brief spoken "
+                                    'answer in {"reply":"..."}. No actions, tools or approvals are '
+                                    "available. Ask the user to unlock the Mac for actions."
+                                ),
+                            },
+                            *(
+                                {"role": role, "content": text}
+                                for role, text in prior_context(prior)
+                            ),
+                            {"role": "user", "content": message},
+                        ],
+                        "chat",
+                    )
+                    check()
+                    reply = answer.get("reply")
+                    if not isinstance(reply, str) or not reply.strip() or "tool" in answer:
+                        reply = "Unlock your Mac to use actions."
+                    event("assistant", reply)
+                elif tune:
                     record_learning(review(history, automatic=False))
                 elif extract_only:
                     record_learning(
@@ -1508,6 +1560,7 @@ def run(
                     title_worker.submit(name_chat, conversation)
             if (
                 learning_worker is not None
+                and not capabilities.locked_voice
                 and not (tune or extract_only)
                 and requests.left
                 and config["provider"] != "kimi-code"

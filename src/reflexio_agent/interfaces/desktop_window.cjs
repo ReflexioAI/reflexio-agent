@@ -166,6 +166,20 @@ app.whenReady().then(async () => {
     }
     win.on("hide", interrupt);
     win.on("minimize", interrupt);
+    const {powerMonitor} = require("electron");
+    const locking = () => win.webContents.send("reflexio:screen-lock");
+    powerMonitor?.on("lock-screen", locking);
+    powerMonitor?.on("unlock-screen", interrupt);
+    powerMonitor?.on("suspend", interrupt);
+    // macOS can also report an inactive user during a lock. Have the
+    // service distinguish a locked console from an actual session switch.
+    powerMonitor?.on("user-did-resign-active", locking);
+    win.once("closed", () => {
+      powerMonitor?.removeListener("lock-screen", locking);
+      powerMonitor?.removeListener("unlock-screen", interrupt);
+      powerMonitor?.removeListener("suspend", interrupt);
+      powerMonitor?.removeListener("user-did-resign-active", locking);
+    });
     function restore() {
       clearPointer();
       if (!original) return;

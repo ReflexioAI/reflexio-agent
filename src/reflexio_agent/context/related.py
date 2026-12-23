@@ -57,7 +57,11 @@ def eligible(events, *, include_slash=False):
     allowed, users = set(), {}
     for event in events:
         run = event["run"]
-        if event["kind"] == "started" and "command" not in event["data"]:
+        if (
+            event["kind"] == "started"
+            and "command" not in event["data"]
+            and "locked_voice" not in event["data"]
+        ):
             allowed.add(run)
         elif event["kind"] == "user" and run in allowed:
             # Terminal text attachments can be inline without an attachment event.

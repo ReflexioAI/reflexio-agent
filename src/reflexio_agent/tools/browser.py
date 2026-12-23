@@ -162,6 +162,9 @@ class Browser:
         self.uncertain = False
         self.last_click = None
         self.visible = bool(prompt and display_available())
+        self.background = False
+        self.started = False
+        self.check_site: Callable | None = None
         self.driver = None
         self.page = None
 
@@ -169,6 +172,9 @@ class Browser:
         if not BROWSER_AVAILABLE:
             raise ValueError(BROWSER_INSTALL)
         op = args["op"]
+        self.started = True
+        if self.background and self.before_action:
+            self.before_action()
         if self.uncertain and op not in {"inspect", "verify", "handoff"}:
             raise ValueError(
                 "Previous action outcome unknown. Inspect its effect before acting again."
@@ -217,7 +223,7 @@ class Browser:
         except (PlaywrightError, TimeoutError, UncertainAction):
             # A blocked navigation may leave no document to inspect. Only
             # latch actions on an existing page whose effect could be repeated.
-            if op in {"click", "fill", "scroll"}:
+            if op in {"click", "fill", "scroll", "press"}:
                 self.uncertain = True
             raise
         self.uncertain = False
@@ -247,10 +253,25 @@ class Browser:
 
     def managed(self, args, review):
         op = args["op"]
+        if op == "press" and (
+            not self.background
+            or not isinstance(args.get("ref"), str)
+            or not args["ref"]
+            or args.get("key") not in ("Enter", "Tab", "Escape", "ArrowUp", "ArrowDown")
+        ):
+            raise ValueError(
+                "Use a control reference and a supported key in the background browser."
+            )
+
+        def guard_site(site):
+            if self.check_site and self.check_site(site) == "block":
+                raise ValueError("Website access blocked.")
+
         if op == "open":
             site = origin(args["url"])
             if not site or not urlsplit(site).hostname or urlsplit(site).username is not None:
                 raise ValueError("Open an HTTP or HTTPS URL without credentials.")
+            guard_site(site)
             if site not in self.allowed:
                 if not self.prompt:
                     raise ValueError("Origin is outside configured browser scope")
@@ -281,8 +302,16 @@ class Browser:
                 )
 
                 def route(request):
-                    if origin(request.request.url) not in self.allowed:
+                    destination = origin(request.request.url)
+                    if destination not in self.allowed:
                         return request.abort()
+                    if self.background:
+                        try:
+                            guard_site(destination)
+                            if self.before_action:
+                                self.before_action()
+                        except (ValueError, InterruptedError):
+                            return request.abort()
                     req = request.request
                     headers = req.all_headers()
                     headers["accept-encoding"] = "identity"
@@ -307,13 +336,17 @@ class Browser:
                 raise
             self.page = page
         page = self.page
-        if review and op in ("click", "fill", "scroll"):
+        if self.background and op != "open":
+            guard_site(origin(page.url))
+        if review and op in ("click", "fill", "scroll", "press"):
             before = page.url, page.locator("body").aria_snapshot(mode="ai")
             review(origin(page.url))
             if before != (page.url, page.locator("body").aria_snapshot(mode="ai")):
                 raise ValueError("Page changed during review. Inspect the page again.")
-        if self.before_action and op in ("open", "click", "fill", "scroll"):
+        if self.before_action and (self.background or op in ("open", "click", "fill", "scroll")):
             self.before_action()
+        if self.background:
+            guard_site(origin(args["url"] if op == "open" else page.url))
         if op == "open":
             page.goto(args["url"], wait_until="domcontentloaded")
         elif op == "click":
@@ -322,6 +355,8 @@ class Browser:
             page.locator("aria-ref=" + args["ref"] if "ref" in args else args["selector"]).fill(
                 args["value"]
             )
+        elif op == "press":
+            page.locator("aria-ref=" + args["ref"]).press(args["key"])
         elif op == "scroll":
             page.mouse.wheel(0, int(args["pixels"]))
         elif op == "handoff":
@@ -333,6 +368,8 @@ class Browser:
             self.prompt("handoff", origin(page.url), lambda: page.wait_for_timeout(200))
         elif op != "inspect":
             raise ValueError("Unknown browser operation")
+        if self.background:
+            guard_site(origin(page.url))
         if self.remote:
             site = origin(page.url)
             self.offer(ManagedPage(page, site) if site in self.allowed else None)
