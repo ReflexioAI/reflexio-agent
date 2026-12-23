@@ -381,16 +381,19 @@ def decision_id(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def handle(args, task_access, pending_decision=None, *, audience="all"):
+def handle(args, task_access, pending_decision=None, *, audience="all", authorize=lambda: None):
     action = args["action"]
     now = datetime.now()
     if action == "poll" and audience != "active":
         tick(now, task_access)
     with store() as state:
+        authorize()
         prefs = state["prefs"]
         if audience == "active" and prefs["enabled"]:
             daily(state, now, task_access)
         if action == "save":
+            if "base" in args and args["base"] != prefs:
+                raise ValueError("Notifications changed. Review the current settings.")
             update(prefs, args["changes"])
             if args["changes"].keys() & {"enabled", "checks", "brief", "quiet", "start", "end"}:
                 state["retry"] = ""

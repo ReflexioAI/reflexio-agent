@@ -133,8 +133,6 @@ HOST_ONLY_POSTS = frozenset(
         "/access-rules",
         "/launcher",
         "/vault",
-        "/notifications",
-        "/assistance",
         "/calendars",
         "/mac-permissions",
         "/keep-awake",
@@ -173,8 +171,10 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/sharing": {"action": str, "code?": str},
     "/device-computer": {"code": str, "enabled": bool},
-    "/device-access": {"code": str, "enabled": bool, "browser?": bool},
+    "/device-access": {"code": str, "enabled": bool, "browser?": bool, "alerts?": bool},
+    "/personal-settings": {"target?": str, "decision?": str, "provider?": str, "previous?": str},
     "/assistance": {
+        "grant?": str,
         "action": str,
         "revision?": str,
         "changes?": dict,
@@ -184,6 +184,8 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "scope?": str,
     },
     "/notifications": {
+        "grant?": str,
+        "base?": dict,
         "action": str,
         "changes?": dict,
         "id?": str,
@@ -549,6 +551,7 @@ def serve(
     ).encode()
     assets = {
         "/assets/assistance.js": "text/javascript",
+        "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
@@ -2578,7 +2581,10 @@ def serve(
                     )
                     if self.path == "/owner/finish":
                         result.update(
-                            tasks=personal_host, commands=host_commands, theme=saved_theme()
+                            tasks=personal_host,
+                            alerts=alert_host,
+                            commands=host_commands,
+                            theme=saved_theme(),
                         )
                 except OSError:
                     return self.reply(503, {})
@@ -2646,7 +2652,9 @@ def serve(
                 self.registry.set_computer(args["code"], args["enabled"])
                 return self.reply(200, {})
             if self.path == "/device-access":
-                if args.get("browser"):
+                if args.get("alerts"):
+                    self.registry.set_alert_settings(args["code"], args["enabled"])
+                elif args.get("browser"):
                     self.registry.set_computer(args["code"], args["enabled"], browser=True)
                 else:
                     self.registry.approve(args["code"], args["enabled"])
@@ -2676,6 +2684,89 @@ def serve(
                 elif self.local() and owner and mac_apps:
                     state["desktopActive"] = desktop_control.active(owner)
                 return self.reply(200, state)
+
+        def personal_settings(self, args):
+            # Only local clients and authenticated owner sessions may set the existing
+            # provider's rules. Pairing and delegated notification access never qualify.
+            def authorized():
+                return self.local() or (
+                    self.remote and self.authenticated() and self.access().workspace
+                )
+
+            if not personal_host or not authorized():
+                return self.reply(403, {"error": "Open Personal data on an owner device."})
+            with permissions.lock:
+                data = personal.settings(mac_host)
+                if args:
+                    op, source = args["target"].split(":")
+                    selected = data["sources"][source]
+                    provider = selected["provider"]
+                    if (
+                        op not in selected["operations"]
+                        or provider != args["provider"]
+                        or data["rules"].get(args["target"], "block") != args["previous"]
+                        or (args["decision"] == "allow" and provider not in {"system", "files"})
+                    ):
+                        raise BadRequest("Personal data settings changed. Review them again.")
+                    if not authorized():
+                        return self.reply(403, {})
+                    data["rules"] = permissions.set("personal", args["target"], args["decision"])
+            return self.reply(200, {"rules": data["rules"], "sources": data["sources"]})
+
+        def notification_settings(self, args):
+            watch = self.path == "/assistance"
+            action = args["action"]
+            if watch and not personal_host:
+                return self.reply(
+                    403, {"error": "Proactive assistance is unavailable on this host."}
+                )
+            key = self.headers.get("X-Reflexio-Connection", "")
+
+            def grant():
+                return self.registry.alert_grant(self.scheme(), key, self.bearer())
+
+            current = None
+            if not self.local():
+                allowed = (
+                    {"read", "preview", "review", "enable", "stop", "correct", "forget"}
+                    if watch
+                    else {"read", "save", "toggle", "remove"}
+                )
+                current = grant()
+                if (
+                    not current
+                    or action not in allowed
+                    or (action != "read" and current != args.get("grant"))
+                ):
+                    return self.reply(403, {"error": "Review notification access in Devices."})
+
+            def authorize():
+                if current and (not self.authenticated() or current != grant()):
+                    raise PermissionError
+
+            try:
+                if watch:
+                    result = assistance.handle(
+                        args, None if demo else permissions, authorize=authorize
+                    )
+                else:
+                    result = notifications.handle(
+                        args,
+                        personal_host,
+                        pending_decision,
+                        audience="host" if attention.current() else "all",
+                        authorize=authorize,
+                    )
+                if current:
+                    authorize()
+                    result.pop("recent", None)
+                    result["grant"] = current
+                    result["zone"] = time.strftime("%Z")
+                return self.reply(200, result)
+            except PermissionError:
+                return self.reply(403, {"error": "Review notification access in Devices."})
+            except ValueError as exc:
+                return self.reply(400, {"error": str(exc)})
 
         def device_alert_action(self, args):
             endpoint = self.alert_endpoint()
@@ -2830,24 +2921,10 @@ def serve(
                     "/device-presence",
                 }:
                     return self.device_action(args)
-                if self.path == "/assistance":
-                    if not personal_host or not self.local():
-                        return self.reply(403, {"error": "Open assistance on the host computer."})
-                    try:
-                        result = assistance.handle(args, None if demo else permissions)
-                    except ValueError as exc:
-                        return self.reply(400, {"error": str(exc)})
-                    return self.reply(200, result)
-                if self.path == "/notifications":
-                    return self.reply(
-                        200,
-                        notifications.handle(
-                            args,
-                            personal_host,
-                            pending_decision,
-                            audience="host" if attention.current() else "all",
-                        ),
-                    )
+                if self.path == "/personal-settings":
+                    return self.personal_settings(args)
+                if self.path in {"/notifications", "/assistance"}:
+                    return self.notification_settings(args)
                 if self.path == "/notes":
                     if not self.access().workspace:
                         return self.reply(403, {"error": "Full workspace access required."})

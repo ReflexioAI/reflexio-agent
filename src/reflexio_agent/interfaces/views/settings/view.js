@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ settingCards, commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -664,8 +664,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         field.focus();
       }
     };
-    const personalLabels = {region: "Region and units", location: "Current location", calendar: "Calendar", contacts: "Contacts", tasks: "Tasks", health: "Health", finance: "Finance"};
-    const sourceLabels = {system: "System", browser: "Browser", files: "Local files", shortcuts: "Apple Shortcuts", integration: "Custom integration"};
+    const {sources:personalLabels, providers:sourceLabels} = settingCards;
     const profileCityRow = el("#profileCityRow");
     function renderPersonal({rules, sources, folder, gmail = {}}) {
       el("#personalFolder").textContent = folder;
@@ -716,7 +715,9 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           row.append(node("span", localize(title)), input);
           card.append(row);
         }
-        if (options.length > 1 || !operations.length) {
+        if (!local) {
+          card.append(node("small", localize(sourceLabels[provider] || "Unavailable")));
+        } else if (options.length > 1 || !operations.length) {
           const values = options.map(key => [key, sourceLabels[key]]);
           if (!operations.length) values.unshift([provider, "Unavailable"]);
           choice("Source", "source-" + source, values, provider, value => ({source, provider: value}));
@@ -733,9 +734,9 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
             values.push(["allow", source === "region" ? "Use in every chat" : "Allow reading"]);
           }
           choice(op === "read" ? "Read" : "Changes", op + "-" + source, values, rules[target] || "block",
-            decision => ({target, decision}));
+            decision => local ? {target, decision} : {target, decision, provider, previous:rules[target] || "block"});
         }
-        if (source === "location") {
+        if (local && source === "location") {
           card.append(profileCityRow);
           profileCityRow.hidden = false;
         }
@@ -748,7 +749,8 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       list.inert = true;
       status.textContent = localize("Loading…");
       try {
-        renderPersonal(await post("/access-rules", {group: "personal", ...change}));
+        renderPersonal(local ? await post("/access-rules", {group: "personal", ...change}) :
+          await post("/personal-settings", change));
         status.textContent = id ? localize("Permission saved.") : "";
       } catch (error) {
         status.textContent = error.message;
@@ -758,7 +760,12 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         if (id && document.activeElement === document.body) document.getElementById(id)?.focus();
       }
     }
-    el("#personalNav").hidden = !features.personal_access;
+    el("#personalNav").hidden = !features.personal_access && !(window.resumeOwner && features.task_host);
+    el("#personalFolder").closest("section").hidden = !local;
+    document.addEventListener("owner-renewed", () => {
+      el("#personalNav").hidden = !features.task_host;
+      if (!features.task_host && !el("#personalPage").hidden) el("#devicesNav").click();
+    });
     el("#personalPage details").hidden = hostOS !== "macOS";
     el("#personalNav").onclick = () => {
       showSettingsPage(el("#personalPage"));
@@ -1304,12 +1311,13 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         if (enabled) {
           const warning = device.scheme === "http" ? localize("This HTTP connection is unencrypted. Use HTTPS for privacy.") : "";
           const message = [localize("Match this code on the other device."), device.code,
+            scope === "alerts" ? localize("This device can change desktop alerts and schedules, configure assistance and see previews from tasks, calendars and authorized Gmail accounts.") :
             browser ? localize("This device can view and interact with approved task tabs in signed-in browsers during a handoff.") :
             computer ? localize("This device can control Mac apps and share their contents with your AI provider. Existing app permissions apply.") : accessSummary(),
             localize("Access ends when revoked or when the server restarts."), warning];
           if (!await showMessagePopup(message.filter(Boolean).join("\n\n"), localize("Grant access"))) return;
         }
-        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled, ...(browser ? {browser: true} : {})});
+        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled, ...(scope === "alerts" ? {alerts:true} : browser ? {browser:true} : {})});
         await refreshDevices();
       } catch {
         devicesStatus.textContent = localize("Could not change access. Refresh Devices and try again.");
@@ -1340,6 +1348,11 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
             const browser = node("button", localize(device.browser ? "Revoke browser control" : "Allow browser control"));
             browser.onclick = () => changeAccess(device, browser, "browser");
             line.append(browser);
+            if (features.alert_host) {
+              const alerts = node("button", localize(device.alerts ? "Revoke notification access" : "Allow notifications and assistance"));
+              alerts.onclick = () => changeAccess(device, alerts, "alerts");
+              line.append(alerts);
+            }
           }
           if (features.computer_use && device.workspace && device.scheme === "https") {
             const control = node("button", localize(device.computer ? "Revoke Computer Use" : "Allow Computer Use"));
@@ -1384,6 +1397,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           }
           el("#connectionCode").textContent = state.code || "";
           el("#connectionRole").textContent = localize(session.workspace ? "Full workspace access" : "Paired access")
+            + (state.alerts ? " · " + localize("Notifications") : "")
             + (state.browser ? " · " + localize("Browser control") : "")
             + (state.computer ? " · " + localize("Computer Use") : "");
           devicesStatus.textContent = "";
@@ -1428,6 +1442,8 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
     };
     el("#deviceApps").hidden = !local || !features.computer_use;
     el("#deviceApps").onclick = () => el("#computerUseNav").click();
+    el("#hostSettingsNav").hidden = !window.resumeOwner;
+    el("#hostSettingsNav").onclick = privateDesktop.open;
     el("#devicesNav").onclick = () => {
       if (session.captureBlocked()) return;
       showSettingsPage(devicesPage);
@@ -1711,20 +1727,31 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       }
     };
     const alertsNav = el("#alertsNav");
-    alertsNav.hidden = !local || (!desktopNotifications && !features.alert_host);
+    alertsNav.hidden = !desktopNotifications && !features.alert_host;
+    el("#alertDevices").onclick = () => el("#devicesNav").click();
+    let alertGrant;
     const alertTest = el("#alertTest");
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
     const alertControls = [...alertPanel.querySelectorAll("input")];
-    for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = tasksNav.hidden;
+    for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = !features.task_host;
     function alertsUnavailable(error) {
+      alertRequest++;
       alertPanel.hidden = true;
+      el("#settingsAssistance").hidden = true;
+      el("#alertDevices").hidden = local || error.status !== 403;
+      el("#alertJobs").replaceChildren();
       const {message, reconnect} = alertFailure(error);
       alertStatus.textContent = message;
       alertRecover.hidden = reconnect;
       el("#alertReconnect").hidden = !reconnect;
     }
-    function renderAlerts({prefs, jobs}) {
+    function renderAlerts({prefs, jobs, grant, zone}) {
+      alertGrant = grant;
+      el("#settingsAssistance").hidden = !features.task_host;
+      el("#alertDelivery").hidden = !zone;
+      if (zone) el("#alertDelivery").textContent =
+        localize("Checks and alerts run in Reflexio Desktop. Times use the host clock.") + " · " + zone;
       for (const input of alertControls) {
         const key = input.id.slice(6);
         input[input.type === "checkbox" ? "checked" : "value"] = prefs[key];
@@ -1736,7 +1763,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       el("#alert-previews").closest("details").open ||= prefs.previews || prefs.active;
       for (const id of ["#alertTypes", "#alertSchedule", "#alertPreferences"]) el(id).hidden = !prefs.enabled;
       el("#alertTestRow").hidden = !desktopNotifications || !prefs.enabled;
-      const brief = !tasksNav.hidden && prefs.brief;
+      const brief = features.task_host && prefs.brief;
       el("#alert-start").closest(".settings-row").hidden = !prefs.quiet;
       el("#alert-end").closest(".settings-row").hidden = !prefs.quiet && !brief;
       el("#alertEndLabel").textContent = localize(prefs.quiet ? "Quiet hours end" : "Morning brief time");
@@ -1752,6 +1779,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
     let alertRequest = 0;
     async function changeAlerts(request = {action: "read"}) {
       const current = ++alertRequest;
+      el("#alertDevices").hidden = true;
       el("#alertReconnect").hidden = true;
       alertStatus.textContent = alertPanel.hidden && alertRecover.hidden ? localize("Loading…") : "";
       for (const input of alertControls) input.disabled = true;
@@ -1759,7 +1787,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       try {
         let data;
         try {
-          data = await requestAlerts(request);
+          data = await requestAlerts({...request, grant:alertGrant});
           if (current !== alertRequest) return;
           alertStatus.textContent = "";
         } catch (error) {
@@ -2228,6 +2256,9 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       reload: () => loadSettings(false),
       presence, presenceError, access, alertsUnavailable,
       items: () => [
+        settingsItem("general", "General", "Settings", ["preferences"], "#generalNav"),
+        ...(!el("#computerUseNav").hidden ? [settingsItem("computer", "Computer Use", "App permissions", ["access"], "#computerUseNav")] : []),
+        ...(!el("#modelSettings").hidden ? [settingsItem("model", "Choose model", "AI providers", ["default"], "#connectionNav", "#modelSettingsButton")] : []),
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
         ...(login ? [settingsItem("login", "Start at login", "General", ["startup", "open at login", "launch", "mac"], "#generalNav", "#startAtLogin")] : []),
         ...(updates ? [settingsItem("updates", "Automatic updates", "General", ["desktop", "auto update", "version"], "#generalNav", "#automaticUpdates")] : []),
@@ -2235,8 +2266,11 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         ...(local ? [settingsItem("diagnostics", "Context diagnostics", "General", ["developer", "tokens", "debug", "context_diagnostics"], "#generalNav", "#contextDiagnostics")] : []),
         ...(local ? [settingsItem("action-review", "Action review", "General", ["permissions", "approval", "read only"], "#generalNav", "#reviewMode")] : []),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
+        ...(alertsNav.hidden ? [] : [
+          settingsItem("notifications", "Notifications", "Proactive assistance", ["quiet", "alerts", "brief", "proactive assistance", "reminders"], "#alertsNav"),
+        ]),
+        ...(tasksNav.hidden ? [] : [settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav")]),
         ...(el("#personalNav").hidden ? [] : [
-          settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
           settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region", "gmail"], "#personalNav"),
         ]),
         settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),

@@ -300,6 +300,69 @@ def test_native_owner(tmp_path, monkeypatch):
         browser.close()
 
 
+def check_phone_settings(page, host):
+    """Exercise the signed-in phone against the same values seen on the host."""
+    page.locator("#sidebarToggle").click()
+    page.locator("#sidebarSettings").click()
+    page.locator("#alertsNav").click()
+    expect(page.locator("#alert-sound")).to_be_checked()
+    page.locator("#alert-sound").uncheck()
+    expect(page.locator("#alert-sound")).to_be_enabled()
+    assert not host.evaluate('async()=> (await post("/notifications",{action:"read"})).prefs.sound')
+    page.locator("#settingsAssistance").click()
+    panel = page.locator("#assistance")
+    expect(panel.locator("[name=calendar]")).to_be_checked()
+    panel.locator("[name=calendar]").uncheck()
+    panel.get_by_text("Preview", exact=True).click()
+    panel.get_by_text("Enable assistance").click()
+    expect(panel.locator("[data-mode]")).to_have_text("Enabled")
+    assert host.evaluate('async()=> (await post("/assistance",{action:"read"})).mode') == "live"
+    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth")
+    panel.locator("[data-stop]").click()
+    expect(panel.locator("[data-mode]")).to_have_text("Off")
+    page.keyboard.press("Escape")
+    page.locator("#personalNav").click()
+    page.locator("#read-contacts").select_option("ask")
+    expect(page.locator("#personalStatus")).to_contain_text("saved")
+    assert (
+        host.evaluate(
+            """async()=> (await post("/access-rules",{group:"personal"})).rules["read:contacts"]"""
+        )
+        == "ask"
+    )
+    page.locator("#back").click()
+    for path, action in [
+        ("/assistance", "poll"),
+        ("/assistance", "confirm"),
+        ("/assistance", "release"),
+        ("/notifications", "poll"),
+        ("/notifications", "task"),
+        ("/access-rules", "review"),
+    ]:
+        assert (
+            page.evaluate(
+                """async ([path,action])=>{
+                const {grant}=await post("/notifications",{action:"read"});
+                const response=await api(path,{method:"POST",
+                    headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({action,grant})});
+                return response.status;
+            }""",
+                [path, action],
+            )
+            == 403
+        )
+    draft = page.locator("#chat textarea")
+    draft.fill("/notifications")
+    draft.press("Enter")
+    expect(page.locator("#chatAlerts [role=status]")).to_contain_text("Host time")
+    page.keyboard.press("Escape")
+    draft.fill("/settings action-review")
+    draft.press("Enter")
+    expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
+    page.keyboard.press("Escape")
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_owner_access(tmp_path, endpoint, route):
@@ -388,6 +451,8 @@ def test_owner_access(tmp_path, endpoint, route):
             draft = page.get_by_label("Message", exact=True)
             assert page.evaluate("hostCommandsEnabled && !canReviewCommands()")
             assert page.evaluate("features.task_host") == (sys.platform in {"darwin", "linux"})
+            if route is None and sys.platform in {"darwin", "linux"}:
+                check_phone_settings(page, host)
             page.evaluate("""async () => await post("/appearance", {theme:"dark"})""")
             draft.fill("Hello from my phone")
             page.get_by_role("button", name="Send", exact=True).click(timeout=8000)

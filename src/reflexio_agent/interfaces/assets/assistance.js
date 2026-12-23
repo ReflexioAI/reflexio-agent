@@ -1,4 +1,4 @@
-// The host chat owns this dialog even when Settings and Tasks have been removed.
+// Chat owns this dialog even when Settings and Tasks have been removed.
 window.setupAssistance = function ({post, el, node, localize, desktop}) {
   const dialog = el("#assistance"), link = el("#assistanceLink");
   const part = selector => dialog.querySelector(selector);
@@ -115,9 +115,12 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     retry.hidden = review.hidden = setup.hidden = true;
     status.textContent = localize("Checking…");
     try {
-      const data = await post("/assistance", {action, revision:state?.revision, ...args});
+      const data = await post("/assistance", {action, grant:state?.grant, revision:state?.revision, ...args});
       if (expired()) return;
       state = data;
+      part("[data-delivery]").hidden = !state.zone;
+      if (state.zone) part("[data-delivery]").textContent =
+        localize("Checks and alerts run in Reflexio Desktop. Times use the host clock.") + " · " + state.zone;
       mode.textContent = localize({live:"Enabled", preview:"Preview · Alerts off", off:"Off"}[state.mode]);
       stop.hidden = state.mode === "off";
       status.textContent = "";
@@ -133,11 +136,21 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
       if (expired()) return;
       status.textContent = error.message;
       retry.hidden = false;
-      if (action === "preview") setup.hidden = false;
+      if (error.status === 403) {
+        stop.hidden = true;
+        mode.textContent = "";
+        review.replaceChildren();
+        state = null;
+      } else if (action === "preview") setup.hidden = false;
     }
   }
   function open() {
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      state = null;
+      mode.textContent = "";
+      stop.hidden = true;
+      dialog.showModal();
+    }
     void request("read");
   }
   retry.onclick = part("[data-cancel]").onclick = open;
@@ -145,7 +158,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
   for (const entry of [el("#chatAssistance"), el("#settingsAssistance"), link]) {
     if (!entry) continue;
     entry.onclick = open;
-    entry.hidden = entry === link;
+    entry.hidden = entry === link || !desktop;
   }
   dialog.onclose = () => {
     if (dialog.open) return;
@@ -184,5 +197,5 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
       link.hidden = previous !== intent;
     } finally { pending = false; }
   }
-  return {poll};
+  return {poll, open};
 };

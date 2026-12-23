@@ -306,11 +306,16 @@
     <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
     <div><button value="save" type="submit">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form>
   </dialog>
+  <dialog class="popup" id="settingReview" aria-labelledby="settingTitle" closedby="any">
+    <header><h2 id="settingTitle">Settings</h2><form method="dialog"><button class="close-icon" aria-label="Close" title="Close"></button></form></header>
+    <div id="settingBody"></div>
+  </dialog>
   <dialog class="popup" id="chatAlerts" aria-labelledby="chatAlertsTitle" closedby="any">
     <header><h2 id="chatAlertsTitle">Notifications</h2><form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form></header>
     <p>Keep Reflexio Desktop open or minimized to receive alerts.</p>
     <div role="status"></div>
     <button data-refresh hidden>Refresh</button>
+    <button data-access hidden>Devices</button>
     <section hidden>
       <label>Allow notifications<input class="settings-switch" type="checkbox" role="switch" name="enabled"></label>
       <label>Your tasks<input class="settings-switch" type="checkbox" role="switch" name="tasks"></label>
@@ -331,19 +336,20 @@
       <button data-stop hidden>Stop</button>
     </div>
     <div role="status"></div>
+    <p data-delivery hidden></p>
     <div data-review></div>
     <form data-setup hidden>
-      <p>Preview what deserves your attention. Sources stay unchanged. Only this computer can check and show results.</p>
+      <p>Preview what deserves your attention without changing the sources. Checks run on the host computer.</p>
       <label><input name="tasks" type="checkbox"> Open tasks and blockers</label>
       <label><input name="calendar" type="checkbox"> Calendar today and tomorrow</label>
       <label>Gmail <select name="account"><option value="">Off</option></select></label>
-      <p data-mail-hint>To include Gmail, authorize reads for all chats on this computer first.</p>
+      <p data-mail-hint>To include Gmail, authorize reads for all chats on the host computer first.</p>
       <div data-mail hidden>
         <p>Check inbox senders and subjects from the last two days. Production alarm subjects can trigger alerts. Verify them in CloudWatch.</p>
         <label>Only subjects containing<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
         <label>Authors or topics for your brief<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
       </div>
-      <label>Daily brief · local time<input name="brief" type="time" required></label>
+      <label>Daily brief · host time<input name="brief" type="time" required></label>
       <label><input name="interrupt" type="checkbox"> Allow urgent alerts during quiet hours</label>
       <div class="watchBar"><button type="submit" class="primary">Preview</button><button data-cancel type="button" hidden>Cancel</button></div>
     </form>
@@ -423,6 +429,7 @@
   </dialog>
   <script src="/assets/locales.js"></script>
   <script src="/assets/assistance.js"></script>
+  <script src="/assets/setting-cards.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
   <script src="/assets/voice.js"></script>
@@ -511,7 +518,7 @@
       native_search: "{{native_search}}" === "true",
       semantic_search: "{{semantic_search}}" === "true",
       computer_use: "{{computer_use}}" === "true", mac_permissions: "{{mac_permissions}}" === "true",
-      alert_host: "{{alert_host}}" === "true",
+      alert_host: window.resumeOwner ? sessionStorage.ownerAlerts === "true" : "{{alert_host}}" === "true",
     };
     document.body.toggleAttribute("data-local", local);
     const hostOS = "{{host_os}}";
@@ -800,6 +807,7 @@
     document.addEventListener("owner-renewed", () => {
       hostCommandsEnabled = sessionStorage.ownerCommands === "true";
       features.task_host = sessionStorage.ownerTasks === "true";
+      features.alert_host = sessionStorage.ownerAlerts === "true";
       if (el("#openTasks")) el("#openTasks").hidden = !features.task_host;
       document.documentElement.dataset.theme = sessionStorage.ownerTheme;
     });
@@ -1288,6 +1296,12 @@
           commandPermission = state.commands === true;
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
           applyAccess(state.workspace === true);
+          if (alertAccess && !state.alerts) {
+            el("#chatAlerts").close();
+            el("#assistance").close();
+            settingsView?.alertsUnavailable({status:403});
+          }
+          alertAccess = !!state.alerts;
         }
         if (workspace && fileScope !== (state.file_scope || "")) {
           document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
@@ -1302,8 +1316,9 @@
         settingsView?.presenceError();
       }
     }
-    const canManageAlerts = local && features.alert_host;
-    const assistance = local && features.personal_access && window.setupAssistance({
+    let alertAccess = false;
+    const canManageAlerts = features.alert_host;
+    const assistance = features.task_host && window.setupAssistance({
       post, el, node, localize, desktop: desktopClient && desktopNotifications,
     });
     // A dialog can close mid-save. Both surfaces must read after that write settles.
@@ -1314,6 +1329,9 @@
       return result;
     }
     function alertFailure(error, writing = false) {
+      if (!local && error.status === 403) return {reconnect:false, message: localize(
+        window.resumeOwner ? "Reconnect to review notification settings." :
+        "Use your passkey or ask the host to allow notifications and assistance in Devices for this HTTPS workspace connection.")};
       const expired = error.status === 403;
       const reconnect = expired && desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
       const message = expired
@@ -1331,7 +1349,8 @@
       for (const job of jobs) {
         const row = node("div"), info = node("div");
         row.className = "settings-row";
-        const time = new Date(job.next).toLocaleString();
+        // Preserve host wall time even across a daylight-saving gap on the viewing device.
+        const time = new Date(job.next + "Z").toLocaleString(undefined, {timeZone:"UTC"});
         const details = [localize(job.repeat || "hourly")];
         if (!job.repo) details.push(time);
         if (!job.enabled) details.push(localize("Paused"));
@@ -1356,11 +1375,16 @@
     }
     // Keep essential controls available without a provider or the optional Settings page.
     let alertDialog = 0;
+    const accessButton = el("#chatAlerts [data-access]");
+    accessButton.onclick = () => { el("#chatAlerts").close(); el("#devicesNav").click(); };
     function openChatAlerts() {
       const dialog = el("#chatAlerts"), panel = dialog.querySelector("section");
       const status = dialog.querySelector("[role=status]"), retry = dialog.querySelector("[data-refresh]");
       if (!canManageAlerts || dialog.open) return;
       const opening = ++alertDialog;
+      let grant;
+      accessButton.hidden = true;
+      el("#chatAssistance").hidden = true;
       const closed = () => !dialog.open || opening !== alertDialog;
       async function change(request = {action: "read"}) {
         if (closed()) return;
@@ -1368,8 +1392,12 @@
         status.textContent = localize(request.action === "read" ? "Loading…" : "Saving preference…");
         for (const control of panel.querySelectorAll("button,input")) control.disabled = true;
         try {
-          const {prefs, jobs} = await requestAlerts(request);
+          const data = await requestAlerts({...request, grant});
           if (closed()) return;
+          const {prefs, jobs} = data;
+          grant = data.grant;
+          el("#chatAssistance").hidden = !assistance;
+          accessButton.hidden = true;
           for (const input of panel.querySelectorAll("input")) {
             input.disabled = false;
             input.checked = prefs[input.name];
@@ -1377,12 +1405,14 @@
             input.onchange = () => change({action: "save", changes: {[input.name]: input.checked}});
           }
           renderSchedules(panel.querySelector("[data-jobs]"), {prefs, jobs}, change);
-          status.textContent = "";
+          status.textContent = data.zone ? localize("Host time") + " · " + data.zone : "";
           panel.hidden = false;
         } catch (error) {
           if (closed()) return;
           const {message, reconnect} = alertFailure(error, request.action !== "read");
           status.textContent = message;
+          accessButton.hidden = local || !el("#devicesNav") || error.status !== 403;
+          el("#chatAssistance").hidden = true;
           retry.textContent = localize(reconnect ? "Reconnect" : "Refresh");
           retry.onclick = reconnect ? () => el("#switchAgent").click() : () => change();
           retry.hidden = false;
@@ -2857,6 +2887,13 @@
           latestPreview = previewSource(s) ?? latestPreview;
           const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
+          for (const paragraph of s.querySelectorAll(":scope > p")) {
+            if (paragraph.childElementCount) continue;
+            const command = paragraph.textContent.trim();
+            if (!command.startsWith("/settings ")) continue;
+            const card = settingCards.card(command);
+            if (card) paragraph.replaceWith(card);
+          }
           const proposal = paragraphs.find(text => pageCommand.test(text));
           if (proposal && (local || (workspace && proposal.startsWith("/interface open ")))) {
             const apply = node("button", proposal.slice(11));
@@ -3872,7 +3909,12 @@
     const hasDevices = !!el("#devicesNav");
     const hasRemote = window.resumeOwner || features.computer_use;
     const remoteAlias = local && hasDevices && hasRemote;
+    const settingCards = window.setupSettingCards({
+      el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
+      privateDesktop, settings:() => settingsView,
+    });
     const destinations = new Map();
+    if (el("#sidebarSettings")) destinations.set("/settings", {label:"Settings", open:() => el("#sidebarSettings").click()});
     if (hasDevices) destinations.set("/devices", {label: "Devices", open: () => el("#devicesNav").click()});
     if (hasRemote && !remoteAlias) destinations.set("/remote", {label: "Remote desktop", open: privateDesktop.open});
     if (canManageAlerts) destinations.set("/notifications", {label: "Notifications", open: openChatAlerts});
@@ -3881,9 +3923,10 @@
     }
     function navigateFromDraft(command) {
       const destination = canonicalCommand(command);
-      const open = destinations.get(destination)?.open;
+      const card = destination.startsWith("/settings ") && settingCards.card(destination);
+      const open = card ? () => settingCards.show(card) : destinations.get(destination)?.open;
       if (!open) return false;
-      if (destination === "/devices" && session.captureBlocked()) return true;
+      if ((card || destination === "/devices" || destination === "/settings") && session.captureBlocked()) return true;
       closeCommands();
       draft.value = "";
       draft.dispatchEvent(new Event("input"));
@@ -3894,16 +3937,17 @@
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
       ["/model", "Choose model"],
-      ...Array.from(destinations, ([command, {label}]) => [command, label]),
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
       ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
+      ...Array.from(destinations, ([command, {label}]) => [command, label]),
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/settings": "M3 6h18M3 18h18M8 3v6m8 6v6",
       "/devices": "M12 17H3V5h14v2M2 19h10m3-10h7v12h-7z",
       "/remote": "M2 4h20v13H2zM12 17v4m-5 0h10",
       "/notifications": "M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21h4",
@@ -4196,7 +4240,7 @@
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ settingCards, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

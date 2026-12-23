@@ -1029,6 +1029,26 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
         assert response.status_code == 403
         assert response.json() == {"error": "Manage these settings on the host laptop."}
+    # Managing assistance is a separate, connection-bound decision even for HTTPS.
+    device = phone.post("/device-presence", json={"id": "a" * 32}).json()
+    phone.headers["X-Reflexio-Connection"] = device["connection"]
+    access = {"code": device["code"], "enabled": True}
+    local.post("/device-access", json=access).raise_for_status()
+    assert phone.post("/notifications", json={"action": "read"}).status_code == 403
+    access["alerts"] = True
+    assert phone.post("/device-access", json=access).status_code == 403
+    local.post("/device-access", json=access).raise_for_status()
+    result = phone.post("/notifications", json={"action": "read"}).json()
+    assert "recent" not in result and result["grant"]
+    assert phone.post("/personal-settings", json={}).status_code == 403
+    save = {"action": "save", "changes": {"sound": False}, "grant": result["grant"]}
+    phone.post("/notifications", json=save).raise_for_status()
+    assert not local.post("/notifications", json={"action": "read"}).json()["prefs"]["sound"]
+    local.post("/device-access", json=dict(access, enabled=False)).raise_for_status()
+    local.post("/device-access", json=access).raise_for_status()
+    assert phone.post("/notifications", json=save).status_code == 403
+    local.post("/device-access", json={"code": device["code"], "enabled": False}).raise_for_status()
+    assert phone.post("/notifications", json={"action": "read"}).status_code == 403
     session = remote.post("/new", json={}).json()
     plain = remote.post("/host-decision", json={"id": session, "allow": True})
     assert plain.status_code == 403
