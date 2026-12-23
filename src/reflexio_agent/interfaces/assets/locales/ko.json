@@ -803,7 +803,7 @@
     "Open Reflexio Agent when you log in to this Mac.": "이 Mac에 로그인하면 Reflexio Agent를 엽니다.",
     "Allow Reflexio Agent in System Settings → General → Login Items.": "시스템 설정 → 일반 → 로그인 항목에서 Reflexio Agent를 허용하세요.",
     "Automatic updates": "자동 업데이트",
-    "Check for updates automatically. Signed builds also download and verify updates in the background.": "업데이트를 자동으로 확인합니다. 서명된 버전에서는 백그라운드에서 업데이트를 다운로드하고 검증합니다.",
+    "Check for updates at launch and every six hours. Choose when to download a new version.": "앱을 시작할 때와 이후 6시간마다 업데이트를 확인합니다. 새 버전을 다운로드할 시점을 직접 선택할 수 있습니다.",
     "Keep Mac awake": "Mac 잠자기 방지",
     "While working": "작업 중",
     "While service runs": "서비스 실행 중",

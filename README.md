@@ -67,9 +67,11 @@ On Mac, use [Companion](docs/chat.md#mac-companion) for voice control or
 Finish running tasks, quit older clients and stop the service. [Back up the
 entire profile](docs/configuration.md#profile-storage) before upgrading.
 
-**Installed Mac app** · Choose **Reflexio Agent → Check for Updates**.
-Review the release before downloading. The CLI installation is independent
-of the Mac app.
+**Installed Mac app** · Reflexio checks for a new stable release shortly after
+launch and every six hours while running. Review the release notes, download
+the update or choose **Remind Me Later** to silence that version for 24 hours.
+Use **Reflexio Agent → Check for Updates** anytime, even if you've turned off
+**Settings → General → Automatic updates**. The CLI updates separately.
 
 **Source checkout** · From the original checkout, run
 

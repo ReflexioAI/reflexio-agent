@@ -46,14 +46,34 @@ function writableInstall() {
   } catch { return false; }
 }
 
-function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, changed, verify = signed, request = fetch, writable = writableInstall, checkVersion = verifyVersion) {
+function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor}, restart, changed, verify = signed, request = fetch, writable = writableInstall, checkVersion = verifyVersion) {
   const disabled = join(app.getPath("userData"), "disable-auto-updates");
+  const reminder = join(app.getPath("userData"), "update-reminder.json");
+  const checkInterval = 6 * 3600000, remindAfter = 24 * 3600000;
   const installed = app.getVersion();
   const base = "Reflexio-Agent-" + (process.arch === "x64" ? "x86_64" : process.arch);
-  let panel, state, tag, notified, authorizationShown, phase = "idle";
+  let panel, state, tag, phase = "idle";
   const dir = join(app.getPath("userData"), "update-cache");
   const log = join(app.getPath("userData"), "last-update.json");
-  let assets, controller, server, timer, legacy, started, backgroundTransfer;
+  let assets, server, timer, legacy, started;
+  let dismissed;
+  try { dismissed = JSON.parse(readFileSync(reminder, "utf8")); }
+  catch { /* Missing or damaged reminders should never hide an update. */ }
+
+  function canOffer() {
+    // A manual check can join a scheduled one, or close while verification runs.
+    if (phase === "checking") return Boolean(panel);
+    if (existsSync(disabled) || locked()) return false;
+    if (dismissed?.tag !== tag || !Number.isFinite(dismissed.at)) return true;
+    const age = Date.now() - dismissed.at;
+    return age < 0 || age >= remindAfter;
+  }
+
+  function later() {
+    dismissed = {tag, at: Date.now()};
+    try { writeFileSync(reminder, JSON.stringify(dismissed)); }
+    catch { /* Still remember the choice until quit. */ }
+  }
   let stages = [];
   function mark(stage, bytes) {
     stages.push({stage, bytes, elapsedMs: Date.now() - started});
@@ -65,7 +85,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
   function cleanup() {
     clearTimeout(timer);
     server?.close();
-    server = controller = null;
+    server = null;
   }
   if (existsSync(log)) {
     try {
@@ -82,7 +102,8 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
 
   function render(title, detail, action, notes = false, progress) {
     state = {title, detail, action, notes, progress,
-      secondary: phase === "ready" ? "Later" :
+      secondary: phase === "available" && !existsSync(disabled) ? "Remind Me Later" :
+        phase === "available" || phase === "ready" ? "Later" :
         phase === "downloading" && !legacy ? "Continue in Background" : ""};
     panel?.webContents.send("update-state", state);
   }
@@ -94,7 +115,13 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         title: "Reflexio Agent Update", show: false,
         webPreferences: {preload: join(__dirname, "update-preload.cjs"), sandbox: true, contextIsolation: true},
       });
-      win.on("closed", () => { panel = null; });
+      win.on("closed", () => {
+        panel = null;
+        if (phase === "available") {
+          later();
+          phase = "idle";
+        }
+      });
       win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
       win.webContents.on("will-navigate", event => event.preventDefault());
       win.webContents.ipc.on("update-action", (_, action) => {
@@ -102,13 +129,14 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         if (action === "details" && state.notes) return openRelease();
         if (!state.action || action !== state.action) return;
         if (action === "Download Update" || action === "Update and Restart") void download();
-        else if (action === "Continue") void download(false, true);
+        else if (action === "Continue") void download(true);
         else if (action === "Restart Now") install();
         else if (action === "Try Again") void check(true);
         else if (action === "View Release") openRelease();
         else win.close();
       });
       win.webContents.once("did-finish-load", () => {
+        if (panel !== win) return;
         win.webContents.send("update-state", state);
         if (inactive) win.showInactive();
         else win.show();
@@ -131,7 +159,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
     phase = "idle";
     render(downloadFailed ? "Couldn’t download or verify the update" : "Couldn’t check for updates",
       "You’re still using Reflexio " + installed + ". Check your connection and try again.", "Try Again", downloadFailed);
-    if (downloadFailed && !backgroundTransfer && !panel) show(true);
+    if (downloadFailed && !panel) show(true);
   }
   function current() {
     cleanup();
@@ -150,9 +178,8 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         "You can keep working. Reflexio won’t restart automatically.");
     }
   }
-  async function download(background = false, authorized = false) {
+  async function download(authorized = false) {
     phase = "downloading";
-    backgroundTransfer = background;
     const url = releases + "/download/" + tag + "/";
     const version = tag.slice(1);
     let feed = url + base + ".json";
@@ -160,26 +187,19 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
       "You can keep working. Reflexio won’t restart automatically.");
     try {
       if (!legacy) {
-        controller = new AbortController();
-        const signal = controller.signal;
-        const path = await prepare({dir, base, installed, tag, assets, url, request, signal, report});
-        signal.throwIfAborted();
+        const path = await prepare({dir, base, installed, tag, assets, url, request, report});
         await checkVersion(path, version);
-        signal.throwIfAborted();
         mark("verified");
         render("Verifying update…", "Checking the app signature. You can keep working.");
         if (!authorized && !writable()) {
           cleanup();
           phase = "authorization";
           render("Download verified", "Preparing this update may require administrator approval. Continue when you’re ready.", "Continue", true);
-          if (!panel && (!background || authorizationShown !== tag)) show(true);
-          authorizationShown = tag;
+          if (!panel) show(true);
           return;
         }
         server = await serveArchive(path, version, assets.find(a => a.name === base + ".zip"));
-        signal.throwIfAborted();
         feed = server.url;
-        controller = null;
       }
       mark("native");
       // Native work cannot be cancelled or identified by attempt. Keep sole
@@ -190,14 +210,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
       timer.unref();
       autoUpdater.setFeedURL({url:feed, serverType:"json"});
       autoUpdater.checkForUpdates();
-    } catch {
-      if (controller?.signal.aborted) {
-        cleanup();
-        phase = "idle";
-        mark("cancelled");
-        render("Background download stopped", "You can still download this update manually.", "Download Update", true);
-      } else failed();
-    }
+    } catch { failed(); }
   }
   function install() {
     phase = "installing";
@@ -225,20 +238,20 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
     else deferred("Restart when you’re ready. You can also quit normally to apply the update.", true);
   });
 
-  const checkInterval = 6 * 3600000;
   async function check(interactive) {
     // Reopen a recent pending confirmation offline. Refresh older releases
     // on the next check, without interrupting an open dialog.
     if (phase === "authorization" && !panel && Date.now() - started >= checkInterval &&
         (interactive || !existsSync(disabled))) phase = "idle";
     if (phase !== "idle") {
+      if (interactive && phase === "polling") phase = "checking";
       if (interactive) show();
       return;
     }
     if (!interactive && (panel || existsSync(disabled))) return;
     started = Date.now();
     stages = [];
-    phase = "checking";
+    phase = interactive ? "checking" : "polling";
     render("Checking for updates…", "Currently installed: Reflexio " + installed);
     if (interactive) show();
     try {
@@ -252,44 +265,62 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         current();
         return;
       }
+      if (!canOffer()) return;
       assets = release.assets;
       const has = name => assets.some(asset => asset.name === name);
       const native = has(base + ".json") && has(base + ".zip") && await verify();
       const title = "Reflexio " + tag.slice(1) + " is available";
       const detail = "You’re using version " + installed + ". ";
       legacy = !usable(assets.find(a => a.name === base + ".zip"));
-      if (!interactive && existsSync(disabled) && !panel) return;
-      if (!interactive && panel) interactive = true;
+      if (!canOffer()) return;
+      phase = "available";
       if (native && !legacy) {
-        if (!interactive) {
-          await download(true);
-          return;
-        }
         render(title, detail + "Download now and restart when you’re ready.", "Download Update", true);
       } else if (native) {
         render(title, detail + "Reflexio will download the update and restart automatically.", "Update and Restart", true);
       } else {
         render(title, detail + "This build requires a manual update. Download the installer from GitHub, quit Reflexio and replace it in Applications.", "View Release");
       }
-      if (!interactive && !panel && notified !== tag && !existsSync(disabled)) show();
-      notified = tag;
+      if (!panel) show(true);
     } catch { failed(); }
-    finally { if (phase === "checking") phase = "idle"; }
+    finally { if (phase === "checking" || phase === "polling") phase = "idle"; }
   }
   function manualCheck() {
     if (panel) return show();
     return check(true);
   }
-  setTimeout(() => void check(false), 15000).unref();
-  setInterval(() => void check(false), checkInterval).unref();
+  let nextCheck, scheduleTimer;
+  function locked() {
+    if (powerMonitor.getSystemIdleState(60) !== "locked") return false;
+    nextCheck = 0; // Wait for unlock, including when the Mac locked during a request.
+    return true;
+  }
+  function schedule(delay) {
+    clearTimeout(scheduleTimer);
+    nextCheck = Date.now() + delay;
+    scheduleTimer = setTimeout(scheduled, delay);
+    scheduleTimer.unref();
+  }
+  function scheduled() {
+    if (existsSync(disabled)) return;
+    schedule(checkInterval);
+    if (!locked()) void check(false);
+  }
+  function catchUp() {
+    if (Date.now() >= nextCheck) scheduled();
+  }
+  powerMonitor.on("resume", catchUp);
+  powerMonitor.on("unlock-screen", catchUp);
+  if (!existsSync(disabled)) schedule(15000);
   function automatic(enabled) {
     if (enabled === undefined) return !existsSync(disabled);
-    if (enabled) rmSync(disabled, {force:true});
-    else {
+    if (enabled) {
+      rmSync(disabled, {force:true});
+      scheduled();
+    } else {
       writeFileSync(disabled, "");
-      if (backgroundTransfer) controller?.abort();
+      clearTimeout(scheduleTimer);
     }
-    if (enabled) void check(false);
     return enabled;
   }
   const checkbox = {

@@ -293,6 +293,17 @@ including its port.
 
 ### Mac updates
 
+The packaged app checks the latest GitHub release 15 seconds after startup,
+then every six hours. Resume and unlock catch up on missed checks. Show the
+invitation without taking focus and wait for a click before transferring any
+update. Closing the invitation records the tag and dismissal time in
+`update-reminder.json` in Electron's user data directory. Manual checks and
+newer tags bypass the 24-hour reminder delay.
+
+Run bundled Python helpers with `-B`, including subprocesses. Python cache
+files added to a signed app invalidate its signature and prevent in-app
+downloads. Test the bundle with `codesign --verify --strict` after use.
+
 Merging to main leaves installed apps alone. To ship a stable release, bump the
 project version to a higher major.minor.patch, refresh the lock, then build from
 the reviewed commit. On each target Mac architecture, use a Developer ID
