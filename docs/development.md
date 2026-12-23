@@ -300,9 +300,15 @@ update. Closing the invitation records the tag and dismissal time in
 `update-reminder.json` in Electron's user data directory. Manual checks and
 newer tags bypass the 24-hour reminder delay.
 
-Run bundled Python helpers with `-B`, including subprocesses. Python cache
-files added to a signed app invalidate its signature and prevent in-app
-downloads. Test the bundle with `codesign --verify --strict` after use.
+Keep the signed bundle free of generated files. Run Python helpers with
+`-B` to avoid unnecessary writes. The Mac build also creates an empty,
+read-only `__pycache__` beside Python sources before signing. This protects
+imports by other interpreters and helpers that omit `-B`. The release step
+checks that the update ZIP preserves those directories and modes. Test a
+writable copy from the disk image and an extracted update by importing
+`reflexio_agent.interfaces.web` with bundled Python without `-B`, then run
+`codesign --verify --strict --deep` on each copy. If verification fails,
+offer the official installer and keep the original app untouched.
 
 Merging to main leaves installed apps alone. To ship a stable release, bump the
 project version to a higher major.minor.patch, refresh the lock, then build from

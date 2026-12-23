@@ -206,6 +206,7 @@ test("disabled setting persists and a manual preview check only opens GitHub", a
   assert.deepEqual(calls,[]);
   await manual.click();
   assert.equal(windows[0].state.action, "View Release");
+  assert.match(windows[0].state.detail, /couldn’t be verified/);
   windows[0].click();
   assert.equal(calls.at(-1),"https://github.com/ReflexioAI/reflexio-agent/releases/tag/v1.1.0");
   windows[0].close();
@@ -213,6 +214,29 @@ test("disabled setting persists and a manual preview check only opens GitHub", a
   await manual.click();
   assert.match(windows[1].state.detail,/No newer/);
   windows[1].click();
+  assert.ok(!calls.includes("download"));
+});
+
+test("an unverifiable copy offers the matching official installer only after a click", async t => {
+  const {calls, menu, base, release, windows} = fixture(t, false);
+  const name = base + "-1.1.0.dmg";
+  release.assets.push({name, browser_download_url:"https://example.com/untrusted"});
+  const {manual} = menu();
+  await manual.click();
+  const [win] = windows;
+  assert.deepEqual(calls, ["request"]);
+  assert.match(win.state.detail, /couldn’t be verified/);
+  assert.match(win.state.detail, /replace it in Applications/);
+  assert.equal(win.state.action, "Download Installer");
+  win.click("Download Update");
+  assert.deepEqual(calls, ["request"]);
+  win.click();
+  assert.equal(calls.at(-1), "https://github.com/ReflexioAI/reflexio-agent/releases/download/v1.1.0/" + name);
+  win.close();
+  release.assets = [{name:base+"-1.0.0.dmg"}];
+  await manual.click();
+  assert.equal(windows[1].state.action, "View Release");
+  assert.match(windows[1].state.detail, /in-app update isn’t available/);
   assert.ok(!calls.includes("download"));
 });
 

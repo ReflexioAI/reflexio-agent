@@ -16,7 +16,7 @@ import delta
 import installer
 import release
 import signing
-from runtime import compact
+from runtime import compact, protect_bytecode
 
 from reflexio_agent.interfaces import desktop, mac_location
 
@@ -112,6 +112,7 @@ def build(volume, identity=None, profile=None):
             "--link-mode",
             "copy",
             "--no-deps",
+            "--no-compile-bytecode",
             *target,
             "-r",
             requirements,
@@ -125,6 +126,7 @@ def build(volume, identity=None, profile=None):
     agent = resources / "agent"
     compact(site, agent)
     shutil.copytree(ROOT / "src/reflexio_agent", agent / "reflexio_agent", ignore=ignore)
+    protect_bytecode(resources)
     info = bundle / "Contents/Info.plist"
     data = plistlib.loads(info.read_bytes())
     binary = bundle / "Contents/MacOS/Electron"
