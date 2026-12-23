@@ -686,13 +686,18 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   bridge.onHidden(interrupt);
   const locked = mock.fn();
   bridge.onScreenLock(locked);
-  for (const event of ["lock-screen", "user-did-resign-active", "unlock-screen", "suspend"]) {
+  for (const event of ["lock-screen", "unlock-screen", "suspend", "user-did-resign-active"]) {
     powerMonitor.emit(event);
     const [channel] = sender.send.mock.calls.at(-1).arguments;
     ipcRenderer.emit(channel);
+    if (event === "lock-screen") {
+      const count = sender.send.mock.callCount();
+      win.emit("hide");
+      assert.equal(sender.send.mock.callCount(), count);
+      assert.equal(locked.mock.callCount(), 1);
+    }
   }
-  assert.equal(locked.mock.callCount(), 2);
-  assert.equal(interrupt.mock.callCount(), 2);
+  assert.equal(interrupt.mock.callCount(), 3);
   interrupt.mock.resetCalls();
   const overlay = mock.fn();
   bridge.onOverlay(overlay);

@@ -1388,7 +1388,9 @@ def run(
                                 ),
                             },
                             *(
-                                {"role": role, "content": text}
+                                {"role": "user", "content": "[Attachment omitted]"}
+                                if role == "attached_file"
+                                else {"role": role, "content": text}
                                 for role, text in prior_context(prior)
                             ),
                             {"role": "user", "content": message},

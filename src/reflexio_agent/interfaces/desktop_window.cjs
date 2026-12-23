@@ -164,21 +164,30 @@ app.whenReady().then(async () => {
       clearPointer();
       if (!win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
     }
-    win.on("hide", interrupt);
-    win.on("minimize", interrupt);
+    // macOS hides windows just after lock-screen. That hide belongs to the
+    // lock transition, which the renderer must confirm with the local service.
     const {powerMonitor} = require("electron");
-    const locking = () => win.webContents.send("reflexio:screen-lock");
+    let screenLocked = false;
+    function locking() {
+      screenLocked = true;
+      clearPointer();
+      win.webContents.send("reflexio:screen-lock");
+    }
+    function unlocking() {
+      screenLocked = false;
+      interrupt();
+    }
+    win.on("hide", () => { if (!screenLocked) interrupt(); });
+    win.on("minimize", interrupt);
     powerMonitor?.on("lock-screen", locking);
-    powerMonitor?.on("unlock-screen", interrupt);
+    powerMonitor?.on("unlock-screen", unlocking);
     powerMonitor?.on("suspend", interrupt);
-    // macOS can also report an inactive user during a lock. Have the
-    // service distinguish a locked console from an actual session switch.
-    powerMonitor?.on("user-did-resign-active", locking);
+    powerMonitor?.on("user-did-resign-active", interrupt);
     win.once("closed", () => {
       powerMonitor?.removeListener("lock-screen", locking);
-      powerMonitor?.removeListener("unlock-screen", interrupt);
+      powerMonitor?.removeListener("unlock-screen", unlocking);
       powerMonitor?.removeListener("suspend", interrupt);
-      powerMonitor?.removeListener("user-did-resign-active", locking);
+      powerMonitor?.removeListener("user-did-resign-active", interrupt);
     });
     function restore() {
       clearPointer();

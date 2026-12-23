@@ -162,6 +162,29 @@ def test_console_state(monkeypatch):
     assert mac_control.desktop_state() == "unavailable"
 
 
+def test_locked_reply_uses_message_roles_even_after_file_only_turn(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core import engine
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    tag = "0123456789abcdef"
+    session.add("file", "started", {})
+    session.add(
+        "file", "user", f"[Attached file {tag}: a.md]\nPrivate\n[End of attached file {tag}]"
+    )
+    session.add("file", "assistant", "Short summary")
+    session.add("file", "finished", "complete")
+    request = Mock(return_value={"reply": "Four."})
+    monkeypatch.setattr(engine.Requests, "ask", request)
+    engine.run(session, "Two plus two?", demo=True, capabilities=Capabilities(locked_voice=True))
+    payload = request.call_args.args[0]
+    assert [row["role"] for row in payload] == ["system", "user", "assistant", "user"]
+    assert "Private" not in str(payload)
+
+
 def test_locked_messages_do_not_become_instructions(tmp_path, monkeypatch):
     from uuid import uuid4
 
