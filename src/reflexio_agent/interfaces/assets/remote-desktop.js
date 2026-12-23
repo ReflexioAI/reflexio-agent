@@ -366,7 +366,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     frame.onload = () => {
       if (session === live) frame.contentWindow.postMessage({offer, account, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
-        hint:localize("Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished."),
+        hint:localize("Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password."),
         submit:localize("Sign in"),
       }}, "*", [port2]);
     };

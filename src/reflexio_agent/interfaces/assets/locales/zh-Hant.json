@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "已登入，但螢幕共享未傳回畫面。請重新連線再試。",
     "Mac · Screen Sharing": "Mac · 螢幕共享",
     "Opening the shared display…": "正在開啟共享螢幕⋯",
-    "Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished.": "使用 Mac 帳號登入螢幕共享。如果 Apple 顯示鎖定畫面，請在該畫面上登入。完成後請中斷連線。",
+    "Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password.": "使用密碼自動填寫選擇已儲存的 Mac 帳號，或在此輸入。Mac 鎖定畫面可能仍會要求輸入密碼。",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.": "通過通行密鑰驗證並登入 Mac 後，即使 Mac 已鎖定，此手機也能檢視和控制 Apple 共享的螢幕。附近的人可能看到螢幕。",
     "Connecting to Screen Sharing…": "正在連接螢幕共享⋯",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac 上的螢幕共享未及時回應。請稍候再重新連線。",

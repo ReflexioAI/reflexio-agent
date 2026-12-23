@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "Has iniciado sesión, pero Compartir pantalla no envió ninguna imagen. Vuelve a conectarte para reintentarlo.",
     "Mac · Screen Sharing": "Mac · Compartir pantalla",
     "Opening the shared display…": "Abriendo la pantalla compartida…",
-    "Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished.": "Usa tu cuenta del Mac para Compartir pantalla. Si Apple muestra la pantalla de bloqueo, inicia sesión allí. Desconéctate al terminar.",
+    "Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password.": "Elige tu cuenta del Mac con Autorrelleno de contraseñas o introduce los datos aquí. La pantalla de bloqueo del Mac puede solicitar tu contraseña de nuevo.",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.": "Tras verificar la llave de acceso e iniciar sesión en el Mac, este teléfono puede ver y controlar la pantalla compartida de Apple con el Mac bloqueado. Las personas cercanas podrían ver la pantalla.",
     "Connecting to Screen Sharing…": "Conectando a Compartir pantalla…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Compartir pantalla en el Mac no respondió a tiempo. Espera un momento y vuelve a conectarte.",

@@ -11,8 +11,8 @@
 <main hidden>
   <strong></strong>
   <p></p>
-  <label><span></span><input id="account" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"></label>
-  <label><span></span><input id="secret" type="password" autocomplete="off"></label>
+  <label><span></span><input id="account" name="username" autocapitalize="none" autocorrect="off" autocomplete="username" spellcheck="false" enterkeyhint="next"></label>
+  <label><span></span><input id="secret" name="password" type="password" autocomplete="current-password" enterkeyhint="go"></label>
   <button type="button"></button>
 </main>
 <script>
@@ -28,7 +28,10 @@ window.initial.then(event => {
   const {offer, labels} = event.data;
   const field = selector => document.querySelector(selector);
   const account = field("#account"), secret = field("#secret"), submit = field("button");
-  const fail = () => port.postMessage(null);
+  const fail = () => {
+    secret.value = "";
+    port.postMessage(null);
+  };
   addEventListener("unhandledrejection", fail);
   addEventListener("error", fail);
   if (!isSecureContext || !crypto.subtle) return fail();
@@ -61,9 +64,13 @@ window.initial.then(event => {
     if (submit.disabled || !account.value || !secret.value) return;
     if ([account,secret].some(input => new TextEncoder().encode(input.value).length > 63)) return fail();
     submit.disabled = true;
-    client.sendCredentials({username:account.value, password:secret.value});
-    account.value = secret.value = "";
+    try {
+      client.sendCredentials({username:account.value, password:secret.value});
+    } finally {
+      account.value = secret.value = "";
+    }
   };
+  account.onkeydown = event => { if (event.key === "Enter") secret.focus(); };
   secret.onkeydown = event => { if (event.key === "Enter") submit.click(); };
   const handshake = Uint8Array.from(atob(offer), c => c.charCodeAt(0));
   // noVNC waits for another packet after processing the protocol version.
