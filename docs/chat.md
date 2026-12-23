@@ -671,6 +671,7 @@ Companion normally stops when you lock the Mac. To keep talking, enable
 before you start a call. For up to 15 minutes after lock, sounds from nearby
 people and apps can send messages and hear spoken replies based on the recent
 exchange. Your provider receives the text and the conversation stays in chat.
+Reflexio skips locked turns in later actions, note summaries and task scans.
 Locked voice can't start a call, approve actions, use tools or see the screen.
 Unlocking, sleeping, switching users or losing the service ends the call.
 Start Companion again after unlocking to use actions.

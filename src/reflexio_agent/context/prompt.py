@@ -274,7 +274,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     browser = (
         "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) returns a screenshot and "
         "page snapshot. Use refs from the latest snapshot for click/fill. Verify the outcome. "
-        "Allowed browser origins: " + ", ".join(sorted(browser_origins))
+        "Allowed browser origins: " + (", ".join(sorted(browser_origins)) or "none yet")
         if browser_origins or interactive_browser
         else "Browsing is disabled."
     )
@@ -294,6 +294,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     elif capabilities.background_browser:
         browser += (
             f" This turn uses a separate headless {capabilities.browser_engine} workspace. "
+            "Open a URL to request permission for a new origin. "
             "It starts without cookies, has no access to the user's open tabs, and closes "
             "when this turn ends. For a key on a specific control use browser(op=press,ref,key) "
             "with Enter, Tab, Escape, ArrowUp or ArrowDown. Use fill for text. "

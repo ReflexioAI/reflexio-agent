@@ -33,7 +33,7 @@ from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
-from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, locked_voice_runs
+from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, without_locked_voice
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
@@ -1094,8 +1094,8 @@ def run(
             capabilities = replace(capabilities, chat_recall=False)
         history = session.events()
         session.close_abandoned_runs(history)
-        if not capabilities.locked_voice and (ambient := locked_voice_runs(history)):
-            history = [e for e in history if e["run"] not in ambient]
+        if not capabilities.locked_voice:
+            history = without_locked_voice(history)
         session.clear_draft()
         catalog = Catalog.load()
         started = {

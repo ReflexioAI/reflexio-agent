@@ -506,7 +506,8 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       return;
     }
     if (loud && job.voiced === 2) {
-      silence();
+      // Locked calls can't redirect an active turn. Keep its answer audible.
+      if (!job.locked || !job.redirect) silence();
       if (job.companion && !job.redirect && !job.locked) {
         job.focus = null;
         const blocks = job.blocks;

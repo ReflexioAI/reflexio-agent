@@ -5396,6 +5396,8 @@ def test_locked_companion_is_conversation_only(chat_page: Page, tmp_path, allow)
     ):
         page.evaluate("lockNow()")
     if allow:
+        hold = tmp_path / "hold-voice-reply"
+        hold.touch()
         page.route(
             "**/dictation", lambda route: route.fulfill(json={"text": "What is two plus two?"})
         )
@@ -5403,7 +5405,12 @@ def test_locked_companion_is_conversation_only(chat_page: Page, tmp_path, allow)
             page.evaluate("blocks(4,.05); blocks(7,0)")
         message = sent.value.post_data_json or {}
         assert message["locked_voice"] and message["voice_call"] and "voice_focus" not in message
+        expect(page.locator("#stop")).to_be_visible()
+        # Speech during generation cannot redirect this turn or suppress its reply.
+        page.evaluate("blocks(3,.05)")
+        hold.unlink()
         expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+        page.wait_for_function("spoken.length > 0", timeout=5000)
         (tmp_path / "test-lock").unlink()
     page.wait_for_function("voiceState === 'off' && stopped", timeout=5000)
 

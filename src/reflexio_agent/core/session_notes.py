@@ -22,6 +22,7 @@ from reflexio_agent.core.sessions import (
     conversation_role,
     locked_voice_runs,
     run_completed,
+    without_locked_voice,
 )
 from reflexio_agent.models import Requests
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential, wait_for_credentials
@@ -235,6 +236,7 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
     with nullcontext() if reservation is not None else session.run_lock():
         rows = session.events()
         session.close_abandoned_runs(rows)
+        rows = without_locked_voice(rows)
         run = str(uuid4())
         session.add(run, "started", {"command": "/summarize"})
 

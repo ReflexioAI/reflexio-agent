@@ -37,6 +37,11 @@ def locked_voice_runs(events):
     }
 
 
+def without_locked_voice(events):
+    locked = locked_voice_runs(events)
+    return [event for event in events if event["run"] not in locked] if locked else events
+
+
 def conversation_role(event):
     """Keep corrections distinct in the journal and user-authored in conversation views."""
     return "user" if event["kind"] == "direction" else event["kind"]

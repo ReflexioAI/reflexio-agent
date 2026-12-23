@@ -1,6 +1,7 @@
 """Short-lived pointer control for the requesting device. Playwright stays on its owner thread."""
 
 import time
+import unicodedata
 from concurrent.futures import Future
 from queue import Empty, Full, Queue
 
@@ -36,7 +37,7 @@ class ManualTab:
                 not self.keyboard
                 or not isinstance(x, str)
                 or not 0 < len(x) <= 500
-                or not x.isprintable()
+                or any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in x)
             ):
                 raise ValueError
         elif action not in {"frame", "release", "scroll-up", "scroll-down"}:
@@ -111,7 +112,7 @@ class ManualTab:
             return {
                 "typed": field[0].evaluate(
                     """(element, text) => {
-                        if (element !== document.activeElement || element.disabled ||
+                        if (element !== element.getRootNode().activeElement || element.disabled ||
                             element.readOnly ||
                             !['textarea','text','search'].includes(element.type))
                             return false;

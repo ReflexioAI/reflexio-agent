@@ -1151,8 +1151,15 @@ from reflexio_agent.core import engine
 from reflexio_agent.tools import browser
 web.desktop_state = lambda: "locked" if (root/"locked").exists() else "unlocked"
 desk.mac_control.desktop_locked = lambda: web.desktop_state() == "locked"
+def no_app_discovery():
+    raise ValueError("Saving a background permission must not enumerate Mac apps.")
+web.installed_apps = no_app_discovery
 async def sample(*args):
-    return 200, {"content-type":"text/html"}, b'<input aria-label="Topic" autofocus>'
+    return 200, {"content-type":"text/html"}, b'''<div id="host"></div><script>
+        const root = document.querySelector("#host").attachShadow({mode: "open"});
+        root.innerHTML = '<input aria-label="Topic">';
+        root.querySelector("input").focus();
+    </script>'''
 browser.fetch_resource = sample
 def ask(self,messages,purpose,**kw):
     if purpose != "chat": return {}
@@ -1196,7 +1203,7 @@ engine.Requests.ask = ask
                 expect(phone.locator("#stop")).to_be_hidden(timeout=10000)
                 expect(phone.locator("article")).to_contain_text("revoked")
                 break
-            dialog.locator("input").fill("Tuesday")
+            dialog.locator("input").fill("火曜日　👩‍💻")
             dialog.get_by_role("button", name="Insert text", exact=True).tap()
             expect(dialog.locator("input")).to_have_value("")
             dialog.get_by_role("button", name="Resume").tap()

@@ -498,6 +498,13 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
       if (!site) disableMacSettings(true);
       try {
         const result = await post("/access-rules", {group, ...change});
+        const changed = Object.keys(away).find(key => key in change);
+        if (changed) {
+          away[changed].checked = result[changed] === true;
+          disableMacSettings(false);
+          status.textContent = localize("Permission saved.");
+          return true;
+        }
         const {rules, apps, rememberable = apps, browser_default, mac_all, mac_preview, has_sessions} = result;
         if (site) {
           const choice = el("#browserDefault");

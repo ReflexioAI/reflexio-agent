@@ -191,6 +191,7 @@ def test_locked_messages_do_not_become_instructions(tmp_path, monkeypatch):
     from reflexio_agent.context.related import eligible
     from reflexio_agent.core import engine, session_notes
     from reflexio_agent.core.sessions import Session
+    from reflexio_agent.tools import task_assist
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
@@ -214,5 +215,15 @@ def test_locked_messages_do_not_become_instructions(tmp_path, monkeypatch):
     assert not list(eligible(rows))
     assert not session_notes.review_inputs(rows, 0, 0, True)
     assert not session_notes.review_media(rows, 0, 0)[0]
+    assert not task_assist.sources({"scan": "chats"})
     engine.run(session, "Next request", demo=True)
     assert len(seen) == 2 and "Ambient voice sample" not in seen[1]
+    [(_, text)] = task_assist.sources({"scan": "chats"})
+    assert text == "Next request\nAll done."
+    summary = Mock(return_value={"title": "Example", "content": "Summary"})
+    monkeypatch.setattr(session_notes.vault, "selected", lambda: tmp_path)
+    monkeypatch.setattr(session_notes, "ask_summary", summary)
+    monkeypatch.setattr(session_notes, "save", Mock())
+    session_notes.summarize(session, "", {})
+    assert "Next request" in str(summary.call_args.args[1])
+    assert "Ambient voice sample" not in str(summary.call_args.args[1])

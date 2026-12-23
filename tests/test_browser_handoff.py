@@ -51,8 +51,9 @@ def test_background_browser_keyboard_pointer_and_takeover(monkeypatch):
         browser.page.locator("input").last.focus()
         assert tab.execute("type", "no", None) == {"typed": False}
         assert not browser.page.locator("input").last.input_value()
-        with pytest.raises(ValueError):
-            tab.submit({"action": "type", "text": "a\nb"})
+        for control in ("\n", "\x00", "\t", "\u2028", "\u2029", "\ud800"):
+            with pytest.raises(ValueError):
+                tab.submit({"action": "type", "text": f"a{control}b"})
         with pytest.raises(ValueError):
             ManualTab("phone", site, browser.target).submit({"action": "type", "text": "x"})
         browser.check_site = lambda _: "block"

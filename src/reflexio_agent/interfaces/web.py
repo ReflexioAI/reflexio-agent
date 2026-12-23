@@ -2056,6 +2056,10 @@ def serve(
                 ):
                     return self.reply(409, {"error": "Unlock your Mac to enable access."})
                 permissions.configure_mac(setting, args[setting])
+                # Saving continuity doesn't change app rules. A failed native app
+                # discovery must not report a saved grant as a failed request.
+                if setting in {"mac_voice_locked", "mac_background"}:
+                    return self.reply(200, {setting: args[setting]})
             if group == "personal" and personal_host:
                 if "revoke_gmail" in args:
                     if len(args) != 2 or not isinstance(args["revoke_gmail"], str):
