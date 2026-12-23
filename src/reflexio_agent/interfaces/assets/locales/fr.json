@@ -1,9 +1,13 @@
 {
   "label": "Français",
   "messages": {
+    "Screen Sharing accepted your sign-in. Unlock the Mac locally before reconnecting.": "Le partage d’écran a accepté votre connexion. Déverrouillez le Mac sur place avant de vous reconnecter.",
+    "Signed in to Screen Sharing. Waiting up to 10 seconds for the Mac to unlock…": "Connexion au partage d’écran établie. En attente du déverrouillage du Mac pendant 10 secondes maximum…",
+    "Opening the Mac display…": "Ouverture de l’écran du Mac…",
+    "The Mac may stay locked after sign-in. If it unlocks, anyone nearby can see the screen.": "Le Mac peut rester verrouillé après la connexion. S’il se déverrouille, toute personne à proximité peut voir l’écran.",
+    "Connecting to Screen Sharing…": "Connexion au partage d’écran…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Le partage d’écran du Mac n’a pas répondu à temps. Patientez un instant, puis reconnectez-vous.",
     "Apple Screen Sharing closed the connection during sign-in.": "Le partage d’écran Apple a fermé la connexion pendant l’identification.",
-    "Apple accepted sign-in, but the Mac display is still locked.": "Apple a accepté la connexion, mais le Mac reste verrouillé.",
     "Apple Screen Sharing didn’t confirm sign-in in time.": "Le partage d’écran Apple n’a pas confirmé la connexion à temps.",
     "Verifying Mac sign-in…": "Vérification de la connexion au Mac…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Vérifiez Partage d’écran dans Réglages Système → Général → Partage sur le Mac.",
@@ -15,7 +19,6 @@
     "Mac sign-in": "Connexion au Mac",
     "Mac account name": "Nom du compte Mac",
     "Mac password": "Mot de passe du Mac",
-    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Le partage d’écran Apple déverrouillera l’écran visible. Déconnectez-vous pour le verrouiller à nouveau.",
     "Sign in": "Se connecter",
     "While away": "En votre absence",
     "Continue Companion when locked": "Continuer avec Companion après verrouillage",

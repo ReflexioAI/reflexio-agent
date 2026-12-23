@@ -1,9 +1,13 @@
 {
   "label": "Español",
   "messages": {
+    "Screen Sharing accepted your sign-in. Unlock the Mac locally before reconnecting.": "Compartir pantalla aceptó tu inicio de sesión. Desbloquea el Mac en persona antes de volver a conectarte.",
+    "Signed in to Screen Sharing. Waiting up to 10 seconds for the Mac to unlock…": "Sesión iniciada en Compartir pantalla. Esperando hasta 10 segundos a que se desbloquee el Mac…",
+    "Opening the Mac display…": "Abriendo la pantalla del Mac…",
+    "The Mac may stay locked after sign-in. If it unlocks, anyone nearby can see the screen.": "El Mac puede seguir bloqueado tras iniciar sesión. Si se desbloquea, cualquiera que esté cerca podrá ver la pantalla.",
+    "Connecting to Screen Sharing…": "Conectando a Compartir pantalla…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Compartir pantalla en el Mac no respondió a tiempo. Espera un momento y vuelve a conectarte.",
     "Apple Screen Sharing closed the connection during sign-in.": "Compartir pantalla de Apple cerró la conexión al iniciar sesión.",
-    "Apple accepted sign-in, but the Mac display is still locked.": "Apple aceptó el inicio de sesión, pero el Mac sigue bloqueado.",
     "Apple Screen Sharing didn’t confirm sign-in in time.": "Compartir pantalla de Apple no confirmó a tiempo el inicio de sesión.",
     "Verifying Mac sign-in…": "Verificando el inicio de sesión en el Mac…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Comprueba Compartir pantalla en Ajustes del Sistema → General → Compartir en el Mac.",
@@ -15,7 +19,6 @@
     "Mac sign-in": "Inicio de sesión en el Mac",
     "Mac account name": "Nombre de cuenta del Mac",
     "Mac password": "Contraseña del Mac",
-    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Compartir pantalla de Apple desbloqueará la pantalla visible. Desconéctate para bloquearla de nuevo.",
     "Sign in": "Iniciar sesión",
     "While away": "En tu ausencia",
     "Continue Companion when locked": "Continuar con Companion al bloquear",

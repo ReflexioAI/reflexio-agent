@@ -151,6 +151,7 @@ class PrivateDesktop:
                         self.failed_connection = self.connection_id(self.access, self.lease)
                 self.login = None
             self.awaiting_login = False
+            self.unlock_deadline = None
             self.intervention: ProviderWait | None = None
             self.lease = ""
             self.screen = None
@@ -317,13 +318,17 @@ class PrivateDesktop:
             return {"state": "rejected"}
         if not self.active(owner):
             raise InterruptedError
-        # Do not hold the server lock waiting for Apple or for the console to transition.
+        # Screen Sharing can accept the account and leave loginwindow active.
+        # Bound that wait separately, without extending it on each phone poll.
+        now = time.monotonic()
+        if accepted and self.unlock_deadline is None:
+            self.unlock_deadline = now + 10
+        if now >= (self.unlock_deadline or self.login_deadline):
+            self.close()
+            return {"state": "stillLocked" if accepted else "signInTimeout"}
         if accepted and state == "ready" and mac_control.desktop_state() == "unlocked":
             self.awaiting_login = False
             return {"state": "connected", "sequence": self.sequence}
-        if time.monotonic() >= self.login_deadline:
-            self.close()
-            return {"state": "stillLocked" if accepted else "signInTimeout"}
         return {"state": "unlocking" if accepted else "verifying", "sequence": self.sequence}
 
     @staticmethod
@@ -357,6 +362,8 @@ class PrivateDesktop:
                     screen.check()
                     return self.sign_in(owner, args, state)
                 if state != "ready":
+                    if state == "locked" and self.login:
+                        state = "stillLocked"
                     self.close()
                     return {"state": state}
                 screen.check()

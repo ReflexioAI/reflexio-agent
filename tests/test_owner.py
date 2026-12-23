@@ -1408,6 +1408,7 @@ class Login:
             self.pending=True
             return None
         if (root/'reject').exists(): return False
+        if (root/'stays-locked').exists(): return True
         (root/'locked').unlink(missing_ok=True)
         return True
     def close(self): pass
@@ -1489,6 +1490,18 @@ desk.screen_sharing.lock_console=relock
         expect(notice).to_contain_text("Mac sign-in failed")
         assert locked.exists()
         (tmp_path / "reject").unlink()
+        # Apple account authentication is independent of a console unlock.
+        (tmp_path / "stays-locked").touch()
+        submit()
+        expect(notice).to_contain_text("Signed in to Screen Sharing")
+        expect(viewer).to_be_hidden()
+        expect(notice).to_contain_text("Unlock the Mac locally", timeout=15000)
+        expect(connect).to_be_hidden()
+        assert not (tmp_path / "input").exists()
+        (tmp_path / "stays-locked").unlink()
+        exit_button.click()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
         submit()
         expect(viewer).to_be_visible()
         assert not locked.exists()

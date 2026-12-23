@@ -1,9 +1,13 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Screen Sharing accepted your sign-in. Unlock the Mac locally before reconnecting.": "螢幕共享已接受登入。請在 Mac 上解鎖後再重新連線。",
+    "Signed in to Screen Sharing. Waiting up to 10 seconds for the Mac to unlock…": "已登入螢幕共享。正在等待 Mac 解鎖，最多等候 10 秒⋯",
+    "Opening the Mac display…": "正在開啟 Mac 螢幕⋯",
+    "The Mac may stay locked after sign-in. If it unlocks, anyone nearby can see the screen.": "登入後 Mac 可能仍處於鎖定狀態。解鎖後，附近的人都能看到螢幕。",
+    "Connecting to Screen Sharing…": "正在連接螢幕共享⋯",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac 上的螢幕共享未及時回應。請稍候再重新連線。",
     "Apple Screen Sharing closed the connection during sign-in.": "Apple 螢幕共享在登入過程中關閉了連線。",
-    "Apple accepted sign-in, but the Mac display is still locked.": "Apple 已接受登入，但 Mac 螢幕仍處於鎖定狀態。",
     "Apple Screen Sharing didn’t confirm sign-in in time.": "Apple 螢幕共享未能及時確認登入。",
     "Verifying Mac sign-in…": "正在驗證 Mac 登入…",
     "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "請在 Mac 的「系統設定 → 一般 → 共享」中檢查螢幕共享。",
@@ -15,7 +19,6 @@
     "Mac sign-in": "登入 Mac",
     "Mac account name": "Mac 帳號名稱",
     "Mac password": "Mac 密碼",
-    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Apple 螢幕共享會解鎖 Mac 的實體螢幕。中斷連線可再次鎖定。",
     "Sign in": "登入",
     "While away": "離開時",
     "Continue Companion when locked": "鎖定後繼續使用 Companion",

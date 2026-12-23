@@ -13,7 +13,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     sharing: "Check Screen Sharing in System Settings → General → Sharing on the Mac.",
     sharingTimeout: "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.",
     sharingClosed: "Apple Screen Sharing closed the connection during sign-in.",
-    stillLocked: "Apple accepted sign-in, but the Mac display is still locked.",
+    stillLocked: "Screen Sharing accepted your sign-in. Unlock the Mac locally before reconnecting.",
     signInTimeout: "Apple Screen Sharing didn’t confirm sign-in in time.",
     rejected: "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.",
     lockFailed: "Couldn’t confirm the Mac locked. Check the Mac.",
@@ -170,7 +170,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     zoom.setAttribute("aria-pressed", "false");
     controls.hidden = viewport.hidden = true;
     intro.hidden = connect.disabled = false;
-    connect.hidden = !approved;
+    connect.hidden = !approved || message === errors.stillLocked;
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
   }
@@ -330,10 +330,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (result.state === "waiting" && !response) {
           session.timer = setTimeout(exchange, pending ? 0 : 3000);
         } else if (result.state === "unlocking" || result.state === "verifying") {
-          if (result.state === "unlocking") notice.textContent = localize("Waiting for the Mac…");
+          if (result.state === "unlocking" && !session.unlocking) {
+            session.unlocking = true;
+            notice.textContent = localize("Signed in to Screen Sharing. Waiting up to 10 seconds for the Mac to unlock…");
+          }
           session.timer = setTimeout(exchange, 250);
         } else if (result.state === "connected" && session.signedIn) {
           clearLogin(session);
+          notice.textContent = localize("Opening the Mac display…");
           void pump(session);
         } else reset(errors[result.state]);
       } catch { if (session === live) reset(errors.interrupted); }
@@ -358,7 +362,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     frame.onload = () => {
       if (session === live) frame.contentWindow.postMessage({offer, account, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
-        hint:localize("Apple Screen Sharing will unlock the visible display. Disconnect to lock it again."),
+        hint:localize("The Mac may stay locked after sign-in. If it unlocks, anyone nearby can see the screen."),
         submit:localize("Sign in"),
       }}, "*", [port2]);
     };
@@ -381,7 +385,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         PublicKeyCredential.parseRequestOptionsFromJSON(challenge.publicKey)});
       if (generation !== attempt) return;
       verifying = false;
-      notice.textContent = localize("Waiting for the Mac…");
+      notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
       const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
       if (generation !== attempt || document.hidden) {
         if (result.lease) release(result.lease);

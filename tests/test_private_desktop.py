@@ -375,7 +375,7 @@ def test_explicit_sign_in_grant(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "ending", ["end", "expiry", "revoke", "takeover", "error", "resume", "failed"]
+    "ending", ["end", "expiry", "revoke", "takeover", "error", "resume", "failed", "relocked"]
 )
 def test_sign_in_lifetime(mac, monkeypatch, ending):
     sharing = desktop.screen_sharing
@@ -418,6 +418,9 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     assert update("frame", 3)["image"]
     if ending == "expiry":
         control.expires = 0
+    elif ending == "relocked":
+        state = "locked"
+        assert update("frame", 4) == {"state": "stillLocked"}
     elif ending == "revoke":
         owner.desktop_grant.return_value = "replacement"
     elif ending == "takeover":
@@ -443,7 +446,9 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     login.close.assert_called_once()
 
 
-@pytest.mark.parametrize("failure", ["still_locked", "wrong_action", "local_unlock", "expired"])
+@pytest.mark.parametrize(
+    "failure", ["still_locked", "wrong_action", "local_unlock", "expired", "verifying"]
+)
 def test_no_control_before_console_unlock(mac, monkeypatch, failure):
     sharing = desktop.screen_sharing
     monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: 1, sleep=lambda _: None))
@@ -458,7 +463,7 @@ def test_no_control_before_console_unlock(mac, monkeypatch, failure):
         return True
 
     login.submit.side_effect = accept
-    login.poll.return_value = True
+    login.poll.return_value = None if failure == "verifying" else True
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
     monkeypatch.setattr(sharing, "lock_console", lambda: True)
@@ -480,13 +485,19 @@ def test_no_control_before_console_unlock(mac, monkeypatch, failure):
             response="sample",
         ),
     )
-    if failure == "still_locked":
-        assert result["state"] == "unlocking"
-        control.login_deadline = 0
+    if failure in ("still_locked", "verifying"):
+        assert result["state"] == ("unlocking" if failure == "still_locked" else "verifying")
+        if failure == "still_locked":
+            assert control.unlock_deadline == 11
+            desktop.time.monotonic = lambda: 11
+        else:
+            desktop.time.monotonic = lambda: 26
+            control.expires = 30
         result = control.update(
             owner, "phone", dict(action="sign-in", lease=start["lease"], sequence=1)
         )
-    assert result == {"state": "stillLocked" if failure == "still_locked" else "interrupted"}
+    expected = {"still_locked": "stillLocked", "verifying": "signInTimeout"}
+    assert result == {"state": expected.get(failure, "interrupted")}
     mac.quartz.CGWindowListCreateImage.assert_not_called()
     login.close.assert_called_once()
     assert not control.active(owner)

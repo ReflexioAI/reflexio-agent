@@ -250,7 +250,10 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
 3. When the Mac is locked, use **Start remote desktop** on your phone and
    verify your passkey. Enter your Mac account name and password only in
    **Mac sign-in**. Anyone near the Mac can see the unlocked screen.
-   A failed or interrupted sign-in requires a new connection.
+   Screen Sharing can accept your sign-in while the Mac stays locked.
+   Reflexio waits up to 10 seconds for the console to unlock. If it stays
+   locked, remote control ends. Unlock the Mac locally before reconnecting.
+   A successful sign-in alone does not establish desktop control.
 4. **Disconnect** when finished. For a connection that started locked,
    Reflexio requests a screen lock and checks the result. Connection loss
    can take up to 12 seconds to detect after sign-in. This depends on the
