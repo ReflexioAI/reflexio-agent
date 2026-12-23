@@ -22,6 +22,7 @@ from reflexio_agent.configuration.storage import internal
 MODEL = "kokoro-int8-multi-lang-v1_0"
 ARCHIVE_SHA256 = "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"
 _lock = Lock()
+_loading = Lock()
 
 
 def model_files(root: Path):
@@ -49,11 +50,28 @@ def model_files(root: Path):
     return folder
 
 
-@cache
 def local_voice(root: Path):
+    # A real reply can arrive during warm-up. Join that load instead of
+    # reporting a busy synthesizer and making the client poll.
+    with _loading:
+        folder = root / MODEL
+        return _load_voice(folder if folder.is_dir() else model_files(root))
+
+
+def prepare_local():
+    """Warm an installed voice only. Leave downloads to actual playback."""
+    folder = internal(home(), "voices") / MODEL
+    if folder.is_dir() and not _lock.locked() and _loading.acquire(blocking=False):
+        try:
+            _load_voice(folder)
+        finally:
+            _loading.release()
+
+
+@cache
+def _load_voice(folder: Path):
     import sherpa_onnx as sherpa
 
-    folder = model_files(root)
     model = sherpa.OfflineTtsKokoroModelConfig(
         model=str(folder / "model.int8.onnx"),
         voices=str(folder / "voices.bin"),

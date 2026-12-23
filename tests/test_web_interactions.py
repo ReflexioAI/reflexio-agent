@@ -4770,6 +4770,32 @@ def test_compact_companion_states(chat_page: Page):
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_fast_question_waits_for_silence_and_keeps_continuations(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    utterances = iter(["What is", "What is the", "What is the capital?"])
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": next(utterances)}))
+    sent = []
+    page.on("request", lambda r: sent.append(r) if r.url.endswith("/send") else None)
+    page.evaluate("void voiceShortcut()")
+    page.wait_for_function("voiceState === 'listening'")
+    page.clock.install(time="2026-12-12T15:46:00")
+    page.clock.pause_at("2026-12-12T15:46:01")
+    page.evaluate("blocks(4,.04); blocks(4,0)")
+    expect(page.locator("#liveCaption")).to_have_text("What is")
+    page.clock.fast_forward(800)
+    assert not sent
+    page.evaluate("blocks(4,.04); blocks(4,0)")
+    expect(page.locator("#liveCaption")).to_have_text("What is the capital?")
+    page.clock.fast_forward(100)
+    assert not sent
+    with page.expect_request("**/send", timeout=3000) as turn:
+        page.clock.fast_forward(100)
+    assert (turn.value.post_data_json or {})["text"] == "What is the capital?"
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: Page):
     page = chat_page
     prepare_voice(page)
@@ -4853,6 +4879,37 @@ def test_companion_uses_recent_topic_in_clarification(chat_page: Page, tmp_path,
     page.locator("#voiceStage").click()
 
 
+def test_companion_prepares_one_sentence_ahead_and_cancels_on_stop(chat_page: Page):
+    page = chat_page
+    page.evaluate("""() => {
+      localStorage.removeItem("speechEngine");
+      window.clips = [];
+      window.syntheses = [];
+      window.Audio = class {
+        play() {clips.push(this); this.onplaying()}
+        pause() {this.paused=true}
+      };
+      const service = createVoiceService(async (url, options) => {
+        syntheses.push({text:JSON.parse(options.body).text, signal:options.signal});
+        return new Response("audio");
+      });
+      window.player = service.playback(() => {throw new Error("unexpected fallback")});
+      player.say("First sentence. Second sentence. Third sentence. Fourth sentence.");
+    }""")
+    page.wait_for_function("clips.length === 1")
+    assert page.evaluate("syntheses.map(s=>s.text)") == ["First sentence.", "Second sentence."]
+    page.evaluate("clips[0].onended()")
+    page.wait_for_function("clips.length === 2")
+    assert page.evaluate("syntheses.map(s=>s.text)") == [
+        "First sentence.",
+        "Second sentence.",
+        "Third sentence.",
+    ]
+    page.evaluate("player.stop(); clips[1].onended()")
+    assert page.evaluate("clips[1].paused && syntheses.every(s=>s.signal.aborted)")
+    assert page.evaluate("!player.state() && clips.length === 2 && syntheses.length === 3")
+
+
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_companion_neural_default_and_fallback(chat_page: Page):
     page = chat_page
@@ -4871,7 +4928,9 @@ def test_companion_neural_default_and_fallback(chat_page: Page):
     }""")
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read aloud."}))
     page.route("**/speech", lambda route: route.fulfill(body=b"audio", content_type="audio/wav"))
-    page.evaluate("void voiceShortcut()")
+    with page.expect_request("**/dictation-prepare") as prepare:
+        page.evaluate("void voiceShortcut()")
+    assert (prepare.value.post_data_json or {})["localVoice"] is True
     page.wait_for_function("voiceState === 'listening'")
     with page.expect_request("**/speech") as neural:
         page.evaluate("blocks(4,.04); blocks(7,0)")

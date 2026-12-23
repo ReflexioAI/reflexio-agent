@@ -31,6 +31,10 @@ from reflexio_agent.secrets import NoKeychain
 def prepare(*, live=False):
     if (home() / "offline-model").exists(): raise OSError()
 dictation.prepare = prepare
+def warm_voice():
+    (home() / "voice-prepared").touch()
+    raise RuntimeError("unavailable")
+audio.prepare_local = warm_voice
 def speech(pcm, *, live=False, preview=False, hints=()):
     if preview: return "live partial" if live else "partial"
     if hints: return ", ".join(hints)
@@ -274,6 +278,15 @@ def test_transcript_preserves_review_event_offsets_without_private_data(
         response = host.get("/" + session.id, headers=headers)
         assert response.status_code == 200
         assert response.json() == expected, headers
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_only_live_neural_voice_warms_playback_and_failure_is_optional(host, tmp_path):
+    for options in ({"localVoice": True}, {"live": True, "localVoice": False}):
+        assert host.post("/dictation-prepare", json=options).is_success
+        assert not (tmp_path / "voice-prepared").exists()
+    assert host.post("/dictation-prepare", json={"live": True, "localVoice": True}).is_success
+    assert (tmp_path / "voice-prepared").exists()
 
 
 def test_dictation_preferences_and_preview(host, tmp_path):

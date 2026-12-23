@@ -34,6 +34,56 @@ def test_download_verification_and_cached_install(tmp_path, monkeypatch):
     assert speech.model_files(tmp_path) == folder and stream.call_count == 2
 
 
+def test_preparation_only_loads_an_installed_idle_voice(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    load = Mock()
+    monkeypatch.setattr(speech, "_load_voice", load)
+    monkeypatch.setattr(speech, "model_files", Mock(side_effect=AssertionError("download")))
+    speech.prepare_local()
+    load.assert_not_called()
+    folder = speech.internal(speech.home(), "voices") / speech.MODEL
+    folder.mkdir(parents=True)
+    with speech._lock:
+        speech.prepare_local()
+    load.assert_not_called()
+    speech.prepare_local()
+    load.assert_called_once_with(folder)
+
+
+def test_first_reply_joins_voice_warmup(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from functools import cache
+    from threading import Event
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = speech.internal(speech.home(), "voices") / speech.MODEL
+    folder.mkdir(parents=True)
+    warming, playback = Event(), Event()
+    voice = Mock()
+    voice.generate.return_value = SimpleNamespace(sample_rate=24000, samples=[0.1])
+    local_voice = speech.local_voice
+
+    @cache
+    def load(path):
+        assert path == folder
+        warming.set()
+        assert playback.wait(5)
+        return voice, {"hello"}
+
+    def join(root):
+        playback.set()
+        return local_voice(root)
+
+    monkeypatch.setattr(speech, "_load_voice", load)
+    monkeypatch.setattr(speech, "local_voice", join)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        prepared = worker.submit(speech.prepare_local)
+        assert warming.wait(5)
+        assert speech.synthesize("local", "Hello")[1] == "audio/wav"
+        prepared.result()
+    assert load.cache_info().misses == 1
+
+
 def test_local_and_cloud_speech(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     voice = Mock()

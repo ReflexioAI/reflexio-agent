@@ -438,8 +438,11 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       const words = text.replace(/[\s\p{P}]+$/gu, "");
       const filler = /^(?:(?:and|or|but|an|u[mh]+|er+|i mean)\b[\s,]*|然后|那个|嗯|呃)+$/iu.test(words);
       const unfinished = filler || /(?:\b(?:and|or|but|because|then|u[mh]+|i mean|let me think)|然后|还有|那个|嗯|呃)$/iu.test(words);
-      // Credit time spent decoding. Never commit a standalone hesitation.
-      const delay = (unfinished ? 2300 : 700) - (performance.now() - boundary.at);
+      // Measure silence from the audio, including time spent decoding. Leave
+      // room for a correction when the speaker trails off mid-thought.
+      const pause = unfinished ? 3200 : /[?？]$/u.test(text) ? 700 :
+        /[.!。！]$/u.test(text) ? 1000 : 1600;
+      const delay = pause - (performance.now() - boundary.at);
       boundary.timer = setTimeout(() => commit(job, boundary, filler ? "" : text), Math.max(0, delay));
     } catch (error) {
       // Previews are optional. A failed final discards this recording only.
@@ -501,9 +504,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       notice(job, localize("Please pause between requests. No message was sent."));
     } else if (job.quiet >= 4) {
       if (job.voiced < 2) return resetTurn(job);
-      // Overlap the last 384 ms of the pause with decoding. Keep the same
-      // earliest send time so a thinking pause can still become a correction.
-      job.boundary = {at: performance.now() + 3 * 128};
+      job.boundary = {at: performance.now() - job.quiet * 128};
       if (!job.pending) void transcribe(job, job.boundary);
     } else if (loud && !job.pending && job.blocks.length % 12 === 0) void transcribe(job);
   }

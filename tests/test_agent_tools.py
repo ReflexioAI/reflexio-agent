@@ -352,6 +352,40 @@ def test_search_rewrite_keeps_the_excerpt_from_the_original_query():
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("spoken", [True, False])
+def test_spoken_turn_retrieves_memory_without_an_extra_model_call(tmp_path, monkeypatch, spoken):
+    from reflexio_agent.configuration import settings
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    config = settings({"provider": "openai", "base_url": "http://localhost:1234/v1"})
+    path = target("memory", "project")
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("My project codename is Buttercup.")
+    purposes = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose == "extract":
+            return {"changes": []}
+        purposes.append(purpose)
+        if purpose == "search_rewrite":
+            return {"query": "project codename"}
+        assert "Buttercup" in str(messages)
+        return {"reply": "Buttercup"}
+
+    monkeypatch.setattr(engine.Requests, "ask", ask)
+    session = Session(str(uuid4()))
+    engine.run(
+        session,
+        "What's my project codename?",
+        secret="test-secret",
+        config=config,
+        capabilities=Capabilities(spoken_reply=spoken),
+    )
+    assert purposes == (["chat"] if spoken else ["search_rewrite", "chat"])
+    assert any(e["kind"] == "assistant" and e["data"] == "Buttercup" for e in session.events())
+
+
+@pytest.mark.integration
 @pytest.mark.evaluation
 def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, monkeypatch):
     import json

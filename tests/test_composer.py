@@ -43,6 +43,40 @@ def test_selected_model_and_effort_reach_provider(monkeypatch, provider, model):
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "saved,follow,opening",
+    [(None, True, "low"), ("medium", True, "medium"), (None, False, "medium")],
+)
+def test_spoken_menu_default_respects_saved_and_session_effort(monkeypatch, saved, follow, opening):
+    from reflexio_agent.models.choices import resolve
+
+    config = dict(
+        provider="chatgpt",
+        model="gpt-6.2-sol",
+        calls=3,
+        base_url="https://api.openai.com/v1",
+        otlp_endpoint="",
+    )
+    if saved:
+        config["effort"] = saved
+    selection = {**choices(config), "followDefault": follow}
+    resolved = resolve(config, selection, host=True)
+    sent = []
+
+    def stream(*args, json, **kwargs):
+        sent.append(json["reasoning"]["effort"])
+        raise httpx.ConnectError("payload checked")
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    client = Requests(resolved, lambda *args: None, lambda: None)
+    client.quick_reply = True
+    for _ in range(2):
+        with pytest.raises(httpx.ConnectError, match="payload checked"):
+            client.ask([], "chat")
+    assert sent == [opening, "medium"]
+
+
+@pytest.mark.integration
 def test_spoken_default_effort_applies_only_to_the_opening_call(monkeypatch):
     sent = []
 

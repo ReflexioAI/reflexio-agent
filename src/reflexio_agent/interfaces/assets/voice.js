@@ -11,7 +11,7 @@ function createVoiceService(api) {
       ...(preferred && {deviceId: {ideal: preferred}}),
     }});
     void api("/dictation-prepare", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({live})}).catch(() => {});
+      body: JSON.stringify({live, localVoice: live && localStorage.speechEngine !== "system"})}).catch(() => {});
     return stream;
   }
 
@@ -81,7 +81,7 @@ function createVoiceService(api) {
     return navigator.language.split("-")[0] === language ? navigator.language : language;
   }
 
-  function passages(text, limit) {
+  function passages(text, limit, separateSentences = false) {
     const plain = text.replace(/!?\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gu, "$1")
       .replace(/^\s*(?:#{1,6}|[-*+])\s+/gmu, "")
       .replace(/\*\*([^*\n]+)\*\*/gu, "$1").replace(/`([^`\n]+)`/gu, "$1")
@@ -91,7 +91,7 @@ function createVoiceService(api) {
     const parts = [];
     let current = "";
     for (let {segment} of segments) {
-      if (current && current.length + segment.length > limit) {
+      if (current && (separateSentences || current.length + segment.length > limit)) {
         parts.push(current.trim());
         current = "";
       }
@@ -163,6 +163,7 @@ function createVoicePlayback({fetchSpeech, deviceVoice, passages, locale}, faile
     }
   }
   function stop() {
+    queue[0]?.abort?.abort();
     queue.length = 0;
     clear();
   }
@@ -179,14 +180,27 @@ function createVoicePlayback({fetchSpeech, deviceVoice, passages, locale}, faile
       }
     }
   }
-  function next() {
-    if (!queue.length || current) return;
-    const language = locale(queue[0]);
-    const neural = localStorage.speechEngine !== "system" && /^(en|zh)\b/i.test(language);
-    play(queue.shift(), language, neural, true);
+  function useLocal(language) {
+    return localStorage.speechEngine !== "system" && /^(en|zh)\b/i.test(language);
   }
-  function play(text, locale, neural, retry) {
-    const clip = current = {abort: new AbortController()};
+  // Only prepare the next sentence, and only once playback has started.
+  // It owns its request so ending this clip doesn't cancel the next one.
+  function prepareNext() {
+    const item = queue[0];
+    if (!current?.playing || !item || item.wav || !useLocal(item.language)) return;
+    item.abort = new AbortController();
+    item.wav = localClip(item.text, item.abort.signal).catch(() => null);
+  }
+  function next() {
+    if (!queue.length) return;
+    if (current) return prepareNext();
+    const item = queue.shift();
+    const neural = useLocal(item.language);
+    if (!neural) item.abort?.abort();
+    play(item.text, item.language, neural, true, neural ? item : null);
+  }
+  function play(text, locale, neural, retry, prepared) {
+    const clip = current = {abort: prepared?.abort || new AbortController()};
     const signal = clip.abort.signal;
     const finish = () => {
       if (current !== clip) return;
@@ -208,14 +222,16 @@ function createVoicePlayback({fetchSpeech, deviceVoice, passages, locale}, faile
       clearTimeout(clip.timer);
       clip.started = clip.playing = true;
       clip.timer = setTimeout(error, 90000);
+      prepareNext();
     };
     async function local() {
       try {
         // A first-use model download may take much longer than one conversation turn.
         const deadline = Math.max(6000, text.length * 75);
         clip.timer = setTimeout(error, retry && deviceVoice(locale) ? deadline : 90000);
-        const wav = await localClip(text, signal);
+        const wav = await (prepared?.wav || localClip(text, signal));
         if (current !== clip) return;
+        if (!wav) return error();
         clip.url = URL.createObjectURL(wav);
         const audio = clip.audio = new Audio(clip.url);
         audio.onplaying = started;
@@ -254,7 +270,10 @@ function createVoicePlayback({fetchSpeech, deviceVoice, passages, locale}, faile
     stop,
     state: () => current?.playing ? "speaking" : current ? "preparing" : "",
     say(text) {
-      queue.push(...passages(text, 240));
+      const neural = useLocal(locale(text));
+      for (const part of passages(text, neural ? 120 : 240, neural)) {
+        queue.push({text: part, language: locale(part)});
+      }
       next();
     }
   };
