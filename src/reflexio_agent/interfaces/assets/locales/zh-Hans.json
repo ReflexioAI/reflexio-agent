@@ -165,6 +165,7 @@
     "End voice": "结束语音",
     "Microphone unavailable. Check your audio input and try again.": "麦克风不可用。请检查音频输入并重试。",
     "Floating chat": "悬浮聊天",
+    "Pausing sends your words to chat. Replies play aloud.": "停顿后会将你说的话发送到聊天，并朗读回复。",
     "Start voice control": "开始语音控制",
     "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "如果 Reflexio Agent 已开启，请在系统设置中移除该条目，再从“应用程序”文件夹重新添加。开启权限后，退出并重新打开 Reflexio。",
     "New voice chat": "新建语音聊天",

@@ -1046,6 +1046,144 @@ def test_computer_approval(chat_page, tmp_path):
 
 
 @pytest.mark.unit
+def test_companion_edits_verified_selection_and_checks_focus_after_review(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    attrs["editor"].update(Frontmost=True, FocusedWindow="editor", FocusedUIElement="field")
+    attrs["field"]["Value"] = "Hi 🦊 Thursday!"
+    mac.selection.return_value = [6, 8]
+    focus = VoiceFocus("TextEdit", 10, "editor", "field", [6, 8])
+    computer = Computer(True, focus)
+    approve = Mock(return_value=None)
+    check = Mock()
+    with pytest.raises(ValueError, match="No voice target"):
+        Computer(True).execute({"op": "inspect"}, approve, check)
+    state = computer.execute({"op": "inspect"}, approve, check)
+    assert state["focused"] == 2 and state["app"] == "TextEdit"
+    state = computer.execute({"op": "inspect", "app": "TextEdit"}, approve, check)
+    assert computer.items[state["focused"]] == "field"
+    args = dict(
+        op="insert_text", snapshot=state["snapshot"], element=state["focused"], value="Friday"
+    )
+    with pytest.raises(InterruptedError, match="Focus changed"):
+        computer.execute(
+            args, approve, check, review=lambda *_: attrs["editor"].update(Frontmost=False)
+        )
+    mac.act.assert_not_called()
+    attrs["editor"]["Frontmost"] = True
+    state = computer.execute({"op": "inspect"}, approve, check)
+    args.update(snapshot=state["snapshot"], element=state["focused"])
+    mac.act.side_effect = lambda *_: attrs["field"].update(Value="Hi 🦊 Friday!")
+    assert computer.execute(args, approve, check)["verification"] == "verified"
+    mac.act.assert_called_once_with("field", "insert_text", "Friday")
+
+
+def prepare_voice_review(mac, attrs):
+    attrs["editor"].update(Frontmost=True, FocusedWindow="editor", FocusedUIElement="field")
+    attrs["review"] = {"Frontmost": False}
+    mac.ax.AXUIElementCreateApplication.side_effect = {10: "editor", 12: "review"}.__getitem__
+    app = Mock()
+    app.processIdentifier.return_value = 12
+    mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_.return_value = [app]
+
+
+@pytest.mark.unit
+def test_voice_review_checks_the_field_while_reflexio_is_frontmost(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    prepare_voice_review(mac, attrs)
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+    approve = Mock(return_value=None)
+    previous = computer.execute({"op": "inspect", "app": "TextEdit"}, approve, Mock())
+    attrs["editor"]["Frontmost"] = False
+    with pytest.raises(InterruptedError):
+        computer.execute({"op": "inspect"}, approve, Mock(), review=lambda *_: True)
+    assert not computer.snapshot and not computer.rows
+    args = dict(op="set_value", snapshot=previous["snapshot"], element=2, value="after")
+    with pytest.raises(ValueError, match="changed"):
+        computer.execute(args, approve, Mock())
+    attrs["review"]["Frontmost"] = True
+    with pytest.raises(InterruptedError):
+        computer.execute({"op": "inspect"}, approve, Mock())
+    state = computer.execute({"op": "inspect"}, approve, Mock(), review=lambda *_: True)
+    args.update(snapshot=state["snapshot"], element=state["focused"])
+    mac.act.side_effect = lambda *_: attrs["field"].update(Value="after")
+    assert (
+        computer.execute(args, approve, Mock(), review=lambda *_: True)["verification"]
+        == "verified"
+    )
+    mac.act.assert_called_once_with("field", "set_value", "after")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("moved", [False, True])
+def test_voice_review_can_press_a_control_only_in_the_original_context(desktop, moved):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    prepare_voice_review(mac, attrs)
+    attrs["editor"]["Children"].append("box")
+    attrs["box"] = dict(Parent="editor", Window="editor", Role="AXCheckBox", Title="Include agenda")
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+    approve = Mock(return_value=None)
+    state = computer.execute({"op": "inspect"}, approve, Mock())
+    box = next(i for i, item in computer.items.items() if item == "box")
+    args = dict(op="press", snapshot=state["snapshot"], element=box)
+
+    def review(*_):
+        attrs["editor"]["Frontmost"] = False
+        attrs["review"]["Frontmost"] = True
+        if moved:
+            attrs["editor"]["FocusedUIElement"] = "box"
+        return True
+
+    if moved:
+        with pytest.raises(InterruptedError, match="Focus changed"):
+            computer.execute(args, approve, Mock(), review=review)
+        mac.act.assert_not_called()
+    else:
+        assert computer.execute(args, approve, Mock(), review=review)["delivered"]
+        mac.act.assert_called_once_with("box", "press", None)
+
+
+@pytest.mark.unit
+def test_voice_target_survives_screenshot_and_pixel_retry(pad, monkeypatch):
+    from reflexio_agent.tools import visual
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, _, mac, _, _ = pad
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+
+    def run(op, **kwargs):
+        return computer.execute({"op": op, **kwargs}, Mock(return_value=None), Mock())
+
+    window = run("inspect")["window"]
+    frame = run("screenshot", window=window)["frame"]
+    mac.pixels.return_value = b"changed"
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 4]))
+    result = run("click", frame=frame, x=3, y=7)
+    assert not result["delivered"]
+    mac.selection.return_value = [1, 0]
+    with pytest.raises(InterruptedError, match="Focus changed"):
+        run("click", frame=result["frame"], x=3, y=7)
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("selection", [[0, 3], [1, 0], [-1, 0]])
+def test_invalid_selection_cannot_split_an_emoji(desktop, selection):
+    run, mac, attrs, _ = desktop
+    attrs["field"]["Value"] = "🦊"
+    mac.selection.return_value = selection
+    run("inspect", app="TextEdit")
+    with pytest.raises(ValueError, match="changed"):
+        run("insert_text", element=2, value="no")
+    mac.act.assert_not_called()
+
+
+@pytest.mark.unit
 def test_changed_window_selection_and_clipped_field(desktop):
     run, mac, attrs, approve = desktop
     (window,) = run("windows", app="TextEdit")["windows"]
@@ -1404,10 +1542,19 @@ def test_running_app_outside_applications(monkeypatch, tmp_path):
     external.activationPolicy.return_value = 0
     external.bundleURL.return_value.path.return_value = str(tmp_path / "External.app")
     background.activationPolicy.return_value = 1
-    kit.NSWorkspace.sharedWorkspace.return_value.runningApplications.return_value = [
-        external,
-        background,
+    background.processIdentifier.return_value = 1
+    background.isTerminated.return_value = external.isTerminated.return_value = False
+    kit.NSWorkspace.sharedWorkspace.return_value.runningApplications.return_value = [background]
+    kit.CGWindowListCopyWindowInfo.return_value = [
+        {"kCGWindowOwnerPID": 2, "kCGWindowLayer": 0},
+        {"kCGWindowOwnerPID": 3, "kCGWindowLayer": 0},
+        {"kCGWindowOwnerPID": 4, "kCGWindowLayer": 1},
     ]
+    kit.NSRunningApplication.runningApplicationWithProcessIdentifier_.side_effect = {
+        1: background,
+        2: external,
+        3: None,
+    }.__getitem__
     monkeypatch.setattr(permissions, "importlib", SimpleNamespace(import_module=lambda _: kit))
     monkeypatch.setattr(permissions, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(desktop_apps, "sys", permissions.sys)
@@ -1679,6 +1826,67 @@ def web_desktop(desktop, monkeypatch):
         other=dict(Role="AXStaticText", Value="private"),
     )
     return run, mac, attrs, approve
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("change", ["unchanged", "saved_grant", "tab", "selection"])
+def test_voice_website_approval_with_reflexio_in_front(web_desktop, change):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = web_desktop
+    prepare_voice_review(mac, attrs)
+    attrs["page"]["Children"] = ["field"]
+    attrs["field"]["Parent"] = "page"
+    page = mac_control.WebDocument(mac, "editor")
+    computer = Computer(True, VoiceFocus("Safari", 10, "editor", "field", [0, 0], page))
+
+    def approve(action, target, _):
+        if action == "website":
+            assert target == page.site
+            attrs["editor"]["Frontmost"] = False
+            attrs["review"]["Frontmost"] = True
+            return lambda: change != "saved_grant"
+
+    def run(**args):
+        return computer.execute(args, approve, Mock(), review=lambda *_: None)
+
+    if change == "saved_grant":
+        with pytest.raises(InterruptedError, match="Focus changed"):
+            run(op="inspect")
+        return
+    state = run(op="inspect")
+    args = dict(op="insert_text", snapshot=state["snapshot"], element=state["focused"], value="Hi")
+    if change == "unchanged":
+        assert run(**args)["delivered"]
+        mac.act.assert_called_once_with("field", "insert_text", "Hi")
+        return
+    if change == "tab":
+        attrs["copy"] = attrs["page"].copy()
+        attrs["editor"]["Children"] = ["copy"]
+    else:
+        mac.selection.return_value = [0, 1]
+    with pytest.raises((ValueError, InterruptedError), match="changed"):
+        run(**args)
+    mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("initial", ["", "replace me"])
+def test_browser_whole_selection_writes_once_and_waits_for_readback(
+    web_desktop, monkeypatch, initial
+):
+    run, mac, attrs, _ = web_desktop
+    attrs["page"]["Children"] = ["field"]
+    attrs["field"].update(Parent="page", Value=initial)
+    mac.selection.return_value = [0, len(initial)]
+    index = max(run("inspect", app="Safari")["elements"])
+    clock = SimpleNamespace(
+        monotonic=time.monotonic, sleep=lambda _: attrs["field"].update(Value="Hi")
+    )
+    monkeypatch.setattr("reflexio_agent.tools.computer.time", clock)
+    result = run("insert_text", element=index, value="Hi")
+    mac.act.assert_called_once_with("field", "set_value", "Hi")
+    assert result["verification"] == "verified"
 
 
 @pytest.mark.unit

@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
@@ -34,6 +35,66 @@ def start(windows):
     (choice,) = windows.request("list")
     assert choice["title"] == "TextEdit — Example"
     return windows.request("start", choice["id"])["key"]
+
+
+def test_voice_focus_needs_access_and_expires_after_one_utterance(windows, monkeypatch):
+    mac = cast(Mock, live.mac_control.Mac())
+    monkeypatch.setattr(live.mac_control, "desktop_locked", lambda: False)
+    windows.rules.mac_allowed.return_value = False
+    assert not windows.request("focus", "one")
+    mac.get.assert_not_called()
+    windows.rules.mac_allowed.return_value = True
+    mac.ax.AXUIElementGetPid.return_value = (0, 2)
+    assert windows.request("focus", "one") == {"apps": ["TextEdit"]}  # Notes blocked
+    mac.ax.AXUIElementGetPid.return_value = (0, 1)
+    mac.get.side_effect = ValueError("App did not respond")
+    assert windows.request("focus", "one") == {"apps": ["TextEdit"]}
+    mac.get.side_effect = lambda _item, key: {
+        "FocusedApplication": "app",
+        "FocusedWindow": "editor",
+        "FocusedUIElement": "field",
+        "Frontmost": True,
+    }.get(key)
+    mac.selection.return_value = [0, 2]
+    token = windows.request("focus", "one")["key"]
+    assert windows.take_focus(token, "two") is None
+    focus = windows.take_focus(token, "one")
+    assert focus and focus.app == "TextEdit"
+    assert windows.take_focus(token, "one") is None
+    focus.verify(mac)
+    mac.selection.return_value = [2, 0]
+    with pytest.raises(InterruptedError, match="Focus changed"):
+        focus.verify(mac)
+    token = windows.request("focus", "one")["key"]
+    monkeypatch.setattr(live.time, "monotonic", lambda: float("inf"))
+    assert windows.take_focus(token, "one") is None
+
+
+def test_voice_focus_excludes_passwords_and_rechecks_page(windows, monkeypatch):
+    mac = cast(Mock, live.mac_control.Mac())
+    monkeypatch.setattr(live.mac_control, "desktop_locked", lambda: False)
+    mac.ax.AXUIElementGetPid.return_value = (0, 1)
+    mac.running.return_value = {"Safari": 1}
+    values = {
+        "FocusedApplication": "app",
+        "Frontmost": True,
+        "FocusedWindow": "window",
+        "FocusedUIElement": "field",
+        "Subrole": "AXSecureTextField",
+    }
+    mac.get.side_effect = lambda _, key: values.get(key)
+    page = Mock()
+    monkeypatch.setattr(live.mac_control, "WebDocument", page)
+    assert "key" not in windows.request("focus")
+    page.assert_not_called()
+    del values["Subrole"]
+    windows.rules.website_decision.return_value = "block"
+    assert "key" not in windows.request("focus")
+    windows.rules.website_decision.return_value = "allow"
+    focus = windows.take_focus(windows.request("focus")["key"], "")
+    assert focus
+    focus.verify(mac)
+    page.return_value.check.assert_called_once_with(mac, active=True)
 
 
 def test_frame_delta_and_stale_point(windows):

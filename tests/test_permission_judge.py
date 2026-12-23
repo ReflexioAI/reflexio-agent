@@ -67,10 +67,10 @@ def test_one_use_and_observe():
     event, prompt = Mock(), Mock()
     judge = Judge("automatic", "Add a task", event)
     model.ask.return_value = {"decision": "allow"}
-    judge.guard("tasks", {"op": "create"}, model, prompt)
+    assert not judge.guard("tasks", {"op": "create"}, model, prompt)
     prompt.assert_not_called()
     for _ in range(2):
-        judge.guard("browser", {"op": "click"}, model, prompt, target="https://example.org")
+        assert judge.guard("browser", {"op": "click"}, model, prompt, target="https://example.org")
     assert prompt.call_count == 2
     assert json.loads(model.ask.call_args.args[0][-1]["content"])["target"] == "https://example.org"
     for tool, op in [("computer", "press"), ("tasks", "delete"), ("standalone", "run")]:

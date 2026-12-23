@@ -21,6 +21,22 @@ STALE = "Window or control changed. Inspect again before acting."
 ACTIONS = {"set_value", "insert_text", "press", "scroll_up", "scroll_down"}
 
 
+def inserted(control, text):
+    # AX ranges count UTF-16 code units, including both halves of emoji.
+    start, length = control["selection"]
+    original = control["Value"].encode("utf-16-le")
+    if start < 0 or length < 0 or 2 * (start + length) > len(original):
+        raise ValueError(STALE)
+    try:
+        return (
+            original[: 2 * start].decode("utf-16-le")
+            + text
+            + original[2 * (start + length) :].decode("utf-16-le")
+        )
+    except UnicodeDecodeError:
+        raise ValueError(STALE) from None
+
+
 def missing_permission(op):
     access = mac_control.access()
     if not access.get("accessibility"):
@@ -31,8 +47,10 @@ def missing_permission(op):
 
 
 class Computer:
-    def __init__(self, companion=None):
+    def __init__(self, companion=None, voice_focus=None):
         self.companion = companion
+        self.voice_focus = voice_focus
+        self.bound_focus = None
         self.recent: list[tuple[int, bytes]] = []
         self.live: LiveTurn | None = None
         self.windows = {}
@@ -72,6 +90,13 @@ class Computer:
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
+    @property
+    def focused(self):
+        focus = self.bound_focus
+        if focus and (focus.pid, focus.window) == (self.pid, self.window):
+            return focus
+        return None
+
     def execute(self, args: dict, approve, check, show_frame=None, *, review=None) -> dict:
         op = args["op"]
         self.image = None
@@ -79,16 +104,25 @@ class Computer:
         self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
-        if (
-            op == "inspect"
-            and "window" not in args
-            and isinstance(args.get("app"), str)
-            and args["app"] in mac_control.BROWSERS
-        ):
+        focus = None
+        if op == "inspect" and "app" not in args and "window" not in args:
+            focus = self.voice_focus
+            if not self.companion or self.live or not focus:
+                raise ValueError("No voice target. Ask which app to use.")
+            args = {**args, "app": focus.app}
+        if op == "inspect" and "window" not in args and isinstance(args.get("app"), str):
             # The ordinary window listing still performs all app and sharing checks.
             choices = self.execute(
                 {"op": "windows", "app": args["app"]}, approve, check, review=review
             )["windows"]
+            if focus:
+                choices = {
+                    k: title
+                    for k, title in choices.items()
+                    if self.windows[k][1:3] == (focus.pid, focus.window)
+                }
+                if not choices:
+                    raise InterruptedError(STALE)
             if len(choices) != 1:
                 return {
                     "windows": choices,
@@ -123,7 +157,7 @@ class Computer:
             "screenshot",
         }:
             raise ValueError("Unknown computer operation. Use help.")
-        details = {"operation": op}
+        details: dict = {"operation": op}
         frame, self.frame = self.frame, None
         destination, self.drop_target = self.drop_target, None
         dock_target = None
@@ -195,11 +229,18 @@ class Computer:
                 "selection" not in self.rows[index] or "Value" not in self.rows[index]
             ):
                 raise ValueError("Selection unavailable. Inspect a text field first.")
+            if (
+                op in {"set_value", "insert_text"}
+                and self.focused
+                and self.items[index] != self.focused.field
+            ):
+                raise ValueError("Not the focused field. Ask which field to edit.")
             if self.rows[index].get("shortened"):
                 raise ValueError(
                     "Control contents are truncated. Ask the user to edit it manually."
                 )
             self.require_unique(control)
+        expected = None
         if op in {"set_value", "insert_text"}:
             if "Value" not in details["control"]:
                 raise ValueError("Cannot replace unreadable contents.")
@@ -207,6 +248,7 @@ class Computer:
             if not isinstance(value, str) or len(value) > 4000:
                 raise ValueError("Provide up to 4000 characters.")
             details["value"] = value
+            expected = inserted(details["control"], value) if op == "insert_text" else value
         query = args.get("query", "")
         if not isinstance(query, str) or (op == "wait" and not query.strip()):
             raise ValueError("Provide query text.")
@@ -251,6 +293,7 @@ class Computer:
 
             check = check_both
         page = None
+        prompted = False
         if "window" in details and details["app"] in mac_control.BROWSERS:
             if mark_drop or pair or op == "drag_between":
                 raise ValueError("Cross-window dragging is unavailable for browser pages.")
@@ -270,18 +313,20 @@ class Computer:
                 app_check()
                 if not site_check:
                     raise ValueError("Website access requires approval.")
-                site_check()
+                site_prompted = site_check() is True
                 page.check(mac)
+                return site_prompted
 
             check = check_page
-            check()
+            prompted = check_page()
         if review:
             target = {key: details[key] for key in ("app", "window", "site") if key in details}
             if "control" in details:
                 target["control"] = self.preview(details["control"])
             if op == "drag_between" and destination:
                 target["destination"] = (destination.app, destination.title)
-            review("computer", args, target)
+            prompted = review("computer", args, target) is True or prompted
+        prompted = prompted and op in {"inspect", "set_value", "insert_text", "press"}
         with _CONTROL:
             check()
             if missing := missing_permission(op):
@@ -337,12 +382,17 @@ class Computer:
                 _, owner, window, title = self.windows[args["window"]]
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
+                self.items, self.rows = {}, {}
+                self.snapshot = ""
                 self.app, self.pid, self.window, self.title = app, pid, window, title
+                if focus:
+                    self.bound_focus = focus
+                focus = self.focused
+                if focus:
+                    focus.verify(mac, prompted=prompted)
                 self.page = page
                 if page and not direct and app not in {"Safari", "Safari Technology Preview"}:
                     mac.request_web_controls(pid)
-                self.items, self.rows = {}, {}
-                self.snapshot = ""
                 if direct:
                     if (self.live or self.companion) and args.get("focus") == "mouse":
                         app_ref = mac.ax.AXUIElementCreateApplication(pid)
@@ -385,7 +435,16 @@ class Computer:
                     )
                     self.validate_window(mac, check)
                     return result
-                return observed(self.observe(mac, check, query))
+                state = self.observe(mac, check, query)
+                if self.companion:
+                    state.update(app=app, window=args["window"])
+                    if focus:
+                        focus.verify(mac, prompted=prompted)
+                        state["focused"] = next(
+                            (i for i, item in self.items.items() if item == focus.field),
+                            None,
+                        )
+                return observed(state)
             if (
                 pid != self.pid
                 or self.window not in windows
@@ -398,6 +457,8 @@ class Computer:
                 return self.capture(mac, check, show_frame)
             if op in visual.ACTIONS:
                 assert frame is not None
+                if self.focused:
+                    self.focused.verify(mac)
                 self.snapshot = ""
                 result = {"delivered": True, "verification": "unverified"}
                 # Only the window of this already-authorized gesture. This is
@@ -435,6 +496,8 @@ class Computer:
                         "reason": "Screen changed. Decide again using this image.",
                         **self.capture(mac, check, show_frame, previous=frame),
                     }
+                if self.focused:
+                    self.bound_focus = self.voice_focus = None
                 if self.live and op in visual.POINTER | {"batch"}:
                     self.live.pointer_changed()
                 if gesture and "watch_ms" in args:
@@ -525,14 +588,33 @@ class Computer:
             if page:
                 page.check(mac, active=True)
                 check()
-            mac.act(item, op, args.get("value"))
+            if self.focused:
+                self.focused.verify(mac, prompted=prompted)
+                check()
+            # Chromium can accept AXSelectedText without inserting anything.
+            # Only use AXValue when the verified selection spans the entire
+            # field (including an empty field). Never retry an uncertain edit.
+            whole_field = page and op == "insert_text" and expected == args["value"]
+            mac.act(item, "set_value" if whole_field else op, args.get("value"))
+            if self.focused:
+                self.bound_focus = self.voice_focus = None
             result = {"delivered": True, "verification": "unverified"}
             try:
-                if op == "set_value":
+                if expected is not None:
                     actual = mac.get(item, "Value")
+                    if page:
+                        # A browser may acknowledge the write before its AX
+                        # tree updates. Poll only while the old value remains.
+                        for delay in (0.05, 0.15, 0.3):
+                            if actual == expected or actual != details["control"]["Value"]:
+                                break
+                            time.sleep(delay)
+                            check()
+                            page.check(mac, active=True)
+                            actual = mac.get(item, "Value")
                     if actual is not None:
                         result["verification"] = (
-                            "verified" if actual == args["value"] else "value_mismatch"
+                            "verified" if actual == expected else "value_mismatch"
                         )
                 # Browser dispatch is asynchronous. Retry only the observation.
                 state = self.observe(mac, check, "", diff=True)

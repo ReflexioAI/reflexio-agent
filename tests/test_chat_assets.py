@@ -527,6 +527,9 @@ def test_dictation_reports_silence_and_unexplained_transcription_failures(chat_p
     responses = iter([(200, {"text": ""}), (500, {})])
 
     def transcribe(route):
+        # Slow captures may include interim previews before the two final requests.
+        if route.request.headers.get("x-reflexio-voice") == "preview":
+            return route.fulfill(json={"text": ""})
         code, data = next(responses)
         route.fulfill(status=code, json=data)
 

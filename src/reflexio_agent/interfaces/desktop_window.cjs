@@ -183,7 +183,10 @@ app.whenReady().then(async () => {
       // Dismissing the share picker can resize the hidden window while the
       // native area selector is still running, including when Escape cancels.
       if (!trusted(event) || (selecting && action !== "fit")) return false;
-      if (action === "present") {
+      // The voice shortcut belongs to the current app and its selection. Show
+      // the controls above it without activating Reflexio or its composer.
+      const listen = action === "present" && x === "companion" && !win.isFullScreen();
+      if (action === "present" && !listen) {
         if (win.isMinimized()) win.restore();
         win.show();
         return true;
@@ -255,10 +258,16 @@ app.whenReady().then(async () => {
           if (dir) await rm(dir, {recursive: true, force: true});
         }
       }
-      if (action !== "open" && action !== "close") return false;
+      if (action === "restore") { restore(); return true; }
+      if (!listen && action !== "open" && action !== "close") return false;
       if (win.isFullScreen()) return false;
       if (win.isMinimized()) win.restore();
-      if (action === "open" && !original) {
+      // Only the caller that creates a floating window owns its restoration.
+      if (listen && original) {
+        if (!win.isVisible()) win.showInactive();
+        return true;
+      }
+      if ((listen || action === "open") && !original) {
         const { screen } = require("electron");
         const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
         const width = Math.min(510, area.width), height = Math.min(60, area.height);
@@ -268,6 +277,10 @@ app.whenReady().then(async () => {
           y: area.y + Math.max(0, area.height - height - 24), width, height});
         win.setAlwaysOnTop(true, "floating");
       } else if (action === "close") restore();
+      if (listen) {
+        win.showInactive();
+        return "floating";
+      }
       win.show();
       win.focus();
       return true;

@@ -87,11 +87,13 @@ class Judge:
             return
         if decision == "block":
             raise ValueError("Permission review blocked this action.")
-        if decision != "allow" and not confirmed_by_source:
+        prompted = decision != "allow" and not confirmed_by_source
+        if prompted:
             if not prompt:
                 raise ValueError("This action requires approval in local chat.")
             prompt("review", details, None)
         requests.check()
+        return prompted
 
     def log(self, tool, decision):
         self.event("permission_review", {"tool": tool, "decision": decision, "mode": self.mode})

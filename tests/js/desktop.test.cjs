@@ -662,6 +662,16 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(windows.length, count);
   assert.equal(win.show.mock.callCount(), shows + 1);
   assert.equal(win.setBounds.mock.callCount(), sizes);
+  assert.equal(await invoke(event, "present", "companion"), "floating");
+  assert.equal(await invoke(event, "present", "companion"), true);
+  assert.equal(win.showInactive.mock.callCount(), 1);
+  win.isVisible = () => false;
+  assert.equal(await invoke(event, "present", "companion"), true);
+  assert.equal(win.showInactive.mock.callCount(), 2);
+  win.isVisible = () => true;
+  assert.equal(win.show.mock.callCount(), shows + 1);
+  assert.equal(await invoke(event, "restore"), true);
+  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments, [bounds]);
   assert.ok(navigate(sender, picker + "/?theme=dark"));
   assert.deepEqual(sender.send.mock.calls.at(-1).arguments, ["reflexio:companion-overlay", true]);
   assert.equal(await invoke(event, "present"), false);

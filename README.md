@@ -54,7 +54,8 @@ You can [change providers](docs/configuration.md#choose-how-to-pay-for-the-model
 in **Settings → AI providers** or use `/model` to change the model for one
 message or conversation.
 
-On Mac, use [Companion](docs/chat.md#mac-companion) for floating chat, window sharing and voice control.
+On Mac, use [Companion](docs/chat.md#mac-companion) for voice control or
+**Search → Floating chat** to type or share a window.
 
 > **Sharing** gives another device access to chat history. Use a trusted private
 > network. The default LAN connection uses unencrypted HTTP. Follow the
