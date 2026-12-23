@@ -302,6 +302,11 @@ first view above the composer, and let longer content grow with the chat.
 Keep controls steady during interaction. Leave readers who have scrolled
 up in place. Put source and save actions below the interface.
 
+On phones, let inline rich replies use their full height. A swipe over a
+card should scroll the conversation in either direction. Keep horizontal
+scrolling local to wide content. Open a tall final card at its heading
+and let **Jump to latest** reach the end of the reply.
+
 Use the same sandbox in chat and when reopening a saved page. Keep the
 page name, Close, management menu and permission prompts outside the
 generated document. Make the primary action **Keep** after preview, and

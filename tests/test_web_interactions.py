@@ -2699,6 +2699,81 @@ def test_rich_reply_preserves_segment_geometry_and_fill(chat_page, theme, width)
     )
 
 
+def test_phone_rich_reply_scrolls_with_the_conversation(
+    shared_chat_browser, launch_link, tmp_path, monkeypatch
+):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Show my connection")
+    rows = "".join(
+        f"<tr><td>10:{i:02}</td><td>Boarding at the connecting gate {i}</td></tr>"
+        for i in range(24)
+    )
+    session.add(
+        run,
+        "assistant",
+        f"```rich-html\n<section><h2>Itinerary</h2><table>{rows}</table>"
+        "<p>End of timeline</p></section>\n```",
+    )
+    with shared_chat_browser.new_context(
+        viewport={"width": 390, "height": 780}, is_mobile=True, has_touch=True
+    ) as context:
+        page = context.new_page()
+        page.add_init_script(f"localStorage.session = '{session.id}'")
+        page.goto(launch_link)
+        card = page.locator(".rich-reply")
+        expect(card.get_by_text("Itinerary")).to_be_in_viewport()
+        assert card.evaluate("c => c.scrollHeight <= c.clientHeight + 1")
+        # End the swipe before scrolling in the opposite direction.
+        prompt = page.locator("article [data-kind=user]")
+        expect(prompt).not_to_be_in_viewport()
+        context.new_cdp_session(page).send(
+            "Input.synthesizeScrollGesture",
+            {
+                "x": 180,
+                "y": 210,
+                "yDistance": 260,
+                "gestureSourceType": "touch",
+                "preventFling": True,
+            },
+        )
+        expect(prompt).to_be_in_viewport()
+        assert card.evaluate("c => c.scrollTop") == 0
+        jump = page.get_by_role("button", name="Jump to latest")
+        transcript = page.locator("article")
+        height = transcript.evaluate("a => a.clientHeight")
+        transcript.evaluate("a => a.scrollTop = a.scrollHeight")
+        expect(jump).to_be_hidden()
+        page.get_by_role("textbox", name="Message").fill("One\nTwo\nThree\nFour")
+        page.wait_for_function(
+            "h => document.querySelector('article').clientHeight < h", arg=height
+        )
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+
+        transcript.evaluate("a => a.scrollTop = 0")
+        jump.tap()
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+        expect(jump).to_be_hidden()
+        read = page.get_by_role("button", name="Read aloud")
+        read.dispatch_event("pointerenter", {"pointerType": "touch"})
+        expect(read.locator(".reply-tip")).to_be_hidden()
+
+        # Rebuilding the same reply with localized actions must keep its end visible.
+        page.evaluate("""() => {
+            Object.defineProperty(navigator, 'language', {value: 'es-MX', configurable: true});
+            window.dispatchEvent(new Event('languagechange'));
+        }""")
+        expect(page.locator("article .markdown")).to_have_attribute("data-reply-language", "es")
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+        page.set_viewport_size({"width": 844, "height": 390})
+        expect(card).to_have_css("max-height", "none")
+
+
 def test_saved_rich_reply_grid_spacing_and_disclosure(chat_page, tmp_path, monkeypatch):
     from uuid import uuid4
 

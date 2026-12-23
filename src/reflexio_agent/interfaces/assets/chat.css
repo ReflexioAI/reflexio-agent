@@ -791,8 +791,18 @@ button.refresh-button:hover { color: var(--ink); background: var(--accent); }
 body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 
 .markdown .rich-reply {
-  contain: layout paint; isolation: isolate; overflow: auto; max-height: 80vh;
+  contain: layout paint; isolation: isolate; overflow-x: auto;
   margin-block: .85rem; overflow-wrap: anywhere;
+}
+/* On phones, a vertical swipe anywhere on a card should move the chat. */
+@media (min-width: 701px) and (pointer: fine) {
+  .markdown .rich-reply { max-height: 80vh; }
+}
+@media (max-width: 700px) {
+  .markdown .rich-reply:has(table) { font-size: min(1em, 1rem); letter-spacing: -.01em; }
+  .markdown .rich-reply table { line-height: 1.3; }
+  .rich-reply :is(th, td) { padding: .2em .35em; }
+  .markdown .rich-reply p { margin-block: .45em; }
 }
 .rich-reply :is(meter, progress) { max-width: 100%; accent-color: var(--primary); }
 .rich-reply figure { margin: .5em 0; }
@@ -861,6 +871,9 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   padding: 4px 9px; border-radius: 7px; background: var(--ink); color: var(--card);
   font-weight: 400; font-size: .78rem; line-height: 1.4;
   box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
+@media (hover: none) {
+  .reply-actions button:not(:focus-visible) .reply-tip { display: none; }
 }
 
 #detailBody { overflow-wrap: anywhere; }
