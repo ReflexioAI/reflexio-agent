@@ -189,7 +189,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     dialog.showModal();
     showSetup();
     if (approved) void start();
-    else void refreshDevices();
+    else {
+      const attempt = generation;
+      void refreshDevices().then(() => {
+        if (attempt === generation && dialog.open && approved) void start();
+      });
+    }
   }
   openButton.onclick = () => open();
   recovery.onclick = async () => {

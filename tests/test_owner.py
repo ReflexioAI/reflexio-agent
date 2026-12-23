@@ -805,6 +805,8 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         phone.locator("#chat textarea").fill("/devices")
         phone.locator("#chat textarea").press("Enter")
         expect(phone.locator("#connectionCode")).to_have_text("Remote desktop off")
+        expect(phone.locator("#deviceTerminal")).to_be_hidden()
+        expect(phone.locator("#deviceApps")).to_be_hidden()
         expect(phone.locator("#ownerDevices")).to_be_hidden()
         expect(phone.locator("#refreshAccess")).to_be_hidden()
         phone.locator("#back").click()
@@ -825,15 +827,19 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(phone.locator("#connectionRole")).to_contain_text(code)
         expect(toggle).to_be_disabled()
         expect(host.locator("#ownerDevices")).to_contain_text("Screen Recording")
+        expect(host.locator("#deviceApps")).to_be_visible()
+        expect(host.locator("#deviceTerminal")).to_be_visible()
+        expect(host.locator(".desktop-signin")).to_have_count(0)
         opened = []
 
         def settings(route):
             opened.append(route.request.post_data_json)
-            route.fulfill(json={"opened": True})
+            route.fulfill(json={"opened": True, "app": "Terminal"})
 
         host.route("**/mac-permissions", settings)
         host.locator("#ownerDevices").get_by_role("button", name="Open settings").click()
         expect(host.locator("#ownerDevices button[aria-describedby=desktopScope]")).to_be_enabled()
+        expect(host.locator("#desktopScope")).to_contain_text("Allow Terminal")
         assert opened == [{"action": "open", "kind": "capture"}]
         (tmp_path / "missing").unlink()
         host.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -1442,7 +1448,8 @@ desk.screen_sharing.lock_console=relock
         expect(button).to_be_enabled()
         locked = tmp_path / "locked"
         locked.touch()
-        phone.evaluate("refreshDevices()")
+        # Opening must refresh a stale grant and start without a second click.
+        phone.evaluate("privateDesktop.presence({desktop:false})")
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         connect = phone.locator("#connectDesktop")

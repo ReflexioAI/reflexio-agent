@@ -207,7 +207,7 @@
 #machineStatus[data-state="unavailable"] { color: var(--danger); }
 #showDeviceAlerts { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; border: none; padding: 4px 0; color: var(--subtle); background: none; }
 #showDeviceAlerts:hover { text-decoration: underline; color: var(--ink); }
-#passkeyLink p { user-select: text; overflow-wrap: break-word; }
+#passkeyCopyStatus:empty { display: none; }
 #passkeyLink button, .owner-device summary {
   flex: none; display: grid; place-items: center; height: 36px; width: 36px;
   border: 0; padding: 0; border-radius: 8px; color: var(--subtle); background: transparent;

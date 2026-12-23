@@ -1268,10 +1268,11 @@
       }
     }
     const privateDesktop = window.setupPrivateDesktop({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat});
-    let checkingDevices = false;
-    async function refreshDevices(retry = true) {
-      if (checkingDevices) return;
-      checkingDevices = true;
+    let checkingDevices;
+    function refreshDevices(retry = true) {
+      return checkingDevices ??= readDevices(retry).finally(() => { checkingDevices = null; });
+    }
+    async function readDevices(retry) {
       const version = accessVersion;
       try {
         const state = await post("/device-presence", {id: deviceId, ipad});
@@ -1292,7 +1293,7 @@
         // labels and access stale until the next heartbeat.
         if (retry && error instanceof TypeError) setTimeout(() => refreshDevices(false), 1000);
         settingsView?.presenceError();
-      } finally { checkingDevices = false; }
+      }
     }
     const canManageAlerts = local && features.alert_host;
     const assistance = local && features.personal_access && window.setupAssistance({

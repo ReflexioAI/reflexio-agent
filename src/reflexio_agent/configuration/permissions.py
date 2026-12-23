@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from filelock import FileLock
 
@@ -227,9 +228,27 @@ class PermissionRules:
             rules["review_mode"] = mode
             self._write(rules)
 
-    def mac_allowed(self, session):
+    def mac_grant(self, session):
+        """Identify a continuous grant, including approvals saved before IDs existed."""
         rules = self.read()
-        return rules.get("mac_all") is True or session in rules.get("mac_sessions", [])
+        if rules.get("mac_all") is True:
+            return rules.get("mac_all_id", "legacy-all")
+        if session in rules.get("mac_sessions", []):
+            return rules.get("mac_session_ids", {}).get(session, "legacy-session")
+        return None
+
+    def mac_allowed(self, session):
+        return self.mac_grant(session) is not None
+
+    @staticmethod
+    def _set_mac_all(rules, enabled):
+        if enabled and not rules.get("mac_all"):
+            rules["mac_all_id"] = uuid4().hex
+        if not enabled:
+            rules.pop("mac_all_id", None)
+        rules["mac_all"] = enabled
+        rules.pop("mac_sessions", None)
+        rules.pop("mac_session_ids", None)
 
     def approve_mac(self, session, app, *, all_sessions):
         with self.lock:
@@ -237,25 +256,27 @@ class PermissionRules:
             if rules["apps"].get(app) == "block":
                 raise ValueError("App blocked in Computer Use settings.")
             if all_sessions:
-                rules["mac_all"] = True
-                rules.pop("mac_sessions", None)
+                self._set_mac_all(rules, True)
             elif not rules.get("mac_all") and session not in rules.setdefault("mac_sessions", []):
                 rules["mac_sessions"].append(session)
+                rules.setdefault("mac_session_ids", {})[session] = uuid4().hex
             self._write(rules)
+            return self.mac_grant(session)
 
     def configure_mac(self, setting, enabled):
         with self.lock:
             rules = self.read()
             if setting == "clear_sessions" and enabled is True:
                 rules.pop("mac_sessions", None)
+                rules.pop("mac_session_ids", None)
             elif setting in {"mac_voice_locked", "mac_background"} and isinstance(enabled, bool):
                 if rules.get(setting, False) != enabled:
                     rules[setting] = enabled
                     rules[setting + "_version"] = rules.get(setting + "_version", 0) + 1
-            elif setting in {"mac_all", "mac_preview"} and isinstance(enabled, bool):
+            elif setting == "mac_all" and isinstance(enabled, bool):
+                self._set_mac_all(rules, enabled)
+            elif setting == "mac_preview" and isinstance(enabled, bool):
                 rules[setting] = enabled
-                if setting == "mac_all":
-                    rules.pop("mac_sessions", None)
             else:
                 raise ValueError()
             self._write(rules)
@@ -286,6 +307,7 @@ class PermissionRules:
             changed = False
             if session in rules.get("mac_sessions", []):
                 rules["mac_sessions"].remove(session)
+                rules.get("mac_session_ids", {}).pop(session, None)
                 changed = True
             grants = rules.get("gmail_read", {})
             for account, sessions in list(grants.items()):

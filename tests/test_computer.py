@@ -1362,6 +1362,9 @@ def test_chat_permission_guidance(chat_page, tmp_path):
     expect(chat_page.get_by_text("Reflexio uses the macOS access of Terminal.")).to_be_visible()
     chat_page.get_by_role("button", name="Allow all Mac apps this session").click()
     expect(chat_page.get_by_text("Waiting for Accessibility on the Mac…")).to_be_visible()
+    assert chat_page.evaluate(
+        "async () => (await (await api('/sidebar')).json()).some(s => s.activity === 'attention')"
+    )
     (tmp_path / "granted").touch()
     expect(chat_page.get_by_text("Waiting for Screen Recording on the Mac…")).to_be_visible()
     (tmp_path / "screen").touch()
@@ -2209,3 +2212,47 @@ def test_companion_document_rename_requires_fresh_frame(pad, monkeypatch):
     assert "Input sent" in result["observation_error"] and "redirect" in result["observation_error"]
     with pytest.raises(InterruptedError):
         computer.refresh_window(mac, Mock(side_effect=InterruptedError()), result)
+
+
+@pytest.mark.unit
+def test_mac_grant_cannot_resume_after_reapproval(tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    rules = PermissionRules(tmp_path)
+    rules._write({"apps": {}, "mac_sessions": ["existing"]})
+    first = rules.mac_grant("existing")
+    assert first is not None
+    rules.approve_mac("other", "Notes", all_sessions=False)
+    rules.forget_session("other")
+    assert rules.mac_grant("existing") == first
+    rules.configure_mac("clear_sessions", True)
+    rules.approve_mac("existing", "Notes", all_sessions=False)
+    assert rules.mac_grant("existing") not in (None, first)
+    rules.configure_mac("mac_all", True)
+    broad = rules.mac_grant("existing")
+    rules.configure_mac("mac_all", True)
+    assert rules.mac_grant("existing") == broad
+    rules.configure_mac("mac_all", False)
+    rules.configure_mac("mac_all", True)
+    assert rules.mac_grant("existing") not in (None, broad)
+
+
+@pytest.mark.browser
+@pytest.mark.integration
+@pytest.mark.parametrize("launch_link", ["computer_privacy"], indirect=True)
+def test_mac_wait_cannot_inherit_a_replacement_grant(chat_page, tmp_path):
+    from playwright.sync_api import expect
+
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    rules = PermissionRules(tmp_path)
+    rules.configure_mac("mac_all", True)
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("accessibility")
+    message.press("Enter")
+    expect(chat_page.get_by_text("Waiting for Accessibility on the Mac…")).to_be_visible()
+    rules.configure_mac("mac_all", False)
+    rules.configure_mac("mac_all", True)
+    (tmp_path / "granted").touch()
+    (tmp_path / "screen").touch()
+    expect(chat_page.get_by_text("Mac app access was revoked.", exact=True)).to_be_visible()
