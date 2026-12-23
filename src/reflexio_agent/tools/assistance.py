@@ -286,12 +286,12 @@ def settings(watch, prefs, permissions):
 def status_filter(subject, messages):
     # Gmail phrase matching can span punctuation, including the ALARM prefix.
     # Do not broaden the authorized search to find missing recovery messages.
-    phrase = subject.strip().casefold()
+    phrase = filter_words(subject)
     return phrase == "alarm" or (
         re.match(r"alarm\b", phrase)
         and any(
             (alarm := _ALARM.match((m.get("subject") or "").strip()))
-            and phrase not in (alarm[2] + alarm[3]).casefold()
+            and f" {phrase} " not in f" {filter_words(alarm[2] + alarm[3])} "
             for m in messages
         )
     )
@@ -404,7 +404,7 @@ def handoff(watch, prefs, items, errors, now, token=None):
     quiet = notifications.quiet(prefs, now)
     today = now.date().isoformat()
     brief = (
-        not quiet
+        not (quiet or errors)
         and now.strftime("%H:%M") >= brief_time(config, prefs)
         and watch.get("briefed") != today
     )
@@ -541,3 +541,7 @@ def handle(args, permissions, clock=datetime.now) -> dict:
             )
         watch["reviewed"] = not errors
         return dict(**settings(watch, prefs, permissions), items=items, errors=errors)
+
+
+def filter_words(subject):
+    return re.sub(r"[\W_]+", " ", subject.casefold()).strip()

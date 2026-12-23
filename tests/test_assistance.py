@@ -524,6 +524,9 @@ def test_status_filter_does_not_block_other_sources(watch, tmp_path, monkeypatch
     monkeypatch.setattr(gmail, "inbox_headers", lambda *args: [])
     assert assistance.status_filter("ALARM prod-api", [message("a", 'ALARM: "prod-api"')])
     assert not assistance.status_filter("alarm-prod-api", [message("b", 'ALARM: "alarm-prod-api"')])
+    assert not assistance.status_filter(
+        "Alarm maintenance", [message("c", 'ALARM: "Alarm-Maintenance"')]
+    )
     for name in ("alarm-prod-api", "Alarm maintenance"):
         watch("preview", changes=dict(account=ACCOUNT, subject=name))
         assert not watch("review")["errors"]
@@ -548,3 +551,20 @@ def test_confirmation_refresh_and_brief_membership(watch, inbox, tmp_path):
     assert [a["kind"] for a in result["alerts"]] == ["urgent", "briefing"]
     assert "4 to review" in result["alerts"][1]["body"]
     assert not poll()["alerts"]
+
+
+@pytest.mark.integration
+def test_incomplete_check_preserves_brief_but_not_urgent_work(watch, inbox, tmp_path, monkeypatch):
+    tasks.sidebar("create", "Urgent task", fields=dict(priority=1, due="2026-12-20"))
+    tasks.sidebar("create", "Important task", fields=dict(flagged=True))
+    watch("review")
+    watch("enable")
+    pending = assistance.handle({"action": "poll"}, PermissionRules(tmp_path), lambda: NOW)
+    with monkeypatch.context() as offline:
+        offline.setattr(gmail, "account", lambda: "Disconnected")
+        current = watch("confirm", id=pending["id"])
+        assert current["incomplete"]
+        assert [a["kind"] for a in current["alerts"]] == ["urgent"]
+    recovered = watch("poll")
+    assert [a["kind"] for a in recovered["alerts"]] == ["urgent", "briefing"]
+    assert watch("poll")["alerts"] == []

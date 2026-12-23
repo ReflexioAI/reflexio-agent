@@ -96,7 +96,8 @@ the report in CloudWatch. Mail can be delayed or misleading, so keep your
 existing incident paging. Quiet items appear only in the review.
 
 Checks run about once a minute. Unavailable sources and inbox searches
-over 1,000 results show a warning. Narrow the filter or restore access and
+over 1,000 results show a warning. The brief waits for a complete check.
+Urgent alerts from available sources continue. Narrow the filter or restore access and
 try **Check now**. **Allow notifications** and **Reminders and watches**
 must both be on. Quiet hours apply unless you allow urgent interruptions. If your chosen
 brief time falls inside quiet hours, the daily brief uses the end of quiet
