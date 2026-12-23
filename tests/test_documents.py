@@ -79,7 +79,8 @@ def test_unreadable_document_reports_actionable_error(payload, suffix, message):
 
 
 def test_document_timeout_and_concurrent_request(sample_report, monkeypatch):
-    def timeout(*args, **kwargs):
+    def timeout(command, **kwargs):
+        assert command[1] == "-B"
         raise TimeoutExpired("extract", 15)
 
     with documents._extract_slot, pytest.raises(ValueError, match="Another document"):

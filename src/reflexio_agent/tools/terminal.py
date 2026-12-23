@@ -117,6 +117,7 @@ class Job:
                     argv = [
                         sys.executable,
                         "-I",
+                        "-B",
                         "-S",
                         "-c",
                         "import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);"

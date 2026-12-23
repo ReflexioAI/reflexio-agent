@@ -45,7 +45,9 @@ def test_installs_once_in_active_environment(tmp_path, monkeypatch, partial):
     monkeypatch.setattr(subprocess, "run", install)
     for _ in range(2):
         assert ensure_chromium(str(executable)) == str(executable)
-    assert calls == [[sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"]]
+    assert calls == [
+        [sys.executable, "-B", "-m", "playwright", "install", "--no-shell", "chromium"]
+    ]
 
 
 @pytest.mark.unit

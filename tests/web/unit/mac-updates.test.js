@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {EventEmitter} from "node:events";
-import {mkdtempSync, rmSync} from "node:fs";
+import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {updates, newer, addUpdateCheck} from "../../../packaging/macos/updates.cjs";
@@ -41,9 +41,10 @@ function fixture(t, signed, transfer, writable = () => true) {
     close() { this.emit("closed"); }
     click(action = this.state.action) { this.webContents.ipc.emit("update-action", {}, action); }
   }
+  const powerMonitor = Object.assign(new EventEmitter(), {getSystemIdleState: () => "active"});
   const electron = {
     app: {getPath: () => dir, getVersion: () => "1.0.0"},
-    BrowserWindow, autoUpdater: updater, dialog: {},
+    BrowserWindow, autoUpdater: updater, dialog: {}, powerMonitor,
     shell: {openExternal: async url => calls.push(url)},
   };
   const release = {tag_name:"v1.1.0", assets:[{name:base+".json"}, {name:base+".zip"}]};
@@ -52,8 +53,115 @@ function fixture(t, signed, transfer, writable = () => true) {
     calls.push("request");
     return {ok:true, json:async () => release};
   }, writable, async () => {});
-  return {calls, updater, menu, release, base, windows, dir};
+  return {calls, updater, menu, release, base, windows, dir, powerMonitor};
 }
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const interval = 6 * 3600000;
+
+test("startup and six-hour polls invite once, then respect a day of reminders", async t => {
+  t.mock.timers.enable({apis:["Date", "setTimeout"]});
+  const {menu, calls, windows, release} = fixture(t,true);
+  menu();
+  t.mock.timers.tick(14999);
+  assert.deepEqual(calls, []);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].inactive, true);
+  assert.equal(windows[0].state.secondary, "Remind Me Later");
+  t.mock.timers.tick(interval);
+  await flush();
+  assert.deepEqual(calls, ["request"]);
+  windows[0].close();
+  for (let i=0; i<4; i++) {
+    t.mock.timers.tick(interval);
+    await flush();
+    assert.equal(windows.length, i === 3 ? 2 : 1);
+  }
+  windows[1].close();
+  release.tag_name = "v1.2.0";
+  t.mock.timers.tick(interval);
+  await flush();
+  assert.match(windows[2].state.title, /1\.2\.0/);
+  assert.equal(calls.filter(c => c === "request").length, 6);
+});
+
+test("dismissal survives a relaunch, but never blocks a manual check", async t => {
+  const {menu, windows, dir} = fixture(t,true);
+  const reminder = join(dir, "update-reminder.json");
+  writeFileSync(reminder, "{");
+  menu().automatic(true);
+  await flush();
+  windows[0].close();
+  const {automatic, manual} = menu();
+  automatic(true);
+  await flush();
+  assert.equal(windows.length, 1);
+  await manual.click();
+  assert.equal(windows.length, 2);
+  assert.equal(windows[1].state.action, "Update and Restart");
+});
+
+test("wake checks only when overdue, waits for unlock and respects opt-out", async t => {
+  t.mock.timers.enable({apis:["Date", "setTimeout"]});
+  const {menu, calls, windows, powerMonitor, release} = fixture(t,true);
+  const {automatic} = menu();
+  release.prerelease = true;
+  t.mock.timers.tick(15000);
+  await flush();
+  powerMonitor.emit("resume");
+  assert.deepEqual(calls, ["request"]);
+  assert.equal(windows.length, 0);
+  release.prerelease = false;
+  powerMonitor.getSystemIdleState = () => "locked";
+  t.mock.timers.setTime(Date.now() + interval * 3);
+  powerMonitor.emit("resume");
+  assert.deepEqual(calls, ["request"]);
+  powerMonitor.getSystemIdleState = () => "active";
+  powerMonitor.emit("unlock-screen");
+  powerMonitor.emit("resume");
+  await flush();
+  assert.equal(windows.length, 1);
+  windows[0].close();
+  automatic(false);
+  t.mock.timers.tick(interval);
+  powerMonitor.emit("resume");
+  assert.deepEqual(calls, ["request", "request"]);
+});
+
+test("a Mac locked during verification defers the invitation until unlock", async t => {
+  const {promise, resolve} = Promise.withResolvers();
+  const {menu, windows, powerMonitor} = fixture(t, promise);
+  menu().automatic(true);
+  await flush();
+  powerMonitor.getSystemIdleState = () => "locked";
+  resolve(true);
+  await flush();
+  assert.equal(windows.length, 0);
+  powerMonitor.getSystemIdleState = () => "active";
+  powerMonitor.emit("unlock-screen");
+  await flush();
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].inactive, true);
+});
+
+test("manual checks share a poll and closing during verification leaves no stuck prompt", async t => {
+  const {promise, resolve} = Promise.withResolvers();
+  const {menu, windows, calls} = fixture(t, promise);
+  const {automatic, manual} = menu();
+  automatic(true);
+  await flush();
+  await manual.click();
+  windows[0].close();
+  resolve(true);
+  await flush();
+  assert.deepEqual(calls, ["request"]);
+  assert.equal(windows.length, 1);
+  automatic(true);
+  await flush();
+  assert.equal(windows[1].state.action, "Update and Restart");
+});
 
 test("automatic checks offer release notes and require confirmation before downloading", async t => {
   const {calls, updater, menu, base, windows} = fixture(t,true);
@@ -183,11 +291,26 @@ async function waitFor(test) {
   assert.fail("Timed out");
 }
 
-test("background stages a private feed, waits for restart, and retries after busy service", async t => {
-  const {automatic, manual, calls, updater, windows} = staged(t);
+test("scheduled signed updates wait for approval before staging and can finish in the background", async t => {
+  let transfers = 0;
+  const {automatic, manual, calls, updater, windows, deferred} = staged(t, async () => {
+    transfers++;
+    return new Response("archive");
+  });
   automatic(true);
+  await flush();
+  assert.equal(transfers,0);
+  assert.equal(windows[0].inactive,true);
+  assert.equal(windows[0].state.notes,true);
+  assert.equal(windows[0].state.action,"Download Update");
+  assert.equal(windows[0].state.secondary,"Remind Me Later");
+  windows[0].click();
+  assert.equal(windows[0].state.secondary,"Continue in Background");
+  windows[0].close();
+  automatic(false);
   await waitFor(() => calls.includes("download"));
-  assert.equal(windows.length,0);
+  assert.equal(transfers,1);
+  assert.equal(windows.length,1);
   const feed = calls.find(c=>c.url);
   const origin = new URL(feed.url).origin;
   assert.equal(new URL(origin).hostname, "127.0.0.1");
@@ -207,6 +330,10 @@ test("background stages a private feed, waits for restart, and retries after bus
   assert.equal(windows.at(-1).state.action, "Restart Now");
   windows.at(-1).click();
   assert.equal(calls.at(-1),"restart");
+  deferred("The service is busy.");
+  assert.match(windows.at(-1).state.detail,/current tasks/);
+  windows.at(-1).click();
+  assert.equal(calls.filter(c => c === "restart").length, 2);
   await assert.rejects(fetch(feed.url));
 });
 
@@ -246,25 +373,26 @@ test("manual progress can be hidden, bad digest offers retry, cached ZIP avoids 
   assert.ok(!calls.includes("restart"));
 });
 
-test("disabling automatic updates stops an active background transfer", async t => {
-  let active;
-  const {automatic, manual, windows, calls} = staged(t, async (_, {signal}) => {
-    active = signal;
-    return new Promise((_, reject)=>signal.addEventListener("abort",()=>reject(signal.reason)));
-  });
+test("disabling checks during signature verification suppresses the invitation", async t => {
+  const {promise, resolve} = Promise.withResolvers();
+  const {menu, windows, calls} = fixture(t, promise);
+  const {automatic, manual} = menu();
   automatic(true);
-  await waitFor(()=>active);
-  await manual.click();
+  await flush();
   automatic(false);
-  assert.ok(active.aborted);
-  await waitFor(()=>windows[0].state.action === "Download Update");
-  assert.equal(windows[0].state.title,"Background download stopped");
-  assert.ok(!calls.includes("download"));
+  resolve(true);
+  await flush();
+  assert.equal(windows.length, 0);
+  assert.deepEqual(calls, ["request"]);
+  await manual.click();
+  assert.equal(windows[0].state.secondary,"Later");
 });
 
 test("administrator authorization is deferred until deliberate confirmation", async t=>{
   const {automatic, windows, calls, updater, manual, restartPrepared} = staged(t,undefined,()=>false);
   automatic(true);
+  await flush();
+  windows[0].click();
   await waitFor(()=>windows[0]?.state?.action === "Continue");
   assert.ok(!calls.includes("download"));
   windows[0].close();
@@ -284,13 +412,16 @@ test("administrator authorization is deferred until deliberate confirmation", as
 test("a scheduled check can replace a dismissed authorization prompt",async t=>{
   const {automatic, windows, release} = staged(t,undefined,()=>false);
   automatic(true);
+  await flush();
+  windows[0].click();
   await waitFor(()=>windows[0]?.state?.action === "Continue");
   windows[0].close();
   release.tag_name = "v1.2.0";
   const future = Date.now()+7*3600000;
   t.mock.method(Date,"now",()=>future);
   automatic(true);
-  await waitFor(()=>windows[1]?.state?.action === "Continue");
+  await waitFor(()=>windows[1]?.state?.action === "Download Update");
+  assert.match(windows[1].state.title, /1\.2\.0/);
 });
 
 test("hiding a manual download still shows the required authorization step",async t=>{
