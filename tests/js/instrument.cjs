@@ -27,6 +27,9 @@ function instrument(map, source, filename) {
   }
   const collector = createInstrumenter({
     compact: true,
+    // Sandboxed pages forbid eval. Coverage must run under their shipped CSP.
+    coverageGlobalScope: "globalThis",
+    coverageGlobalScopeFunc: false,
     parserPlugins: /x$/.test(filename) ? ["jsx"] : [],
   });
   const code = collector.instrumentSync(source, filename, inputMap);

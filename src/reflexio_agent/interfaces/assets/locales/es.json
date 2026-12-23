@@ -1,6 +1,17 @@
 {
   "label": "Español",
   "messages": {
+    "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Comprueba Compartir pantalla en Ajustes del Sistema → General → Compartir en el Mac.",
+    "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "No se pudo iniciar sesión en el Mac. Verifica tu cuenta y los permisos para compartir pantalla antes de volver a conectarte.",
+    "Couldn’t confirm the Mac locked. Check the Mac.": "No se pudo confirmar el bloqueo del Mac. Comprueba el Mac.",
+    "Allow Mac sign-in": "Permitir iniciar sesión en el Mac",
+    "Remove Mac sign-in": "Revocar inicio de sesión en el Mac",
+    "After your passkey, use your Mac account to unlock this display. Reflexio requests a lock on disconnect. Anyone nearby can see the screen.": "Tras verificar tu llave de acceso, usa tu cuenta del Mac para desbloquear esta pantalla. Al desconectarte, Reflexio solicita el bloqueo. Las personas cercanas pueden ver la pantalla.",
+    "Mac sign-in": "Inicio de sesión en el Mac",
+    "Mac account name": "Nombre de cuenta del Mac",
+    "Mac password": "Contraseña del Mac",
+    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Compartir pantalla de Apple desbloqueará la pantalla visible. Desconéctate para bloquearla de nuevo.",
+    "Sign in": "Iniciar sesión",
     "While away": "En tu ausencia",
     "Continue Companion when locked": "Continuar con Companion al bloquear",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "Durante 15 minutos como máximo, las voces cercanas y el audio de otras apps pueden continuar la conversación. Las respuestas se oyen en voz alta. No se ejecutan acciones. Al desbloquear, la llamada finaliza.",

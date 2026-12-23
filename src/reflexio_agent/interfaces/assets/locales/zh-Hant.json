@@ -1,6 +1,17 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "請在 Mac 的「系統設定 → 一般 → 共享」中檢查螢幕共享。",
+    "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Mac 登入失敗。請檢查你的帳號和螢幕共享權限，然後重新連線。",
+    "Couldn’t confirm the Mac locked. Check the Mac.": "無法確認 Mac 是否已鎖定，請檢查 Mac。",
+    "Allow Mac sign-in": "允許登入 Mac",
+    "Remove Mac sign-in": "撤銷 Mac 登入權限",
+    "After your passkey, use your Mac account to unlock this display. Reflexio requests a lock on disconnect. Anyone nearby can see the screen.": "通過通行密鑰驗證後，可使用 Mac 帳號解鎖螢幕。中斷連線時，Reflexio 會要求鎖定螢幕。附近的人也能看到螢幕。",
+    "Mac sign-in": "登入 Mac",
+    "Mac account name": "Mac 帳號名稱",
+    "Mac password": "Mac 密碼",
+    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Apple 螢幕共享會解鎖 Mac 的實體螢幕。中斷連線可再次鎖定。",
+    "Sign in": "登入",
     "While away": "離開時",
     "Continue Companion when locked": "鎖定後繼續使用 Companion",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "最多持續 15 分鐘。附近的人聲或 App 音訊可繼續對話，旁人可能聽到回覆。此時不會執行操作。解鎖後通話結束。",

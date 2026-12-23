@@ -1,6 +1,17 @@
 {
   "label": "한국어",
   "messages": {
+    "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Mac의 시스템 설정 → 일반 → 공유에서 화면 공유를 확인하세요.",
+    "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Mac에 로그인하지 못했습니다. 계정과 화면 공유 권한을 확인한 후 다시 연결하세요.",
+    "Couldn’t confirm the Mac locked. Check the Mac.": "Mac이 잠겼는지 확인할 수 없습니다. Mac을 확인하세요.",
+    "Allow Mac sign-in": "Mac 로그인 허용",
+    "Remove Mac sign-in": "Mac 로그인 권한 해제",
+    "After your passkey, use your Mac account to unlock this display. Reflexio requests a lock on disconnect. Anyone nearby can see the screen.": "패스키 확인 후 Mac 계정으로 화면 잠금을 해제하세요. 연결이 끊기면 Reflexio가 잠금을 요청합니다. 근처에 있는 사람도 화면을 볼 수 있습니다.",
+    "Mac sign-in": "Mac 로그인",
+    "Mac account name": "Mac 계정 이름",
+    "Mac password": "Mac 암호",
+    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Apple 화면 공유가 Mac 화면의 잠금을 해제합니다. 다시 잠그려면 연결을 끊으세요.",
+    "Sign in": "로그인",
     "While away": "자리 비움",
     "Continue Companion when locked": "잠금 상태에서도 Companion 계속 사용",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "최대 15분간 주변 목소리나 앱 소리로 대화가 이어지고 답변이 주변에 들릴 수 있습니다. 작업은 실행되지 않으며 잠금을 해제하면 통화가 끝납니다.",

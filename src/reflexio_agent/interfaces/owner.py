@@ -114,7 +114,7 @@ class Owner:
                 Path(tmp.name).unlink(missing_ok=True)
         self.record = updated
 
-    def status(self):
+    def status(self) -> dict:
         with self.lock:
             return dict(
                 origin=self.origin,
@@ -126,6 +126,11 @@ class Owner:
                         name=v["name"],
                         seen=v["seen"],
                         **({"desktop": True} if v.get("desktop") else {}),
+                        **(
+                            {"signIn": True}
+                            if v.get("desktop") and v.get("signIn") == v["desktop"]
+                            else {}
+                        ),
                     )
                     for k, v in self.record["devices"].items()
                 ],
@@ -202,17 +207,31 @@ class Owner:
         self.sessions.pop(access)
         self.desktop_checks.pop(access, None)
 
-    def set_desktop(self, identity, enabled):
+    def set_desktop(self, identity, enabled, *, sign_in=None):
         """Only a local administrator can grant a remembered device desktop access."""
         with self.lock:
             devices = self.record["devices"].copy()
             device = devices[identity].copy()
+            if sign_in is not None and (not enabled or not device.get("desktop")):
+                raise PermissionError
+            # A change of scope revokes outstanding challenges, leases and waits.
+            device.pop("signIn", None)
             if enabled:
                 device["desktop"] = secrets.token_urlsafe(24)
+                if sign_in:
+                    # Older builds can rotate desktop grants without knowing this scope.
+                    device["signIn"] = device["desktop"]
             else:
                 device.pop("desktop", None)
             devices[identity] = device
             self.save(devices=devices)
+
+    def allows_sign_in(self, access):
+        with self.lock:
+            grant = self.desktop_grant(access)
+            return bool(
+                grant and self.record["devices"][self.sessions[access][0]].get("signIn") == grant
+            )
 
     def desktop_grant(self, access):
         # Bind to this exact device and generation, including after a revoke/regrant.
@@ -231,7 +250,7 @@ class Owner:
                 for identity, pair in self.viewers.items()
             )
 
-    def verify_desktop(self, access, args, *, duration):
+    def verify_desktop(self, access, args, *, duration, sign_in=False):
         """A resumed chat never proves user presence for a new desktop lease."""
         with self.lock:
             grant = self.desktop_grant(access)
@@ -247,10 +266,10 @@ class Owner:
                 options, state = self.fido.authenticate_begin(
                     credentials, user_verification=UserVerificationRequirement.REQUIRED
                 )
-                self.desktop_checks[access] = (deadline, grant, state)
-                return dict(options)
-            deadline, original, state = self.desktop_checks.pop(access)
-            if deadline <= time.monotonic() or original != grant:
+                self.desktop_checks[access] = (deadline, grant, state, sign_in)
+                return {**dict(options), **({"signIn": True} if sign_in else {})}
+            deadline, original, state, scope = self.desktop_checks.pop(access)
+            if deadline <= time.monotonic() or original != grant or scope != sign_in:
                 raise PermissionError
             response = AuthenticationResponse.from_dict(args["response"])
             if response.response.user_handle not in (None, bytes.fromhex(self.record["id"])):

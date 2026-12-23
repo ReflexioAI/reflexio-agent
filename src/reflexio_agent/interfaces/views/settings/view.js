@@ -1069,7 +1069,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           devicesStatus.textContent = "";
           delete devicesStatus.dataset.failedDevice;
           const current = () => id ? Array.from(list.querySelectorAll("details"))
-            .find(menu => menu.dataset.device === id)?.querySelector("button") : button;
+            .find(menu => menu.dataset.device === id)?.querySelector(":scope > button") : button;
           try { await perform(button); }
           catch {
             if (current()?.isConnected) {
@@ -1099,7 +1099,9 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
           summary.title = localize("Manage connection");
           summary.setAttribute("aria-label", [summary.title, name, device.label].join(" · "));
           summary.append(lineIcon("M5 12h.01M12 12h.01M19 12h.01"));
-          menu.append(summary,button);
+          menu.append(summary);
+          if (state.desktop && device.desktop) menu.append(privateDesktop.signInGrant(state,device,devicesStatus,refreshOwner));
+          menu.append(button);
           const icon = ["iPhone", "iPad", "Android"].includes(name)
             ? lineIcon("M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M12 18h.01")
             : el("#agentRow > svg").cloneNode(true);

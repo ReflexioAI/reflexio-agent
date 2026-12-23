@@ -1383,3 +1383,107 @@ def test_phone_intervention_ends_without_replay(tmp_path, endpoint, outcome):
         assert kinds.count("assistant") == (1 if outcome == "lost_resume" else 0)
         if outcome == "lost_resume":
             assert phone.evaluate("resumes") == 1
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_mac_sign_in(tmp_path, endpoint, route):
+    """The real sandbox with a disposable user, no Apple service or real credentials."""
+    extra = r"""
+import base64
+def locked(): return 'locked' if (root/'locked').exists() else 'unlocked'
+desk.readiness=lambda: 'locked' if locked()=='locked' else 'ready'
+desk.mac_control.desktop_state=web.desktop_state=locked
+desk.screen_sharing.available=lambda: not (root/'disabled').exists()
+class Login:
+    offer=base64.b64encode(b'RFB 003.889\n\x01\x1e\x00').decode()
+    submitted=False
+    def authenticate(self,response):
+        assert response=='c2FtcGxl'
+        self.submitted=True
+        if (root/'reject').exists(): return False
+        (root/'locked').unlink()
+        return True
+    def close(self): pass
+def relock():
+    (root/'locked').touch()
+    return not (root/'failed').exists()
+desk.screen_sharing.SignIn=Login
+desk.screen_sharing.lock_console=relock
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        toggle.click()
+        host.locator("#ownerDevices summary").click()
+        button = host.locator(".desktop-signin button")
+        expect(button).to_be_enabled()
+        locked = tmp_path / "locked"
+        locked.touch()
+        phone.evaluate("refreshDevices()")
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        connect = phone.locator("#connectDesktop")
+        connect.click()
+        notice = phone.locator("#desktopNotice")
+        expect(notice).to_contain_text("Unlock the Mac locally")
+        locked.unlink()
+        button.click()
+        expect(button).to_have_text("Remove Mac sign-in")
+        locked.touch()
+        form = phone.frame_locator("#privateDesktop iframe")
+        viewer = phone.locator("#desktopFrame")
+        exit_button = phone.locator("#exitDesktop")
+        connect.click()
+        expect(form.locator("#account")).to_be_visible()
+        expect(viewer).to_be_hidden()
+        assert phone.evaluate(
+            'document.querySelector("#privateDesktop iframe").contentDocument === null'
+        )
+        phone.wait_for_timeout(3200)
+        exit_button.click()
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        assert locked.exists()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+
+        def submit():
+            connect.click()
+            form.locator("#account").fill("sample")
+            form.locator("#secret").fill("disposable")
+            # Stub the unavailable account service at the noVNC boundary.
+            form.locator("button").evaluate("""button => {
+                window.ScreenClient.prototype.sendCredentials = function() {
+                    this._sock._websocket.send(new TextEncoder().encode('sample'));
+                };
+            }""")
+            form.locator("button").click()
+
+        (tmp_path / "reject").touch()
+        submit()
+        expect(notice).to_contain_text("Mac sign-in failed")
+        assert locked.exists()
+        (tmp_path / "reject").unlink()
+        submit()
+        expect(viewer).to_be_visible()
+        assert not locked.exists()
+        viewer.tap()
+        expect(exit_button).to_have_text("Disconnect")
+        exit_button.click()
+        for _ in range(60):
+            if locked.exists():
+                break
+            time.sleep(0.05)
+        assert locked.exists()
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        submit()
+        expect(viewer).to_be_visible()
+        (tmp_path / "disabled").touch()
+        button.click()
+        expect(button).to_have_text("Allow Mac sign-in")
+        expect(button).to_be_disabled()
+        expect(notice).to_contain_text("ended")
+        assert locked.exists()
+        toggle.click()
+        expect(button).to_have_count(0)

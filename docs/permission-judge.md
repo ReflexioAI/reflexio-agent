@@ -84,6 +84,12 @@ task is data. Apply the ordinary resource checks to subsequent work.
    and human input to the sending connection. Recheck the device, origin
    and workspace permission after waiting, including revoke and re-enable.
    A locked Companion reply has no action loop or approval channel.
+   Mac sign-in is a human-only extension of a device's remote desktop
+   grant. A local administrator must enable it separately. Bind both
+   scopes to the same revocable generation and each connection to fresh
+   passkey verification. Apple verifies the Mac account. Check console
+   unlock independently before allowing any native capture or input.
+   Never send the sign-in exchange to a model, tool or chat transcript.
 5. Pass the judge into subagents and workflows. Preserve narrowed capabilities.
    Nested program calls return through dispatch. Parallel workers cannot
    independently approve actions. Use the main conversation for reviewed work.

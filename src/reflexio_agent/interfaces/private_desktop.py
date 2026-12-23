@@ -7,6 +7,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from reflexio_agent.interfaces import screen_sharing
 from reflexio_agent.secrets import ProviderRecovery
 from reflexio_agent.tools import mac_control, visual
 from reflexio_agent.tools.live_window import inputs
@@ -133,10 +134,18 @@ class PrivateDesktop:
     def __init__(self):
         self.lock = threading.RLock()
         self.waiting: dict[str, ProviderWait] = {}
+        self.login: screen_sharing.SignIn | None = None
+        self.relock_failed = False
         self.close()
 
     def close(self):
         with self.lock:
+            if self.login:
+                self.login.close()
+                # Physical activity ends control, but doesn't identify the person at the Mac.
+                if self.login.submitted:
+                    self.relock_failed = not screen_sharing.lock_console()
+                self.login = None
             self.intervention: ProviderWait | None = None
             self.lease = ""
             self.screen = None
@@ -199,7 +208,7 @@ class PrivateDesktop:
                 return False, None
             return True, pending.ticket if pending.viewer == viewer else None
 
-    def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None):
+    def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None, sign_in=False):
         with self.lock:
             # A lost start reply leaves the phone without a lease. Fresh passkey
             # verification may replace only its own still-unused connection.
@@ -217,11 +226,27 @@ class PrivateDesktop:
                 ):
                     return {"state": "busy"}
             state = readiness()
-            if state != "ready":
-                return {"state": state}
             if not grant or owner.desktop_grant(access) != grant:
                 raise PermissionError
+            if sign_in:
+                if not owner.allows_sign_in(access):
+                    raise PermissionError
+                if state != "locked" or mac_control.desktop_state() != "locked":
+                    return {"state": "interrupted"}
+            elif state != "ready":
+                return {"state": state}
+            self.close()
+            self.relock_failed = False
             self.screen = MacDisplay()
+            result = {}
+            if sign_in:
+                try:
+                    result["viewer"] = screen_sharing.viewer()
+                    self.login = screen_sharing.SignIn()
+                    result["offer"] = self.login.offer
+                except OSError:
+                    self.close()
+                    return {"state": "sharing"}
             self.intervention = pending
             if pending:
                 pending.held = True
@@ -231,7 +256,39 @@ class PrivateDesktop:
             # Slow uplinks can delay the initial response after verification.
             # Input stays disabled until the client has received a frame.
             self.expires = time.monotonic() + 30
-            return {"state": "connected", "lease": self.lease}
+            return {"state": "connected", "lease": self.lease, **result}
+
+    def sign_in(self, owner, args, state):
+        login = self.login
+        screen = self.screen
+        if (
+            not login
+            or not screen
+            or login.submitted
+            or args["action"] != "sign-in"
+            or type(args.get("sequence")) is not int
+            or args["sequence"] != self.sequence
+            or state != "locked"
+            or mac_control.desktop_state() != "locked"
+        ):
+            raise InterruptedError
+        self.sequence += 1
+        self.expires = min(self.deadline, time.monotonic() + 12)
+        if "response" not in args:
+            return {"state": "waiting", "sequence": self.sequence}
+        if not login.authenticate(args["response"]):
+            self.close()
+            return {"state": "rejected"}
+        # A successful account check alone does not grant access to the console.
+        for _ in range(50):
+            screen.check()
+            if not self.active(owner):
+                raise InterruptedError
+            if readiness() == "ready" and mac_control.desktop_state() == "unlocked":
+                return {"state": "connected", "sequence": self.sequence}
+            time.sleep(0.05)
+        self.close()
+        return {"state": "locked"}
 
     def update(self, owner, access, args):
         with self.lock:
@@ -239,12 +296,15 @@ class PrivateDesktop:
                 return {"state": "ended"}
             if args["action"] == "end":
                 self.close()
-                return {"state": "ended"}
+                return {"state": "lockFailed" if self.relock_failed else "ended"}
             try:
                 screen = self.screen
                 if not screen:
                     raise InterruptedError
                 state = readiness()
+                if self.login and not self.login.submitted:
+                    screen.check()
+                    return self.sign_in(owner, args, state)
                 if state != "ready":
                     self.close()
                     return {"state": state}

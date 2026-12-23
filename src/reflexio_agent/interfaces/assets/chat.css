@@ -1236,6 +1236,9 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
   width: min(100%, 1140px); max-width: 100%; max-height: 100dvh; border: 0;
 }
 #privateDesktop[open] { display: flex; flex-direction: column; }
+#privateDesktop iframe { width: 100%; height: min(450px, 79dvh); border: 0; }
+.desktop-signin { grid-column: 1 / -1; padding-block: 8px; max-width: 34em; }
+.desktop-signin p { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
 #privateDesktop::backdrop { background: #000a; }
 #privateDesktop header, #desktopControls, #desktopHandoff {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;

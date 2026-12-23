@@ -233,6 +233,35 @@ Brief connection failures pause input while the phone requests a fresh
 image. A lost reply to a tap or keystroke stops control. Check the result
 before repeating the action. Leaving the app ends the private view.
 
+#### Sign in when the Mac is locked
+
+This optional feature is for a running Mac with your user session still
+logged in. Keep the Mac awake, connected to power and online. It cannot
+start a sleeping or powered-off Mac, or unlock FileVault after a restart.
+
+1. On a trusted network, open **System Settings → General → Sharing** on
+   your Mac. Enable **Screen Sharing** for **Only these users** and select
+   just your own account. This also enables network access to Apple's
+   service. Leave guest requests and the separate VNC password off.
+   Don't forward the Screen Sharing port on your router.
+2. In Reflexio **Devices**, enable **Remote desktop** for the matching
+   phone. Choose **Manage connection (…) → Allow Mac sign-in**. Existing
+   device grants don't include this permission.
+3. When the Mac is locked, use **Start remote desktop** on your phone and
+   verify your passkey. Enter your Mac account name and password only in
+   **Mac sign-in**. Anyone near the Mac can see the unlocked screen.
+   A failed or interrupted sign-in requires a new connection.
+4. **Disconnect** when finished. For a connection that started locked,
+   Reflexio requests a screen lock and checks the result. Connection loss
+   can take up to 12 seconds to detect after sign-in. This depends on the
+   service staying alive and the Mac accepting its Lock Screen shortcut.
+   Test it on your network before relying on it while away.
+
+To revoke, choose **Remove Mac sign-in** on the Mac or turn off **Remote
+desktop** for that device. Turning either off ends its active connection.
+Apple's Screen Sharing setting is independent. Turn it off separately if
+you no longer need it.
+
 #### Resume a chat waiting for provider access
 
 On an approved iPhone, **Take control** appears when the initial provider

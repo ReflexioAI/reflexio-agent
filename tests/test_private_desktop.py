@@ -355,3 +355,126 @@ def test_second_provider_prompt_shares_the_first_deadline(monkeypatch):
         provider_lookup("chat", lambda: None, wait, lookup)
     lookup.assert_not_called()
     assert control.provider_status("chat", "phone") == (False, None)
+
+
+def test_explicit_sign_in_grant(tmp_path):
+    owner = Owner(tmp_path / "owner", "https://example.com", DevicePresence())
+    owner.save(devices={"phone": {"name": "Phone", "seen": 0}})
+    owner.sessions["key"] = ("phone", float("inf"))
+    owner.viewers["phone"] = owner.devices.owner_session()
+    with pytest.raises(PermissionError):
+        owner.set_desktop("phone", True, sign_in=True)
+    owner.set_desktop("phone", True)
+    first = owner.desktop_grant("key")
+    assert not owner.allows_sign_in("key")
+    owner.set_desktop("phone", True, sign_in=True)
+    assert owner.allows_sign_in("key") and owner.desktop_grant("key") != first
+    owner.set_desktop("phone", False)
+    owner.set_desktop("phone", True)
+    assert not owner.allows_sign_in("key")
+
+
+@pytest.mark.parametrize(
+    "ending", ["end", "expiry", "revoke", "takeover", "error", "resume", "failed"]
+)
+def test_sign_in_lifetime(mac, monkeypatch, ending):
+    sharing = desktop.screen_sharing
+    state = "locked"
+    monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: state)
+    monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: state == "locked")
+    login = MagicMock(offer="sample", submitted=False)
+
+    def accept(packet):
+        nonlocal state
+        assert packet == "sample"
+        state = "unlocked"
+        login.submitted = True
+        return True
+
+    login.authenticate.side_effect = accept
+    lock = MagicMock(return_value=ending != "failed")
+    monkeypatch.setattr(sharing, "lock_console", lock)
+    monkeypatch.setattr(sharing, "SignIn", lambda: login)
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    owner.allows_sign_in.return_value = False
+    with pytest.raises(PermissionError):
+        control.begin(owner, "device", "grant", sign_in=True)
+    assert control.begin(owner, "device", "grant") == {"state": "locked"}
+    owner.allows_sign_in.return_value = True
+    begin = control.begin(owner, "device", "grant", sign_in=True)
+
+    def update(action, sequence, **fields):
+        return control.update(
+            owner, "device", dict(lease=begin["lease"], action=action, sequence=sequence, **fields)
+        )
+
+    assert update("sign-in", 0)["state"] == "waiting"
+    assert update("sign-in", 1, response="sample")["state"] == "connected"
+    assert update("frame", 2)["image"]
+    if ending == "expiry":
+        control.expires = 0
+    elif ending == "revoke":
+        owner.desktop_grant.return_value = "replacement"
+    elif ending == "takeover":
+        monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+        assert update("frame", 3)["state"] == "local"
+    elif ending == "error":
+        assert update("sign-in", 3, response="sample")["state"] == "interrupted"
+    elif ending == "resume":
+        control.intervention = desktop.ProviderWait("device", "grant", ready=True)
+        assert update("resume", 3)["state"] == "resumed"
+    else:
+        assert update("end", 3)["state"] == ("lockFailed" if ending == "failed" else "ended")
+    assert not control.active(owner)
+    control.close()
+    lock.assert_called_once()
+    login.authenticate.assert_called_once()
+    login.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "failure", ["still_locked", "missing", "wrong_action", "local_unlock", "expired"]
+)
+def test_no_control_before_console_unlock(mac, monkeypatch, failure):
+    sharing = desktop.screen_sharing
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: 1, sleep=lambda _: None))
+    monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "locked")
+    monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+    login = MagicMock(offer="offer", submitted=False)
+
+    def accept(response):
+        login.submitted = True
+        if failure == "expired":
+            control.expires = 0
+        return True
+
+    login.authenticate.side_effect = accept
+    create = MagicMock(return_value=login)
+    monkeypatch.setattr(sharing, "SignIn", create)
+    monkeypatch.setattr(sharing, "lock_console", lambda: True)
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "scope"
+    control = desktop.PrivateDesktop()
+    if failure == "missing":
+        create.side_effect = ConnectionError
+        assert control.begin(owner, "phone", "scope", sign_in=True) == {"state": "sharing"}
+        return
+    start = control.begin(owner, "phone", "scope", sign_in=True)
+    if failure == "local_unlock":
+        monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "unlocked")
+    result = control.update(
+        owner,
+        "phone",
+        dict(
+            action="frame" if failure == "wrong_action" else "sign-in",
+            lease=start["lease"],
+            sequence=0,
+            response="sample",
+        ),
+    )
+    assert result == {"state": "locked" if failure == "still_locked" else "interrupted"}
+    mac.quartz.CGWindowListCreateImage.assert_not_called()
+    login.close.assert_called_once()
+    assert not control.active(owner)

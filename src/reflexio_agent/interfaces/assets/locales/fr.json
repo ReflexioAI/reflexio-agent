@@ -1,6 +1,17 @@
 {
   "label": "Français",
   "messages": {
+    "Check Screen Sharing in System Settings → General → Sharing on the Mac.": "Vérifiez Partage d’écran dans Réglages Système → Général → Partage sur le Mac.",
+    "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.": "Échec de la connexion au Mac. Vérifiez votre compte et l’accès au partage d’écran avant de réessayer.",
+    "Couldn’t confirm the Mac locked. Check the Mac.": "Impossible de confirmer le verrouillage du Mac. Vérifiez le Mac.",
+    "Allow Mac sign-in": "Autoriser la connexion au Mac",
+    "Remove Mac sign-in": "Révoquer la connexion au Mac",
+    "After your passkey, use your Mac account to unlock this display. Reflexio requests a lock on disconnect. Anyone nearby can see the screen.": "Après avoir validé votre clé d’accès, utilisez votre compte Mac pour déverrouiller cet écran. Reflexio demande le verrouillage à la déconnexion. Les personnes à proximité peuvent voir l’écran.",
+    "Mac sign-in": "Connexion au Mac",
+    "Mac account name": "Nom du compte Mac",
+    "Mac password": "Mot de passe du Mac",
+    "Apple Screen Sharing will unlock the visible display. Disconnect to lock it again.": "Le partage d’écran Apple déverrouillera l’écran visible. Déconnectez-vous pour le verrouiller à nouveau.",
+    "Sign in": "Se connecter",
     "While away": "En votre absence",
     "Continue Companion when locked": "Continuer avec Companion après verrouillage",
     "For up to 15 minutes, nearby voices or audio from apps can continue this conversation and hear replies. Actions stay off. Unlocking ends the call.": "Pendant 15 minutes maximum, les voix à proximité et le son des apps peuvent poursuivre la conversation. Les réponses sont audibles. Les actions sont désactivées. Le déverrouillage met fin à l’appel.",
