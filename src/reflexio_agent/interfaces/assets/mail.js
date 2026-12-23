@@ -70,7 +70,7 @@ window.emailCard = function (event, delivery, id, {post, node, lineIcon, localiz
     const thread = delivery?.thread || draft.thread;
     open.hidden = !thread;
     if (thread) open.href = "https://mail.google.com/mail/?authuser=" + encodeURIComponent(draft.sender) + "#all/" + thread;
-    status.textContent = delivery ? localize(delivery.status === "sent" ? "Sent" : "Check Sent in Gmail before trying again.")
+    status.textContent = delivery ? localize(delivery.status === "sent" ? "Sent" : delivery.status === "accepted" ? "Submitted to Outlook" : draft.accountKey ? "Check Sent before trying again." : "Check Sent in Gmail before trying again.")
       : separate ? localize("Changed recipient or subject. This will start a new conversation.") : "";
   }
   undo.onclick = () => {

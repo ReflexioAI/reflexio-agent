@@ -133,7 +133,7 @@ class Client:
         params.update(dict(syncToken=cursor) if cursor else dict(timeMin=first, timeMax=last))
         return self.pages(self.base(cid) + "events", params)
 
-    def write(self, cid, data, old):
+    def write(self, cid, data, old, *, check=None, private=False):
         uid = old.get("id", "")
         method = "DELETE" if not data else "PATCH" if uid else "POST"
         url = self.base(cid) + "events"
@@ -151,6 +151,10 @@ class Client:
                 args.extend(
                     ["--summary=" + data["title"], "--from=" + data["start"], "--to=" + data["end"]]
                 )
+            if private:
+                args.append("--visibility=private")
+            if check:
+                check()
             self.cli(*args, "--send-updates=none", "--force")
             return
         body = None
@@ -162,6 +166,10 @@ class Client:
                     dateTime=(stamp.replace(tzinfo=None) if self.ms else stamp).isoformat(),
                     timeZone="UTC",
                 )
+            if private:
+                body["sensitivity" if self.ms else "visibility"] = "private"
+        if check:
+            check()
         self.call(url, method, body=body, etag=old.get("etag"))
 
 
@@ -192,12 +200,15 @@ def editable(row):
 
 
 def normalize(row, mode):
+    free = row.get("transparency") == "transparent" or row.get("showAs") in (
+        "free",
+        "workingElsewhere",
+    )
     if (
         "@removed" in row
         or row.get("isCancelled")
         or row.get("status") == "cancelled"
-        or row.get("transparency") == "transparent"
-        or row.get("showAs") in ("free", "workingElsewhere")
+        or (free and mode == "busy")
         or row.get("responseStatus", {}).get("response") == "declined"
         or any(
             a.get("self") and a.get("responseStatus") == "declined"
@@ -218,6 +229,7 @@ def normalize(row, mode):
 
     return dict(
         id=row["id"],
+        free=free,
         start=stamp(row["start"]),
         end=stamp(row["end"]),
         title="" if mode == "busy" else (row.get("summary") or row.get("subject") or "")[:200],
@@ -239,7 +251,11 @@ def update(client, account):
             c.pop("cursor", None)
             continue
         source = "" if client.ms and c["primary"] and account["mode"] != "busy" else cid
-        cursor = c.get("cursor") if account.get("window") == window else ""
+        # Older schedule snapshots dropped free events. Rebuild them once so
+        # calendar reads do not miss unchanged events on incremental providers.
+        cursor = (
+            c.get("cursor") if account.get("window") == window and c.get("includes_free") else ""
+        )
         try:
             rows, next_page = client.changes(source, *window, cursor, account["mode"] == "busy")
         except httpx.HTTPStatusError as exc:
@@ -254,5 +270,5 @@ def update(client, account):
                 events[row["id"]] = event
             else:
                 events.pop(row["id"], None)
-        c.update(events=events, cursor=next_page)
+        c.update(events=events, cursor=next_page, includes_free=True)
     account.update(window=window, zone=tzlocal.get_localzone_name())

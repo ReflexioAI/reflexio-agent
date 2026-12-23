@@ -11,7 +11,6 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.secrets import credential
 from reflexio_agent.tools import calendar_api as api
 from reflexio_agent.tools import calendar_auth as auth
 from reflexio_agent.tools import task_calendar, tasks
@@ -48,9 +47,7 @@ def connect(args):
     account: dict = dict(
         key=key, provider=provider, label=label, primary=primary, mode=mode, calendars=calendars
     )
-    if not login:
-        credential("set", "calendar-" + key, result["refresh_token"])
-    return account, client
+    return account, client, None if login else result["refresh_token"]
 
 
 def transport(a):
@@ -70,13 +67,13 @@ def handle(args):
     action = args["action"]
     if action == "list":
         return describe(accounts())
-    previous = None
+    new = secret = previous = None
     connection = connect(args) if action == "connect" else None
     with FileLock(internal(home(), "calendar-sync.lock"), timeout=60):
         store = accounts()
         key = args.get("key")
         if connection:
-            new, client = connection
+            new, client, secret = connection
             previous = next(
                 (
                     a
@@ -86,6 +83,10 @@ def handle(args):
                 ),
                 None,
             )
+            if "key" in args and (
+                not previous or previous["key"] != key or previous["provider"] != new["provider"]
+            ):
+                raise ValueError("Reconnect the same calendar from Settings.")
             if previous:
                 for cid, c in new["calendars"].items():
                     c["selected"] = previous["calendars"].get(cid, {}).get("selected", False)
@@ -122,12 +123,10 @@ def handle(args):
                 elif action != "sync":
                     raise ValueError
                 sync(account)
-        tasks._save(path(), store)
-        if action in ("disconnect", "connect") and previous and previous["provider"] != "gog":
-            credential("delete", "calendar-" + previous["key"])
+        warning = auth.save_accounts("calendar", path(), store, previous, new, secret)
     if action in ("poll", "write"):
         return {}
-    return describe(store)
+    return {**describe(store), **warning}
 
 
 def describe(store):
@@ -172,6 +171,8 @@ def availability(start, days, tolerant):
             if not c["selected"]:
                 continue
             for event in c.get("events", {}).values():
+                if event.get("free"):
+                    continue
                 left, right = (datetime.fromisoformat(event[k]) for k in ("start", "end"))
                 if left.tzinfo:
                     left, right = task_calendar._bounds(left, right - left)
@@ -214,7 +215,7 @@ def reference(a, cid, event):
     ).hexdigest()
 
 
-def write(a, args):
+def prepare(a, args):
     c = a["calendars"][args["calendar"]]
     if (
         a["mode"] != "manage"
@@ -229,10 +230,15 @@ def write(a, args):
     old = {}
     if operation != "create":
         old = next(
-            e
-            for e in c["events"].values()
-            if e["etag"] and reference(a, args["calendar"], e) == args["reference"]
+            (
+                e
+                for e in c["events"].values()
+                if e["etag"] and reference(a, args["calendar"], e) == args["reference"]
+            ),
+            None,
         )
+        if not old:
+            raise ValueError("Refresh and review the event again.")
     data = {}
     if operation != "cancel":
         title = args["title"].strip()
@@ -248,4 +254,41 @@ def write(a, args):
         data = dict(
             title=title, start=left.astimezone().isoformat(), end=right.astimezone().isoformat()
         )
+    return data, old
+
+
+def write(a, args):
+    data, old = prepare(a, args)
     transport(a).write(args["calendar"], data, old)
+
+
+def chat_write(args, confirm, check):
+    key, cid = args["key"], args["calendar"]
+
+    def resolve(store):
+        a = store[key]
+        data, old = prepare(a, args)
+        target = dict(
+            account=a["label"], calendar=a["calendars"][cid]["name"], provider=a["provider"]
+        )
+        if old:
+            target["event"] = {k: old[k] for k in ("id", "title", "start", "end")}
+        return target, data, old
+
+    original = resolve(accounts())
+    target, data, old = original
+    change = dict(
+        op={"edit": "update", "cancel": "delete"}.get(args["operation"], "create"), **data
+    )
+    if not old:
+        change["visibility"] = "private"
+    confirm(target, change)
+    with FileLock(internal(home(), "calendar-sync.lock"), timeout=60):
+        store = accounts()
+        if resolve(store) != original:
+            raise ValueError("The calendar changed. Review again.")
+        a = store[key]
+        transport(a).write(cid, data, old, check=check, private=not old)
+        sync(a)
+        tasks._save(path(), store)
+        return dict(status="completed", refreshed=not a["error"])

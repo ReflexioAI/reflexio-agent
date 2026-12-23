@@ -1,6 +1,16 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Connected mailboxes": "已连接的邮箱",
+    "Mailbox": "邮箱",
+    "Manage mail": "管理邮件",
+    "Local chats can search mail. Only you can send from a draft card.": "本机聊天可搜索邮件。只有你能从草稿卡片发送邮件。",
+    "To manage Gmail, authorize gmail.modify in gog.": "要管理 Gmail，请在 gog 中授权 gmail.modify。",
+    "Set up Google or Outlook": "设置 Google 或 Outlook",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "访问权限已更新。无法删除旧凭据，请在服务提供商处撤销。",
+    "Could not connect. Check mail access and try again.": "无法连接。请检查邮件访问权限后重试。",
+    "Submitted to Outlook": "已提交给 Outlook",
+    "Check Sent before trying again.": "请先查看已发送邮件，再决定是否重试。",
     "The connection timed out. Check what changed before asking Reflexio to continue.": "连接超时。请先确认已完成的操作，再让 Reflexio 继续。",
     "Website access and browser automation": "网站访问与浏览器自动化",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "在聊天或陪伴模式下，可以直接询问这台 Mac 上已打开的网页，无需安装扩展程序。",

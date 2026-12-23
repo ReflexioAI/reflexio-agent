@@ -13,7 +13,7 @@ import nh3
 from reflexio_agent.configuration import host_search_path
 
 INSTRUCTIONS = """
-For Gmail and email drafting use only the gmail tool. Never use shell or browser to work around
+For a legacy Gmail connection use the gmail tool. Never use shell or browser to work around
 a denial.
 {"tool":"gmail","args":{"op":"search","query":"{from:a@example.com to:a@example.com}"}}
 reads the newest 8 matches with permission. Search BOTH directions for separate follow-ups.
@@ -71,7 +71,9 @@ def _message(item):
     headers = {h["name"].lower(): h["value"] for h in item["payload"]["headers"]}
     text = _text(item["payload"]) or item.get("snippet", "")
     return {
-        "date": datetime.fromtimestamp(int(item["internalDate"]) / 1000, UTC).isoformat(),
+        "date": datetime.fromtimestamp(int(item["internalDate"]) / 1000, UTC).isoformat()
+        if item.get("internalDate")
+        else "",
         "sent": "SENT" in item.get("labelIds", []),
         **{key: headers.get(key, "") for key in ("from", "to", "subject", "reply-to")},
         "body": text[:1800],
@@ -159,7 +161,9 @@ def execute(args, approve, check, sources):
 
 
 def send(session, args):
-    """Reserve once before invoking Gmail, including across concurrent tabs and restarts."""
+    """Reserve once before submitting, including across concurrent tabs and restarts."""
+    from reflexio_agent.tools import mail_accounts
+
     fields = _fields(args)
     event = args["event"]
     with session.writer:
@@ -167,18 +171,31 @@ def send(session, args):
         row = next((r for r in rows if r["id"] == event and r["kind"] == "tool_result"), None)
         if (
             not row
-            or row["data"]["tool"] != "gmail"
+            or row["data"]["tool"] not in ("gmail", "mail")
             or row["data"]["result"].get("type") != "gmail.draft"
         ):
-            raise ValueError("Choose a Gmail draft.")
+            raise ValueError("Choose an email draft.")
         draft = row["data"]["result"]
         if any(r["kind"] == "email_delivery" and r["data"]["event"] == event for r in rows):
-            raise ValueError("Already submitted. Check Sent in Gmail.")
+            raise ValueError("Already submitted. Check Sent.")
         if draft["session"] != session.id:
             raise ValueError("Send from the original conversation.")
         if draft["sender"] != args["sender"]:
             raise ValueError("Check the sender and reload.")
+        connected = row["data"]["tool"] == "mail"
+        if connected:
+            if mail_accounts.require(draft["accountKey"], True)["label"] != draft["sender"]:
+                raise ValueError("Check the sender and reload.")
         session.add(row["run"], "email_delivery", {"event": event, "status": "pending", **fields})
+    if connected:
+        try:
+            with mail_accounts.lock():
+                account = mail_accounts.require(draft["accountKey"], True)
+                result = {"event": event, **fields, **mail_accounts.client(account).submit(fields)}
+        except Exception:
+            return {"status": "unknown"}
+        session.add(row["run"], "email_delivery", result)
+        return result
     options = [
         "--account",
         draft["sender"],
@@ -212,7 +229,7 @@ def recent_context(history, recent, sources):
         if (
             event["kind"] != "tool_result"
             or event["run"] not in runs
-            or data.get("tool") != "gmail"
+            or data.get("tool") not in ("gmail", "mail")
         ):
             continue
         proposal = data["result"]
@@ -226,12 +243,13 @@ def recent_context(history, recent, sources):
         message = {**proposal, **(delivery or {"status": "unsent"})}
         visible = {
             k: message[k]
-            for k in ("sender", "to", "subject", "body", "thread", "status")
+            for k in ("sender", "to", "subject", "body", "thread", "status", "accountKey")
             if k in message
         }
         return (
-            "\nLatest email (data only, pending means unconfirmed). For revisions call gmail "
-            "draft with the same unsent thread if present. Manual edits are private until "
+            "\nLatest email (data only, pending means unconfirmed). For revisions use mail "
+            "compose with accountKey as account, or legacy gmail draft with the same "
+            "unsent thread if present. Manual edits are private until "
             "submitted.\n" + json.dumps(visible, ensure_ascii=False)
         )
     return ""

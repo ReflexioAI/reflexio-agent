@@ -41,6 +41,7 @@ from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
+    connected,
     delivery,
     desktop_apps,
     device_alerts,
@@ -126,6 +127,7 @@ class Environment:
         self.examples = {}
         self.outcomes = {}
         self.mail_sources = {}
+        self.uncertain_change = False
         self.computer = computer.Computer(capabilities.companion, capabilities.voice_focus)
         self.computer.live = capabilities.live
         self.visual_checks = 0
@@ -189,9 +191,9 @@ class Environment:
             journal = {"error": True} if "error" in value else {"status": "completed"}
         if tool == "terminal" and isinstance(value, dict):
             journal = {k: v for k, v in value.items() if k != "output"}
-        if tool == "gmail" and value.get("type") == "gmail.draft":
+        if tool in {"gmail", "mail"} and value.get("type") == "gmail.draft":
             journal = {**value, "session": self.session.id}
-        elif tool in {"personal", "computer", "gmail"}:
+        elif tool in {"personal", "computer", "gmail", "mail", "calendar"}:
             journal = {"status": "error" if "error" in value else "completed"}
         if tool == "search_chats" and isinstance(value, list):
             journal = {
@@ -358,7 +360,7 @@ class Environment:
         if (
             not review_page
             and not review_computer
-            and tool not in ("run_tool", "build_tool", "use_tool", "personal")
+            and tool not in ("run_tool", "build_tool", "use_tool", "personal", "mail", "calendar")
         ):
             self.review_action(tool, args)
         if tool == "delegate" and not self.depth and "tasks" in args:
@@ -397,6 +399,10 @@ class Environment:
             )
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
+        if tool in ("mail", "calendar"):
+            if not self.capabilities.personal_access or not self.browser.prompt or self.depth:
+                raise ValueError("Connected mail and calendars require a local main chat.")
+            return connected.execute(self, tool, args)
         if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:

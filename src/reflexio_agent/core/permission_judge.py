@@ -10,6 +10,8 @@ READS = {
     "vault": {"list", "read", "search"},
     "tasks": {"list"},
     "gmail": {"read", "search", "draft"},
+    "mail": {"accounts", "search", "read", "drafts", "read_draft", "compose"},
+    "calendar": {"list"},
     "notify": {"list"},
     "computer": {"apps", "windows", "screenshot"},
     "browser": {"inspect"},

@@ -2360,7 +2360,7 @@
       const drafts = new Map(), deliveries = new Map(), watches = new Set();
       for (const row of rows) {
         if (row.kind === "tool_result" && row.data?.tool === "notify" && row.data.result?.repo) watches.add(row.run);
-        if (row.kind === "tool_result" && row.data?.tool === "gmail" && row.data.result?.type === "gmail.draft") drafts.set(row.run, row);
+        if (row.kind === "tool_result" && ["gmail", "mail"].includes(row.data?.tool) && row.data.result?.type === "gmail.draft") drafts.set(row.run, row);
         if (row.kind === "email_delivery") deliveries.set(row.data.event, row.data);
       }
       let latestPreview, latestImage, guide;

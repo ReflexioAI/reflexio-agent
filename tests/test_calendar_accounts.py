@@ -19,7 +19,6 @@ def profile(monkeypatch, tmp_path):
     monkeypatch.setenv("REFLEXIO_GOOGLE_CLIENT_ID", "desktop")
     monkeypatch.setenv("REFLEXIO_GOOGLE_CLIENT_SECRET", "test")
     monkeypatch.setattr(api, "gog", lambda *args: {})
-    monkeypatch.setattr(ca, "credential", lambda *args: "stored")
     monkeypatch.setattr(auth, "credential", lambda *args: "stored")
 
 
@@ -149,7 +148,7 @@ def test_provider_pages_and_writes(ms, monkeypatch):
     api.update(client, a)
     assert next(iter(c["events"].values()))["title"] == ""
     assert not api.editable(dict(row, attendees=[{}]))
-    assert not api.normalize(dict(row, showAs="free"), "read")
+    assert not api.normalize(dict(row, showAs="free"), "busy")
     all_day = api.normalize(
         dict(row, start={"date": "2026-01-01"}, end={"date": "2026-01-02"}), "read"
     )

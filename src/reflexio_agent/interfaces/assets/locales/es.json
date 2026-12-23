@@ -1,6 +1,16 @@
 {
   "label": "Español",
   "messages": {
+    "Connected mailboxes": "Buzones conectados",
+    "Mailbox": "Buzón",
+    "Manage mail": "Gestionar correo",
+    "Local chats can search mail. Only you can send from a draft card.": "Los chats locales pueden buscar correos. Solo tú puedes enviar desde el borrador.",
+    "To manage Gmail, authorize gmail.modify in gog.": "Para gestionar Gmail, autoriza gmail.modify en gog.",
+    "Set up Google or Outlook": "Configurar Google u Outlook",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "Acceso actualizado. No se pudo eliminar la credencial anterior. Revócala en tu proveedor.",
+    "Could not connect. Check mail access and try again.": "No se pudo conectar. Revisa los permisos del correo e inténtalo de nuevo.",
+    "Submitted to Outlook": "Enviado a Outlook",
+    "Check Sent before trying again.": "Revisa Enviados antes de volver a intentarlo.",
     "The connection timed out. Check what changed before asking Reflexio to continue.": "Se agotó el tiempo de conexión. Revisa los cambios antes de pedirle a Reflexio que continúe.",
     "Website access and browser automation": "Acceso a sitios y automatización del navegador",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "Pregunta a Chat o Companion sobre una página abierta en este Mac. No necesitas extensiones.",

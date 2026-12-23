@@ -144,6 +144,31 @@
         <p id="personalHint" class="settings-hint">Your AI provider receives the results. Reflexio asks before changes. Switching sources turns access off.</p>
         <p id="personalStatus" class="settings-status" role="status" tabindex="-1"></p>
       </section>
+      <section id="mailCard" class="settings-card">
+        <h2>Connected mailboxes</h2>
+        <div id="mailAccounts"></div>
+        <details id="mailSetup" class="settings-disclosure" hidden>
+          <summary>Add account</summary>
+          <div class="settings-row" id="mailSourceRow">
+            <label for="mailSource">Mailbox</label>
+            <select id="mailSource"></select>
+          </div>
+          <div class="settings-row">
+            <div>
+              <label for="mailMode">Access</label>
+              <p class="settings-hint">Local chats can search mail. Only you can send from a draft card.</p>
+              <p class="settings-hint" id="mailScope" hidden>To manage Gmail, authorize gmail.modify in gog.</p>
+            </div>
+            <select id="mailMode">
+              <option value="read" selected>Read only</option>
+              <option value="manage">Manage mail</option>
+            </select>
+          </div>
+          <div class="settings-actions"><button type="button" id="mailConnect">Connect</button></div>
+        </details>
+        <a class="settings-hint" id="mailHelp" href="https://github.com/ReflexioAI/reflexio-agent/blob/main/docs/configuration.md#mail-and-events" target="_blank" rel="noopener noreferrer" hidden>Set up Google or Outlook</a>
+        <p role="status" class="settings-hint" id="mailStatus"></p>
+      </section>
       <div id="personalPermissions"></div>
       <div id="profileCityRow" class="settings-choice" hidden>
         <div>

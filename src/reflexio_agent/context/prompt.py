@@ -3,7 +3,7 @@ from importlib.resources import files
 
 from reflexio_agent.core.capabilities import SPEECH_LINE_LIMIT, Capabilities
 from reflexio_agent.interfaces.weather import FIELDS as FORECAST_FIELDS
-from reflexio_agent.tools import gmail, personal
+from reflexio_agent.tools import connected, personal
 from reflexio_agent.tools.browser import display_available
 from reflexio_agent.tools.chromium import BROWSER_AVAILABLE
 from reflexio_agent.tools.host import operating_system
@@ -258,7 +258,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     if host_commands and capabilities.terminals:
         execution += "\n\n" + resources.joinpath("tools", "terminal.md").read_text(encoding="utf-8")
     if capabilities.personal_access:
-        tools += personal.instructions() + gmail.INSTRUCTIONS
+        tools += personal.instructions() + connected.instructions()
     if app_access:
         execution += (
             '\n\nUse {"tool":"open_app","args":{"name":"Calculator"}} to open an installed '

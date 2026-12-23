@@ -1,6 +1,16 @@
 {
   "label": "日本語",
   "messages": {
+    "Connected mailboxes": "接続済みメールボックス",
+    "Mailbox": "メールボックス",
+    "Manage mail": "メールを管理",
+    "Local chats can search mail. Only you can send from a draft card.": "ローカルチャットでメールを検索できます。下書きカードから送信できるのはあなただけです。",
+    "To manage Gmail, authorize gmail.modify in gog.": "Gmail を管理するには、gog で gmail.modify を許可してください。",
+    "Set up Google or Outlook": "Google または Outlook を設定",
+    "Access updated. Could not remove the old credential. Revoke it with your provider.": "アクセス権を更新しました。以前の認証情報を削除できませんでした。プロバイダー側で取り消してください。",
+    "Could not connect. Check mail access and try again.": "接続できません。メールへのアクセス権を確認して再試行してください。",
+    "Submitted to Outlook": "Outlook に送信を依頼しました",
+    "Check Sent before trying again.": "再試行する前に送信済みメールを確認してください。",
     "The connection timed out. Check what changed before asking Reflexio to continue.": "接続がタイムアウトしました。変更内容を確認してから、Reflexio に続行を依頼してください。",
     "Website access and browser automation": "ウェブサイトへのアクセスとブラウザの自動操作",
     "Ask Chat or Companion about a page open on this Mac. No extension is needed.": "この Mac で開いているページについて、チャットやコンパニオンで質問できます。拡張機能は不要です。",

@@ -37,6 +37,8 @@ _LEGACY_EXCLUDED = {
     "task-hours.json",
     "calendar-accounts.json",
     "calendar-sync.lock",
+    "mail-accounts.json",
+    "mail-accounts.lock",
 }
 _PATHS.update({name: f"state/{name}" for name in _LEGACY_EXCLUDED})
 for _db in ("usage.sqlite3", "memory-search.sqlite3"):

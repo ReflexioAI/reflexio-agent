@@ -133,6 +133,7 @@ HOST_ONLY_POSTS = frozenset(
         "/vault",
         "/notifications",
         "/calendars",
+        "/mail-accounts",
         "/mac-permissions",
         "/keep-awake",
         "/context-diagnostics",
@@ -194,6 +195,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "render?": bool,
     },
     "/calendars": {"action": str},
+    "/mail-accounts": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
     "/vault": {
@@ -2653,16 +2655,17 @@ def serve(
                             },
                         )
                     return self.reply(200, result)
-                if self.path == "/calendars":
+                if self.path in ("/calendars", "/mail-accounts"):
                     if not personal_host or demo:
                         return self.reply(403, {})
-                    from reflexio_agent.tools import calendar_accounts
+                    from reflexio_agent.tools import calendar_accounts, mail_accounts
 
                     try:
-                        response = calendar_accounts.handle(args)
+                        handler = calendar_accounts if self.path == "/calendars" else mail_accounts
+                        response = handler.handle(args)
                     except Exception as exc:
                         logging.getLogger(__name__).warning(
-                            "Calendar request failed (%s)", type(exc).__name__
+                            "Account request failed (%s)", type(exc).__name__
                         )
                         return self.reply(409, {})
                     return self.reply(200, response)
