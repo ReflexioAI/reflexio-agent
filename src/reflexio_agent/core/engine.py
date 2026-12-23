@@ -1094,7 +1094,9 @@ def run(
             capabilities = replace(capabilities, chat_recall=False)
         history = session.events()
         session.close_abandoned_runs(history)
-        if not capabilities.locked_voice:
+        # Manual tuning needs a contiguous journal to detect newer feedback.
+        # Its review pool excludes locked speech when selecting evidence.
+        if not (capabilities.locked_voice or tune):
             history = without_locked_voice(history)
         session.clear_draft()
         catalog = Catalog.load()
