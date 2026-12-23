@@ -1,0 +1,547 @@
+"""Opt-in host assistance. Sources own the work. Only decisions survive a check."""
+
+import hashlib
+import json
+import re
+from datetime import datetime, timedelta
+from email.utils import parseaddr
+from uuid import uuid4
+
+from reflexio_agent.tools import gmail, notifications, task_calendar, tasks
+
+DEFAULTS = dict(
+    tasks=True, calendar=True, account="", subject="", topics="", brief="18:00", interrupt=False
+)
+LEVELS = ("alert", "brief", "quiet", "ignore")
+
+
+def key(*parts):
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def suggestion(source, occurrence, title, reason, step, important, urgent, scope):
+    # A correction is limited to the displayed group, even when titles coincide.
+    return dict(
+        id=key(source, occurrence),
+        source=source,
+        title=title[:240],
+        reason=reason,
+        step=step,
+        scope=f"{source} · {scope}",
+        level=LEVELS[(0 if important else 2) + (0 if urgent else 1)],
+    )
+
+
+def task_items(now, items):
+    today = now.date().isoformat()
+    tomorrow = (now + timedelta(days=1)).date().isoformat()
+    completed = {t["id"] for t in items if t["done"]}
+    active = {
+        t["id"]: t
+        for t in items
+        if not (t["done"] or t.get("archived") or t.get("paused") or t.get("until", "") > today)
+    }
+    blocked = {
+        t["after"]: t
+        for t in sorted(active.values(), key=lambda task: task.get("due", ""), reverse=True)
+        if t.get("after") and t.get("due") and t["due"] <= tomorrow
+    }
+    for identity, task in active.items():
+        if task.get("owner") == "reflexio" or (
+            task.get("after") and task["after"] not in completed
+        ):
+            continue
+        due = task.get("due")
+        review = task.get("review_on")
+        high = task.get("flagged") or 0 < task.get("priority", 0) < 5
+        urgent = bool(
+            due
+            and (
+                due < today
+                or (
+                    task.get("time")
+                    and datetime.fromisoformat(due + "T" + task["time"]) <= now + timedelta(hours=1)
+                )
+            )
+        )
+        important = True
+        if identity in blocked:
+            other = blocked[identity]
+            urgent = bool(high and urgent) or other["due"] <= today
+            scope = "Blocking work due " + (
+                "today or earlier" if other["due"] <= today else "tomorrow"
+            )
+            reason = f"Blocks {other['title'][:100]} · due {other['due']}"
+            if high and due and due <= today:
+                scope = "High priority · " + scope
+                reason += f" · high priority prerequisite due {due}"
+            step = "Finish the prerequisite or flag the delay to the person waiting."
+        elif due and due <= today:
+            important = high or (task.get("priority") or 0) < 6
+            priority = (
+                "High priority" if high else ("Normal priority" if important else "Low priority")
+            )
+            scope = priority + (" overdue" if due < today else " due today")
+            reason = f"{priority} · due {due} {task.get('time', '')}".strip()
+            step = "Check what remains and choose a time to finish."
+            # Lateness alone is weak evidence for an interruption.
+            if not high and important:
+                urgent = False
+        elif review and review <= today:
+            scope = "Scheduled reviews"
+            reason = f"Review requested for {review}"
+            step = "Review the next step and decide whether it still matters."
+        elif high and not due:
+            scope = "Flagged or high priority without a deadline"
+            reason = scope
+            step = "Pick a first step or set a review date."
+        else:
+            continue
+        yield suggestion(
+            "Tasks",
+            [
+                identity,
+                task["revision"],
+                [blocked[identity]["id"], blocked[identity]["revision"]]
+                if identity in blocked
+                else None,
+            ],
+            task["title"],
+            reason,
+            step,
+            important,
+            urgent,
+            scope,
+        )
+
+
+def calendar_items(now, events):
+    for event in events:
+        if not event["begins"]:
+            continue
+        when = datetime.fromisoformat(event["day"]) + timedelta(minutes=event["start"])
+        if when <= now:
+            continue
+        title = event["title"] or "Busy"
+        travel = re.search(r"\b(flight|travel|train|airport)\b", title, re.I)
+        time = when.strftime("%a %d %b") if event["all_day"] else when.strftime("%a %d %b · %H:%M")
+        if travel:
+            scope = "Travel"
+            step = "Check departure details, check-in and time to get there."
+        elif event["title"]:
+            scope = "Other events"
+            step = "Review the agenda, gather notes and check the location."
+        else:
+            scope = "Availability only"
+            step = "Leave this time free. No event details are available."
+        yield suggestion(
+            "Calendar",
+            event,
+            title,
+            time,
+            step,
+            bool(event["title"]),
+            bool(travel and when - now <= timedelta(hours=3)),
+            scope,
+        )
+
+
+_ALARM = re.compile(r'^(ALARM|OK|INSUFFICIENT_DATA):\s*"([^"]+)"(.*)$', re.I)
+
+
+def mail_items(config, messages):
+    topics = [s.strip().casefold() for s in config["topics"].split(",") if s.strip()]
+    incidents = {}
+    # Gmail search is newest first. Keep the first transition into each still-open alarm.
+    for message in reversed(messages):
+        if "DRAFT" in (message.get("labels") or []):
+            continue
+        title = (message.get("subject") or "").strip()
+        sender = message.get("from") or ""
+        address = parseaddr(sender)[1].lower() or sender[:100]
+        reference = [config["account"], message["id"]]
+        alarm = _ALARM.match(title)
+        if alarm:
+            status, name, region = alarm.groups()
+            identity = (address, name, region)
+            if status.upper() == "OK":
+                incidents.pop(identity, None)
+            elif status.upper() == "ALARM":
+                production = bool(re.search(r"\bprod(?:uction)?\b", name.replace("_", " "), re.I))
+                incidents.setdefault(
+                    identity,
+                    suggestion(
+                        "Gmail",
+                        reference,
+                        title,
+                        f"{address} · reported alarm",
+                        "Verify the current state in CloudWatch and check the runbook.",
+                        production,
+                        True,
+                        f'{address} · alarm "{name}"{region}',
+                    ),
+                )
+            continue
+        topic = next((term for term in topics if term in (sender + " " + title).casefold()), "")
+        urgent = bool(re.search(r"\b(urgent|today|expires? soon|last chance)\b", title, re.I))
+        important = True
+        if topic:
+            category = f"Topic “{topic}”"
+            step = "Review the match and decide whether to save or follow up."
+        elif "CATEGORY_PROMOTIONS" in (message.get("labels") or []) or re.search(
+            r"\b(sale|discount|promo|deal|off|offer)\b", title, re.I
+        ):
+            category, step, important, urgent = "Promotions", "", False, False
+        elif re.search(r"\b(insurance|policy renewal|policy update)\b", title, re.I):
+            category = "Insurance"
+            step = "Check what changed, the effective date and any action required."
+        elif re.search(r"\b(conference|invitation|workshop|call for papers)\b", title, re.I):
+            category = "Invitations"
+            step = "Check the agenda and RSVP deadline against your calendar."
+        else:
+            category, step, important = "Other mail", "", False
+        yield suggestion(
+            "Gmail",
+            reference,
+            title or "(No subject)",
+            f"{address} · {category}",
+            step,
+            important,
+            urgent,
+            f"{address} · {category}",
+        )
+    yield from incidents.values()
+
+
+def accounts(permissions):
+    if not permissions:
+        return []
+    return [
+        name for name, grant in permissions.read().get("gmail_read", {}).items() if grant == "all"
+    ]
+
+
+def validate(config, permissions):
+    if config.keys() != DEFAULTS.keys() or any(
+        type(config[k]) is not type(v) for k, v in DEFAULTS.items()
+    ):
+        raise ValueError("Check the assistance settings.")
+    if not (config["tasks"] or config["calendar"] or config["account"]):
+        raise ValueError("Choose at least one source.")
+    if config["account"] and config["account"] not in accounts(permissions):
+        raise ValueError("Gmail access changed. Select an authorized account.")
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", config["brief"]):
+        raise ValueError("Choose a local brief time.")
+    if not re.fullmatch(r"[\w -]{0,80}", config["subject"]) or len(config["topics"]) > 300:
+        raise ValueError("Use a short subject filter with letters, numbers, spaces or hyphens.")
+
+
+def change(watch, **updates):
+    watch.pop("proposal", None)
+    watch.update(revision=uuid4().hex, **updates)
+
+
+def forget_mail(watch):
+    watch["rules"] = {
+        s: v for s, v in watch.get("rules", {}).items() if not s.startswith("Gmail · ")
+    }
+    watch["records"] = {
+        i: r for i, r in watch.get("records", {}).items() if r.get("source") != "Gmail"
+    }
+
+
+def revoke(account):
+    with notifications.store() as state:
+        watch = state.get("assistance", {})
+        if account and watch.get("config", {}).get("account") == account:
+            forget_mail(watch)
+            config = watch["config"]
+            config.update(account="", subject="", topics="")
+            change(watch)
+            if not (config["tasks"] or config["calendar"]):
+                watch["mode"] = "off"
+
+
+def brief_time(config, prefs):
+    requested = config["brief"]
+    if notifications.quiet(prefs, datetime.strptime(requested, "%H:%M")):
+        return prefs["end"]
+    return requested
+
+
+def settings(watch, prefs, permissions):
+    config = watch.get("config", DEFAULTS)
+    return dict(
+        brief_time=brief_time(config, prefs),
+        revision=watch.get("revision", ""),
+        mode=watch.get("mode", "off"),
+        config=config,
+        accounts=accounts(permissions),
+        rules=watch.get("rules", {}),
+        enabled=prefs["enabled"] and prefs["reminders"],
+        quiet=f"{prefs['start']}–{prefs['end']}" if prefs["quiet"] else "",
+    )
+
+
+def status_filter(subject, messages):
+    # Gmail phrase matching can span punctuation, including the ALARM prefix.
+    # Do not broaden the authorized search to find missing recovery messages.
+    phrase = filter_words(subject)
+    return phrase == "alarm" or (
+        re.match(r"alarm\b", phrase)
+        and any(
+            (alarm := _ALARM.match((m.get("subject") or "").strip()))
+            and f" {phrase} " not in f" {filter_words(alarm[2] + alarm[3])} "
+            for m in messages
+        )
+    )
+
+
+def collect(config, check, clock):
+    items, errors = [], []
+    if config["account"]:
+        try:
+            subject = config["subject"]
+            messages = (
+                []
+                if status_filter(subject, [])
+                else gmail.inbox_headers(config["account"], subject, check)
+            )
+            if status_filter(subject, messages):
+                errors.append(
+                    "Use the alarm name in the Gmail filter to include recovery messages."
+                )
+            else:
+                items.extend(list(mail_items(config, messages)))
+        except (ValueError, KeyError, TypeError):
+            errors.append(
+                "Gmail unavailable or over 1,000 messages. Check access or narrow the filter."
+            )
+    check()
+    # The inbox query can cross a deadline or midnight.
+    now = clock()
+    if config["calendar"]:
+        try:
+            events, _ = task_calendar.mirror(now.date(), 2)
+            items.extend(calendar_items(now, events))
+        except (OSError, ValueError):
+            errors.append(
+                "Calendar unavailable. Refresh connected calendars and check local files."
+            )
+    if config["tasks"]:
+        try:
+            result = tasks.sidebar("read")
+            items.extend(task_items(now, result["items"]))
+            if result.get("skipped"):
+                errors.append("Some task files could not be read.")
+        except (OSError, ValueError):
+            errors.append("Tasks unavailable. Check your task files.")
+    return list({item["id"]: item for item in items}.values()), errors
+
+
+def correct(watch, items, args, now):
+    identity = args["id"]
+    rules = watch.setdefault("rules", {})
+    if args["action"] == "forget":
+        del rules[identity]
+    else:
+        item = next((i for i in items if i["id"] == identity), None)
+        if not item:
+            raise ValueError("This item changed. Refresh the review.")
+        record = watch.setdefault("records", {}).setdefault(identity, {})
+        record["source"] = item["source"]
+        choice = args["kind"]
+        if choice == "reset":
+            if record.get("dismissed"):
+                del record["dismissed"]
+            elif "until" in record:
+                del record["until"]
+            else:
+                record.pop("level", None)
+        elif choice == "snooze":
+            record["until"] = (now + timedelta(hours=1)).isoformat()
+        elif choice == "dismiss":
+            record["dismissed"] = True
+        elif choice in LEVELS:
+            if args.get("similar"):
+                if args.get("scope") != item["scope"]:
+                    raise ValueError("The group changed. Refresh before saving a rule.")
+                rules[item["scope"]] = choice
+                record.pop("level", None)
+            else:
+                record["level"] = choice
+        else:
+            raise ValueError("Choose how to handle this item.")
+    change(watch)
+
+
+def prepare(watch, items, now):
+    records = watch.setdefault("records", {})
+    rules = watch.get("rules", {})
+    for item in items:
+        record = records.get(item["id"], {})
+        if record:
+            record["seen"] = now.date().isoformat()
+        if "level" in record:
+            item.update(level=record["level"], correction="Just this item")
+        elif item["scope"] in rules:
+            item.update(level=rules[item["scope"]], correction="Saved rule")
+        if record.get("dismissed"):
+            item["hidden"] = "Dismissed"
+        elif record.get("until", "") > now.isoformat():
+            item["hidden"] = "Snoozed until " + record["until"][11:16]
+        elif record.pop("until", None):
+            record.pop("sent", None)
+        if record.get("sent") == item["level"]:
+            item["attempted"] = True
+    cutoff = (now.date() - timedelta(days=3)).isoformat()
+    watch["records"] = {i: r for i, r in records.items() if r.get("seen", "") >= cutoff}
+    return sorted(items, key=lambda i: LEVELS.index(i["level"]))
+
+
+def handoff(watch, prefs, items, errors, now, token=None):
+    config = watch["config"]
+    quiet = notifications.quiet(prefs, now)
+    today = now.date().isoformat()
+    brief = (
+        not (quiet or errors)
+        and now.strftime("%H:%M") >= brief_time(config, prefs)
+        and watch.get("briefed") != today
+    )
+    alerts, batch, selected = [], [], {}
+    for item in items:
+        if item.get("hidden") or item.get("attempted"):
+            continue
+        if item["level"] == "alert" and (not quiet or config["interrupt"]):
+            alerts.append(dict(kind="urgent", body=item["title"] if prefs["previews"] else ""))
+        elif item["level"] == "brief" and brief:
+            batch.append(item["title"])
+        else:
+            continue
+        selected[item["id"]] = [item["level"], item["source"]]
+    policy = key(prefs, quiet, today)
+    result = dict(
+        incomplete=bool(errors),
+        count=sum(1 for i in items if not i.get("hidden") and i["level"] != "ignore"),
+    )
+    if token is None:
+        # A poll signals that the desktop should request a fresh handoff.
+        # No preview text, source data or delivery attempt is stored here.
+        if selected:
+            token = uuid4().hex
+            watch["proposal"] = dict(
+                id=token, expires=(now + timedelta(seconds=20)).isoformat(), policy=policy
+            )
+        return dict(**result, id=token, alerts=[])
+
+    proposal = watch.get("proposal")
+    if not proposal or proposal["id"] != token:
+        return dict(accepted=False)
+    del watch["proposal"]
+    if proposal["policy"] != policy:
+        return dict(accepted=False)
+
+    # Use only the fresh scan. A resolved alert drops out individually and the
+    # brief can include late arrivals without postponing independent alarms.
+    if batch:
+        body = f"{len(batch)} to review · " + " · ".join(batch[:4])
+        alerts.append(dict(kind="briefing", body=body[:300] if prefs["previews"] else ""))
+        watch.update(briefed=today, brief_attempt=token)
+    for identity, (level, source) in selected.items():
+        watch["records"].setdefault(identity, {}).update(
+            sent=level, source=source, seen=today, attempt=token
+        )
+    return dict(**result, accepted=bool(alerts), alerts=alerts, sound=prefs["sound"])
+
+
+def release(watch, token):
+    # The renderer confirmed it stopped before calling the native bridge.
+    for record in watch.get("records", {}).values():
+        if record.get("attempt") == token:
+            record.pop("sent", None)
+            del record["attempt"]
+    if watch.get("brief_attempt") == token:
+        watch.pop("briefed")
+        watch.pop("brief_attempt")
+
+
+def handle(args, permissions, clock=datetime.now) -> dict:
+    action = args["action"]
+    polling = action in ("poll", "confirm")
+    stale = "Assistance changed. Refresh to see the latest settings."
+    with notifications.store() as state:
+        watch = state.get("assistance", {})
+        prefs = state["prefs"]
+        mode = watch.get("mode", "off")
+        if action == "release":
+            release(watch, args["id"])
+            return {}
+        if action == "read":
+            return settings(watch, prefs, permissions)
+        if polling:
+            if action == "confirm":
+                # Bound the client's response time. The subsequent source check
+                # can take longer and must still match the same proposal.
+                proposal = watch.get("proposal", {})
+                if proposal.get("id") != args["id"] or proposal["expires"] <= clock().isoformat():
+                    return dict(accepted=False)
+            if mode != "live" or not (prefs["enabled"] and prefs["reminders"]):
+                return {}
+        elif args.get("revision") != watch.get("revision", ""):
+            raise ValueError(stale)
+        elif action == "stop":
+            change(watch, mode="off")
+            return settings(watch, prefs, permissions)
+        elif action == "preview":
+            config = args["changes"]
+            if config.get("account") == "":
+                config = dict(config, subject="", topics="")
+            validate(config, permissions)
+            state["assistance"] = watch
+            if watch.get("config", {}).get("account", "") != config["account"]:
+                forget_mail(watch)
+            change(watch, mode="preview", config=config, reviewed=False)
+            return settings(watch, prefs, permissions)
+        elif mode == "off" or action not in ("enable", "review", "correct", "forget"):
+            raise ValueError("Preview the sources first.")
+        elif action == "enable":
+            if mode != "preview" or not watch.get("reviewed"):
+                raise ValueError(stale)
+            validate(watch["config"], permissions)
+            change(watch, mode="live")
+            return settings(watch, prefs, permissions)
+        revision = watch["revision"]
+        config = watch["config"]
+
+    # Never block Stop or revocation on a network operation.
+    def verify(state):
+        current = state.get("assistance", {})
+        if current.get("revision") != revision:
+            raise ValueError(stale)
+        if polling and not (state["prefs"]["enabled"] and state["prefs"]["reminders"]):
+            raise ValueError(stale)
+        validate(config, permissions)
+        return current
+
+    def check():
+        with notifications.store() as state:
+            verify(state)
+
+    items, errors = collect(config, check, clock)
+    with notifications.store() as state:
+        watch = verify(state)
+        prefs = state["prefs"]
+        now = clock()
+        if action in ("correct", "forget"):
+            correct(watch, items, args, now)
+        items = prepare(watch, items, now)
+        if polling:
+            return handoff(
+                watch, prefs, items, errors, now, args["id"] if action == "confirm" else None
+            )
+        watch["reviewed"] = not errors
+        return dict(**settings(watch, prefs, permissions), items=items, errors=errors)
+
+
+def filter_words(subject):
+    return re.sub(r"[\W_]+", " ", subject.casefold()).strip()

@@ -461,5 +461,12 @@ def handle(args, task_access, pending_decision=None, *, audience="all"):
             state["pending"] = [item for item in pending if item not in ready]
             if len(ready) > 1:
                 ready = [dict(kind="digest", body=f"{len(ready)} updates", session="")]
-            return dict(alerts=ready, prefs=prefs)
+            result = dict(alerts=ready, prefs=prefs)
+            if (
+                audience != "active"
+                and action == "poll"
+                and state.get("assistance", {}).get("mode") == "live"
+            ):
+                result["watching"] = prefs["enabled"] and prefs["reminders"]
+            return result
         return dict(prefs=prefs, jobs=state["jobs"], recent=state["recent"])

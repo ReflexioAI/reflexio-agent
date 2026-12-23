@@ -73,6 +73,45 @@ stay on the host.
 Quiet hours default to 10 PM–8 AM on the host. Deferred notifications are
 grouped. Missed repeats collapse to one when the app reopens.
 
+### Proactive assistance
+
+On the host, choose **Proactive assistance** under `/notifications` or
+**Settings → Notifications**. Select sources and a local brief time. Choose
+**Preview** to check once. Review the reasons and suggested next steps,
+including the collapsed list of ignored items. **Enable assistance** starts
+regular checks while Reflexio Desktop is running and connected. Web chat can
+configure, inspect, refresh or stop the watch.
+
+| Source | What gets checked |
+| --- | --- |
+| Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and prerequisites for work due today or tomorrow. |
+| Calendar | Upcoming starts today and tomorrow. Travel preparation includes check-in and time to leave. Availability alone provides no meeting details. |
+| [Gmail](#gmail) | Choose an account with all-session read access. Optionally narrow by subject. Use an alarm name in place of its status so recovery messages match too. Match inbox subjects and senders from the last two days against authors or topics separated by commas. |
+
+Checks use local rules. No message bodies or model calls are needed.
+Insurance updates, invitations and topic matches usually go into a single
+daily brief. Production alarm subjects such as `ALARM: "prod-api"` get a
+separate urgent notice. A matching newer `OK` clears that alarm. Verify
+the report in CloudWatch. Mail can be delayed or misleading, so keep your
+existing incident paging. Quiet items appear only in the review.
+
+Checks run about once a minute. Unavailable sources and inbox searches
+over 1,000 results show a warning. The brief waits for a complete check.
+Urgent alerts from available sources continue. Narrow the filter or restore access and
+try **Check now**. **Allow notifications** and **Reminders and watches**
+must both be on. Quiet hours apply unless you allow urgent interruptions. If your chosen
+brief time falls inside quiet hours, the daily brief uses the end of quiet
+hours instead.
+Desktop previews follow your lock-screen preference. A notification attempt
+does not establish that you saw it.
+
+Use **Adjust** to change one decision, snooze for an hour or dismiss.
+Check **Also apply to** only when the displayed group should follow the
+same rule. Remove it under **Saved rules**. These controls leave tasks,
+messages, calendar entries and existing reminders unchanged. Completed
+tasks and canceled events disappear at the next check. **Stop** ends
+regular checks and retains your choices for the next preview.
+
 ### Keep Mac awake
 
 On the Mac running the service, open **Settings → General → Keep Mac awake**
@@ -636,7 +675,9 @@ or implement multi-recipient, scheduled or automatic sending.
   A new or branched chat needs its own approval unless you chose all sessions.
   Deleting a chat clears its session approval. To ask again for an account,
   open **Settings → Personal data → Gmail read access** and choose **Revoke access**.
-  This clears all saved approvals for that account. Sending always requires confirmation.
+  This clears all saved approvals and removes this account from proactive
+  assistance. Selected task and calendar sources keep their settings and
+  corrections. Sending always requires confirmation.
 - Narrow the query to find older messages. The model receives excerpts. Replies, draft proposals and
   submitted fields can appear in shared chat history.
 - Manual edits stay in the current tab and may disappear when it closes.

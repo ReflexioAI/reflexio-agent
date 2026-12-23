@@ -97,6 +97,36 @@ deliberate erasure. For irreversible actions such as sending a message,
 check before acting and [verify the outcome](invariants.md#actions-and-permissions)
 before retrying.
 
+### Proactive assistance
+
+*From [User sovereignty], [Evidence] and [Minimalism].* When a person
+authorizes continuing help, five decisions remain separate.
+
+1. **What to watch.** Name the sources, scope, timing and destination. Use
+   changes, upcoming times or periodic review to reconsider the situation.
+   Connecting an account alone gives no instruction to monitor it.
+2. **When to interrupt.** Importance is the consequence for this person.
+   Urgency is the cost of waiting until the next useful opportunity. Alert
+   for both, batch important items, keep low-impact time pressure quiet,
+   and omit the rest. Weak evidence calls for a smaller intervention.
+3. **How to help.** Prepare the smallest useful next step with the source,
+   reason and relevant time. A reported outage warrants a check. An
+   invitation can wait for a brief with the RSVP date when known.
+4. **What still needs attention.** Recheck authority, current intent and
+   the occurrence before handoff. Retire resolved suggestions. Keep
+   explicit reminders, personal commitments and delegated work with their
+   existing owners. Delivery, acknowledgement and completion are distinct.
+5. **What to learn.** Let the person inspect skipped items and correct one
+   decision. Show the scope before changing future behavior and provide
+   a way to reverse it. Measure missed, stale and duplicate prompts as
+   well as timely help and the effort of reviewing it.
+
+For example, a recovery can cancel a pending incident alert while a task
+to write the postmortem stays open. Muting a staging test must leave an
+independent production failure eligible to interrupt. Reconsider a
+separate tracker only when source references and minimal delivery state
+cannot support an observed need for continuity or recovery.
+
 ## Engineering decisions
 
 Start with the outcome the person needs. Eliminate unnecessary work before

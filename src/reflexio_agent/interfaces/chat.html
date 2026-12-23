@@ -255,6 +255,7 @@
     </dialog>
     <div id="sessionLinks">
       <span id="topicBar"></span>
+      <button id="assistanceLink" class="text-button" hidden>Proactive assistance</button>
       <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
   <!-- tasks.link -->
     </div>
@@ -317,6 +318,35 @@
       <p>Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
       <div data-jobs></div>
     </section>
+    <button id="chatAssistance" hidden>Proactive assistance</button>
+  </dialog>
+  <dialog class="popup" id="assistance" aria-labelledby="assistanceTitle">
+    <header>
+      <h2 id="assistanceTitle">Proactive assistance</h2>
+      <form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form>
+    </header>
+    <div class="watchBar">
+      <strong data-mode></strong>
+      <button data-retry hidden>Refresh</button>
+      <button data-stop hidden>Stop</button>
+    </div>
+    <div role="status"></div>
+    <div data-review></div>
+    <form data-setup hidden>
+      <p>Preview what deserves your attention. Sources stay unchanged. Only this computer can check and show results.</p>
+      <label><input name="tasks" type="checkbox"> Open tasks and blockers</label>
+      <label><input name="calendar" type="checkbox"> Calendar today and tomorrow</label>
+      <label>Gmail <select name="account"><option value="">Off</option></select></label>
+      <p data-mail-hint>To include Gmail, authorize reads for all chats on this computer first.</p>
+      <div data-mail hidden>
+        <p>Check inbox senders and subjects from the last two days. Production alarm subjects can trigger alerts. Verify them in CloudWatch.</p>
+        <label>Only subjects containing<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
+        <label>Authors or topics for your brief<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
+      </div>
+      <label>Daily brief · local time<input name="brief" type="time" required></label>
+      <label><input name="interrupt" type="checkbox"> Allow urgent alerts during quiet hours</label>
+      <div class="watchBar"><button type="submit" class="primary">Preview</button><button data-cancel type="button" hidden>Cancel</button></div>
+    </form>
   </dialog>
   <dialog id="keepInterface" class="popup" aria-labelledby="keepTitle">
     <form>
@@ -392,6 +422,7 @@
     <div class="palette-footer" aria-hidden="true"><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span><kbd>↑↓</kbd> Move</span><span><kbd>Tab</kbd> Filter</span></div>
   </dialog>
   <script src="/assets/locales.js"></script>
+  <script src="/assets/assistance.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
   <script src="/assets/voice.js"></script>
@@ -1246,6 +1277,9 @@
       } finally { checkingDevices = false; }
     }
     const canManageAlerts = local && features.alert_host;
+    const assistance = local && features.personal_access && window.setupAssistance({
+      post, el, node, localize, desktop: desktopClient && desktopNotifications,
+    });
     // A dialog can close mid-save. Both surfaces must read after that write settles.
     let alertWrites = Promise.resolve();
     function requestAlerts(request) {
@@ -1334,7 +1368,8 @@
       void change();
     }
     async function deliverAlerts(request) {
-      const {alerts, prefs} = await post("/notifications", request);
+      const {alerts, prefs, watching} = await post("/notifications", request);
+      if (assistance && request.action === "poll") assistance.poll(watching);
       for (const item of alerts) {
         desktopNotifications.show(item.session, item.kind, {
           preview: prefs.previews ? item.body : "", sound: prefs.sound,
