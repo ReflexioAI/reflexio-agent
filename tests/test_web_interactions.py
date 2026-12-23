@@ -2745,6 +2745,17 @@ def test_phone_rich_reply_scrolls_with_the_conversation(
         expect(prompt).to_be_in_viewport()
         assert card.evaluate("c => c.scrollTop") == 0
         jump = page.get_by_role("button", name="Jump to latest")
+        transcript = page.locator("article")
+        height = transcript.evaluate("a => a.clientHeight")
+        transcript.evaluate("a => a.scrollTop = a.scrollHeight")
+        expect(jump).to_be_hidden()
+        page.get_by_role("textbox", name="Message").fill("One\nTwo\nThree\nFour")
+        page.wait_for_function(
+            "h => document.querySelector('article').clientHeight < h", arg=height
+        )
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+
+        transcript.evaluate("a => a.scrollTop = 0")
         jump.tap()
         expect(card.get_by_text("End of timeline")).to_be_in_viewport()
         expect(jump).to_be_hidden()

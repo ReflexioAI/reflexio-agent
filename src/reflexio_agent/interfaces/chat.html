@@ -1636,7 +1636,14 @@
     }
     transcriptView.addEventListener("scroll", () => {
       // A changing composer or approval bar can resize the viewport without a reader gesture.
-      if (transcriptView.clientHeight === viewportHeight) followLatest = atLatest();
+      if (transcriptView.clientHeight === viewportHeight) {
+        followLatest = atLatest();
+        // Reaching the end by hand should stick there as the composer grows.
+        const preview = followLatest && latestInterface();
+        if (preview && preview.getBoundingClientRect().top < transcriptView.getBoundingClientRect().top - 1) {
+          pinnedToBottom.add(preview);
+        }
+      }
       updateJumpToLatest();
     });
     transcriptView.addEventListener("toggle", event => {
