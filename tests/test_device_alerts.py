@@ -203,7 +203,7 @@ def test_approval_revocation_and_changed_targets():
     registry = DevicePresence()
     bearer, key = registry.owner_session()
     code = registry.grants["https", key][0]
-    endpoint = parse(PHONE, registry.alert_check("https", key, bearer))
+    endpoint = parse(PHONE, registry.access_check("https", key, bearer))
     attention = alerts.Attention()
     attention.observe(endpoint, False, True)
     assert attention.current() == endpoint.key

@@ -133,7 +133,7 @@ class DevicePresence:
                 return Access.PAIRED
             return self.grants.get((scheme, key), ("", Access.PAIRED))[1]
 
-    def alert_check(self, scheme, key, bearer):
+    def access_check(self, scheme, key, bearer):
         # Capture the actual grant, so a downgrade followed by a re-grant cannot
         # revive a turn that was waiting on policy review.
         with self.lock:

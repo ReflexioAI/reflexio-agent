@@ -1565,8 +1565,19 @@ desk.screen_sharing.lock_console=relock
 def test_phone_command_approval(tmp_path, endpoint, route):
     extra = """
 from reflexio_agent.core import engine
+start = web.DevicePresence.owner_session
+def remember_device(self, **kwargs):
+    global registry, code
+    viewer, key = start(self, **kwargs)
+    registry, code = self, self.grants["https", key][0]
+    return viewer, key
+web.DevicePresence.owner_session = remember_device
 def ask(self, messages, purpose, **kw):
     if purpose == "host_review":
+        if (root/"replace").exists():
+            registry.approve(code, False)
+            registry.approve(code, True)
+            (root/"replaced").touch()
         return {"decision": (root/"verdict").read_text()}
     if purpose != "chat": return {}
     if "Tool observation:" in str(messages[-1]):
@@ -1638,4 +1649,16 @@ engine.Requests.ask = ask
         expect(enable).to_be_visible()
         enable.click()
         expect(banner).to_be_hidden()
+        assert not marker.exists()
+        expect(revoke).to_be_visible()
+        expect(phone.locator("#stop")).to_be_hidden()
+        phone.evaluate("refreshDevices()")
+        (tmp_path / "verdict").write_text("allow")
+        (tmp_path / "replace").touch()
+        stop = phone.locator("#stop")
+        previous = stop.get_attribute("data-run")
+        send()
+        expect(stop).not_to_have_attribute("data-run", previous)
+        expect(stop).to_be_hidden()
+        assert (tmp_path / "replaced").exists()
         assert not marker.exists()

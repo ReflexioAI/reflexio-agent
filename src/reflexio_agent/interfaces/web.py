@@ -693,7 +693,7 @@ def serve(
                 self.headers.get("X-Reflexio-Alerts", ""),
                 (lambda: None)
                 if self.local()
-                else self.registry.alert_check(
+                else self.registry.access_check(
                     self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
                 ),
                 self.headers.get("X-Reflexio-Alert-Request", "") if self.path == "/send" else "",
@@ -1862,9 +1862,10 @@ def serve(
                     )
                 browser_requests.ask(s.id, action, target, check, pump)
 
-            access = self.access()
             key = self.headers.get("X-Reflexio-Connection", "")
             scheme = self.scheme()
+            check_access = self.registry.access_check(scheme, key, viewer)
+            access = self.access()
             grant = self.registry.computer_grant(scheme, key, viewer)
             tab_grant = self.registry.computer_grant(scheme, key, viewer, browser=True)
 
@@ -1883,11 +1884,11 @@ def serve(
             )
 
             def check_command():
-                if (
-                    not owner
-                    or owner.command_grant(viewer) != command_grant
-                    or not self.registry.access(scheme, key, viewer).workspace
-                ):
+                try:
+                    check_access()
+                except ValueError as exc:
+                    raise InterruptedError(str(exc)) from exc
+                if not owner or owner.command_grant(viewer) != command_grant:
                     raise InterruptedError("Terminal approval access was revoked.")
 
             def report_wait(waiting):
