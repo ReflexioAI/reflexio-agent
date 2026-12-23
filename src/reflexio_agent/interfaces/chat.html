@@ -3937,13 +3937,13 @@
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
       ["/model", "Choose model"],
-      ...Array.from(destinations, ([command, {label}]) => [command, label]),
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
       ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
+      ...Array.from(destinations, ([command, {label}]) => [command, label]),
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
