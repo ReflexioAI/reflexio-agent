@@ -1622,11 +1622,15 @@
     function updateJumpToLatest() {
       jumpToLatest.hidden = atLatest();
     }
-    const pinnedToBottom = new WeakSet();
+    let pinnedReply = null;
+    function previewKey(preview) {
+      // Localizing the action row can rebuild a saved reply with a new DOM node.
+      return preview.closest("[data-event-id]")?.dataset.eventId || preview;
+    }
     function scrollToLatest() {
       followLatest = true;
       const preview = latestInterface();
-      if (preview && !pinnedToBottom.has(preview)) {
+      if (preview && pinnedReply !== previewKey(preview)) {
         const rect = preview.getBoundingClientRect();
         // At the minimum readable scale there may be less than 6px to spare.
         const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
@@ -1641,7 +1645,7 @@
         // Reaching the end by hand should stick there as the composer grows.
         const preview = followLatest && latestInterface();
         if (preview && preview.getBoundingClientRect().top < transcriptView.getBoundingClientRect().top - 1) {
-          pinnedToBottom.add(preview);
+          pinnedReply = previewKey(preview);
         }
       }
       updateJumpToLatest();
@@ -1672,7 +1676,7 @@
     jumpToLatest.onclick = () => {
       transcriptView.focus({preventScroll: true});
       const preview = latestInterface();
-      if (preview) pinnedToBottom.add(preview);
+      if (preview) pinnedReply = previewKey(preview);
       scrollToLatest();
     };
     const pendingDrafts = new Map();
@@ -1758,6 +1762,7 @@
         renderTopics(null);
         sessionNoteLink.hidden = true;
         taskView?.clear();
+        pinnedReply = null;
         followLatest = true;
         chatFind.close();
         jumpToLatest.hidden = true;

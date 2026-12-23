@@ -2761,6 +2761,14 @@ def test_phone_rich_reply_scrolls_with_the_conversation(
         read = page.get_by_role("button", name="Read aloud")
         read.dispatch_event("pointerenter", {"pointerType": "touch"})
         expect(read.locator(".reply-tip")).to_be_hidden()
+
+        # Rebuilding the same reply with localized actions must keep its end visible.
+        page.evaluate("""() => {
+            Object.defineProperty(navigator, 'language', {value: 'es-MX', configurable: true});
+            window.dispatchEvent(new Event('languagechange'));
+        }""")
+        expect(page.locator("article .markdown")).to_have_attribute("data-reply-language", "es")
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
         page.set_viewport_size({"width": 844, "height": 390})
         expect(card).to_have_css("max-height", "none")
 
