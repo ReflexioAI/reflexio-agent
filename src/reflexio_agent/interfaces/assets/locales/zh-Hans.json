@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "已登录，但屏幕共享未传回画面。请重新连接再试。",
     "Mac · Screen Sharing": "Mac · 屏幕共享",
     "Opening the shared display…": "正在打开共享屏幕…",
-    "Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished.": "使用 Mac 账户登录屏幕共享。如果 Apple 显示锁定屏幕，请在该屏幕上登录。完成后请断开连接。",
+    "Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password.": "使用密码自动填充选择已保存的 Mac 账户，或在此输入。Mac 锁定屏幕可能仍会要求输入密码。",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.": "通过通行密钥验证并登录 Mac 后，即使 Mac 已锁定，此手机也能查看和控制 Apple 共享的屏幕。附近的人可能看到屏幕。",
     "Connecting to Screen Sharing…": "正在连接屏幕共享…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac 上的屏幕共享未及时响应。请稍等片刻后重新连接。",

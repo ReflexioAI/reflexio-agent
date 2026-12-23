@@ -1391,6 +1391,7 @@ def test_owner_mac_sign_in(tmp_path, endpoint, route):
     """The real sandbox with a disposable user, no Apple service or real credentials."""
     extra = r"""
 import base64
+desk.getpass=SimpleNamespace(getuser=lambda: "sample")
 def locked(): return 'locked' if (root/'locked').exists() else 'unlocked'
 desk.readiness=lambda: 'locked' if locked()=='locked' else 'ready'
 desk.mac_control.desktop_state=web.desktop_state=locked
@@ -1461,7 +1462,15 @@ desk.screen_sharing.lock_console=relock
         expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
         (tmp_path / "timeout").unlink()
         connect.click()
-        expect(form.locator("#account")).to_be_visible()
+        account, password = form.locator("#account"), form.locator("#secret")
+        expect(account).to_have_value("sample")
+        expect(account).to_have_attribute("autocomplete", "username")
+        expect(password).to_have_attribute("type", "password")
+        expect(password).to_have_attribute("autocomplete", "current-password")
+        expect(form.locator("p")).to_contain_text("Password AutoFill")
+        account.press("Enter")
+        expect(password).to_be_focused()
+        password.fill("disposable")
         expect(viewer).to_be_hidden()
         assert phone.evaluate(
             'document.querySelector("#privateDesktop iframe").contentDocument === null'
@@ -1474,6 +1483,7 @@ desk.screen_sharing.lock_console=relock
         phone.locator("#chat textarea").press("Enter")
         connect.click()
         # A missing or too-long field cannot be silently truncated by the library.
+        expect(password).to_have_value("")
         form.locator("#secret").press("Enter")
         expect(form.locator("button")).to_be_enabled()
         form.locator("#secret").fill("x" * 64)
@@ -1483,7 +1493,7 @@ desk.screen_sharing.lock_console=relock
 
         def submit():
             connect.click()
-            form.locator("#account").fill("sample")
+            expect(account).to_have_value("sample")
             form.locator("#secret").fill("disposable")
             # Stub the unavailable account service at the noVNC boundary.
             form.locator("button").evaluate("""button => {

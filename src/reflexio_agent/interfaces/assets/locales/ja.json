@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "サインインしましたが、画面共有から画像が届きませんでした。再接続してください。",
     "Mac · Screen Sharing": "Mac · 画面共有",
     "Opening the shared display…": "共有画面を開いています…",
-    "Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished.": "Mac のアカウントを使って画面共有に接続します。Apple のロック画面が表示されたら、そこでサインインしてください。終了後は接続を解除してください。",
+    "Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password.": "パスワードの自動入力で保存済みの Mac アカウントを選択するか、ここで入力してください。Mac のロック画面でパスワードを再度求められる場合があります。",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.": "パスキーで認証し Mac にサインインすると、Mac のロック中もこの電話から Apple の共有画面を表示・操作できます。周囲の人にも画面が見える場合があります。",
     "Connecting to Screen Sharing…": "画面共有に接続しています…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac の画面共有が時間内に応答しませんでした。少し待ってから再接続してください。",

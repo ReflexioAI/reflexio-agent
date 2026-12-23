@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "로그인했지만 화면 공유에서 화면을 보내지 않았습니다. 다시 연결해 보세요.",
     "Mac · Screen Sharing": "Mac · 화면 공유",
     "Opening the shared display…": "공유 화면을 여는 중…",
-    "Use your Mac account for Screen Sharing. If Apple shows a lock screen, sign in there. Disconnect when finished.": "Mac 계정으로 화면 공유에 연결하세요. Apple 잠금 화면이 나타나면 그 화면에서 로그인하세요. 사용 후에는 연결을 해제하세요.",
+    "Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password.": "암호 자동 완성으로 저장된 Mac 계정을 선택하거나 여기에 입력하세요. Mac 잠금 화면에서 암호를 다시 요청할 수 있습니다.",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.": "패스키 인증과 Mac 로그인 후 이 휴대폰에서 Mac이 잠긴 동안에도 Apple 공유 화면을 보고 조작할 수 있습니다. 주변 사람에게 화면이 보일 수 있습니다.",
     "Connecting to Screen Sharing…": "화면 공유에 연결하는 중…",
     "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac의 화면 공유가 제시간에 응답하지 않았습니다. 잠시 후 다시 연결하세요.",

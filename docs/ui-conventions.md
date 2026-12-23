@@ -267,6 +267,9 @@ and Disconnect controls for the local display and Apple Screen Sharing.
 Show controls only after the selected display supplies a live image.
 Request credentials only inside the isolated sign-in view after passkey
 verification. Keep Disconnect available throughout sign-in and control.
+Prefill the Mac account and mark the isolated sign-in fields for Password
+AutoFill. Keep submission explicit. Never forward the Screen Sharing
+password to the remote keyboard or guess which screen has focus.
 
 ### Desktop engineering guidance
 

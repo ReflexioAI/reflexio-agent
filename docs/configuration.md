@@ -248,14 +248,17 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
    phone. Choose **Manage connection (…) → Allow Mac sign-in**. Existing
    device grants don't include this permission.
 3. When the Mac is locked, use **Start remote desktop** on your phone and
-   verify your passkey. Enter your Mac account name and password only in
-   **Mac sign-in**. The phone displays the session Apple provides under
-   **Mac · Screen Sharing**. If Apple shows a lock screen, sign in there
-   yourself. Screen Sharing can wake the display. Reflexio keeps it awake
-   during the connection, so people near the Mac may see it. Never enter account
-   credentials in chat. If no picture arrives, control stops. The agent
-   cannot see the session or send it input.
-4. **Disconnect** when finished. For a connection that started locked,
+   verify your passkey. **Mac sign-in** shows the Mac account name. On
+   iPhone, tap the password field, then **Passwords** above the keyboard.
+   Choose your saved Mac login, check the account and tap **Sign in**.
+   You can also enter the password manually. Never enter credentials in chat.
+4. **Mac · Screen Sharing** shows the session Apple provides. If you see
+   the Mac lock screen, sign in there yourself. These are separate checks.
+   Reflexio doesn't store your password or replay it on the remote screen.
+   Screen Sharing can wake the display and Reflexio keeps it awake during
+   the connection. People nearby may see it. If no picture arrives, control
+   stops. The agent cannot see the session or send it input.
+5. **Disconnect** when finished. For a connection that started locked,
    Reflexio requests a screen lock and checks the result. Connection loss
    can take up to 12 seconds to detect after sign-in. This depends on the
    service staying alive and the Mac accepting its Lock Screen shortcut.
