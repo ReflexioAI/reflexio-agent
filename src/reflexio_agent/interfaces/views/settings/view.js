@@ -1212,6 +1212,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
         status.append(text);
         if (needs) {
           const button = node("button", localize("Open settings"));
+          const guidance = hint.textContent;
           button.setAttribute("aria-describedby", hint.id);
           button.onclick = async () => {
             button.disabled = true;
@@ -1220,7 +1221,7 @@ window.mountSettings = function ({ commandSettings, refreshHost, privateDesktop,
               const result = await post("/mac-permissions", {action:"open", kind:state.desktop});
               if (button.isConnected && result.opened) {
                 const app = result.app || localize("the app that started Reflexio");
-                hint.textContent = localize("Opened System Settings. Allow {app} there, then return here.").replace("{app}", () => app);
+                hint.textContent = guidance + " " + localize("Opened System Settings. Allow {app} there, then return here.").replace("{app}", () => app);
               }
             } catch {
               devicesStatus.textContent = localize("Could not reach macOS settings.");

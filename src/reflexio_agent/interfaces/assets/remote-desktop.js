@@ -520,7 +520,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       openButton.hidden = false;
       recover(recovering, recoveryTicket);
       if (dialog.open && (changed || !approved)) {
-        if (!approved) reset(initial);
+        if (changed && !approved) reset(initial);
         showSetup();
       }
     }

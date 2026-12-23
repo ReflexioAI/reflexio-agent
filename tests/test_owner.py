@@ -839,7 +839,9 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         host.route("**/mac-permissions", settings)
         host.locator("#ownerDevices").get_by_role("button", name="Open settings").click()
         expect(host.locator("#ownerDevices button[aria-describedby=desktopScope]")).to_be_enabled()
+        host.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(host.locator("#desktopScope")).to_contain_text("Allow Terminal")
+        expect(host.locator("#desktopScope")).to_contain_text("Screen Recording")
         assert opened == [{"action": "open", "kind": "capture"}]
         (tmp_path / "missing").unlink()
         host.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -1449,9 +1451,21 @@ desk.screen_sharing.lock_console=relock
         locked = tmp_path / "locked"
         locked.touch()
         # Opening must refresh a stale grant and start without a second click.
-        phone.evaluate("privateDesktop.presence({desktop:false})")
+        phone.wait_for_function("!checkingDevices")
+        phone.evaluate("""() => {
+            privateDesktop.presence({desktop:false});
+            const original = window.fetch;
+            window.fetch = async (...args) => {
+                window.fetch = original;
+                await new Promise(resolve => { window.finishHeartbeat = resolve; });
+                return Response.json({desktop:false, owner:"test", workspace:true});
+            };
+            void refreshDevices();
+        }""")
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
+        expect(phone.locator("#privateDesktop")).to_be_visible()
+        phone.evaluate("finishHeartbeat()")
         connect = phone.locator("#connectDesktop")
         notice = phone.locator("#desktopNotice")
         expect(notice).to_contain_text("Unlock the Mac locally")
