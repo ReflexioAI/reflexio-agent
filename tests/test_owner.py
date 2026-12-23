@@ -1558,3 +1558,84 @@ desk.screen_sharing.lock_console=relock
         assert locked.exists()
         toggle.click()
         expect(button).to_have_count(0)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_phone_command_approval(tmp_path, endpoint, route):
+    extra = """
+from reflexio_agent.core import engine
+def ask(self, messages, purpose, **kw):
+    if purpose == "host_review":
+        return {"decision": (root/"verdict").read_text()}
+    if purpose != "chat": return {}
+    if "Tool observation:" in str(messages[-1]):
+        return {"reply": "Finished check."}
+    return {"tool":"host_command","args":{"commands":[["/usr/bin/touch", str(root/"ran")]]}}
+engine.Requests.ask = ask
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        menu = host.locator("#ownerDevices details")
+        menu.locator("summary").click()
+        identity = menu.get_attribute("data-device")
+        assert (
+            phone.evaluate(
+                """async id => (await api("/owner/commands", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({id, enabled:true})})).status""",
+                identity,
+            )
+            == 403
+        )
+        enable = menu.get_by_text("Allow terminal approvals", exact=True)
+        revoke = menu.get_by_text("Revoke terminal approvals", exact=True)
+        draft = phone.locator("#chat textarea")
+        banner = phone.locator("#hostApproval")
+        run = banner.get_by_text("Run once", exact=True)
+        marker = tmp_path / "ran"
+
+        def send():
+            draft.fill("Create the test marker")
+            draft.press("Enter")
+
+        send()
+        expect(banner).to_contain_text("Approve on the server")
+        expect(run).to_have_count(0)
+        enable.click()
+        expect(revoke).to_be_visible()
+        phone.evaluate("refreshDevices()")
+        expect(run).to_have_count(0)
+        phone.locator("#stop").click()
+        expect(banner).to_be_hidden()
+        assert not marker.exists()
+        send()
+        expect(run).to_be_visible()
+        pending = phone.evaluate(
+            "() => ({id, token:banner.dataset.key.split(':').pop(), allow:true})"
+        )
+        decide = """async data => (await api('/host-decision', {method:'POST',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).status"""
+        assert phone.evaluate(decide, {**pending, "token": "stale"}) == 403
+        assert phone.evaluate(decide, {**pending, "scope": "always"}) == 400
+        banner.locator("select").select_option("chat")
+        run.tap()
+        expect(phone.locator("article")).to_contain_text("Finished check.")
+        assert marker.exists()
+        marker.unlink()
+        assert phone.evaluate(decide, pending) == 403
+        assert phone.evaluate("terminalPreference()") == "chat"
+        assert phone.evaluate("terminalPreference('another')") == "ask"
+        (tmp_path / "verdict").write_text("allow")
+        send()
+        expect(phone.get_by_text("Finished check.", exact=True)).to_have_count(2)
+        assert marker.exists()
+        marker.unlink()
+        (tmp_path / "verdict").write_text("ask")
+        send()
+        expect(run).to_be_visible()
+        revoke.click()
+        expect(enable).to_be_visible()
+        enable.click()
+        expect(banner).to_be_hidden()
+        assert not marker.exists()

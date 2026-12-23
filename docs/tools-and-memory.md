@@ -258,8 +258,21 @@ and scripts. The provider receives output, which also appears in chat history.
 | Ask for approval | Inspect each host batch. Choose **Run once** or **Decline**. The first failed command stops the batch. |
 | Review commands with AI | The provider reviews the request, arguments, directory and recent approvals. It can allow, block or ask. Unavailable reviews require human approval. |
 
-Desktop and local web chat can approve requests. On a phone use the paired
-HTTPS address described in the connection guide and enter the remote approval key printed by the host service. Plain HTTP chat can request a
+On the host, open **Devices → …** beside a trusted passkey device and choose
+**Allow terminal approvals**. This grants substantial power. Commands run
+as the host user and can access that user’s files and services. The device
+can approve batches it requests from then on, including through the relay.
+Choose **Revoke terminal approvals** in the same menu to stop pending
+requests and return future approvals to the host.
+
+On the requesting device, **After this run** can enable AI review for
+this chat in this tab or for all chats in this browser. The choice takes
+effect only after **Run once** succeeds in approving the displayed batch.
+Each future batch gets a fresh decision. The model can make mistakes.
+Return to **Settings → General → Terminal permissions** to change this choice.
+
+Desktop and local web chat can approve requests. Legacy paired HTTPS chat
+requires the remote approval key printed by the host service. Plain HTTP chat can request a
 command and leave approval to the host. Restart the service with `--no-host-commands` to
 disable host commands and Mac app launching for the service. Commands run with your operating system account. Review
 scripts, paths and arguments before approving them.

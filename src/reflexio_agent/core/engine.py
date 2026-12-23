@@ -398,7 +398,14 @@ class Environment:
                 self.capabilities.host_prompt,
             )
         if tool == "host_command" and self.capabilities.host_prompt:
-            return host.execute(args, self.approve_host, self.requests.check, self.event)
+
+            def check_host():
+                self.requests.check()
+                if self.capabilities.host_check:
+                    self.capabilities.host_check()
+
+            check_host()
+            return host.execute(args, self.approve_host, check_host, self.event)
         if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:

@@ -97,6 +97,7 @@ class Capabilities:
     host_prompt: Callable[..., Any] | None = None
     # A model reviewer screens host command batches before asking the user.
     review_host: bool = False
+    host_check: Callable[[], None] | None = None
     terminals: "Terminals | None" = None
     # The local chat can request host data through source-specific permissions.
     personal_access: bool = False
@@ -142,6 +143,7 @@ class Capabilities:
             host_prompt=None,
             terminals=None,
             review_host=False,
+            host_check=None,
             app_access=False,
             before_mac=None,
             personal_access=False,

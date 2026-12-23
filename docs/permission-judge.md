@@ -45,6 +45,13 @@ Manual mode still asks, workspace mode disables host commands, and interactive
 terminal input still requires its own revision-bound approval. Manage blocked
 apps in **Computer Use → App exceptions**. Search to add another exception.
 
+For passkey clients, only the local host can delegate terminal approval to
+a remembered device. Bind the resolved batch to the requesting workspace
+connection, device and grant generation. Check again after review and before
+each command. Regranting cannot revive an old request. Keep interactive
+terminal input and host administration local. A chat or browser preference
+selects the reviewer for future turns. It never authorizes a command itself.
+
 ## Host launcher
 
 The authenticated local user can directly open an installed app or

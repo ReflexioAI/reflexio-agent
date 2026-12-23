@@ -124,6 +124,7 @@ class Owner:
                         id=k,
                         label=k[:10].upper(),
                         name=v["name"],
+                        **({"commands": True} if v.get("commands") else {}),
                         seen=v["seen"],
                         **({"desktop": True} if v.get("desktop") else {}),
                         **(
@@ -206,6 +207,25 @@ class Owner:
     def drop(self, access):
         self.sessions.pop(access)
         self.desktop_checks.pop(access, None)
+
+    def set_commands(self, identity, enabled):
+        """Only the host can delegate command decisions to a remembered device."""
+        with self.lock:
+            devices = self.record["devices"].copy()
+            device = devices[identity].copy()
+            if enabled:
+                device["commands"] = secrets.token_urlsafe(24)
+            else:
+                device.pop("commands", None)
+            devices[identity] = device
+            self.save(devices=devices)
+
+    def command_grant(self, viewer):
+        with self.lock:
+            for identity, pair in self.viewers.items():
+                if pair[0] == viewer:
+                    return self.record["devices"][identity].get("commands")
+            return None
 
     def set_desktop(self, identity, enabled, *, sign_in=None):
         """Only a local administrator can grant a remembered device desktop access."""

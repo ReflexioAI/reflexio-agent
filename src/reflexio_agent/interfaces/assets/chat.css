@@ -874,13 +874,15 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .personal-shortcuts { margin-top: 12px; overflow-wrap: anywhere; }
 #hostApproval {
   display: grid; flex: none; gap: .5rem; grid-auto-rows: max-content;
-  max-height: 32dvh; overflow: auto;
+  max-height: 52dvh; overflow: auto;
   margin: 4px auto 0; padding: .75rem 1rem; overflow-wrap: anywhere;
 }
 #hostApproval > p {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .6rem;
   margin: 0; font-size: .82rem; color: var(--subtle);
 }
+#hostApproval label { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; font-size: .85rem; }
+#hostApproval select { max-width: 100%; }
 #hostApproval ol {
   max-height: min(10rem, 24dvh); overflow: auto;
   margin: 0; padding: .65rem .8rem .65rem 2.25rem;
@@ -891,7 +893,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #hostApproval code { font-size: .85rem; white-space: pre-wrap; }
 .host-actions {
   display: flex; flex-wrap: wrap; gap: .5rem;
-  position: sticky; bottom: 0; padding-block: .25rem; background: var(--surface-card);
+  padding-block: .25rem;
 }
 #terminalJobs:has(+ #hostApproval:not([hidden])) { max-height: 14dvh; }
 .host-actions button:first-child { background: var(--primary); color: var(--on-primary); }
