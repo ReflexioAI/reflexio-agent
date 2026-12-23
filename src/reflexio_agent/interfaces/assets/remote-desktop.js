@@ -7,6 +7,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   const controls = el("#desktopControls"), keyboard = el("#desktopInput"), zoom = el("#desktopZoom");
   const double = el("#desktopDouble"), recovery = el("#controlRecovery"), openButton = el("#openRemote");
   const banner = el("#remoteActive"), exit = el("#exitDesktop");
+  const dropped = el("#desktopDropped");
   const initial = "Verify your passkey to control this Mac for up to five minutes. Only you see this view in Reflexio.";
   const errors = {
     busy: "Finish other tasks and window sharing on the Mac, then reconnect.",
@@ -166,6 +167,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     image.removeAttribute("src");
     handoff.hidden = resume.hidden = true;
     image.classList.remove("zoomed");
+    dropped.hidden = true;
     keyboard.blur();
     keyboard.value = "";
     double.setAttribute("aria-pressed", "false");
@@ -258,9 +260,23 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
       const packet = input ? await request("input", {
-        lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command,
+        lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
       }) : await readFrame(session);
       if (session !== live) return;
+      if (input && packet.state === "stale") {
+        // The Mac rejected the input before dispatch. Never replay it or the
+        // following keys (especially Return) against a different picture.
+        session.queue.length = 0;
+        point = null;
+        keyboard.blur();
+        keyboard.value = "";
+        double.setAttribute("aria-pressed", "false");
+        controls.hidden = viewport.hidden = handoff.hidden = true;
+        dropped.hidden = false;
+        session.sequence = packet.sequence;
+        session.busy = false;
+        return pump(session);
+      }
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
       if (packet.image) {
@@ -417,6 +433,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (!live || live.finishing || viewport.hidden) return;
     if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) return reset(errors.interrupted);
     resume.disabled = true;
+    dropped.hidden = true;
     live.idle = 0;
     const tail = live.queue.at(-1)?.command;
     if (command.kind === "text" && tail?.kind === "text" && tail.text.length + command.text.length <= 10) {

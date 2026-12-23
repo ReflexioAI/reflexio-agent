@@ -1504,7 +1504,10 @@ class Login:
         assert locked()=='locked'
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
     def close(self): pass
-Display.render_shared=lambda self, session: (time.monotonic(), session.snapshot())
+def render(self, session):
+    age = 2.9 if (root/'slow-picture').exists() else 0
+    return time.monotonic()-age, session.snapshot()
+Display.render_shared=render
 def relock():
     (root/'locked').touch()
     return not (root/'failed').exists()
@@ -1619,11 +1622,36 @@ desk.screen_sharing.lock_console=relock
         exit_button.click()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
+        slow = tmp_path / "slow-picture"
+        slow.touch()
         submit()
         expect(viewer).to_be_visible()
         assert locked.exists()
         expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")
+        # An old shared picture plus a little network delay can expire before
+        # the first key reaches the Mac. Return queued behind it must not run.
+        phone.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                    window.fetch = original;
+                    await new Promise(resolve => { window.deliverKey = resolve; });
+                }
+                return original(...args);
+            };
+        }""")
+        phone.locator("#desktopInput").press("a")
+        phone.locator("#desktopInput").press("Enter")
+        phone.wait_for_function("!!window.deliverKey")
+        slow.unlink()
+        phone.wait_for_timeout(200)
+        phone.evaluate("deliverKey()")
+        dropped = phone.locator("#desktopDropped")
+        expect(dropped).to_be_visible()
+        expect(viewer).to_be_visible()
+        assert not (tmp_path / "shared-input").exists()
         viewer.tap()
+        expect(dropped).to_be_hidden()
         phone.locator("#desktopInput").press("a")
         phone.locator("#desktopInput").press("Enter")
         log = tmp_path / "shared-input"

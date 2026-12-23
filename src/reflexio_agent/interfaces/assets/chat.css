@@ -1269,6 +1269,7 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 #desktopViewport { background: #151515; overflow: auto; overscroll-behavior: contain; min-height: 0; }
 #desktopFrame { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; }
 #desktopFrame.zoomed { width: max(200%, 1200px); max-width: none; touch-action: pan-x pan-y; }
+#desktopDropped { padding: 8px 12px; font-size: 14px; }
 #desktopHandoff { font-size: 14px; color: var(--muted); }
 #desktopHandoff button { flex: none; }
 #desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }

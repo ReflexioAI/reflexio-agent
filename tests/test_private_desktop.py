@@ -390,6 +390,7 @@ def test_explicit_sign_in_grant(tmp_path):
         "locked",
         "lost",
         "stale",
+        "expired_key",
     ],
 )
 def test_sign_in_lifetime(mac, monkeypatch, ending):
@@ -434,7 +435,7 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     assert update("sign-in", 0)["state"] == "waiting"
     assert update("sign-in", 1, response="sample")["state"] == "opening"
     assert update("sign-in", 2)["state"] == "connected"
-    if ending == "stale":
+    if ending in ("stale", "expired_key"):
         now = captured + 2.9
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
     assert update("frame", 3)["image"]
@@ -454,6 +455,20 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     elif ending == "lost":
         display.snapshot.side_effect = ConnectionError
         assert update("frame", 4)["state"] == "interrupted"
+    elif ending == "expired_key":
+        # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
+        now = captured + 3.1
+        display.snapshot.side_effect = [(now, b"pixels")]
+        key = {"kind": "return"}
+        assert update("input", 4, input=key, frame=4, reportStale=True) == {
+            "state": "stale",
+            "sequence": 5,
+        }
+        display.perform.assert_not_called()
+        assert update("frame", 5)["image"]
+        assert update("input", 6, input=key, frame=6)["state"] == "connected"
+        display.perform.assert_called_once_with(key)
+        assert update("end", 7)["state"] == "ended"
     elif ending == "stale":
         # A new picture at the server cannot refresh the one still on the phone.
         now = captured + 5.8
