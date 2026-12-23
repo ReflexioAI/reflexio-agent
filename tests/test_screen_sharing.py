@@ -86,6 +86,27 @@ def test_account_only(server, accepted, monkeypatch):
     channel.close.assert_called_once()
 
 
+def test_cold_service_has_one_bounded_startup_window(server, monkeypatch):
+    now = 0
+    monkeypatch.setattr(sharing, "time", SimpleNamespace(monotonic=lambda: now))
+    channel = server.return_value
+
+    def slow_read(n):
+        nonlocal now
+        if not now:
+            assert channel.settimeout.call_args.args[0] > 9
+            now = 9
+            return b"RFB 003.889\n"
+        assert channel.settimeout.call_args.args[0] <= 5
+        now += 5
+        return b"\x01"
+
+    channel.recv.side_effect = slow_read
+    with pytest.raises(TimeoutError):
+        sharing.SignIn()
+    channel.close.assert_called_once()
+
+
 def test_lock_verifies_state(monkeypatch):
     mac = MagicMock()
     monkeypatch.setattr(sharing.mac_control, "Mac", lambda: mac)

@@ -11,6 +11,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     busy: "Finish other tasks and window sharing on the Mac, then reconnect.",
     locked: "Unlock the Mac locally before connecting.",
     sharing: "Check Screen Sharing in System Settings → General → Sharing on the Mac.",
+    sharingTimeout: "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.",
     sharingClosed: "Apple Screen Sharing closed the connection during sign-in.",
     stillLocked: "Apple accepted sign-in, but the Mac display is still locked.",
     signInTimeout: "Apple Screen Sharing didn’t confirm sign-in in time.",

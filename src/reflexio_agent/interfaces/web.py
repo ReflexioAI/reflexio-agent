@@ -2489,6 +2489,8 @@ def serve(
                                     viewer=self.owner_viewer,
                                     sign_in=sign_in,
                                 )
+                        if sign_in and "lease" in result:
+                            result = desktop_control.open_login(owner, result["lease"])
                 elif action in {"end", "frame", "input", "resume", "sign-in"}:
                     result = desktop_control.update(owner, access, args)
                 else:

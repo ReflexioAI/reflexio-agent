@@ -1,6 +1,7 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac 上的屏幕共享未及时响应。请稍等片刻后重新连接。",
     "Apple Screen Sharing closed the connection during sign-in.": "Apple 屏幕共享在登录过程中关闭了连接。",
     "Apple accepted sign-in, but the Mac display is still locked.": "Apple 已接受登录，但 Mac 屏幕仍处于锁定状态。",
     "Apple Screen Sharing didn’t confirm sign-in in time.": "Apple 屏幕共享未能及时确认登录。",

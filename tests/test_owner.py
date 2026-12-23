@@ -1398,6 +1398,8 @@ desk.screen_sharing.available=lambda: not (root/'disabled').exists()
 class Login:
     offer=base64.b64encode(b'RFB 003.889\n\x01\x1e\x00').decode()
     submitted=False
+    def __init__(self):
+        if (root/'timeout').exists(): raise TimeoutError
     def submit(self,response):
         assert response=='c2FtcGxl'
         self.submitted=True
@@ -1444,6 +1446,11 @@ desk.screen_sharing.lock_console=relock
         form = phone.frame_locator("#privateDesktop iframe")
         viewer = phone.locator("#desktopFrame")
         exit_button = phone.locator("#exitDesktop")
+        (tmp_path / "timeout").touch()
+        connect.click()
+        expect(notice).to_contain_text("didn’t respond in time")
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        (tmp_path / "timeout").unlink()
         connect.click()
         expect(form.locator("#account")).to_be_visible()
         expect(viewer).to_be_hidden()

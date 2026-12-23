@@ -48,12 +48,19 @@ def viewer():
     )
 
 
+class ServiceUnavailable(ConnectionError):
+    """The local Screen Sharing job could not be verified."""
+
+
 class SignIn:
     """Only RFB 3.8 with Apple account authentication (30). One attempt."""
 
     def __init__(self):
+        # A cold screensharingd can spend ~10 seconds finding the console
+        # helper. Share one budget across the offer, below the viewer's 20s.
+        self.deadline = time.monotonic() + 14
         if not available():
-            raise ConnectionError
+            raise ServiceUnavailable
         self.socket = socket.create_connection(("127.0.0.1", 5900), timeout=4)
         self.submitted = False
         self.reply = b""
@@ -73,15 +80,15 @@ class SignIn:
             self.length = size + 128
             offer = banner + b"\x01\x1e" + header + self.read(2 * size)
             self.offer = base64.b64encode(offer).decode()
+            self.socket.settimeout(4)
         except Exception:
             self.socket.close()
             raise
 
     def read(self, size):
-        deadline = time.monotonic() + 4
         data = bytearray()
         while len(data) < size:
-            remaining = deadline - time.monotonic()
+            remaining = self.deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError
             self.socket.settimeout(remaining)

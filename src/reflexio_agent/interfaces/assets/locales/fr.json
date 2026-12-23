@@ -1,6 +1,7 @@
 {
   "label": "Français",
   "messages": {
+    "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Le partage d’écran du Mac n’a pas répondu à temps. Patientez un instant, puis reconnectez-vous.",
     "Apple Screen Sharing closed the connection during sign-in.": "Le partage d’écran Apple a fermé la connexion pendant l’identification.",
     "Apple accepted sign-in, but the Mac display is still locked.": "Apple a accepté la connexion, mais le Mac reste verrouillé.",
     "Apple Screen Sharing didn’t confirm sign-in in time.": "Le partage d’écran Apple n’a pas confirmé la connexion à temps.",

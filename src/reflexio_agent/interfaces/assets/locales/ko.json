@@ -1,6 +1,7 @@
 {
   "label": "한국어",
   "messages": {
+    "Screen Sharing on the Mac didn’t respond in time. Wait a moment, then reconnect.": "Mac의 화면 공유가 제시간에 응답하지 않았습니다. 잠시 후 다시 연결하세요.",
     "Apple Screen Sharing closed the connection during sign-in.": "로그인 중 Apple 화면 공유가 연결을 종료했습니다.",
     "Apple accepted sign-in, but the Mac display is still locked.": "Apple에서 로그인을 승인했지만 Mac은 여전히 잠겨 있습니다.",
     "Apple Screen Sharing didn’t confirm sign-in in time.": "Apple 화면 공유가 시간 내에 로그인을 확인하지 못했습니다.",

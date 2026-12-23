@@ -243,17 +243,7 @@ class PrivateDesktop:
             self.close()
             self.relock_failed = False
             self.screen = MacDisplay()
-            result = {}
-            if sign_in:
-                try:
-                    result["viewer"] = screen_sharing.viewer()
-                    self.login = screen_sharing.SignIn()
-                    result["offer"] = self.login.offer
-                    result["account"] = getpass.getuser()
-                    self.awaiting_login = True
-                except OSError:
-                    self.close()
-                    return {"state": "sharing"}
+            self.awaiting_login = sign_in
             self.intervention = pending
             if pending:
                 pending.held = True
@@ -263,7 +253,40 @@ class PrivateDesktop:
             # Slow uplinks can delay the initial response after verification.
             # Input stays disabled until the client has received a frame.
             self.expires = time.monotonic() + 30
-            return {"state": "connected", "lease": self.lease, **result}
+            return {"state": "connected", "lease": self.lease}
+
+    def open_login(self, owner, lease):
+        """Wait for Apple outside both locks. Never attach to a replacement lease."""
+        try:
+            viewer = screen_sharing.viewer()
+            account = getpass.getuser()
+            login = screen_sharing.SignIn()
+        except OSError as error:
+            with self.lock:
+                if lease != self.lease:
+                    return {"state": "ended"}
+                self.close()
+            if isinstance(error, screen_sharing.ServiceUnavailable):
+                return {"state": "sharing"}
+            return {
+                "state": "sharingTimeout" if isinstance(error, TimeoutError) else "sharingClosed"
+            }
+        with self.lock:
+            if lease != self.lease or not self.active(owner):
+                login.close()
+                return {"state": "ended"}
+            if not owner.allows_sign_in(self.access) or mac_control.desktop_state() != "locked":
+                login.close()
+                self.close()
+                return {"state": "interrupted"}
+            self.login = login
+            return {
+                "state": "connected",
+                "lease": lease,
+                "viewer": viewer,
+                "account": account,
+                "offer": login.offer,
+            }
 
     def sign_in(self, owner, args, state):
         login = self.login
