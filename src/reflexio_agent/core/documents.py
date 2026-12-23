@@ -72,6 +72,7 @@ def extract_text(data: bytes, suffix: str) -> str:
         result = subprocess.run(
             [
                 sys.executable,
+                "-B",  # A child interpreter must also leave the signed Mac bundle untouched.
                 "-c",
                 "from reflexio_agent.core.documents import worker; worker()",
                 suffix,

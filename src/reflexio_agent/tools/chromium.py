@@ -67,7 +67,7 @@ def install_engine(engine: str, executable: str) -> str:
     # Playwright locks its shared cache and selects the build for this host.
     try:
         subprocess.run(
-            [sys.executable, "-m", "playwright", "install", "--no-shell", engine],
+            [sys.executable, "-B", "-m", "playwright", "install", "--no-shell", engine],
             stdout=sys.stderr,
             check=True,
             timeout=600,
