@@ -326,7 +326,7 @@ class Computer:
             if op == "drag_between" and destination:
                 target["destination"] = (destination.app, destination.title)
             prompted = review("computer", args, target) is True or prompted
-        prompted = prompted and op in {"inspect", "set_value", "insert_text"}
+        prompted = prompted and op in {"inspect", "set_value", "insert_text", "press"}
         with _CONTROL:
             check()
             if missing := missing_permission(op):

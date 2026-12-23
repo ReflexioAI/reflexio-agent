@@ -1118,6 +1118,37 @@ def test_voice_review_checks_the_field_while_reflexio_is_frontmost(desktop):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("moved", [False, True])
+def test_voice_review_can_press_a_control_only_in_the_original_context(desktop, moved):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, mac, attrs, _ = desktop
+    prepare_voice_review(mac, attrs)
+    attrs["editor"]["Children"].append("box")
+    attrs["box"] = dict(Parent="editor", Window="editor", Role="AXCheckBox", Title="Include agenda")
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+    approve = Mock(return_value=None)
+    state = computer.execute({"op": "inspect"}, approve, Mock())
+    box = next(i for i, item in computer.items.items() if item == "box")
+    args = dict(op="press", snapshot=state["snapshot"], element=box)
+
+    def review(*_):
+        attrs["editor"]["Frontmost"] = False
+        attrs["review"]["Frontmost"] = True
+        if moved:
+            attrs["editor"]["FocusedUIElement"] = "box"
+        return True
+
+    if moved:
+        with pytest.raises(InterruptedError, match="Focus changed"):
+            computer.execute(args, approve, Mock(), review=review)
+        mac.act.assert_not_called()
+    else:
+        assert computer.execute(args, approve, Mock(), review=review)["delivered"]
+        mac.act.assert_called_once_with("box", "press", None)
+
+
+@pytest.mark.unit
 def test_voice_target_survives_screenshot_and_pixel_retry(pad, monkeypatch):
     from reflexio_agent.tools import visual
     from reflexio_agent.tools.live_window import VoiceFocus
