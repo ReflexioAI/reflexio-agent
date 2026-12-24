@@ -946,7 +946,39 @@ def test_owner_desktop_return(tmp_path, endpoint):
         limit.select_option("60")
         assert p.evaluate("localStorage.desktopPauseSeconds") == "60"
         k = p.locator("#desktopInput")
-        k.press("a")
+        k.tap()
+        # Let the still picture reach idle polling. Type during the second
+        # slow download. Adding a full second between reads expires this key.
+        p.evaluate("""() => {
+            const original = window.fetch;
+            let reads = 0;
+            const wait = ms => new Promise(done => setTimeout(done, ms));
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return original(...args);
+                const {action} = JSON.parse(args[1].body);
+                if (action === "input") {
+                    window.fetch = original;
+                    await wait(400);
+                }
+                const reply = await original(...args);
+                if (action === "frame" && ++reads >= 6) {
+                    if (reads === 7) window.typingDuringRead = true;
+                    await wait(900);
+                }
+                return reply;
+            };
+        }""")
+        p.wait_for_function("window.typingDuringRead")
+        with p.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("action") == "input"
+            )
+        ) as reply:
+            k.press("a")
+        assert reply.value.json()["state"] == "connected"
+        assert (tmp_path / "input").read_text() == "text\n"
+        expect(p.locator("#desktopDropped")).to_be_hidden()
         echo = p.locator("#desktopEcho")
         expect(echo).to_have_text("•")
         p.keyboard.insert_text("👍")

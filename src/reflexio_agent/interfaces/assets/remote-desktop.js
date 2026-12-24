@@ -440,7 +440,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
       discardInput(session);
     }
-    const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
+    // Count transfer time too, but always let the first waiting batch through
+    // after a read. Otherwise a slow link could spend every turn refreshing.
+    const refresh = session.frame && session.sequence !== session.frame.sequence &&
+      start - session.frame.requestedAt > 1100;
+    const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
       const packet = input ? await request("input", {
@@ -491,7 +495,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
         session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
-        session.lastFrame = performance.now();
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
         if (!handoff.hidden) {
@@ -501,8 +504,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         }
       }
       session.busy = false;
-      // Latest frame only. Poll slowly at rest and promptly after input or motion.
-      const interval = session.idle >= 5 ? 1000 : Math.max(35, 100 - (performance.now() - start));
+      // A still screen can be an active text field. Budget from the start of
+      // the read so a slow download doesn't add a full idle delay before typing.
+      const period = session.idle < 5 ? 100 : document.activeElement === keyboard ? 400 : 1000;
+      const interval = Math.max(35, period - (performance.now() - start));
       session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
       if (live === session) reset(errors.interrupted);
@@ -813,6 +818,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       ? letters.slice(-1024).join("") : "•".repeat(Math.min(letters.length, 1024));
     echo.scrollLeft = echo.scrollWidth;
   }
+  keyboard.onfocus = () => {
+    if (live && !viewport.hidden && !pause) void pump(live);
+  };
   keyboard.onblur = clearTyping;
   keyboard.oninput = event => {
     if (event.isComposing) return;
