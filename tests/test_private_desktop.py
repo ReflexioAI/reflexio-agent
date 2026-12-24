@@ -440,6 +440,9 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
     assert update("frame", 3)["image"]
     assert control.frame_times[4] == captured
+    display.snapshot.side_effect = [(captured, b"pixels")]
+    assert update("frame", 4, refresh=True) == {"state": "refreshing"}
+    assert control.sequence == 4
     if ending == "expiry":
         control.expires = 0
     elif ending == "relocked":

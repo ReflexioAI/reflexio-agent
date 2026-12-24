@@ -473,6 +473,10 @@ class PrivateDesktop:
                 screen.check()
                 if not image or not self.active(owner) or not self.display_allowed(readiness()):
                     raise InterruptedError
+                # Screen Sharing can return the cached capture for several polls.
+                # Do not renew the input window with the pre-switch frame.
+                if self.shared and refresh and self.frame_times and captured <= self.last_frame:
+                    return {"state": "refreshing"}
                 self.sequence += 1
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence

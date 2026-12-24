@@ -975,6 +975,9 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         phone.wait_for_function("!!window.deliverReply")
         phone.locator("#desktopInput").press("Enter")
         original = frame.get_attribute("src")
+        enter = phone.locator('[data-remote-key="return"]')
+        enter.focus()
+        phone.keyboard.down("Space")
         switch_app(phone, True)
         expect(frame).to_be_hidden()
         assert frame.get_attribute("src") is None
@@ -989,6 +992,9 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
             switch_app(phone, False)
         expect(frame).to_be_visible()
         assert frame.get_attribute("src") != original
+        enter.focus()
+        phone.keyboard.down("Space")
+        phone.keyboard.up("Space")
         expect(phone.locator("#desktopDropped")).to_be_visible()
         assert (tmp_path / "input").read_text() == "text\n"
         (tmp_path / "input").unlink()

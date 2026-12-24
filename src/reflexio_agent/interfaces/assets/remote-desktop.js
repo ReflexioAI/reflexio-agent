@@ -276,6 +276,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
         const packet = await request("frame", {...fields, refresh:!!delay || !image.hasAttribute("src")});
+        if (packet.state === "refreshing") continue;
         return {...packet, requestedAt};
       } catch (error) {
         if (point || session.queue.length || session !== live ||
@@ -362,6 +363,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   // A held press can finish after recovery. Require a new gesture on
   // the refreshed controls while preserving keyboard and voice activation.
   function onPress(button, action) {
+    let space;
+    button.onkeydown = key => {
+      if (key.repeat && (key.key === " " || key.key === "Enter")) key.preventDefault();
+      else if (key.key === " ") space = pressedControl = {button};
+    };
+    button.onkeyup = key => {
+      if (key.key !== " ") return;
+      if (!space || pressedControl !== space) key.preventDefault();
+      else pressedControl = null;
+      space = null;
+    };
     button.onpointerdown = () => { pressedControl = {button, frame:live?.frame}; };
     button.onpointercancel = () => { pressedControl = null; };
     button.onclick = event => {

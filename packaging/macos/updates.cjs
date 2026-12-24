@@ -60,10 +60,13 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
   try { dismissed = JSON.parse(readFileSync(reminder, "utf8")); }
   catch { /* Missing or damaged reminders should never hide an update. */ }
 
-  let reply;
+  let reply, preparation, expiry, deadline;
   function finish(ok, message) {
     const send = reply;
     reply = undefined;
+    clearTimeout(expiry);
+    preparation?.abort();
+    preparation = undefined;
     send?.(ok, message);
   }
   async function latest() {
@@ -71,6 +74,10 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       {signal: AbortSignal.timeout(15000)});
     if (!response.ok && response.status !== 404) throw new Error();
     return response.ok ? response.json() : null;
+  }
+  function expire() {
+    if (reply && phase !== "installing")
+      finish(false, "Update timed out. Check for Updates to see whether a restart is ready.");
   }
   function interrupt() {
     if (reply && phase !== "installing") finish(false, "Update interrupted by shutdown.");
@@ -80,6 +87,11 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       return send(false, "An update is already in progress. Try again later.");
     if (!writable()) return send(false, "Use Check for Updates. Administrator approval may be required.");
     reply = send;
+    preparation = new AbortController();
+    // Leave time for the second instance to read its result before exiting.
+    deadline = Date.now() + 29 * 60_000;
+    expiry = setTimeout(expire, deadline - Date.now());
+    expiry.unref();
     if (phase === "ready") {
       // Squirrel owns the staged archive. Never substitute a different release.
       try {
@@ -245,7 +257,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       "You can keep working. Reflexio won’t restart automatically.");
     try {
       if (!legacy) {
-        const path = await prepare({dir, base, installed, tag, assets, url, request, report});
+        const path = await prepare({signal:preparation?.signal, dir, base, installed, tag, assets, url, request, report});
         if (interrupted()) return;
         await checkVersion(path, version);
         if (interrupted()) return;
@@ -278,6 +290,10 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     } catch { if (!interrupted()) failed(); }
   }
   function install(confirmed) {
+    if (reply && Date.now() >= deadline) {
+      expire();
+      return deferred("Restart when you’re ready.", true);
+    }
     if (phase === "ready" && reply && confirmed !== reply)
       finish(false, "A separate restart was requested in the app.");
     phase = "installing";

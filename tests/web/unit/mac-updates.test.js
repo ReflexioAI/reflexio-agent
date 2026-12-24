@@ -559,14 +559,30 @@ test("a manual restart cannot claim a pending terminal recheck", async t => {
 });
 
 test("interrupting the transfer prevents a later native installation", async t => {
-  let deliver;
-  const f = staged(t, () => new Promise(resolve => { deliver = resolve; }));
+  let deliver, signal;
+  const f = staged(t, (_, options) => new Promise(resolve => {
+    signal = options.signal;
+    deliver = resolve;
+  }));
   const result = new Promise(resolve => f.command(resolve));
   await waitFor(() => deliver);
   f.interrupt();
+  assert.ok(signal.aborted);
   deliver(new Response("archive"));
   assert.equal(await result,false);
   f.manual.click();
   await waitFor(() => f.windows[0].state?.title === "Update interrupted");
   assert.ok(!f.calls.includes("download"));
+});
+
+test("a late native download cannot restart after the terminal deadline", async t => {
+  t.mock.timers.enable({apis:["Date"]});
+  const f = staged(t);
+  const result = new Promise(resolve => f.command(resolve));
+  await waitFor(() => f.calls.includes("download"));
+  t.mock.timers.tick(30 * 60_000);
+  f.updater.emit("update-downloaded");
+  assert.equal(await result,false);
+  assert.ok(!f.calls.includes("restart"));
+  assert.equal(f.windows.length,1);
 });
