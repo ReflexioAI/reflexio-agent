@@ -38,9 +38,9 @@ window.initial.then(event => {
   // The Mac already negotiated the version and Apple-only security type.
   // Forward just the single account-authentication packet. Never send text to the parent.
   let step = 0, view = event.data.view, submittedView;
-  port.onmessage = event => {
-    view = event.data;
-    port.postMessage(view);
+  port.onmessage = message => {
+    view = message.data;
+    if (event.data.acknowledgeView) port.postMessage(view);
   };
   const channel = {
     binaryType:"arraybuffer", protocol:"", readyState:1,

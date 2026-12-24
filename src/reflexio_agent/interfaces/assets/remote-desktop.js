@@ -464,7 +464,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       } else reset(errors.interrupted);
     };
     frame.onload = () => {
-      if (session === live) frame.contentWindow.postMessage({offer, account, view, labels:{
+      if (session === live) frame.contentWindow.postMessage({offer, account, view, acknowledgeView:true, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
         hint:localize("Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password."),
         submit:localize("Sign in"),
