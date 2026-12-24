@@ -516,7 +516,8 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     elif ending == "unsupported_text":
         key = {"kind": "text", "text": "x\u0378"}
         assert update("input", 4, input=key, frame=4, reportStale=True) == {
-            "state": "unsupportedText",
+            "state": "stale",
+            "reason": "unsupportedText",
             "sequence": 5,
         }
         display.perform.assert_not_called()

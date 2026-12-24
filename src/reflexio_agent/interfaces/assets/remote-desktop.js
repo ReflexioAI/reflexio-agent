@@ -452,11 +452,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         return pump(session);
       }
-      if (input && ["stale", "unsupportedText"].includes(packet.state)) {
+      if (input && packet.state === "stale") {
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
         discardInput(session);
-        reportDropped(packet.state === "unsupportedText" ? invalidText : undefined);
+        reportDropped(packet.reason === "unsupportedText" ? invalidText : undefined);
         session.sequence = packet.sequence;
         session.busy = false;
         return pump(session);
@@ -804,13 +804,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     return segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
   }
   function preview(kind, text = "") {
-    const letters = characters(echo.textContent);
-    if (kind === "text") {
-      const typed = characters(text);
-      letters.push(...(reveal.getAttribute("aria-pressed") === "true" ? typed : typed.fill("•")));
-    } else if (kind === "backspace") letters.pop();
-    else return clearTyping();
-    echo.textContent = letters.slice(-1024).join("");
+    if (kind !== "text" && kind !== "backspace") return clearTyping();
+    // Segment across events so an accent or emoji modifier can extend
+    // the last character. In masked mode the previous text is only bullets.
+    const letters = characters(echo.textContent + text);
+    if (kind === "backspace") letters.pop();
+    echo.textContent = reveal.getAttribute("aria-pressed") === "true"
+      ? letters.slice(-1024).join("") : "•".repeat(Math.min(letters.length, 1024));
     echo.scrollLeft = echo.scrollWidth;
   }
   keyboard.onblur = clearTyping;

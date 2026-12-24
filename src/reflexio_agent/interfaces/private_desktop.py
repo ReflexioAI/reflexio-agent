@@ -480,7 +480,11 @@ class PrivateDesktop:
                         self.last_poll = False
                         self.frame_times.clear()
                         self.digest = b""
-                        return {"state": rejection, "sequence": self.sequence}
+                        # Older viewers recognize only the stale/undelivered response.
+                        result = {"state": "stale", "sequence": self.sequence}
+                        if rejection != "stale":
+                            result["reason"] = rejection
+                        return result
                     if self.shared:
                         self.shared.perform(command)
                     else:
