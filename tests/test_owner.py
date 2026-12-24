@@ -1118,10 +1118,15 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(frame).to_be_visible()
         # A failed read gets a fresh frame. A lost input reply must stop
         # control, even if the Mac applied the click successfully.
-        phone.route("**/private-desktop", lambda r: r.abort(), times=1)
+        # The last network retry can still need a fresh Screen Sharing capture.
+        phone.route(
+            "**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=1
+        )
+        phone.route("**/private-desktop", lambda r: r.abort(), times=4)
         with phone.expect_response(
             lambda r: (
                 r.url.endswith("/private-desktop")
+                and r.headers.get("content-type") == "image/jpeg"
                 and (r.request.post_data_json or {}).get("refresh") is True
             )
         ) as refreshed:

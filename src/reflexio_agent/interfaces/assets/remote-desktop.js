@@ -266,7 +266,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const fields = {lease, sequence, binary:true, compact:!image.classList.contains("zoomed") && session.slow};
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
-    let delay = 0, captures = 0;
+    const captures = [...retries];
+    let delay = 0;
     while (true) {
       if (delay) {
         await new Promise(resolve => setTimeout(resolve, delay));
@@ -283,8 +284,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           freshView:session.recovery || undefined});
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
-          if (++captures > 5) break;
-          delay = 250;
+          if (!captures.length) break;
+          delay = captures.shift();
           continue;
         }
         return {...packet, requestedAt};
