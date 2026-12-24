@@ -197,9 +197,14 @@ def test_shared_picture_and_input(display):
     )
     # Static images must also be renewed while the phone is polling.
     assert receive(peer, 10)[0:2] == b"\x03\x00"
+    peer.sendall(update_header() + bytes(16))
     screen._frame = (-4, bytes(32))
-    with pytest.raises(ConnectionError):
+    assert screen.snapshot() is None
+    with pytest.raises(InterruptedError):
         screen.perform({"kind": "return"})
+    peer.sendall(b"B" * 16)
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == bytes(16) + b"B" * 16
 
 
 def test_pause_suspends_shared_display(display):

@@ -63,7 +63,7 @@ class MacDisplay:
         # These are Apple's session pixels. Never capture the console as a fallback.
         frame = display.snapshot()
         if not frame:
-            # The display drops its previous picture while paused.
+            # The last picture expired or was discarded during a pause.
             return 0.0, b""
         captured, pixels = frame
         q = self.q
@@ -492,6 +492,8 @@ class PrivateDesktop:
                     if refresh and type(view) is int and view > self.refresh_view:
                         self.refresh_view, self.refresh_after = view, time.monotonic()
                     captured, image = screen.render_shared(self.shared)
+                    if not image and "input" not in args:
+                        return {"state": "refreshing"}
                     if self.refresh_after and captured <= self.refresh_after:
                         return {"state": "refreshing"}
                     self.refresh_after = 0.0

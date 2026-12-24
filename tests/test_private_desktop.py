@@ -503,7 +503,8 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     elif ending == "lost":
         now = captured + 0.8
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
-        display.snapshot.side_effect = [(captured + 0.2, b"pixels")] * 2
+        display.snapshot.side_effect = [None] + [(captured + 0.2, b"pixels")] * 2
+        assert update("frame", 4) == {"state": "refreshing"}
         assert update("frame", 4, refresh=True)["image"]
         assert update("frame", 5, refresh=True, freshView=1) == {"state": "refreshing"}
         display.snapshot.side_effect = [(now + 0.1, b"pixels")]

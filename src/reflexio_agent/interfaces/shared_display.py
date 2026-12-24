@@ -315,8 +315,11 @@ class SharedDisplay:
 
     def snapshot(self):
         frame = self._frame
-        if self._closed.is_set() or (frame is not None and time.monotonic() - frame[0] > 3):
+        if self._closed.is_set():
             raise ConnectionError
+        # A replacement may still be assembling when the old picture expires.
+        if frame is not None and time.monotonic() - frame[0] > 3:
+            return None
         return frame
 
     def perform(self, command):
