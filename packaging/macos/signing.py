@@ -1,5 +1,6 @@
 """Sign nested Mac runtimes inside out and staple Apple's notarization ticket."""
 
+import json
 import os
 import plistlib
 import shutil
@@ -102,15 +103,61 @@ def sign_app(bundle: Path, identity: str, profile=None):
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], check=True)
 
 
-def notarize(target: Path, profile: str):
+def notary_credentials(profile: str, keychain: Path | None = None) -> list[str]:
+    args = ["--keychain-profile", profile]
+    if keychain is None:
+        return args
+    if not keychain.is_file():
+        raise SystemExit(f"Notary keychain file missing: {keychain}")
+    args.extend(["--keychain", str(keychain)])
+    # Check access before building. History contains unrelated release metadata.
+    try:
+        subprocess.run(
+            ["xcrun", "notarytool", "history", *args],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            timeout=60,
+            check=True,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise SystemExit(
+            "Apple notarization preflight failed. Check network access and the "
+            "selected profile and keychain with notarytool history."
+        ) from error
+    return args
+
+
+def notarize(target: Path, credentials: list[str]):
     with TemporaryDirectory() as directory:
         upload = target
         if target.suffix == ".app":
             upload = Path(directory) / "Reflexio.zip"
             subprocess.run(["ditto", "-c", "-k", "--keepParent", target, upload], check=True)
-        subprocess.run(
-            ["xcrun", "notarytool", "submit", upload, "--keychain-profile", profile, "--wait"],
+        result = subprocess.run(
+            [
+                "xcrun",
+                "notarytool",
+                "submit",
+                upload,
+                *credentials,
+                "--wait",
+                "--output-format",
+                "json",
+            ],
             check=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
         )
+        try:
+            receipt = json.loads(result.stdout)
+        except ValueError as error:
+            raise SystemExit(
+                "Invalid Apple notarization response. Check notarytool history."
+            ) from error
+        if not isinstance(receipt, dict) or receipt.get("status") != "Accepted":
+            raise SystemExit(
+                f"Apple did not accept {target.name}. Check notarytool history and log."
+            )
+        print(f"Apple accepted {target.name} ({receipt.get('id', 'unknown ID')})", flush=True)
     subprocess.run(["xcrun", "stapler", "staple", target], check=True)
     subprocess.run(["xcrun", "stapler", "validate", target], check=True)
