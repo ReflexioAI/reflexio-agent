@@ -440,14 +440,19 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
       discardInput(session);
     }
-    // Drain input from the previous picture first. Give individual keystrokes
-    // the usual uninterrupted typing window. When text is already batching,
-    // count transfer time too so continuous typing still gets visual feedback.
+    // Drain keys from the previous picture and complete queued submissions
+    // before refreshing. Start earlier on slow links, reserving delivery time
+    // for the queue and a following key when typing isn't already coalesced.
     const next = session.queue[0];
     const target = next?.frame;
-    const refresh = target && target === session.frame && session.sequence !== target.sequence &&
-      next.command.kind !== "return" && start - (next.batched ? target.requestedAt : target.receivedAt) > 1100 &&
-      start - target.requestedAt + target.readTime + session.queue.length * session.writeTime < 3000;
+    let refresh = false;
+    if (target && target === session.frame && session.sequence !== target.sequence &&
+        !session.queue.some(item => item.command.kind === "return")) {
+      const age = start - target.requestedAt;
+      const windowMs = 3000 - target.readTime;
+      const writes = session.queue.length + (next.batched ? 0 : 1);
+      refresh = age >= Math.min(1100, windowMs / 2) && age + writes * session.writeTime < windowMs;
+    }
     const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
@@ -500,10 +505,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
         // An empty poll can be much quicker than the next picture after typing.
-        // Age the estimate on unchanged reads so one slow image cannot pin it.
-        session.imageTime = packet.image ? elapsed : (session.imageTime || 0) * 0.5;
+        if (packet.image) session.imageTime = elapsed;
         session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt,
-          receivedAt:performance.now(), readTime:Math.max(elapsed, session.imageTime)};
+          readTime:Math.max(elapsed, session.imageTime)};
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
         if (!handoff.hidden) {
