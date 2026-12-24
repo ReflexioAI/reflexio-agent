@@ -349,7 +349,7 @@ article:empty { display: none; }
 :root { --overview-width: 1100px; --page-gutter: max(5%, (100% - var(--overview-width)) / 2); }
 #tasks:not(.focus-layout), #dashboardPage { --layout-width: var(--overview-width); }
 .settings-content, .dashboard-content, article > section, #chat form,
-#hostApproval, #previewDock, #runActivity, #captureNotice, #terminalJobs {
+#hostApproval, #previewDock, #pausedDesktop, #runActivity, #captureNotice, #terminalJobs {
   width: min(var(--layout-width, 760px), calc(100% - 2 * var(--page-gutter)));
 }
 article > section, #chat form, #hostApproval { margin: 24px auto; }
@@ -1221,7 +1221,7 @@ dialog.verification {
 }
 
 /* Keep the reading column and the collection edge on the same grid. */
-main :is(.settings-content, .dashboard-content), #chat :is(article > section, form, #hostApproval, #previewDock, #runActivity, #terminalJobs, #sessionLinks, .empty) {
+main :is(.settings-content, .dashboard-content), #chat :is(article > section, form, #hostApproval, #previewDock, #pausedDesktop, #runActivity, #terminalJobs, #sessionLinks, .empty) {
   margin-inline: var(--page-gutter) auto;
 }
 #chat .empty { width: min(760px, calc(100% - 2 * var(--page-gutter))); }
@@ -1266,16 +1266,30 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 }
 #privateDesktop button, #desktopInput { min-height: 44px; font-size: 16px; }
 #desktopStart { padding: 12px 24px 24px; max-width: 36em; margin: auto; }
-#desktopViewport { background: #151515; overflow: auto; overscroll-behavior: contain; min-height: 0; }
-#desktopFrame { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; }
-#desktopFrame.zoomed { width: max(200%, 1200px); max-width: none; touch-action: pan-x pan-y; }
+#desktopViewport { touch-action: none; flex: 1; background: #111; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+#desktopFrame { flex: none; max-width: none; display: block; width: 100%; height: auto; user-select: none; -webkit-touch-callout: none; }
 #desktopDropped { padding: 8px 12px; font-size: 14px; }
 #desktopHandoff { font-size: 14px; color: var(--muted); }
 #desktopHandoff button { flex: none; }
+#privateDesktop:has(#desktopControls:not([hidden])) { height: 100dvh; }
+#desktopViewport:not([hidden]) { display: flex; align-items: safe center; }
+#privateTitle { min-width: 0; font-size: 15px; }
+#desktopKeys, #pausedDesktop, #desktopTimeout { display: flex; gap: 6px; align-items: center; }
+#pausedDesktop { justify-content: space-between; padding-block: 4px; }
+#pausedDesktop button { min-height: 44px; }
+#desktopTimeout { font-size: 13px; color: var(--muted); }
+#desktopTimeout select { font-size: 16px; min-height: 44px; background-color: var(--card); color: var(--ink); }
+#desktopKeys { flex: 2 1 330px; min-width: 0; }
+#desktopControls #desktopKeys button { flex: none; }
 #desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 #desktopControls button { padding: 6px 10px; min-width: 44px; flex: 1 0 auto; }
 #desktopControls [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
-#desktopInput { flex: 2 1 90px; width: 0; min-width: 82px; -webkit-text-security: disc; }
+#desktopTyping { position: relative; flex: 1; min-width: 60px; }
+#desktopInput { width: 100%; box-sizing: border-box; -webkit-text-security: disc; }
+#desktopTyping:has(#desktopEcho:not(:empty)) #desktopInput { caret-color: transparent; }
+#desktopTyping:has(#desktopEcho:not(:empty)) #desktopInput::placeholder { color: transparent; }
+#desktopEcho { position: absolute; inset: 0 10px; line-height: 44px; font-size: 16px; overflow: hidden; white-space: pre; pointer-events: none; }
+#desktopTyping:has(input:not(:placeholder-shown)) #desktopEcho { visibility: hidden; }
 @media (max-width: 760px) {
   #privateDesktop { border-radius: 0; }
   #privateDesktop header { padding-top: max(8px, env(safe-area-inset-top)); }

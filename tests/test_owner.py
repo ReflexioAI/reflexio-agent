@@ -599,6 +599,7 @@ def test_owner_access(tmp_path, endpoint, route):
             }""")
             page.locator("#unlock").click()
             expect(page.get_by_role("status")).to_contain_text("Couldn’t sign in")
+            expect(page.get_by_role("status")).to_contain_text("device passcode")
             expect(page.locator("#unlock")).to_be_enabled()
             assert not page.evaluate("sessionStorage.access")
             retry = browser.new_page(ignore_https_errors=True, locale="en-US")
@@ -885,6 +886,155 @@ def switch_app(phone, hidden):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_owner_desktop_return(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (h, p, _):
+        actions = []
+        p.on(
+            "request",
+            lambda r: (
+                actions.append((r.post_data_json or {}).get("action"))
+                if r.url.endswith("private-desktop")
+                else None
+            ),
+        )
+        h.locator("#ownerDevices [role=switch]").click()
+        p.evaluate("refreshDevices()")
+        box = p.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        frame = p.locator("#desktopFrame")
+        expect(frame).to_be_visible(timeout=10000)
+        p.locator("#desktopZoom").tap()
+        p.locator("#desktopZoom").tap()
+        c = p.context.new_cdp_session(p)
+
+        def touch(kind, *positions):
+            c.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touch" + kind,
+                    "touchPoints": [
+                        {"x": x, "y": y, "id": n} for n, (x, y) in enumerate(positions)
+                    ],
+                },
+            )
+
+        r = frame.bounding_box()
+        assert r
+        # One finger on the letterbox must not turn a pinch into a Mac click.
+        y = r["y"]
+        touch("Start", (200, y + 30), (180, y - 10))
+        touch("Move", (200, y + 30), (150, y - 80))
+        touch("End")
+        expect(p.locator("#desktopZoom")).to_have_attribute("aria-pressed", "true")
+        p.locator("#desktopZoom").tap()
+        y = r["y"] + r["height"] / 2
+        touch("Start", (175, y), (215, y))
+        touch("Move", (65, y), (325, y))
+        touch("End")
+        p.wait_for_timeout(300)
+        zoomed = frame.bounding_box()
+        assert zoomed and zoomed["width"] > 1800 and "input" not in actions
+        touch("Start", (190, y))
+        touch("Move", (135, y))
+        touch("End")
+        p.wait_for_timeout(300)
+        panned = frame.bounding_box()
+        assert panned and panned["x"] < zoomed["x"] and "input" not in actions
+        limit = p.locator("#desktopTimeout select")
+        expect(limit).to_have_value("180")
+        limit.select_option("60")
+        assert p.evaluate("localStorage.desktopPauseSeconds") == "60"
+        k = p.locator("#desktopInput")
+        k.press("a")
+        assert "a" not in p.locator("#desktopEcho").inner_text()
+        p.locator("#desktopReveal").tap()
+        k.press_sequentially("abc")
+        expect(p.locator("#desktopEcho")).to_have_text("abc")
+        p.wait_for_timeout(500)
+        p.locator("#desktopChat").tap()
+        expect(box).to_be_visible()
+        box.fill("Hello from chat")
+        box.press("Enter")
+        expect(p.locator("article").last).to_contain_text("Offline demo:", timeout=10000)
+        p.locator("#returnDesktop").tap()
+        expect(frame).to_be_visible()
+        p.wait_for_timeout(400)
+        switch_app(p, True)
+        expect(frame).to_be_hidden()
+        expect(p.locator("#desktopEcho")).to_be_empty()
+        switch_app(p, False)
+        expect(frame).to_be_visible()
+        assert actions.count("challenge") == 1
+        p.locator("#desktopChat").tap()
+        p.locator("#endPausedDesktop").tap()
+        expect(h.locator("#remoteActive")).to_be_hidden()
+        box.fill("/remote")
+        box.press("Enter")
+        expect(frame).to_be_visible()
+        p.evaluate("""() => {
+          const send = window.fetch;
+          window.fetch = (...args) => {
+            if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "pause")
+              return Response.json({state:"local"});
+            return send(...args);
+          };
+        }""")
+        p.locator("#desktopChat").tap()
+        expect(p.locator("#returnDesktop")).to_be_hidden()
+        expect(p.locator(".message-popup")).to_contain_text("Someone used the Mac")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("delivered", [True, False, "lost_pause"])
+def test_desktop_pause_during_input(tmp_path, endpoint, delivered):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        expect(phone.locator("#desktopFrame")).to_be_visible()
+        phone.evaluate(
+            """delivered => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return send(...args);
+                const action = JSON.parse(args[1].body).action;
+                if (action === "pause") {
+                    if (delivered === "lost_pause") throw new TypeError("Lost pause");
+                    const reply = await send(...args);
+                    window.afterPause();
+                    return reply;
+                }
+                if (action === "input") {
+                    if (delivered) await send(...args);
+                    await new Promise(resolve => {window.afterPause = resolve;});
+                    if (delivered) throw new TypeError("Lost acknowledgement");
+                }
+                return send(...args);
+            };
+        }""",
+            delivered,
+        )
+        phone.locator("#desktopInput").press("Enter")
+        phone.wait_for_function("!!window.afterPause")
+        phone.locator("#desktopChat").tap()
+        if delivered:
+            expect(phone.locator(".message-popup")).to_contain_text("Control interrupted")
+            if delivered == "lost_pause":
+                phone.evaluate("afterPause()")
+            assert (tmp_path / "input").read_text().splitlines().count("return") == 1
+        else:
+            phone.wait_for_function("!document.querySelector('#desktopDropped').hidden")
+            phone.locator("#returnDesktop").tap()
+            expect(phone.locator("#desktopDropped")).to_be_visible()
+            assert not (tmp_path / "input").exists()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_owner_private_desktop(tmp_path, endpoint, route):
     """Real TLS, server, UI and WebAuthn. No access to the developer's display."""
     with desktop_clients(tmp_path, endpoint) as (host, phone, icon):
@@ -1106,7 +1256,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(frame).to_be_visible()
         # Simulate timers frozen by iOS until the grace period has elapsed.
         switch_app(phone, True)
-        phone.evaluate("window.realNow = Date.now; Date.now = () => window.realNow() + 11000")
+        phone.evaluate("window.realNow = Date.now; Date.now = () => window.realNow() + 181000")
         switch_app(phone, False)
         phone.evaluate("Date.now = window.realNow")
         expect(phone.locator("#privateDesktop")).to_be_hidden()
@@ -1416,6 +1566,13 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         toggle.click()
         expect(toggle).to_be_checked()
         phone.evaluate("refreshDevices()")
+        # A parked viewer cannot resume while its own provider lookup is pending.
+        draft = phone.locator("#chat textarea")
+        draft.fill("/remote")
+        draft.press("Enter")
+        expect(phone.locator("#desktopFrame")).to_be_visible()
+        phone.locator("#desktopChat").tap()
+        expect(phone.locator("#returnDesktop")).to_be_visible()
         phone.locator("#attach").set_input_files(icon)
         expect(phone.locator("#attachmentPreview")).to_be_visible()
         draft = phone.locator("#chat textarea")
@@ -1430,6 +1587,11 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
             phone.evaluate("localStorage.session"),
         )
         assert status == "provider"
+        # A task can only be joined through its own verification flow.
+        phone.locator("#returnDesktop").tap()
+        expect(phone.locator(".message-popup")).to_contain_text("current task")
+        phone.locator(".message-popup button[value=accept]").tap()
+        expect(take).to_be_enabled()
         # A single tap starts verification. Cancellation leaves a manual retry
         # and must never open a screen or silently request verification twice.
         phone.evaluate("""() => {
@@ -1438,8 +1600,31 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
             navigator.credentials.get = args => ++window.checks === 1 ?
                 Promise.reject(new DOMException("Canceled", "NotAllowedError")) : get(args);
         }""")
+        # A delayed and then lost disconnect must not start a passkey check.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "end") {
+                    window.fetch = send;
+                    await new Promise(resolve => { window.failEnd = resolve; });
+                    throw new TypeError("Lost disconnect");
+                }
+                return send(...args);
+            };
+        }""")
         take.tap()
+        phone.wait_for_function("!!window.failEnd")
+        expect(take).to_be_disabled()
+        expect(phone.locator("#returnDesktop")).to_be_disabled()
+        phone.evaluate("failEnd()")
+        expect(phone.locator(".message-popup")).to_contain_text("confirm disconnect")
+        phone.locator(".message-popup button[value=accept]").tap()
+        expect(phone.locator("#returnDesktop")).to_be_enabled()
+        assert phone.evaluate("checks") == 0
+        take.tap()
+        expect(phone.locator("#returnDesktop")).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("Passkey verification")
+        expect(phone.locator("#desktopNotice")).to_contain_text("device passcode")
         frame = phone.locator("#desktopFrame")
         expect(frame).to_be_hidden()
         assert phone.evaluate("checks") == 1
@@ -1611,6 +1796,7 @@ class Login:
     def snapshot(self):
         if (root/'no-picture').exists(): return None
         return Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes()
+    def set_paused(self,paused): pass
     def perform(self,command):
         assert locked()=='locked'
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")

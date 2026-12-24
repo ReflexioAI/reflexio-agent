@@ -1,12 +1,19 @@
 // Only the owner listener serves this capability. Keep input, leases and frames
 // inside the live dialog, separate from chat, tools, persistence and diagnostics.
-window.setupPrivateDesktop = function ({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat}) {
+window.setupPrivateDesktop = function ({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat, showChat}) {
   const dialog = el("#privateDesktop"), intro = el("#desktopStart"), notice = el("#desktopNotice");
   const title = el("#privateTitle"), mainDisplay = title.textContent;
   const connect = el("#connectDesktop"), image = el("#desktopFrame"), viewport = el("#desktopViewport");
   const controls = el("#desktopControls"), keyboard = el("#desktopInput"), zoom = el("#desktopZoom");
   const double = el("#desktopDouble"), recovery = el("#controlRecovery"), openButton = el("#openRemote");
   const banner = el("#remoteActive"), exit = el("#exitDesktop");
+  const chat = el("#desktopChat"), dock = el("#pausedDesktop"), back = el("#returnDesktop");
+  const timeout = el("#desktopTimeout select"), reveal = el("#desktopReveal");
+  try { timeout.value = localStorage.desktopPauseSeconds || "180"; } catch { /* Private browsing */ }
+  if (!timeout.value) timeout.value = "180";
+  timeout.onchange = () => {
+    try { localStorage.desktopPauseSeconds = timeout.value; } catch { /* This page only */ }
+  };
   const dropped = el("#desktopDropped");
   const initial = "Verify your passkey to control this Mac for up to five minutes. Only you see this view in Reflexio.";
   const errors = {
@@ -124,7 +131,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       method: "POST", headers: {"Content-Type":"application/json"},
       body: JSON.stringify({action, ...fields}), redirect: "error",
       signal: AbortSignal.timeout(action === "frame" && fields.sequence ? 4000 : ["challenge", "start"].includes(action) ? 20000 : 8000),
-      keepalive: action === "end",
+      keepalive: action === "end" || action === "pause",
     });
     if (response.status === 403) throw Error("denied");
     if (!response.ok) throw Error(response.status >= 500 ? "unavailable" : "rejected");
@@ -136,14 +143,15 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
-  async function release(lease, notify = false) {
+  async function release(session, notify = false) {
     const attempt = generation;
-    try {
-      if ((await request("end", {lease})).state === "ended") return;
-    } catch {
-      // The host expires the lease if the connection is lost.
-    }
+    // Explicit disconnect can cancel a handoff while the same end is pending.
+    session.ending ??= request("end", {lease:session.lease}).catch(() => null);
+    const result = await session.ending;
+    session.ending = null;
+    if (result?.state === "ended") return true;
     if (notify && generation === attempt) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
+    return false;
   }
   function clearLogin(session) {
     clearTimeout(session.timeout);
@@ -153,6 +161,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   let pause, view = 0;
   function clearPause() {
+    recovery.disabled = back.disabled = releasing;
     clearTimeout(pause?.timer);
     pause?.resolve();
     pause = null;
@@ -160,14 +169,18 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   function discardInput(session) {
     if (session.queue.length || point || pressedControl) dropped.hidden = false;
     session.queue.length = 0;
+    clearTouches();
     point = pressedControl = null;
     controls.hidden = viewport.hidden = handoff.hidden = true;
     controls.querySelector(":focus")?.blur();
     resume.blur();
-    keyboard.value = "";
+    clearTyping();
     double.setAttribute("aria-pressed", "false");
   }
-  function reset(message, notify = false) {
+  function reset(message, {notify = false, expired = false} = {}) {
+    if (!dock.hidden && message !== initial && !expired) void showMessagePopup(localize(message));
+    dock.hidden = chat.hidden = true;
+    resetZoom();
     clearPause();
     generation++;
     if (message === initial) connect.textContent = localize("Start remote desktop");
@@ -175,18 +188,19 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed) void release(live.lease, notify);
+      if (!live.ended) void release(live, notify);
       live.queue.length = 0;
       live = null;
     }
+    clearTouches();
     point = pressedControl = null;
     URL.revokeObjectURL(image.src);
     image.removeAttribute("src");
     handoff.hidden = resume.hidden = true;
-    image.classList.remove("zoomed");
+
     dropped.hidden = true;
     keyboard.blur();
-    keyboard.value = "";
+    clearTyping();
     double.setAttribute("aria-pressed", "false");
     zoom.setAttribute("aria-pressed", "false");
     controls.hidden = viewport.hidden = true;
@@ -196,7 +210,26 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
   }
-  function open() {
+  let releasing = false;
+  async function open() {
+    if (releasing || pause?.waking) return;
+    if (!dock.hidden) {
+      if (!recoveryTicket) return restore();
+      // A waiting task needs its own scoped connection and fresh verification.
+      const pending = recoveryTicket;
+      const session = live;
+      releasing = recovery.disabled = back.disabled = openButton.disabled = true;
+      const ended = await release(session, true);
+      releasing = recovery.disabled = back.disabled = openButton.disabled = false;
+      if (live !== session) return;
+      if (!ended) {
+        if (pause && Date.now() >= pause.until) expirePause();
+        return;
+      }
+      session.ended = true;
+      reset(initial);
+      if (pending !== recoveryTicket || document.hidden) return;
+    }
     ticket = recoveryTicket;
     if (local) {
       const devices = el("#devicesNav");
@@ -221,7 +254,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   };
   // End control synchronously, before a pending input failure can consume the lease.
   function disconnect() {
-    reset(initial, true);
+    reset(initial, {notify:true});
     dialog.close();
   }
   exit.onclick = disconnect;
@@ -230,51 +263,112 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     disconnect();
   };
   dialog.onclose = () => {
-    if (dialog.open) return; // A queued close event can arrive after reopening.
+    if (!dock.hidden || dialog.open) return; // A queued close event can arrive after reopening.
     clearInterval(waiting);
     waiting = undefined;
     if (live) reset(initial);
   };
+  // The host still enforces the deadline. Expiry of a parked view cannot
+  // cancel a separate task handoff already waiting for disconnect.
+  function expirePause() {
+    if (!releasing) leave();
+  }
   function leave() {
-    if (dialog.open) {
-      reset(errors.ended);
+    if (dialog.open || pause) {
+      reset(errors.ended, {expired:true});
       dialog.close();
     }
   }
-  // A short app switch pauses this page only. Never renew the Mac's
-  // lease in the background or restore a connection after navigation.
-  document.addEventListener("visibilitychange", () => {
-    if (!dialog.open) return;
-    if (document.hidden) {
-      if (pause) return;
-      if (live?.finishing) return leave();
-      view++;
-      let resolve;
-      const visible = new Promise(done => { resolve = done; });
-      pause = {visible, resolve, until:Date.now() + 10000, timer:setTimeout(leave, 10000)};
-      if (!live) return;
-      clearTimeout(live.timer);
-      discardInput(live);
-      live.recovery++;
-      URL.revokeObjectURL(image.src);
-      image.removeAttribute("src");
-      if (live.login) live.login.hidden = true;
-      intro.hidden = false;
-      notice.textContent = localize("Reconnecting…");
-    } else if (pause) {
-      // iOS may suspend timers until the app comes back.
-      if (Date.now() >= pause.until) return leave();
-      clearPause();
-      if (live?.exchange) void live.exchange();
-      else if (live) void pump(live);
+  // A single best-effort suspension. No background polling or stored credentials.
+  function suspend() {
+    if (pause) return;
+    if (live?.finishing) return leave();
+    view++;
+    const park = live?.frame && !ticket;
+    const seconds = park ? Number(timeout.value) : 10;
+    let resolve;
+    const visible = new Promise(done => { resolve = done; });
+    const hold = pause = {visible, resolve, until:Date.now() + seconds * 1000,
+      timer:setTimeout(expirePause, seconds * 1000)};
+    if (!live) return;
+    clearTimeout(live.timer);
+    discardInput(live);
+    live.recovery++;
+    URL.revokeObjectURL(image.src);
+    image.removeAttribute("src");
+    if (live.login) live.login.hidden = true;
+    chat.hidden = true;
+    intro.hidden = false;
+    notice.textContent = localize("Reconnecting…");
+    if (park) {
+      hold.result = request("pause", {lease:live.lease, seconds}).catch(() => null);
+      hold.result.then(result => {
+        if (pause !== hold) return;
+        if (result?.state !== "paused") {
+          const reason = errors[result?.state] || errors.offline;
+          reset(live?.sending ? errors.interrupted : reason);
+          return;
+        }
+        hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
+        clearTimeout(hold.timer);
+        hold.timer = setTimeout(expirePause, Math.max(0, hold.until - Date.now()));
+      });
     }
+  }
+  async function restore() {
+    const hold = pause;
+    if (!hold || hold.waking || releasing || document.hidden) return;
+    if (Date.now() >= hold.until) return leave();
+    if (hold.result) {
+      hold.waking = recovery.disabled = back.disabled = true;
+      const parked = await hold.result;
+      if (pause !== hold) return;
+      if (document.hidden) { hold.waking = recovery.disabled = back.disabled = false; return; }
+      const result = parked?.state === "paused"
+        ? await request("wake", {lease:live.lease}).catch(() => null) : null;
+      if (pause !== hold) return;
+      hold.waking = recovery.disabled = back.disabled = false;
+      if (result?.state === "busy") {
+        toChat();
+        void showMessagePopup(localize("Wait for the current task to finish and try again."));
+        return;
+      }
+      if (result?.state !== "connected" || document.hidden || Date.now() >= hold.until) {
+        leave();
+        if (!document.hidden) void showMessagePopup(localize(errors.ended));
+        return;
+      }
+    }
+    dock.hidden = true;
+    if (!dialog.open) dialog.showModal();
+    clearPause();
+    if (live?.exchange) void live.exchange();
+    else if (live) void pump(live);
+  }
+  function toChat() {
+    if (!pause) suspend();
+    if (!pause) return;
+    dock.hidden = false;
+    dialog.close();
+    showChat();
+  }
+  chat.onclick = toChat;
+  back.onclick = restore;
+  el("#endPausedDesktop").onclick = disconnect;
+  document.addEventListener("visibilitychange", () => {
+    if (!dialog.open) {
+      if (pause && Date.now() >= pause.until) expirePause();
+      return;
+    }
+    if (document.hidden) suspend();
+    else void restore();
   });
   window.addEventListener("pagehide", leave);
 
   async function readFrame(session) {
     const {lease, sequence} = session;
     const initialView = view;
-    const fields = {lease, sequence, binary:true, compact:!image.classList.contains("zoomed") && session.slow};
+    const fields = {lease, sequence, binary:true, zoomed:scale > 1, compact:scale === 1 && session.slow};
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
     const captures = [...retries];
@@ -332,9 +426,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) return reset(errors.interrupted);
     const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
+      session.sending = !!input;
       const packet = input ? await request("input", {
         lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
       }) : await readFrame(session);
+      session.sending = false;
       if (session !== live) return;
       if (!packet) {
         session.busy = false;
@@ -346,6 +442,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         discardInput(session);
         dropped.hidden = false;
         session.sequence = packet.sequence;
+        session.busy = false;
+        return pump(session);
+      }
+      if (packet.state === "paused" && requestedView !== view) {
+        if (input) dropped.hidden = false;
         session.busy = false;
         return pump(session);
       }
@@ -365,6 +466,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         intro.hidden = true;
         controls.hidden = !!session.finishing;
         viewport.hidden = false;
+        el("#desktopTimeout").hidden = chat.hidden = Boolean(ticket);
         exit.textContent = localize("Disconnect");
       }
       if (!input) {
@@ -427,7 +529,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     try {
       const result = await request("resume", {lease:session.lease, sequence:session.sequence});
       if (session !== live) return;
-      if (result.state === "resumed") { session.resumed = true; dialog.close(); }
+      if (result.state === "resumed") { session.ended = true; dialog.close(); }
       else reset(errors[result.state]);
     } catch {
       if (session === live) {
@@ -543,7 +645,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
-        if (result.lease) release(result.lease);
+        if (result.lease) void release(result);
         if (generation === attempt) leave();
         return;
       }
@@ -553,8 +655,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       else void pump(live);
     } catch (error) {
       if (generation !== attempt) return;
-      if (verifying) reset("Passkey verification didn’t finish. Try again.");
-      else if (error.message === "denied") reset("Access denied. Check Remote desktop in Devices on the Mac.");
+      if (verifying) {
+        reset("Passkey verification didn’t finish. Try again.");
+        notice.textContent += " " + localize("If verification fails, retry and choose your device passcode if offered. Your device may require biometrics.");
+      } else if (error.message === "denied") reset("Access denied. Check Remote desktop in Devices on the Mac.");
       else reset(errors.offline);
     }
   }
@@ -575,28 +679,82 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     button.setAttribute("aria-pressed", String(on));
     return on;
   }
+  const touches = new Map();
+  let scale = 1, pinch;
+  function clearTouches() {
+    touches.clear();
+    pinch = null;
+  }
+  function resetZoom() {
+    scale = 1;
+    image.style.width = "";
+  }
+  function magnify(next, x, y, dx = 0, dy = 0) {
+    const rect = image.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const u = (x - dx - rect.left) / rect.width;
+    const v = (y - dy - rect.top) / rect.height;
+    scale = Math.max(1, Math.min(12, next));
+    image.style.width = (scale * 100) + "%";
+    zoom.setAttribute("aria-pressed", String(scale > 1));
+    const resized = image.getBoundingClientRect();
+    viewport.scrollBy(resized.left + u * resized.width - x, resized.top + v * resized.height - y);
+  }
   onPress(zoom, () => {
-    image.classList.toggle("zoomed", toggle(zoom));
+    const rect = viewport.getBoundingClientRect();
+    magnify(scale > 1 ? 1 : 4, rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (live) void pump(live);
   });
   onPress(double, () => toggle(double));
-  image.onpointerdown = event => {
-    if (!event.isPrimary || !event.isTrusted || !live || live.finishing) return;
-    image.setPointerCapture(event.pointerId);
-    point = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
+  function fingers() {
+    const [a,b] = touches.values();
+    return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, distance:Math.max(1, Math.hypot(a.x-b.x, a.y-b.y))};
+  }
+  viewport.onpointerdown = event => {
+    if (!event.isTrusted || !live || live.finishing || pause || !live.frame) return;
+    viewport.setPointerCapture(event.pointerId);
+    const start = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
+    touches.set(event.pointerId, start);
+    if (touches.size === 1 && event.isPrimary) {
+      point = event.target === image ? start : null;
+    } else {
+      // No finger in a pinch may turn into a remote tap or scroll.
+      point = null;
+      if (touches.size === 2) pinch = fingers();
+    }
   };
-  image.onpointercancel = () => {
+  viewport.onpointermove = event => {
+    const previous = touches.get(event.pointerId);
+    if (!previous) return;
+    const x = event.clientX, y = event.clientY;
+    touches.set(event.pointerId, {x,y});
+    if (touches.size === 2 && pinch) {
+      const pair = fingers();
+      magnify(scale * pair.distance / pinch.distance, pair.x, pair.y, pair.x-pinch.x, pair.y-pinch.y);
+      pinch = pair;
+    } else if (touches.size === 1 && scale > 1) {
+      if (point && Math.hypot(x-point.x, y-point.y) <= 8) return;
+      point = null;
+      viewport.scrollBy(previous.x-x, previous.y-y);
+    }
+  };
+  viewport.onpointercancel = () => {
+    clearTouches();
     point = null;
     if (live) void pump(live);
   };
-  image.onpointerup = event => {
-    if (!point || point.id !== event.pointerId) return;
+  viewport.onpointerup = event => {
+    touches.delete(event.pointerId);
+    if (!point || point.id !== event.pointerId) {
+      if (!touches.size && live) void pump(live);
+      return;
+    }
     const start = point;
     point = null;
     const rect = image.getBoundingClientRect();
     const delta = Math.round(event.clientY - start.y);
     const scroll = Math.abs(delta) > 8;
-    if (image.classList.contains("zoomed") && (scroll || Math.abs(event.clientX - start.x) > 8)) {
+    if (scale > 1 && (scroll || Math.abs(event.clientX - start.x) > 8)) {
       if (live) void pump(live);
       return;
     }
@@ -605,16 +763,49 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     send({kind, x:(start.x-rect.left)/rect.width, y:(start.y-rect.top)/rect.height,
       delta:Math.max(-600, Math.min(600, delta))}, start.frame);
   };
+  // The phone can't know whether a remote field is a password field. Never
+  // retain masked characters, even for a later reveal. Echo new keys only.
+  let echoTimer;
+  const echo = el("#desktopEcho");
+  function clearTyping() {
+    clearTimeout(echoTimer);
+    echo.textContent = keyboard.value = "";
+    reveal.setAttribute("aria-pressed", "false");
+  }
+  reveal.addEventListener("pointerdown", event => event.preventDefault());
+  onPress(reveal, () => {
+    const show = reveal.getAttribute("aria-pressed") !== "true";
+    clearTyping();
+    reveal.setAttribute("aria-pressed", String(show));
+    if (show) echoTimer = setTimeout(clearTyping, 5000);
+    keyboard.focus();
+  });
+  function preview(kind, text = "") {
+    clearTimeout(echoTimer);
+    const letters = Array.from(echo.textContent);
+    if (kind === "text") {
+      letters.push(...(reveal.getAttribute("aria-pressed") === "true" ? text : "•".repeat(Array.from(text).length)));
+    } else if (kind === "backspace") letters.pop();
+    else return clearTyping();
+    echo.textContent = letters.slice(-80).join("");
+    echo.scrollLeft = echo.scrollWidth;
+    echoTimer = setTimeout(clearTyping, 5000);
+  }
+  keyboard.onblur = clearTyping;
   keyboard.oninput = event => {
     if (event.isComposing) return;
     const text = keyboard.value;
     keyboard.value = "";
-    if (event.isTrusted && text && text.length <= 10) send({kind:"text", text});
+    if (event.isTrusted && text && text.length <= 10 && !pause && !viewport.hidden) {
+      preview("text", text);
+      send({kind:"text", text});
+    }
   };
   keyboard.onkeydown = event => {
     const kind = {Enter:"return", Backspace:"backspace", Tab:"tab", ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right"}[event.key];
     if (kind && event.isTrusted && !event.isComposing && !event.shiftKey) {
       event.preventDefault();
+      preview(kind);
       send({kind});
     }
   };
@@ -660,6 +851,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       const changed = approved !== state.desktop;
       approved = state.desktop;
       code.textContent = state.owner || "";
+      if (changed && !approved && pause) leave();
       openButton.hidden = false;
       recover(recovering, recoveryTicket);
       if (dialog.open && (changed || !approved)) {

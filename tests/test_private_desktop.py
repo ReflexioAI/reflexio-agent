@@ -170,6 +170,57 @@ def test_lease(mac, monkeypatch):
     assert not control.screen
 
 
+@pytest.mark.parametrize(
+    "ending", ["wake", "revoke", "expired", "lock", "physical", "end", "invalid"]
+)
+def test_pause_only_same_viewer_without_input(mac, monkeypatch, ending):
+    now = 100
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+
+    def act(action, **args):
+        return control.update(owner, "phone", dict(lease=lease, action=action, **args))
+
+    assert act("frame", sequence=0)["image"]
+    if ending == "invalid":
+        assert act("pause", seconds=301)["state"] == "interrupted"
+        assert not control.active(owner)
+        return
+    assert act("pause", seconds=180) == {"state": "paused", "remaining": 180}
+    now += 90
+    assert act("input", sequence=1, input={"kind": "return"})["state"] == "paused"
+    assert act("frame", sequence=1)["state"] == "paused"
+    assert act("pause", seconds=300)["state"] == "paused"
+    assert control.expires == 280
+    assert control.update(owner, "other", dict(action="wake", lease=lease))["state"] == "ended"
+    assert (
+        control.update(owner, "phone", dict(action="wake", lease=lease), busy=True)["state"]
+        == "busy"
+    )
+    assert control.paused
+    if ending == "wake":
+        assert act("wake")["state"] == "connected"
+        assert not control.frame_times
+        assert act("frame", sequence=1, refresh=True)["image"]
+        assert act("input", sequence=2, frame=1, input={"kind": "return"})["state"] == "interrupted"
+    elif ending == "revoke":
+        owner.desktop_grant.return_value = "replacement"
+    elif ending == "expired":
+        now += 90
+    elif ending == "lock":
+        monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+    elif ending == "physical":
+        monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+    else:
+        assert act("end")["state"] == "ended"
+    assert not control.active(owner)
+    assert act("wake")["state"] == "ended"
+    mac.CGEventPost.assert_not_called()
+
+
 def test_refresh_recovers_only_an_unacknowledged_read(mac):
     owner = MagicMock()
     owner.desktop_grant.return_value = "grant"

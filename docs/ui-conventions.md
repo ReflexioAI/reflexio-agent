@@ -280,7 +280,10 @@ passkey verification directly. Show setup while waiting for a device grant.
 Offer a manual retry if verification is canceled. Keep **Disconnect** separate from **Resume**.
 Distinguish a brief app switch from an explicit disconnect. Hide private
 content immediately, discard pending input and stop background polling.
-Continue only within the original authorization and timeout. Require a fresh
+Offer a visible route back from chat and a separate way to end control.
+Continue only within the original authorization and timeout. A pause
+preference can shorten the remaining time. Keep remote typing masked
+unless the user chooses to see upcoming input. Clear the preview on exit. Require a fresh
 host response before showing the sign-in form or accepting input again.
 Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view
