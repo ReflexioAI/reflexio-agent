@@ -4,7 +4,7 @@ const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
-let installing = false, updateDeferred;
+let installing = false, updateDeferred, requestUpdate, restartAccepted;
 let child, window, tray, quitting, restarting, setup;
 function show() {
   if (!window) return;
@@ -33,7 +33,10 @@ function start() {
         }) === 0;
       }
       await app.reflexioLauncher.cancelEnrollment?.();
-      if (installing) return electron.autoUpdater.quitAndInstall();
+      if (installing) {
+        restartAccepted();
+        return electron.autoUpdater.quitAndInstall();
+      }
       if (restarting) app.relaunch();
       app.exit(0);
     });
@@ -56,11 +59,14 @@ function start() {
         catch { console.warn("Reflexio: using standard installer scheduling"); }
       }
       const {updates, addUpdateCheck} = require("./updates.cjs");
-      const {manual, checkbox, automatic, deferred, restartPrepared} = updates(electron, () => {
+      const updater = updates(electron, () => {
         installing = true;
         app.quit();
       }, () => window?.webContents.send("reflexio:updates-changed"));
+      const {manual, checkbox, automatic, deferred, restartPrepared} = updater;
       updateDeferred = deferred;
+      restartAccepted = updater.restartAccepted;
+      if (message.managed && !setup) requestUpdate = updater.command;
       addUpdateCheck(electron, manual);
       const login = require("./login.cjs").loginItem(electron, () => {
         if (window && !window.isDestroyed()) window.webContents.send("reflexio:login-changed");
@@ -113,10 +119,10 @@ function attach(win) {
   });
 }
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
-  app.on("second-instance", show);
+if (require("./update-command.cjs").singleInstance(app, show, reply => {
+  if (!requestUpdate || quitting) return reply(false, "Reflexio must be running its own server and ready.");
+  requestUpdate(reply);
+})) {
   app.on("activate", show);
   app.on("before-quit", event => {
     if (!child) return;

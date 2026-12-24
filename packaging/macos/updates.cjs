@@ -60,7 +60,26 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
   try { dismissed = JSON.parse(readFileSync(reminder, "utf8")); }
   catch { /* Missing or damaged reminders should never hide an update. */ }
 
+  let reply;
+  function finish(ok, message) {
+    const send = reply;
+    reply = undefined;
+    send?.(ok, message);
+  }
+  function command(send) {
+    if (reply || !["idle", "ready", "available", "authorization"].includes(phase))
+      return send(false, "An update is already in progress. Try again later.");
+    if (!writable()) return send(false, "Use Check for Updates. Administrator approval may be required.");
+    reply = send;
+    if (phase === "ready") return install();
+    // Refresh the stable release even if an older offer is still open.
+    phase = "idle";
+    panel?.close();
+    void check(false);
+  }
+
   function canOffer() {
+    if (reply) return true;
     // A manual check can join a scheduled one, or close while verification runs.
     if (phase === "checking") return Boolean(panel);
     if (existsSync(disabled) || locked()) return false;
@@ -164,11 +183,13 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     phase = "idle";
     render(downloadFailed ? "Couldn’t download or verify the update" : "Couldn’t check for updates",
       "You’re still using Reflexio " + installed + ". Check your connection and try again.", "Try Again", downloadFailed);
+    if (reply) return finish(false, state.title);
     if (downloadFailed && !panel) show(true);
   }
   function current() {
     cleanup();
     phase = "idle";
+    finish(true, "Already up to date. Running Reflexio " + installed);
     render("You’re up to date", "You’re using Reflexio " + installed + ". No newer stable version was found.", "Done");
   }
   function report(stage, done, total) {
@@ -198,6 +219,10 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
         render("Verifying update…", "Checking the app signature. You can keep working.");
         if (!authorized && !writable()) {
           cleanup();
+          if (reply) {
+            phase = "idle";
+            return finish(false, "Use Check for Updates. Administrator approval may be required.");
+          }
           phase = "authorization";
           render("Download verified", "Preparing this update may require administrator approval. Continue when you’re ready.", "Continue", true);
           if (!panel) show(true);
@@ -228,6 +253,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     if (reason.includes("The service is busy.")) reason = "Reflexio is still working. Restart after your current tasks finish.";
     phase = "ready";
     render("Reflexio " + tag.slice(1) + " is ready", reason, "Restart Now", true);
+    if (reply) return finish(false, reason);
     if (!panel) show(inactive);
   }
   autoUpdater.on("error", () => { if (phase === "downloading") failed(); });
@@ -239,7 +265,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     if (phase !== "downloading") return;
     cleanup();
     mark("ready");
-    if (legacy) install();
+    if (legacy || reply) install();
     else deferred("Restart when you’re ready. You can also quit normally to apply the update.", true);
   });
 
@@ -253,7 +279,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       if (interactive) show();
       return;
     }
-    if (!interactive && (panel || existsSync(disabled))) return;
+    if (!reply && !interactive && (panel || existsSync(disabled))) return;
     started = Date.now();
     stages = [];
     phase = interactive ? "checking" : "polling";
@@ -279,6 +305,11 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       const detail = "You’re using version " + installed + ". ";
       legacy = !usable(assets.find(a => a.name === base + ".zip"));
       if (!canOffer()) return;
+      if (reply) {
+        if (native && !legacy) return download();
+        phase = "idle";
+        return finish(false, "A verified in-app update is unavailable. Use Check for Updates.");
+      }
       phase = "available";
       if (native && !legacy) {
         render(title, detail + "Download now and restart when you’re ready.", "Download Update", true);
@@ -297,6 +328,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     finally { if (phase === "checking" || phase === "polling") phase = "idle"; }
   }
   function manualCheck() {
+    if (reply) return notify("An update was requested from the command line.");
     if (panel) return show();
     return check(true);
   }
@@ -351,7 +383,10 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     else if (phase !== "installing") return false;
     return true;
   }
-  return {checkbox, restartPrepared, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
+  function restartAccepted() {
+    finish(true, "Restart requested for Reflexio " + tag.slice(1) + ". Verify the version after reopening.");
+  }
+  return {checkbox, command, restartAccepted, restartPrepared, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
 }
 
 // Preserve Electron's standard menus, shortcuts and native macOS roles.

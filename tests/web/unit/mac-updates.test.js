@@ -456,3 +456,69 @@ test("hiding a manual download still shows the required authorization step",asyn
   await waitFor(()=>windows[1]?.state?.action === "Continue");
   assert.equal(windows[1].inactive,true);
 });
+
+test("explicit local update while locked waits for service shutdown and can retry busy", async t => {
+  const f = staged(t);
+  f.powerMonitor.getSystemIdleState = () => "locked";
+  f.automatic(false);
+  const results = [];
+  const reply = (...args) => results.push(args);
+  f.command(reply);
+  f.command(reply);
+  assert.equal(results.pop()[0], false);
+  await waitFor(() => f.calls.includes("download"));
+  f.updater.emit("update-downloaded");
+  assert.equal(f.calls.at(-1), "restart");
+  assert.deepEqual(results, []);
+  f.deferred("The service is busy.");
+  assert.match(results.pop()[1], /still working/);
+  f.command(reply);
+  f.restartAccepted();
+  assert.deepEqual(f.calls.slice(-2), ["restart","restart"]);
+  assert.equal(results.pop()[0], true);
+  assert.equal(f.automatic(), false);
+  assert.deepEqual(f.windows, []);
+});
+
+test("command reports current, unsupported, administrator and failed checks without UI", async t => {
+  for (const mode of ["current","unsupported","administrator","failed","unsigned","changed"]) {
+    let checks = 0;
+    const f = fixture(t, mode !== "unsigned", async () => new Response("archive"),
+      () => mode !== "administrator" && (mode !== "changed" || ++checks === 1));
+    if (mode === "current") f.release.tag_name = "v1.0.0";
+    if (mode === "failed") f.release.assets = null;
+    if (mode === "changed") Object.assign(f.release.assets[1], {
+      size:7, digest:"sha256:" + createHash("sha256").update("archive").digest("hex")
+    });
+    const menu = f.menu();
+    const result = await new Promise(resolve => menu.command((ok,message) => resolve({ok,message})));
+    assert.equal(result.ok, mode === "current", mode);
+    assert.ok(result.message);
+    assert.deepEqual(f.windows, []);
+    assert.ok(!f.calls.includes("restart"));
+  }
+});
+
+test("local app command accepts only the exact option and a fixed reply destination", async t => {
+  const {singleInstance} = await import("../../../packaging/macos/update-command.cjs");
+  const {dir} = fixture(t,true);
+  let shown = 0, requests = 0, data;
+  const app = Object.assign(new EventEmitter(), {
+    getPath: () => dir, requestSingleInstanceLock: payload => { data = payload; return true; },
+  });
+  assert.ok(singleInstance(app, () => shown++, reply => {
+    requests++;
+    reply(true, "Current");
+  }, ["--update-and-restart","url"]));
+  assert.deepEqual(data, {});
+  for (const payload of [undefined, {}, {updateId:"../path"}]) {
+    app.emit("second-instance", {}, ["--update-and-restart"], "", payload);
+  }
+  assert.equal(shown, 3);
+  assert.equal(requests, 0);
+  const key = "12345678-1234-1234-1234-123456789abc";
+  app.emit("second-instance", {}, [], "", {updateId:key});
+  assert.equal(requests, 1);
+  const {readFileSync} = await import("node:fs");
+  assert.deepEqual(JSON.parse(readFileSync(join(dir,"update-"+key+".result"))), {ok:true,message:"Current"});
+});
