@@ -154,10 +154,14 @@ def notarize(target: Path, credentials: list[str]):
             raise SystemExit(
                 "Invalid Apple notarization response. Check notarytool history."
             ) from error
-        if not isinstance(receipt, dict) or receipt.get("status") != "Accepted":
+        status = receipt.get("status") if isinstance(receipt, dict) else None
+        submission = receipt.get("id") if isinstance(receipt, dict) else None
+        if status != "Accepted":
+            lookup = f"log {submission}" if submission else "history"
             raise SystemExit(
-                f"Apple did not accept {target.name}. Check notarytool history and log."
+                f"Apple notarization of {target.name} returned {status or 'unknown status'}. "
+                f"Check notarytool {lookup}."
             )
-        print(f"Apple accepted {target.name} ({receipt.get('id', 'unknown ID')})", flush=True)
+        print(f"Apple accepted {target.name} ({submission or 'unknown ID'})", flush=True)
     subprocess.run(["xcrun", "stapler", "staple", target], check=True)
     subprocess.run(["xcrun", "stapler", "validate", target], check=True)

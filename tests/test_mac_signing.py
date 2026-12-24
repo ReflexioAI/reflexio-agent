@@ -153,9 +153,15 @@ def test_preflight_does_not_fall_back(tmp_path, monkeypatch):
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "response", [b'{"status":"Invalid"}', b'{"status":"In Progress"}', b"{}", b""]
+    ("response", "diagnostic"),
+    [
+        (b'{"status":"Invalid","id":"abc"}', "Invalid.*notarytool log abc"),
+        (b'{"status":"In Progress"}', "In Progress.*notarytool history"),
+        (b"{}", "notarytool history"),
+        (b"", "notarytool history"),
+    ],
 )
-def test_only_staple_after_acceptance(tmp_path, monkeypatch, response):
+def test_only_staple_after_acceptance(tmp_path, monkeypatch, response, diagnostic):
     signing = runpy.run_path(str(SCRIPT))
 
     def run(cmd, **kwargs):
@@ -163,5 +169,5 @@ def test_only_staple_after_acceptance(tmp_path, monkeypatch, response):
         return subprocess.CompletedProcess(cmd, 0, response)
 
     monkeypatch.setattr(subprocess, "run", run)
-    with pytest.raises(SystemExit, match="notarytool history"):
+    with pytest.raises(SystemExit, match=diagnostic):
         signing["notarize"](tmp_path / "Installer.dmg", signing["notary_credentials"]("release"))
