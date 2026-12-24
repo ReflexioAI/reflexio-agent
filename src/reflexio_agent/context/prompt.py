@@ -449,6 +449,22 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         stable += f"\nRequest from {endpoint.label}, local time {current}. Destinations: {devices}."
     elif capabilities.phone_time:
         stable += f"\niPhone local time {capabilities.phone_time}."
+    if capabilities.phone_time or (endpoint and endpoint.kind == "iPhone"):
+        stable += (
+            "\nFor local requests from this iPhone (including weather without a place), "
+            "use the user's current location. Honor an explicit destination or 'at home' "
+            "without asking for location. Never assume a saved home, earlier lookup, server, "
+            "IP address or time zone is the current location. "
+        )
+        if capabilities.phone_city:
+            stable += (
+                "Unless the user supplied their current place, first request the nearby city "
+                'once with {"tool":"personal","args":{"op":"read","source":"location"}}. '
+                "The phone asks before sharing. If declined or unavailable, "
+            )
+        else:
+            stable += "If the current place is unknown, "
+        stable += "ask which city to use. Never treat a temporary location as home."
     if capabilities.notifications:
         stable += f"\nHost local time {datetime.now().isoformat(timespec='minutes')}."
     if capabilities.task_access:

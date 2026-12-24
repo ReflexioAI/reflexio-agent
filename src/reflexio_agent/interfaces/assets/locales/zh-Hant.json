@@ -1128,6 +1128,8 @@
     "Allow reading": "允許讀取",
     "Use in every chat": "在所有聊天中使用",
     "Location, contacts and calendar": "位置、聯絡人和行事曆",
+    "Share nearby city": "分享附近城市",
+    "Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.": "僅為本次回覆向 AI 供應商分享這部 iPhone 所在位置附近的城市嗎？詳細座標只會留在手機上。",
     "Share your approximate location with your AI provider?": "要與 AI 供應商分享大致位置嗎？",
     "Allow “{site}” and share its result with your AI provider?": "要允許「{site}」並與 AI 供應商分享結果嗎？",
     "Location unavailable. Check browser permissions or share a city in chat.": "無法取得位置。請檢查瀏覽器權限或在聊天中提供城市。",

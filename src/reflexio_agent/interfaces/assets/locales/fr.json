@@ -1128,6 +1128,8 @@
     "Allow reading": "Autoriser la lecture",
     "Use in every chat": "Dans chaque discussion",
     "Location, contacts and calendar": "Localisation, contacts et calendrier",
+    "Share nearby city": "Partager la ville proche",
+    "Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.": "Partager une ville proche de cet iPhone avec votre fournisseur d’IA pour cette réponse ? Vos coordonnées restent sur votre téléphone.",
     "Share your approximate location with your AI provider?": "Partager votre position approximative avec votre fournisseur d’IA ?",
     "Allow “{site}” and share its result with your AI provider?": "Autoriser « {site} » et partager le résultat avec votre fournisseur d’IA ?",
     "Location unavailable. Check browser permissions or share a city in chat.": "Position indisponible. Vérifiez les permissions du navigateur ou indiquez une ville dans la discussion.",

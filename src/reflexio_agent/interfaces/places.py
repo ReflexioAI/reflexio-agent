@@ -1,5 +1,6 @@
-"""Public GeoNames reference data for local profile display. No device data."""
+"""Public GeoNames reference data for on-device city matching. No device data."""
 
+import gzip
 import json
 from functools import cache
 
@@ -22,3 +23,13 @@ def city_index() -> bytes:
         parts.append(COUNTRIES[code])
         rows.append((city["latitude"], city["longitude"], ", ".join(parts)))
     return json.dumps(rows, separators=(",", ":")).encode()
+
+
+@cache
+def compressed_index() -> bytes:
+    return gzip.compress(city_index(), compresslevel=3)
+
+
+@cache
+def city_names() -> frozenset[str]:
+    return frozenset(name for _, _, name in json.loads(city_index()))

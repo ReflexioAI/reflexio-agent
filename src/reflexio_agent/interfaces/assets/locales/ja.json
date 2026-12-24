@@ -1128,6 +1128,8 @@
     "Allow reading": "読み取りを許可",
     "Use in every chat": "すべてのチャットで使用",
     "Location, contacts and calendar": "位置情報、連絡先、カレンダー",
+    "Share nearby city": "近くの都市を共有",
+    "Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.": "今回の回答のために、このiPhoneの近くの都市をAIプロバイダーと共有しますか？座標はiPhone内に留まります。",
     "Share your approximate location with your AI provider?": "おおよその位置情報を AI プロバイダと共有しますか？",
     "Allow “{site}” and share its result with your AI provider?": "「{site}」を許可し、結果を AI プロバイダと共有しますか？",
     "Location unavailable. Check browser permissions or share a city in chat.": "位置情報を取得できません。ブラウザの権限を確認するか、チャットで都市を指定してください。",
