@@ -442,11 +442,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     // Drain keys typed during a read before asking for another picture.
     // During continuous typing, refresh between batches only when the last
-    // read and write timings suggest the next key will still arrive in time.
+    // read and write timings leave room to deliver the entire queue.
     const target = session.queue[0]?.frame;
     const age = target && start - target.requestedAt;
     const refresh = target && target === session.frame && session.sequence !== target.sequence &&
-      age > 1100 && age + target.readTime + session.writeTime < 3000;
+      age > 1100 && age + target.readTime + session.queue.length * session.writeTime < 3000;
     const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
