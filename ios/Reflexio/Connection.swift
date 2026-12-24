@@ -130,7 +130,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) delete window.phoneDraft;
         });
-        const draft = document.querySelector('#chat textarea');
+        const chat = document.querySelector('#chat');
+        const draft = chat?.querySelector('textarea');
         if (draft?.placeholder === 'Message reflexio agent') draft.placeholder = 'Message';
         // WebKit blurs the field before activating a tapped footer control.
         // Keep the expanded footer in place until the user leaves the composer.
@@ -185,6 +186,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 target.addEventListener('resize', schedule);
                 target.addEventListener('scroll', schedule);
             }
+            // On short screens the empty chat can scroll the form itself.
+            chat.addEventListener('scroll', schedule);
             draft.addEventListener('input', schedule);
             document.addEventListener('transitionend', schedule);
             schedule();
