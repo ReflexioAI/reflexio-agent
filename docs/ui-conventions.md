@@ -23,6 +23,12 @@ selection or a file selection adds a removable attachment to the unsent
 draft. Keep an editable preview for records assembled by the app. Only
 Send submits the draft.
 
+On iPhone, keep edge bounce inside the transcript. Keep the surrounding
+page steady so the native microphone and recording panel stay aligned with
+the web composer. When a scroll container can move the composer, track
+that container directly. Check alignment while holding a swipe at either
+end of a conversation and after opening or dismissing the keyboard.
+
 ## Navigation and focus
 
 - On iPhone, keep the Reflexio wordmark centered from launch until chat

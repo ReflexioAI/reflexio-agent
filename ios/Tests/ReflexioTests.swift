@@ -359,6 +359,32 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(sizes as? [Int], [44, 44, 0, 0])
     }
 
+    @MainActor func testPhoneComposerTracksChatScrollWithoutMovingThePage() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            document.body.innerHTML = `<main id="chat" style="height:320px;overflow:auto">
+                <div style="height:150px"></div><article></article>
+                <form><textarea placeholder="Message"></textarea>
+                <footer style="display:flex"><button id="dictate" hidden></button></footer></form>
+                <div style="height:320px"></div></main>`;
+            const frames = [], positions = [];
+            const requestAnimationFrame = fn => frames.push(fn);
+            window.webkit = {messageHandlers: {phoneActions: {postMessage(value) {positions.push(value)}}}};
+            \(Connection.phoneLayout)
+            const pane = document.querySelector('#chat');
+            const policy = el => getComputedStyle(el).overscrollBehaviorY;
+            frames.shift()();
+            pane.scrollTop = 80;
+            pane.dispatchEvent(new Event('scroll'));
+            frames.shift()?.();
+            const [start, end] = positions;
+            return [policy(document.documentElement), policy(pane), policy(pane.querySelector('article')),
+                    String(start?.[1] - end?.[1]), String(start?.[4] - end?.[4])];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [String], ["none", "none", "auto", "80", "80"])
+    }
+
     @MainActor func testNativeMicFrameAndVisibility() throws {
         let connection = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
         connection.browser.frame = CGRect(x: 0, y: 0, width: 390, height: 790)

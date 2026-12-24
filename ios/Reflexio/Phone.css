@@ -4,6 +4,9 @@ form:has(#url[readonly]):has(#code:not([readonly])),
 [data-code="download"], #address:has(#url[readonly]), .sidebar-toolbar span { display: none !important; }
 :root { --toolbar-left: 12px; --brand-width: 0px; --toolbar-button-width: 44px; }
 body { font-family: system-ui, sans-serif; }
+/* Let the transcript bounce. Bouncing the page or the empty chat moves
+   the web composer independently of its native controls. */
+:root:has(#chat:not([hidden])), #chat { overscroll-behavior: none; }
 #shortcuts { display: flex; align-items: center; }
 .phone-action { width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
 #phoneMicSlot { flex: none; width: 44px; height: 44px; }
