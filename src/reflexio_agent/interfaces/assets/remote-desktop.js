@@ -143,13 +143,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
-  async function release(lease, notify = false) {
+  async function release(session, notify = false) {
     const attempt = generation;
-    try {
-      if ((await request("end", {lease})).state === "ended") return true;
-    } catch {
-      // The host expires the lease if the connection is lost.
-    }
+    // Explicit disconnect can cancel a handoff while the same end is pending.
+    session.ending ??= request("end", {lease:session.lease}).catch(() => null);
+    const result = await session.ending;
+    session.ending = null;
+    if (result?.state === "ended") return true;
     if (notify && generation === attempt) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
     return false;
   }
@@ -161,7 +161,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   let pause, view = 0;
   function clearPause() {
-    back.disabled = false;
+    recovery.disabled = back.disabled = releasing;
     clearTimeout(pause?.timer);
     pause?.resolve();
     pause = null;
@@ -188,7 +188,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.ended) void release(live.lease, notify);
+      if (!live.ended) void release(live, notify);
       live.queue.length = 0;
       live = null;
     }
@@ -219,9 +219,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       const pending = recoveryTicket;
       const session = live;
       releasing = recovery.disabled = back.disabled = openButton.disabled = true;
-      const ended = await release(session.lease, true);
+      const ended = await release(session, true);
       releasing = recovery.disabled = back.disabled = openButton.disabled = false;
-      if (live !== session || !ended) return;
+      if (live !== session) return;
+      if (!ended) {
+        if (pause && Date.now() >= pause.until) expirePause();
+        return;
+      }
       session.ended = true;
       reset(initial);
       if (pending !== recoveryTicket || document.hidden) return;
@@ -264,6 +268,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     waiting = undefined;
     if (live) reset(initial);
   };
+  // The host still enforces the deadline. Expiry of a parked view cannot
+  // cancel a separate task handoff already waiting for disconnect.
+  function expirePause() {
+    if (!releasing) leave();
+  }
   function leave() {
     if (dialog.open || pause) {
       reset(errors.ended, {expired:true});
@@ -280,7 +289,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     let resolve;
     const visible = new Promise(done => { resolve = done; });
     const hold = pause = {visible, resolve, until:Date.now() + seconds * 1000,
-      timer:setTimeout(leave, seconds * 1000)};
+      timer:setTimeout(expirePause, seconds * 1000)};
     if (!live) return;
     clearTimeout(live.timer);
     discardInput(live);
@@ -302,7 +311,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         }
         hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
         clearTimeout(hold.timer);
-        hold.timer = setTimeout(leave, Math.max(0, hold.until - Date.now()));
+        hold.timer = setTimeout(expirePause, Math.max(0, hold.until - Date.now()));
       });
     }
   }
@@ -311,14 +320,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (!hold || hold.waking || releasing || document.hidden) return;
     if (Date.now() >= hold.until) return leave();
     if (hold.result) {
-      hold.waking = back.disabled = true;
+      hold.waking = recovery.disabled = back.disabled = true;
       const parked = await hold.result;
       if (pause !== hold) return;
-      if (document.hidden) { hold.waking = back.disabled = false; return; }
+      if (document.hidden) { hold.waking = recovery.disabled = back.disabled = false; return; }
       const result = parked?.state === "paused"
         ? await request("wake", {lease:live.lease}).catch(() => null) : null;
       if (pause !== hold) return;
-      hold.waking = back.disabled = false;
+      hold.waking = recovery.disabled = back.disabled = false;
       if (result?.state === "busy") {
         toChat();
         void showMessagePopup(localize("Wait for the current task to finish and try again."));
@@ -348,7 +357,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   el("#endPausedDesktop").onclick = disconnect;
   document.addEventListener("visibilitychange", () => {
     if (!dialog.open) {
-      if (pause && Date.now() >= pause.until) leave();
+      if (pause && Date.now() >= pause.until) expirePause();
       return;
     }
     if (document.hidden) suspend();
@@ -636,7 +645,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
-        if (result.lease) release(result.lease);
+        if (result.lease) void release(result);
         if (generation === attempt) leave();
         return;
       }
