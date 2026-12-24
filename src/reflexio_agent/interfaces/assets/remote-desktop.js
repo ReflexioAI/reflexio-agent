@@ -391,7 +391,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
         const missing = viewport.hidden || !image.hasAttribute("src");
-        const packet = await request("frame", {...fields, refresh:!!delay || missing,
+        // One new picture after settling can replace a slow startup estimate.
+        // Empty replies alone tell us nothing about image transfer speed.
+        const probe = session.idle >= 5 && session.imageTime >= 2000 && !session.probed;
+        if (probe) session.probed = true;
+        const packet = await request("frame", {...fields, refresh:!!delay || missing || probe,
           freshView:session.recovery || undefined});
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
@@ -447,11 +451,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const target = next?.frame;
     let refresh = false;
     if (target && target === session.frame && session.sequence !== target.sequence &&
-        !session.queue.some(item => item.command.kind === "return")) {
+        (target.submitted || !session.queue.some(item => item.command.kind === "return"))) {
       const age = start - target.requestedAt;
       const windowMs = 3000 - target.readTime;
       const writes = session.queue.length + (next.batched ? 0 : 1);
-      refresh = age >= Math.min(1100, windowMs / 2) && age + writes * session.writeTime < windowMs;
+      // Give discrete edits (such as Backspace) a full window after display.
+      const due = next.command.kind === "text" ? Math.min(1100, windowMs / 2) : 1100 + target.readTime;
+      refresh = age >= due && age + writes * session.writeTime < windowMs;
     }
     const input = refresh ? null : session.queue.shift();
     try {
@@ -482,6 +488,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
+      if (input?.command.kind === "return") input.frame.submitted = true;
       // Consume any in-flight acknowledgement, but never display pre-switch pixels.
       if (packet.image && requestedView === view) {
         try { await displayFrame(packet.image); }
@@ -713,6 +720,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
+    live.probed = false;
     const tail = live.queue.at(-1);
     if (command.kind === "text" && tail?.command.kind === "text" && tail.command.text.length + command.text.length <= 10) {
       tail.command.text += command.text;
