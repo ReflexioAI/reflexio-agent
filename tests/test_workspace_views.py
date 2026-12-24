@@ -734,12 +734,15 @@ def test_launcher_reveal_respects_reset(chat_page, folder):
     def intercept(route):
         if route.request.post_data_json["op"] == "list":
             pending.append(route)
+            chat_page.evaluate("window.notesListPending = true")
         else:
             route.continue_()
 
     chat_page.route("**/notes", intercept)
     key("Enter")
     expect(q("#notesStatus")).to_contain_text("Loading")
+    # Loading can render before the network interception callback runs.
+    chat_page.wait_for_function("window.notesListPending")
     q("#noteFilter").click()
     q("#noteReset").click()
     pending[0].continue_()
