@@ -225,7 +225,9 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    Tap to click, swipe vertically to scroll, or select **Double-click**
    before tapping. Pinch to zoom up to 12× or tap **Zoom** for 4×. Drag to pan.
    Check the focused field before typing. The eye shows only what you type
-   next. It resets after five idle seconds or when you leave the field.
+   next. The preview stays visible through pauses. Backspace updates it.
+   Return, navigation, leaving the field or losing control clears it and
+   restores masking. Check the Mac for the actual result.
 4. Choose **Chat** to pause, then **Return to desktop** to continue.
    Choose **Disconnect** to end control. Moving the pointer, clicking,
    scrolling or typing on the Mac ends remote control immediately. Changing

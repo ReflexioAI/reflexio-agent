@@ -696,6 +696,7 @@
     "Recent chats": "最近のチャット",
     "Recently updated": "最近更新",
     "Recents": "最近使った項目",
+    "Text not sent. Enter up to 10 printable characters at a time.": "テキストを送信できませんでした。一度に入力できるのは表示可能な文字10文字までです。",
     "Screen out of date. Input discarded. Check the screen before continuing.": "画面が古いため入力を破棄しました。続ける前に画面を確認してください。",
     "Reconnecting…": "再接続中…",
     "Recording from your default microphone…": "既定のマイクで録音中…",

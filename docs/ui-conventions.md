@@ -283,7 +283,9 @@ content immediately, discard pending input and stop background polling.
 Offer a visible route back from chat and a separate way to end control.
 Continue only within the original authorization and timeout. A pause
 preference can shorten the remaining time. Keep remote typing masked
-unless the user chooses to see upcoming input. Clear the preview on exit. Require a fresh
+unless the user chooses to see upcoming input. Keep the preview through
+typing pauses. Clear it on submission, focus change or loss of control.
+Discard expired unsent input without ending a healthy connection. Require a fresh
 host response before showing the sign-in form or accepting input again.
 Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view

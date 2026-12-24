@@ -950,7 +950,22 @@ def test_owner_desktop_return(tmp_path, endpoint):
         assert "a" not in p.locator("#desktopEcho").inner_text()
         p.locator("#desktopReveal").tap()
         k.press_sequentially("abc")
-        expect(p.locator("#desktopEcho")).to_have_text("abc")
+        echo = p.locator("#desktopEcho")
+        expect(echo).to_have_text("abc")
+        p.wait_for_timeout(5300)
+        expect(echo).to_have_text("abc", timeout=500)
+        p.locator('[data-remote-key="backspace"]').tap()
+        expect(echo).to_have_text("ab")
+        expect(k).to_be_focused()
+        p.keyboard.insert_text("a\u200db")
+        expect(p.locator("#desktopDropped")).to_contain_text("Text not sent")
+        expect(echo).to_have_text("ab")
+        k.press("d")
+        expect(echo).to_have_text("abd")
+        expect(p.locator("#desktopDropped")).to_be_hidden()
+        p.locator('[data-remote-key="return"]').tap()
+        expect(echo).to_be_empty()
+        expect(p.locator("#desktopReveal")).to_have_attribute("aria-pressed", "false")
         p.wait_for_timeout(500)
         p.locator("#desktopChat").tap()
         expect(box).to_be_visible()
@@ -1311,7 +1326,8 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         assert (tmp_path / "input").read_text().splitlines().count("tap") == 2
         connect.click()
         expect(frame).to_be_visible()
-        # A delayed tap acknowledgment must not carry a queued key into a new dialog.
+        # A delayed acknowledgment must drop expired keys without ending control.
+        checks = phone.evaluate("desktopChecks")
         before = (tmp_path / "input").read_text()
         phone.evaluate("""() => {
             const send = window.fetch;
@@ -1326,11 +1342,10 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         }""")
         frame.tap()
         phone.locator("#desktopInput").press("Enter")
-        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted", timeout=7500)
-        assert (tmp_path / "input").read_text() == before + "tap\n"
-        connect.click()
+        expect(phone.locator("#desktopDropped")).to_be_visible(timeout=7500)
         expect(frame).to_be_visible()
-        checks = phone.evaluate("desktopChecks")
+        assert (tmp_path / "input").read_text() == before + "tap\n"
+        assert phone.evaluate("desktopChecks") == checks
         phone.route("**/private-desktop", lambda r: r.abort(), times=2)
         expect(phone.locator("#desktopNotice")).to_contain_text("Reconnecting")
         expect(frame).to_be_visible()
