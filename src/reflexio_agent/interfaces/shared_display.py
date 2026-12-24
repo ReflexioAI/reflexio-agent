@@ -221,10 +221,12 @@ class SharedDisplay:
                     self._send(full)
                 # Incremental reads can be silent indefinitely. Ask for a fresh
                 # full picture on an idle display before old input targets expire.
-                if self._frame is not None and not select.select([self.socket], [], [], 1.25)[0]:
-                    if self._refresh.is_set():
-                        continue
-                    self._send(full)
+                if self._frame is not None:
+                    wait = max(0, self._frame[0] + 1.25 - time.monotonic())
+                    if not select.select([self.socket], [], [], wait)[0]:
+                        if self._refresh.is_set():
+                            continue
+                        self._send(full)
                 changed = self._update(canvas, covered)
                 if self._refresh.is_set():
                     continue

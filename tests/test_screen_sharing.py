@@ -328,6 +328,12 @@ def test_delayed_pixels_after_resume(display):
     peer.sendall(b"B" * 16)
     assert receive(peer, 10)[:2] == bytes([3, 1])
     assert screen.snapshot()[1] == b"A" * 16 + b"B" * 16
+    # Assembly already consumed the idle interval. Request fresh pixels now.
+    peer.settimeout(0.8)
+    assert receive(peer, 10)[:2] == bytes([3, 0])
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    assert screen.snapshot()[1] == bytes(32)
 
 
 def test_incomplete_picture_still_times_out(display):
