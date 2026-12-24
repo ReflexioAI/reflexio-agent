@@ -161,7 +161,8 @@ class SharedDisplay:
         while view:
             # A full refresh can stall between fragments as the Mac wakes.
             # Allow the picture freshness window without extending input writes.
-            if not select.select([self.socket], [], [], 3)[0]:
+            remaining = self._started + 3 - time.monotonic()
+            if remaining <= 0 or not select.select([self.socket], [], [], remaining)[0]:
                 raise TimeoutError
             count = self.socket.recv_into(view)
             if not count:
@@ -174,6 +175,7 @@ class SharedDisplay:
         try:
             # The owner enforces the first-picture deadline while Apple wakes up.
             select.select([self.socket], [], [])
+            self._started = time.monotonic()
             self.width, self.height, name = struct.unpack(">HH16xI", self._read(24))
             size = self.width * self.height
             if not 0 < size <= 16_777_216 or name > 65536:
@@ -202,6 +204,7 @@ class SharedDisplay:
                 if self._refresh.is_set():
                     self._refresh.clear()
                     self._frame = None
+                    self.partial = False
                     if assertion is not None:
                         assertion.terminate()
                         assertion.wait()
@@ -238,9 +241,11 @@ class SharedDisplay:
                     covered.clear()
                     self.partial = False
                 if changed:
-                    stamp = time.monotonic()
+                    pixels = bytes(canvas)
+                    if time.monotonic() - self._started >= 3:
+                        raise TimeoutError
                     if not self._refresh.is_set():
-                        self._frame = (stamp, bytes(canvas))
+                        self._frame = (self._started, pixels)
                 if not select.select([self.socket], [], [], 0.08)[0] and self._viewing.is_set():
                     self._send(incremental)
         except (OSError, ValueError):
@@ -252,11 +257,14 @@ class SharedDisplay:
                 assertion.wait()
 
     def _update(self, canvas, covered):
+        # Keep one deadline across rectangles and split full-screen updates.
+        if not self.partial:
+            if self._frame is None and covered is not None:
+                select.select([self.socket], [], [])
+            self._started = time.monotonic()
         while True:
             if covered is None and not select.select([self.socket], [], [], 0)[0]:
                 return False
-            if self._frame is None:
-                select.select([self.socket], [], [])
             kind = self._read(1)[0]
             if kind == 0:
                 break

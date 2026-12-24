@@ -324,7 +324,12 @@ def test_incomplete_picture_still_times_out(display):
     screen, peer = display
     initialize(peer)
     peer.sendall(update_header() + bytes(16))
-    assert screen._closed.wait(5)
+    assert not screen._closed.wait(1.6)
+    peer.sendall(bytes(8))
+    # More progress cannot restart the deadline for the same picture.
+    assert screen._closed.wait(2)
+    with pytest.raises(ConnectionError):
+        screen.snapshot()
 
 
 def test_oversize_display(display):
