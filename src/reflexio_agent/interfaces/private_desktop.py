@@ -351,8 +351,9 @@ class PrivateDesktop:
                 self.login_deadline = time.monotonic() + 12
             ready = self.shared and self.shared.snapshot() is not None
         except OSError:
+            partial = self.shared and self.shared.partial
             self.close()
-            return {"state": "sharingClosed"}
+            return {"state": "displayIncomplete" if partial else "sharingClosed"}
         if accepted is False:
             self.close()
             return {"state": "rejected"}

@@ -558,7 +558,16 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
 
 
 @pytest.mark.parametrize(
-    "failure", ["no_pixels", "partial", "wrong_action", "local_unlock", "expired", "verifying"]
+    "failure",
+    [
+        "no_pixels",
+        "partial",
+        "partial_closed",
+        "wrong_action",
+        "local_unlock",
+        "expired",
+        "verifying",
+    ],
 )
 def test_no_control_before_shared_display(mac, monkeypatch, failure):
     sharing = desktop.screen_sharing
@@ -576,7 +585,9 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     login.submit.side_effect = accept
     login.poll.return_value = None if failure == "verifying" else True
     login.open_display.return_value.snapshot.return_value = None
-    login.open_display.return_value.partial = failure == "partial"
+    login.open_display.return_value.partial = failure in ("partial", "partial_closed")
+    if failure == "partial_closed":
+        login.open_display.return_value.snapshot.side_effect = ConnectionError
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
     owner = MagicMock()
@@ -612,6 +623,7 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     expected = {
         "no_pixels": "displayTimeout",
         "partial": "displayIncomplete",
+        "partial_closed": "displayIncomplete",
         "verifying": "signInTimeout",
     }
     assert result == {"state": expected.get(failure, "interrupted")}
