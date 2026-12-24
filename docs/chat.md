@@ -729,8 +729,21 @@ or implement multi-recipient, scheduled or automatic sending.
 
 ## Mac Companion
 
-Select **Companion** to start hands-free voice control in your current chat.
-Pausing sends your words to the agent. Replies play aloud. Say the app and
+Select the waveform in the top right of the Mac app or press **⌘⇧J**.
+Change the shortcut in **Settings → Shortcuts**. Companion floats above your work.
+Your current chat keeps the conversation and any unsent draft stays separate.
+
+When you pause, the agent receives your words and a reference to the active view.
+On Tasks, open a task and ask “Why did we choose this?” Companion can look up
+matching messages in the linked chat when recall is available. Ask it to move
+the due date, create a task, or delete the selected task. On Files, discuss a
+saved note or ask for an edit. Finish unsaved changes first. Other file views
+share a short listing. Dashboard provides visible statistics or the open item's
+name. Settings provides the section and switch states. Supported settings
+changes require your review. The AI provider may receive this context and
+records read for the request.
+
+Replies play aloud. For work outside Reflexio, say the app and
 what you want done, including any correction. For example, “In TextEdit,
 write Let’s meet Thursday at three, actually make that four.” With Computer
 Use enabled, the agent can edit the draft directly and check the result.
@@ -744,7 +757,7 @@ Some apps don't expose editable controls. Name the app and ask to use the
 mouse and keyboard if needed. Check the result before repeating an edit.
 
 Interrupt a reply by speaking. Say “Stop” during a task or click **Stop**
-to cancel it. To end voice, click the waveform or say “End voice”. A change
+to cancel it. To end voice, close the bar, press the shortcut again or say “End voice”. A change
 already made in another app can remain there. Ask to undo the specific change
 and verify the result. **⌘D** still dictates into a draft for review.
 

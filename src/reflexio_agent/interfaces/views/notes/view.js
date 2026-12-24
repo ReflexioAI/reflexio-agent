@@ -1109,7 +1109,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     });
     for (const cell of headers) observer.observe(cell);
   }
-  function showReader(data) {
+  function showReader(data, refresh = false) {
     void connect(current);
     reader.innerHTML = data.html;
     if (!reader.querySelector("h1")) reader.prepend(node("h1",current.path.split("/").pop().replace(/\.md$/i,"")));
@@ -1119,8 +1119,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     reader.querySelectorAll("table").forEach(prepareTable);
     move.hidden = current.linked;
     remove.hidden = false;
-    scroll.scrollTop = 0;
-    reader.focus({preventScroll:true});
+    if (!refresh) {
+      scroll.scrollTop = 0;
+      reader.focus({preventScroll:true});
+    }
     state.textContent = "";
   }
   function showEditor() {
@@ -1382,7 +1384,35 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       target.scrollIntoView({block:"center"});
     }
   }
-  return {openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
+  function workingContext() {
+    if (page.hidden) return;
+    const view = {page:"files", view:fileMode, scope};
+    if (fileMode !== "notes") view.summary = rows.innerText.slice(0,600);
+    if (!current || editor.hidden || fileMode !== "notes") return view;
+    return {...view, path:current.path, scope:current.scope, revision:current.revision,
+      dirty:!!(changed() || current.pending || !current.revision || current.busy)};
+  }
+  async function refreshWorking(ref) {
+    if (page.hidden) return;
+    const entry = current;
+    // A missing note is a deletion only once the folder listing has caught up.
+    await load();
+    if (entry !== current || !ref?.path || ref.dirty || JSON.stringify(ref) !== JSON.stringify(workingContext())) return;
+    const data = await post("/notes", {op:"read", scope:entry.scope, path:entry.path, render:true}).catch(() => null);
+    if (entry !== current || JSON.stringify(ref) !== JSON.stringify(workingContext()) || data?.revision === entry.revision) return;
+    if (!data) {
+      if (!find.value && !items.some(item => item.path === entry.path)) close();
+      else state.textContent = localize("Refresh");
+      return;
+    }
+    const start = text.selectionStart, end = text.selectionEnd, top = text.scrollTop;
+    text.value = data.content;
+    text.setSelectionRange(start,end);
+    text.scrollTop = top;
+    Object.assign(entry, {content:text.value, revision:data.revision});
+    if (text.hidden) showReader(data,true);
+  }
+  return {workingContext, refreshWorking, openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};

@@ -46,7 +46,9 @@ end of a conversation and after opening or dismissing the keyboard.
   shared source and keep both capture controls reachable during a task.
   Verify actual window movement and button clicks in Electron. Browser
   tests can check layout but cannot exercise native mouse handling.
-  Companion starts voice control directly. Keep its status and exit visible
+  Put the Companion waveform in the shared window chrome, reachable with
+  the sidebar collapsed. Opening it preserves the active view, draft and
+  window bounds. Keep the floating panel's status and exit visible
   without activating the window over the user's editor. An approval can
   take focus. Recheck the destination before acting. Keep draft dictation
   and silent Floating chat independently available.

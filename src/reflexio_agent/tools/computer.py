@@ -443,6 +443,9 @@ class Computer:
                     return result
                 state = self.observe(mac, check, query)
                 if self.companion:
+                    # Keep the target and next step in the preview even when the
+                    # context budget moves the full control list out of the turn.
+                    elements = state.pop("elements")
                     state.update(app=app, window=args["window"])
                     if self.incomplete and not page and not focus:
                         state["next"] = (
@@ -455,6 +458,15 @@ class Computer:
                             (i for i, item in self.items.items() if item == focus.field),
                             None,
                         )
+                        if state["focused"] is None or self.incomplete:
+                            state["next"] = (
+                                "Inspect this document visually before answering or editing. "
+                                "Use screenshot with this window ID. Verify before typing."
+                            )
+                            if not query and state["focused"] is None and self.incomplete:
+                                # Partial, unrelated controls cannot identify the target.
+                                elements = {}
+                    state["elements"] = elements
                 return observed(state)
             if (
                 pid != self.pid

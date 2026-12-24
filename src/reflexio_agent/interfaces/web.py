@@ -261,6 +261,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "voice_call?": str,
         "locked_voice?": bool,
         "voice_focus?": str,
+        "working_context?": dict,
         "share?": str,
         "text": str,
         "document?": str,
@@ -1633,6 +1634,17 @@ def serve(
             ):
                 return self.reply(403, {})
             locked_voice = args.get("locked_voice", False)
+            view = args.get("working_context")
+            if view is not None and (
+                not companion
+                or locked_voice
+                or "voice_focus" in args
+                or self.path != "/send"
+                or view.get("page") not in ("tasks", "files", "dashboard", "settings")
+                or len(json.dumps(view, ensure_ascii=False)) > 3000
+                or any(not isinstance(value, (str, bool)) for value in view.values())
+            ):
+                return self.reply(400, {"error": "Reopen the page and ask again."})
             voice_check = None
             if "voice_call" in args or locked_voice:
                 if not companion or self.path != "/send":
@@ -1647,6 +1659,20 @@ def serve(
                 and desktop_state() != "unlocked"
             ):
                 return self.reply(403, {"error": "Unlock your Mac to start voice."})
+            focus = None
+            if companion and not locked_voice:
+                if args.get("voice_focus"):
+                    focus = windows.take_focus(args["voice_focus"], args.get("id", ""))
+                    if not focus:
+                        return self.reply(
+                            409,
+                            {"error": "Focus expired. Select the intended field and ask again."},
+                        )
+                if "voice_call" in args and not view:
+                    try:
+                        call.target(args["voice_call"], focus)
+                    except InterruptedError as exc:
+                        return self.reply(409, {"error": str(exc)})
             mode, _, nonce = voice_task.partition(":")
             handlers = {"gmail": voice_mail.bind}
             if voice_task and (
@@ -2020,9 +2046,8 @@ def serve(
                 voice_task=handlers[mode](nonce) if voice_task else None,
                 spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
                 companion=permissions if companion else None,
-                voice_focus=windows.take_focus(args["voice_focus"], args.get("id", ""))
-                if companion and not locked_voice and args.get("voice_focus")
-                else None,
+                working_context=view,
+                voice_focus=focus,
                 steering=Steering(s.clear_draft)
                 if not voice_task and not locked_voice and access.administer and self.local()
                 else None,

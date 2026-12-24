@@ -86,6 +86,22 @@ button:not(:disabled):active { opacity: .78; }
 
 :root { --toolbar-height: 48px; --toolbar-left: 14px; --brand-width: 3.5rem; --toolbar-button-width: 36px; }
 .mac-window { --toolbar-left: 84px; }
+dialog.companion-review {
+  width:80vw; height:80vh; padding:0;
+  background:var(--page); border:1px solid var(--line); border-radius:16px;
+  box-shadow:0 8px 60px #0003;
+}
+.companion-review #chat[hidden] { display:flex !important; flex-direction:column; height:100%; }
+.companion-review #chat form { display:none; }
+#openCompanion {
+  position: fixed; top: 4px; right: 10px; z-index: 5; width: 40px; height: 40px;
+  display: grid; place-items: center; padding: 0; border-radius: 50%; border: 0;
+  color: var(--ink); background: var(--accent); -webkit-app-region: no-drag;
+}
+#openCompanion .icon { width: 25px; height: 25px; }
+#openCompanion:hover, #openCompanion[aria-pressed=true] { color: var(--page); background: var(--ink); }
+body:has(#openCompanion:not([hidden])) #chat > header { padding-right: 56px; }
+:is(.companion, .quick-chat) #openCompanion { display: none; }
 /* The window owns the drag surface, even without a title or a sidebar.
    Electron subtracts the no-drag controls from this first, fixed rectangle. */
 .mac-window body:not(.companion)::before {

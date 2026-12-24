@@ -5474,15 +5474,21 @@ def test_locked_companion_is_conversation_only(chat_page: Page, tmp_path, allow)
             expect(control).to_be_enabled()
             expect(control).to_be_checked()
         page.get_by_role("button", name="Back to chat").click()
-    page.locator("#openCompanion").click()
-    page.wait_for_function("voiceState === 'listening'")
-    (tmp_path / "test-lock").touch()
-    with page.expect_response(
-        lambda r: (
-            r.url.endswith("/window-share")
-            and (r.request.post_data_json or {}).get("action") == "voice-check"
+
+    def voice_check(response):
+        return (
+            response.url.endswith("/window-share")
+            and (response.request.post_data_json or {}).get("action") == "voice-check"
         )
-    ):
+
+    # The initial heartbeat can detect the simulated lock and stop the call
+    # before the test starts watching for the lock response.
+    with page.expect_response(voice_check) as initial:
+        page.locator("#openCompanion").click()
+    assert initial.value.json()["locked"] is False
+    page.wait_for_function("voiceState === 'listening'")
+    with page.expect_response(voice_check):
+        (tmp_path / "test-lock").touch()
         page.evaluate("lockNow()")
     if allow:
         hold = tmp_path / "hold-voice-reply"
@@ -6045,3 +6051,233 @@ def test_companion_stream_waits_for_partial_domains_but_flushes_on_pause(chat_pa
     }""")
     page.wait_for_function("spoken.length === 2")
     assert page.evaluate("spoken.at(-1)") == "Done."
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_detached_companion_preserves_open_page_and_unsent_draft(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      window.statuses = [];
+      reflexioCompanion.request = async (action, value) => {
+        if (action === "status") statuses.push(value);
+        return action === "present" && value === "companion" ? "detached" : true;
+      };
+      reflexioCompanion.onPanelAction = () => {};
+    }""")
+    draft = page.locator("#chat form textarea")
+    draft.fill("Unsent notes to myself")
+    page.locator("#openTasks").click()
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss these tasks."}))
+    page.locator("#openCompanion").click()
+    page.wait_for_function('statuses.at(-1)?.state==="listening"')
+    assert page.evaluate("statuses.at(-1).target") == "Tasks"
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    msg = sent.value.post_data_json or {}
+    assert msg["text"] == "Discuss these tasks." and msg["working_context"]["page"] == "tasks"
+    assert "Unsent" not in str(msg)
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Discuss these tasks.")
+    expect(page.locator("#tasks")).to_be_visible()
+    expect(draft).to_have_value("Unsent notes to myself")
+    for control, target in [
+        ("#openNotes", "Files"),
+        ("#sidebarDashboard", "Dashboard"),
+        ("#sidebarSettings", "Settings"),
+    ]:
+        page.locator(control).click()
+        page.wait_for_function("target => statuses.at(-1)?.target===target", arg=target)
+        expect(page.locator("#chat")).to_be_hidden()
+    page.locator("#alertsNav").click()
+    expect(page.locator("#alert-sound")).to_be_checked()
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    ref = (sent.value.post_data_json or {})["working_context"]
+    assert ref["view"] == "alertsPage" and "alert-sound=true" in ref["summary"]
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
+    page.locator("#sidebarDashboard").click()
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    nav.get_by_role("button", name="Tools", exact=True).click()
+    expect(page.locator("#dashboardStats")).to_contain_text("Updated this week")
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    ref = (sent.value.post_data_json or {})["working_context"]
+    assert ref["view"] == "tools" and "Updated this week" in ref["summary"]
+    page.locator("#openCompanion").click()
+    page.wait_for_function("window.stopped")
+    expect(draft).to_have_value("Unsent notes to myself")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import tasks, vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    item = tasks.execute(
+        {
+            "op": "create",
+            "title": "Book Kyoto hotel",
+            "subtasks": [{"title": "Ask about breakfast"}],
+        }
+    )
+    root = vault.configure("create")
+    assert root
+    note = vault.execute(
+        root, {"op": "create", "path": "Garden.md", "content": "Private draft content"}
+    )
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      reflexioCompanion.onPanelAction=()=>{};
+      reflexioCompanion.request=async(action, arg) =>
+        action==="present" && arg==="companion" ? "detached":true;
+    }""")
+    q = page.locator
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss this."}))
+
+    def ask():
+        page.wait_for_function(
+            'window.proc && document.querySelector("#voiceStage").dataset.state==="listening"'
+        )
+        with page.expect_request("**/send") as sent:
+            page.evaluate("blocks(3,.3);blocks(7,0)")
+        return (sent.value.post_data_json or {})["working_context"]
+
+    q("#openTasks").click()
+    q(".task-body").filter(has_text="Kyoto").click()
+    expect(q("#taskName")).to_have_value("Book Kyoto hotel")
+    q("#openCompanion").click()
+    ref = ask()
+    assert ref["id"] == item["created"] and ref["revision"] == item["revision"]
+    assert not ref["dirty"]
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    q("#openCompanion").click()
+    q("#taskChips").get_by_text("Details").click()
+    q("#taskSteps").get_by_label("Remove subtask").click()
+    q("#openCompanion").click()
+    assert ask()["dirty"] is True
+    expect(q("section[data-kind=assistant]")).to_have_count(2)
+    expect(q("#taskSteps input")).to_have_count(0)
+    q("#openCompanion").click()
+    q("#taskCancel").click()
+    q("#openNotes").click()
+    q('#noteList [data-path="Garden.md"]').first.click()
+    expect(q("#noteReader")).to_contain_text("Private draft content")
+    q("#openCompanion").click()
+    hold = tmp_path / "hold-voice-reply"
+    hold.touch()
+    ref = ask()
+    assert ref["path"] == "Garden.md" and ref["revision"] == note["revision"]
+    assert "Private draft" not in str(ref)
+    updated = vault.execute(
+        root,
+        dict(op="update", path="Garden.md", revision=note["revision"], content="Choose rosemary."),
+    )
+    hold.unlink()
+    expect(q("section[data-kind=assistant]")).to_have_count(3)
+    expect(q("#noteReader")).to_contain_text("Choose rosemary.")
+    page.evaluate("utterance.onend()")
+    hold.touch()
+    assert ask()["revision"] == updated["revision"]
+    vault.execute(root, dict(op="delete", path="Garden.md", revision=updated["revision"]))
+    hold.unlink()
+    expect(q("#noteEditor")).to_be_hidden()
+    expect(q("#notesPage")).to_be_visible()
+    q("#openCompanion").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_protects_task_details_draft(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import tasks
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    tasks.sidebar("create", "Review trip", fields={"owner": "reflexio", "review": True})
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      reflexioCompanion.onPanelAction=()=>{};
+      reflexioCompanion.request=async(action, arg) =>
+        action==="present" && arg==="companion" ? "detached":true;
+    }""")
+    q = page.locator
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss this."}))
+    q("#openTasks").click()
+    q("#taskLayouts [data-layout=details]").click()
+    q("#taskGroups summary").first.click()
+    child = q("#taskGroups").get_by_label("New child task")
+    child.fill("Read terms")
+    q("#openCompanion").click()
+    page.wait_for_function(
+        'window.proc && document.querySelector("#voiceStage").dataset.state==="listening"'
+    )
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    message = sent.value.post_data_json or {}
+    assert message["working_context"]["dirty"] is True
+    assert "Read terms" not in str(message)
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    expect(child).to_have_value("Read terms")
+    q("#openCompanion").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_detached_companion_review_and_failed_correction(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    prepare_voice(page)
+    q = page.locator
+    page.evaluate("""() => {
+      window.statuses = [];
+      reflexioCompanion.onPanelAction = () => {};
+      reflexioCompanion.request = async (action, arg) => {
+        if (action === "status") statuses.push(arg);
+        return action === "present" && arg === "companion" ? "detached" : true;
+      };
+    }""")
+    draft = q("#chat form textarea")
+    draft.fill("Keep my draft")
+    q("#openTasks").click()
+    q("#openCompanion").click()
+    page.wait_for_function('window.proc && statuses.at(-1)?.state==="listening"')
+    q("#openCompanion").focus()
+    review = q("dialog.companion-review")
+    approval = q("#hostApproval")
+    approval.evaluate("""el => {
+      el.replaceChildren(document.createElement('button'));
+      el.hidden = false;
+    }""")
+    expect(review).to_be_visible()
+    expect(approval).to_be_focused()
+    page.keyboard.press("Tab")
+    q("#openTasks").evaluate("el => el.focus()")
+    assert review.evaluate("el => el.contains(document.activeElement)")
+    approval.evaluate("el => el.hidden = true")
+    expect(review).to_be_hidden()
+    expect(q("#openCompanion")).to_be_focused()
+    page.wait_for_function('statuses.at(-1)?.state==="listening" && mic.enabled')
+    page.route("**/dictation", lambda r: r.fulfill(status=503, json={"error": "Try again"}))
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    page.wait_for_function("statuses.some(s => s.notice)", timeout=4000)
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Review this list."}))
+    page.route("**/send", lambda r: r.fulfill(status=409, json={"error": "Focus lost"}), times=1)
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("dialog[open]")).to_contain_text("Review this list.")
+    expect(draft).to_have_value("Keep my draft")
+    q("dialog[open] button").last.click()
+    page.wait_for_function('statuses.at(-1)?.state==="listening" && mic.enabled')
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Discuss this."}))
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    page.evaluate("utterance.onend()")
+    session = Session(page.evaluate("localStorage.session"))
+    session.add("later", "started", {"companion": True})
+    session.add("later", "user", "Please edit")
+    expect(q("#stop")).to_have_attribute("data-run", "later")
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Change course."}))
+    page.route("**/steer", lambda r: r.fulfill(status=503, json={"error": "Offline"}))
+    with page.expect_request("**/steer", timeout=5000):
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("dialog[open]")).to_contain_text("Change course.")
+    expect(draft).to_have_value("Keep my draft")

@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld("reflexioShortcuts", {
   setLauncher: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, "launcher"),
   onLauncher: callback => { ipcRenderer.on("reflexio:launcher", () => callback()); },
   panel: (mode, height) => ipcRenderer.invoke("reflexio:launcher-panel", mode, height),
+  setCompanion: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, "companion"),
   setVoiceChat: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, true),
   onVoiceChat: callback => { ipcRenderer.on("reflexio:voice-chat", () => callback()); },
   setDictation: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key),
@@ -82,6 +83,7 @@ if (process.argv.includes("--reflexio-privacy")) {
   contextBridge.exposeInMainWorld("reflexioInsert", (action, value) => ipcRenderer.invoke("reflexio:insert", action, value));
   contextBridge.exposeInMainWorld("reflexioCompanion", {
     request: (action, ...args) => ipcRenderer.invoke("reflexio:companion", action, ...args),
+    onPanelAction: callback => { ipcRenderer.on("reflexio:panel-action", (_, action) => callback(action)); },
     onHidden: callback => { ipcRenderer.on("reflexio:companion-hidden", () => callback()); },
     onScreenLock: callback => { ipcRenderer.on("reflexio:screen-lock", () => callback()); },
     onOverlay: callback => { ipcRenderer.on("reflexio:companion-overlay", (_, shown) => callback(shown)); },

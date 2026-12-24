@@ -51,6 +51,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     ["newNote", "Navigation", "New note", "Shift+N", "Files"],
     ["tasks", "Navigation", "Tasks", "Shift+T", "Open your task list."],
     ["settings", "Navigation", "Open settings", ",", "Manage your preferences."],
+    ["companion", "Voice", "Companion", "Shift+J", "Start voice control"],
     ["voiceChat", "Voice", "New voice chat", "Shift+K", "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end."],
     ["dictation", "Voice", "Dictate to Reflexio", "Shift+Space", "Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review."],
   ];
@@ -60,6 +61,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     if (!bridge && id !== "find" && !searchKeys.includes(id)) continue;
     if (id === "dictation" ? !bridge || !dictation : !actions[id]) continue;
     if (id === "launcher" && bridge && !bridge.setLauncher) continue;
+    if (id === "companion" && !bridge?.setCompanion) continue;
     if (id === "voiceChat" && !bridge?.setVoiceChat) continue;
     const storage = id === "dictation" ? "dictationShortcut" : "shortcut." + id;
     const initial = primary + suffix;
@@ -68,7 +70,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     const keys = saved === null ? [initial] : saved.split(" ").filter(Boolean);
     items.push({id, group, title, hint, storage, initial, keys, custom: saved !== null});
   }
-  const globals = items.filter(item => bridge && ["dictation", "voiceChat", "launcher"].includes(item.id));
+  const globals = items.filter(item => bridge && ["dictation", "voiceChat", "launcher", "companion"].includes(item.id));
   const voice = globals.find(item => item.id === "dictation");
   const chat = globals.find(item => item.id === "voiceChat");
   // Saved choices, including legacy dictation bindings, outrank new defaults.
@@ -166,6 +168,7 @@ function setupShortcuts({el, node, actions, dictation}) {
 
   function register(item, keys) {
     const value = keys.length > 1 ? keys : keys[0] || "";
+    if (item.id === "companion") return bridge.setCompanion(value).catch(() => false);
     if (item.id === "launcher") return bridge.setLauncher(value).catch(() => false);
     return (item === chat ? bridge.setVoiceChat(value) : bridge.setDictation(value)).catch(() => false);
   }
@@ -181,6 +184,12 @@ function setupShortcuts({el, node, actions, dictation}) {
         }
       }
       active.set(item, available);
+      if (item.id === "companion") {
+        const keys = available.map(key => key.split("+").map(k => keyLabels[k] || k).join(""));
+        const button = el("#openCompanion");
+        button.title = [localize("Companion"), ...keys, localize("Pausing sends your words to chat. Replies play aloud.")].join(" · ");
+        if (item.keys.length && !keys.length && status) status.textContent = localize(unavailable);
+      }
       if (list) renderItem(item);
     }
     if (list) busy(false);
@@ -193,7 +202,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     // A saved, unavailable key can be removed or left alone during another edit.
     const requested = keys.filter((key, index) => index === editedIndex || !item.keys.includes(key) || active.get(item)?.includes(key));
     const accepted = !conflict && (!active.has(item) || await register(item, requested));
-    let restore = editedIndex !== null && globals.some(other => other !== item || !accepted);
+    let restore = item.id === "companion" || (editedIndex !== null && globals.some(other => other !== item || !accepted));
     if (accepted) {
       const custom = keys.length !== 1 || keys[0] !== item.initial;
       try {

@@ -48,6 +48,10 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     vault_access = capabilities.vault_access
     resources = files("reflexio_agent")
     if capabilities.companion:
+        if capabilities.working_context and not capabilities.locked_voice:
+            from reflexio_agent.context.working import instructions
+
+            return instructions(capabilities) + VOICE_CORRECTIONS
         return (
             "You are Reflexio Companion, a voice assistant controlling the user's Mac. "
             'Return one JSON object per decision: {"reply":"short spoken answer"} or '
@@ -70,6 +74,10 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             'Use {"op":"insert_text","snapshot":"...","element":3,"value":"..."} for a selection '
             "or caret, set_value to replace a whole field, press to toggle a checkbox if needed. "
             "Use the latest snapshot after each action. Verify the resulting value and state. "
+            "For collaborative editing, discuss first. Only write when asked. Reinspect the "
+            "destination each turn. Use the agreed text, follow the requested formatting with "
+            "native controls or shortcuts and verify both content and formatting. If part is "
+            "already present, continue there. Never repeat it or claim unverified formatting. "
             "Do not submit a draft unless requested. Clarify ambiguous targets by voice. "
             "For mouse-only requests read computer help first, use dock_click to launch, "
             "and avoid open_app, shortcuts and focus:true. "

@@ -333,7 +333,7 @@ class LiveTurn:
 
 @dataclass(frozen=True)
 class VoiceFocus:
-    """Local identity at speech onset. No pixels, titles or field contents."""
+    """Local identity at speech onset. Never persist titles, URLs or field contents."""
 
     app: str
     pid: int
@@ -341,6 +341,14 @@ class VoiceFocus:
     field: object
     selection: list | None
     page: mac_control.WebDocument | None = None
+    document: bytes = b""
+
+    @staticmethod
+    def identity(mac, window):
+        # Native editors can switch documents without replacing the AX window.
+        return sha256(
+            repr((mac.get(window, "Document"), mac.get(window, "Title"))).encode()
+        ).digest()
 
     @classmethod
     def capture(cls, mac, running, rules):
@@ -358,7 +366,7 @@ class VoiceFocus:
         page = mac_control.WebDocument(mac, window) if app in mac_control.BROWSERS else None
         if page and rules.website_decision(page.site) == "block":
             return None
-        return cls(app, pid, window, field, mac.selection(field), page)
+        return cls(app, pid, window, field, mac.selection(field), page, cls.identity(mac, window))
 
     def verify(self, mac, *, prompted=False):
         if self.page:
@@ -379,6 +387,7 @@ class VoiceFocus:
         if (
             not front
             or mac.get(owner, "FocusedWindow") != self.window
+            or (self.document and self.document != self.identity(mac, self.window))
             or mac.get(owner, "FocusedUIElement") != self.field
             or mac.get(self.field, "Subrole") == "AXSecureTextField"
             or mac.selection(self.field) != self.selection
@@ -467,6 +476,7 @@ class Windows:
                     token = uuid4().hex
                     self.focus = (token, key, time.monotonic() + 45, focus)
                     result["key"] = token
+                    result["app"] = focus.app
                 return result
             if action == "list":
                 return self.choices_for(mac_control.Mac())

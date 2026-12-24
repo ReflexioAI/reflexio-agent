@@ -605,9 +605,10 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(await invoke(event, "fit", 200), false);
   assert.equal(await invoke({ sender, senderFrame: { url: target } }, "open"), false);
   await sender.loadURL(target.replace("127.0.0.1", "remote"));
-  assert.equal(await invoke(event, "register"), false);
+  const register = () => handlers.get("reflexio:dictation-shortcut")(event, "CommandOrControl+Shift+J", "companion");
+  assert.equal(await register(), false);
   await sender.loadURL(target);
-  assert.equal(await invoke(event, "register"), true);
+  assert.equal(await register(), true);
   const key = "CommandOrControl+Shift+J";
   registeredKeys.get(key)();
   assert.deepEqual(sender.send.mock.calls.at(-1).arguments, ["reflexio:companion-toggle"]);
@@ -672,16 +673,20 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(windows.length, count);
   assert.equal(win.show.mock.callCount(), shows + 1);
   assert.equal(win.setBounds.mock.callCount(), sizes);
-  assert.equal(await invoke(event, "present", "companion"), "floating");
-  assert.equal(await invoke(event, "present", "companion"), true);
-  assert.equal(win.showInactive.mock.callCount(), 1);
+  assert.equal(await invoke(event, "present", "companion"), "detached");
+  const bar = windows.at(-1);
+  assert.equal(bar.options.webPreferences.sandbox, true);
+  assert.equal(bar.showInactive.mock.callCount(), 1);
+  assert.equal(win.setBounds.mock.callCount(), sizes);
+  assert.equal(await invoke(event, "present", "companion"), false);
   win.isVisible = () => false;
-  assert.equal(await invoke(event, "present", "companion"), true);
-  assert.equal(win.showInactive.mock.callCount(), 2);
+  assert.equal(await invoke(event, "visible"), true);
+  assert.equal(await invoke(event, "status", {state:"starting"}), true);
+  assert.deepEqual(bar.webContents.send.mock.calls.at(-1).arguments, ["reflexio:status", {state:"starting"}]);
   win.isVisible = () => true;
   assert.equal(win.show.mock.callCount(), shows + 1);
   assert.equal(await invoke(event, "restore"), true);
-  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments, [bounds]);
+  assert.equal(bar.destroy.mock.callCount(), 1);
   assert.ok(navigate(sender, picker + "/?theme=dark"));
   assert.deepEqual(sender.send.mock.calls.at(-1).arguments, ["reflexio:companion-overlay", true]);
   assert.equal(await invoke(event, "present"), false);
@@ -1037,4 +1042,64 @@ test("launcher accepts only the main chat and restores a hidden window", async (
   assert.equal(win.minimize.mock.callCount(),1);
   assert.equal(await bridge.setLauncher(""),true);
   assert.equal(registeredKeys.has(key),false);
+});
+
+test("Companion panel renders inert text and only its own controls reach chat", async () => {
+  const {windows, handlers, ipcRenderer, ipcMain} = await start(launch, {platform:"darwin"});
+  const sender = windows[0].webContents;
+  const chat = {sender, senderFrame:sender.mainFrame};
+  const request = handlers.get("reflexio:companion");
+  assert.equal(await request(chat,"present","companion"),"detached");
+  const bar = windows.at(-1);
+  const {window} = new (require("jsdom").JSDOM)("<body>");
+  const {document} = window;
+  const filename = bar.options.webPreferences.preload;
+  compileFunction(fs.readFileSync(filename,"utf8"),["require","window","document"],{filename})(
+    () => ({ipcRenderer}), window, document);
+  await nextTick();
+  for (const running of [false,true]) {
+    ipcRenderer.emit("reflexio:status",{}, {
+      state:running?"working":"listening", label:"Working", target:"<b>Notion</b>",
+      theme:running?"dark":"system", stop:"Stop", end:"End voice", running,
+    });
+    assert.equal(document.querySelector("#stop").hidden,!running);
+    assert.equal(document.querySelector("b"),null);
+    assert.equal(document.querySelector("span").textContent,"<b>Notion</b>"+(running?" · Working":""));
+  }
+  ipcRenderer.emit("reflexio:status", {}, {
+    state:"listening", label:"Listening", target:"Files", notice:"Audio playback failed",
+    theme:"dark", stop:"Stop", end:"End voice", running:false,
+  });
+  assert.equal(document.querySelector("span").textContent,"Audio playback failed");
+  const panel = {sender:bar.webContents,senderFrame:bar.webContents.mainFrame};
+  const count = sender.send.mock.callCount();
+  ipcMain.emit("reflexio:panel-action",chat,"end");
+  ipcMain.emit("reflexio:panel-action",panel,"approve");
+  assert.equal(sender.send.mock.callCount(),count);
+  for (const id of ["stop","end"]) {
+    document.querySelector("#"+id).click();
+    const [channel, action] = ipcRenderer.send.mock.calls.at(-1).arguments;
+    ipcMain.emit(channel,panel,action);
+    assert.deepEqual(sender.send.mock.calls.at(-1).arguments,["reflexio:panel-action",id]);
+  }
+  bar.emit("hide");
+  assert.equal(bar.destroy.mock.callCount(),1);
+  assert.equal(sender.send.mock.calls.at(-1).arguments[0],"reflexio:companion-hidden");
+  window.close();
+});
+
+test("cancelling a loading Companion never closes a subsequent panel", async () => {
+  const {windows, handlers} = await start(launch, {platform:"darwin"});
+  const sender = windows[0].webContents;
+  const chat = {sender, senderFrame:sender.mainFrame};
+  const request = handlers.get("reflexio:companion");
+  const pending = request(chat, "present", "companion");
+  const first = windows.at(-1);
+  assert.equal(await request(chat, "end-panel"), true);
+  assert.equal(await request(chat, "present", "companion"), "detached");
+  assert.equal(await pending, false);
+  assert.equal(first.showInactive.mock.callCount(), 0);
+  assert.equal(first.destroy.mock.callCount(), 1);
+  assert.equal(windows.at(-1).destroy.mock.callCount(), 0);
+  assert.equal(await request(chat, "restore"), true);
 });

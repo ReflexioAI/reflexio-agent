@@ -1383,3 +1383,25 @@ def test_local_voice_task_requires_separate_valid_session(host):
     assert any(e["kind"] == "assistant" and "Connect Chrome" in e["data"] for e in rows)
     reply = next(e["id"] for e in rows if e["kind"] == "assistant")
     assert host.post("/retry", json={"id": response.json(), "reply": reply}).status_code == 400
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_page_context_is_local_unlocked_companion_only(host):
+    message = {"text": "Discuss this", "working_context": {"page": "tasks"}}
+    assert host.post("/send", json=message).status_code == 400
+    message["companion"] = True
+    for fields in (
+        {"locked_voice": True},
+        {"voice_focus": "foreign"},
+        {"working_context": {"page": "tasks", "nested": {}}},
+        {"working_context": {"page": "settings", "summary": "x" * 3100}},
+        {"working_context": {"page": "other"}},
+    ):
+        assert host.post("/send", json=message | fields).status_code == 400
+    assert (
+        host.post(
+            "/send", json={"text": "Discuss", "companion": True, "voice_focus": "expired"}
+        ).status_code
+        == 409
+    )
+    assert host.post("/send", json=message).is_success

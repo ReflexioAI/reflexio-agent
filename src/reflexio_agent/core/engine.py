@@ -23,6 +23,7 @@ from reflexio_agent.context.compact import History, encode
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
 from reflexio_agent.context.search import match_catalog, search_catalog
+from reflexio_agent.context.working import WorkingContext
 from reflexio_agent.conversation_learning import (
     InvalidLearningResponse,
     extract,
@@ -136,6 +137,9 @@ class Environment:
         self.held_results = {}
         self.delivered_notes = set()
         self.vault_root = vault_root if capabilities.vault_access else None
+        self.working = (
+            WorkingContext(capabilities, self.vault_root) if capabilities.companion else None
+        )
         self.instructions = instructions
         self.catalog = catalog
         self.workspace = (
@@ -295,8 +299,8 @@ class Environment:
         return prompted
 
     def dispatch(self, tool, args, source):
-        if self.capabilities.companion and tool not in {"computer", "open_app"}:
-            raise ValueError("Companion can only control Mac apps through computer and open_app.")
+        if self.working:
+            self.working.check(tool, args)
         if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
             raise ValueError("Unavailable in parallel assignments.")
         endpoint = self.capabilities.endpoint
@@ -376,7 +380,8 @@ class Environment:
             self.requests.check()
             return notifications.execute(self.session.id, args)
         if tool == "tasks" and self.capabilities.task_access:
-            return tasks.execute(args, self.requests.check, self.session.id)
+            result = tasks.execute(args, self.requests.check, self.session.id)
+            return self.working.saved(result) if self.working else result
         if tool == "vault" and self.vault_root is not None:
             if "delivery" in args:
                 return delivery.notes(self, args)
@@ -388,7 +393,8 @@ class Environment:
                     args["content"],
                     check=self.requests.check,
                 )
-            return vault.execute(self.vault_root, args, check=self.requests.check)
+            result = vault.execute(self.vault_root, args, check=self.requests.check)
+            return self.working.saved(result) if self.working else result
         if tool == "terminal" and self.capabilities.host_prompt and self.capabilities.terminals:
             return self.capabilities.terminals.execute(
                 self.session,
@@ -531,6 +537,8 @@ class Environment:
                 return {"page": text}
             return {"page": text, "artifact": self.session.artifact(image, ".png").name}
         if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
+            if self.working:
+                return related(self.session, args["query"], "linked", linked=self.working.linked)
             return related(self.session, args["query"], args.get("scope", "all"))
         if tool == "search":
             if args.get("kind") == "subagents":
@@ -659,6 +667,8 @@ def _invoke(env, task, context):
     instructions = build_system_prompt(
         env.browser.origins, env.capabilities, references=builder.results.items if compact else None
     )
+    if env.capabilities.companion and env.working.page:
+        context = env.working.describe(env.requests.check) + "\n" + context
     if getattr(env, "parallel", False):
         instructions += (
             "\nParallel worker. Only search, read, run_tool "
