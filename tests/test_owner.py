@@ -1717,11 +1717,18 @@ desk.screen_sharing.lock_console=relock
         expect(password).to_have_value("disposable")
         sign_in.focus()
         phone.keyboard.down("Space")
-        phone.keyboard.down("Space")
         switch_app(phone, True)
         switch_app(phone, False)
         expect(sign_in).to_be_visible()
+        sign_in.focus()
+        sign_in.evaluate("""button => {
+            button.addEventListener("keyup", event => {
+                button.dataset.canceled = String(event.defaultPrevented);
+            }, {once:true});
+        }""")
+        phone.keyboard.down("Space")
         phone.keyboard.up("Space")
+        expect(sign_in).to_have_attribute("data-canceled", "true")
         expect(password).to_have_value("disposable")
         expect(viewer).to_be_hidden()
         assert phone.evaluate(
