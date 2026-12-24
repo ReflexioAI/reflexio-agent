@@ -2732,16 +2732,29 @@ def test_phone_rich_reply_scrolls_with_the_conversation(
         # End the swipe before scrolling in the opposite direction.
         prompt = page.locator("article [data-kind=user]")
         expect(prompt).not_to_be_in_viewport()
-        context.new_cdp_session(page).send(
-            "Input.synthesizeScrollGesture",
-            {
-                "x": 180,
-                "y": 210,
-                "yDistance": 260,
-                "gestureSourceType": "touch",
-                "preventFling": True,
-            },
-        )
+        # Anchor the swipe inside a visible table cell after the first paint.
+        # Deliver each move even on runners that skip animation frames.
+        cell = card.locator("td").nth(3)
+        expect(cell).to_be_in_viewport()
+        cell.tap(trial=True)
+        expect(prompt).not_to_be_in_viewport()
+        rect = cell.bounding_box()
+        assert rect
+        touch = context.new_cdp_session(page)
+        for offset in range(0, 261, 20):
+            touch.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove" if offset else "touchStart",
+                    "touchPoints": [
+                        {
+                            "x": rect["x"] + rect["width"] / 2,
+                            "y": rect["y"] + rect["height"] / 2 + offset,
+                        }
+                    ],
+                },
+            )
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         expect(prompt).to_be_in_viewport()
         assert card.evaluate("c => c.scrollTop") == 0
         jump = page.get_by_role("button", name="Jump to latest")

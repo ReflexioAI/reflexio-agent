@@ -7,6 +7,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   const controls = el("#desktopControls"), keyboard = el("#desktopInput"), zoom = el("#desktopZoom");
   const double = el("#desktopDouble"), recovery = el("#controlRecovery"), openButton = el("#openRemote");
   const banner = el("#remoteActive"), exit = el("#exitDesktop");
+  const dropped = el("#desktopDropped");
   const initial = "Verify your passkey to control this Mac for up to five minutes. Only you see this view in Reflexio.";
   const errors = {
     busy: "Finish other tasks and window sharing on the Mac, then reconnect.",
@@ -18,7 +19,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     displayIncomplete: "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.",
     signInTimeout: "Apple Screen Sharing didn’t confirm sign-in in time.",
     rejected: "Mac sign-in failed. Check your account and Screen Sharing access before reconnecting.",
-    lockFailed: "Couldn’t confirm the Mac locked. Check the Mac.",
     accessibility: "Allow Accessibility in Permissions on the Mac.",
     capture: "Allow Screen Recording in Permissions on the Mac.",
     local: "Someone used the Mac, so remote control stopped. You’re still signed in to chat. Verify your passkey to reconnect.",
@@ -30,14 +30,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   const code = el("#desktopCode"), handoff = el("#desktopHandoff");
   const resume = handoff.querySelector("button"), hint = handoff.querySelector("span");
   let recoveryTicket = "", ticket = "";
-  let live, generation = 0, point, monitor, waiting, approved = false;
+  let live, generation = 0, point, pressedControl, monitor, waiting, approved = false;
   const scope = "Match the code on your phone before allowing it to view and control this Mac and its apps. Each connection requires your passkey.";
   function signInGrant(state, device, status, refresh) {
     const box = node("div"), on = !!device.signIn;
     box.className = "desktop-signin";
     const button = node("button", localize(on ? "Remove Mac sign-in" : "Allow Mac sign-in"));
     const help = localize(!state.sharing && !on ? errors.sharing :
-      "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen.");
+      "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen. Disconnecting ends control. macOS decides when to lock the screen.");
     button.disabled = !on && (!state.sharing || state.desktop !== "ready");
     button.onclick = async () => {
       button.disabled = true;
@@ -136,13 +136,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
-  async function release(lease, signedIn = false) {
+  async function release(lease, notify = false) {
+    const attempt = generation;
     try {
-      const result = await request("end", {lease});
-      if (result.state === "lockFailed") void showMessagePopup(localize(errors.lockFailed));
+      if ((await request("end", {lease})).state === "ended") return;
     } catch {
-      if (signedIn) void showMessagePopup(localize(errors.lockFailed));
+      // The host expires the lease if the connection is lost.
     }
+    if (notify && generation === attempt) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
   }
   function clearLogin(session) {
     clearTimeout(session.timeout);
@@ -150,22 +151,40 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     session.login?.remove();
     session.login = null;
   }
-  function reset(message) {
+  let pause, view = 0;
+  function clearPause() {
+    clearTimeout(pause?.timer);
+    pause?.resolve();
+    pause = null;
+  }
+  function discardInput(session) {
+    if (session.queue.length || point || pressedControl) dropped.hidden = false;
+    session.queue.length = 0;
+    point = pressedControl = null;
+    controls.hidden = viewport.hidden = handoff.hidden = true;
+    controls.querySelector(":focus")?.blur();
+    resume.blur();
+    keyboard.value = "";
+    double.setAttribute("aria-pressed", "false");
+  }
+  function reset(message, notify = false) {
+    clearPause();
     generation++;
     if (message === initial) connect.textContent = localize("Start remote desktop");
     else if (live) connect.textContent = localize("Reconnect");
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed && message !== errors.lockFailed) void release(live.lease, live.signedIn);
+      if (!live.resumed) void release(live.lease, notify);
       live.queue.length = 0;
       live = null;
     }
-    point = null;
+    point = pressedControl = null;
     URL.revokeObjectURL(image.src);
     image.removeAttribute("src");
     handoff.hidden = resume.hidden = true;
     image.classList.remove("zoomed");
+    dropped.hidden = true;
     keyboard.blur();
     keyboard.value = "";
     double.setAttribute("aria-pressed", "false");
@@ -200,12 +219,21 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   recovery.onclick = async () => {
     if (recoveryTicket || el("#stop").hidden || await stopChat({waitForEnd:true})) open();
   };
-  exit.onclick = () => dialog.close();
+  // End control synchronously, before a pending input failure can consume the lease.
+  function disconnect() {
+    reset(initial, true);
+    dialog.close();
+  }
+  exit.onclick = disconnect;
+  dialog.oncancel = event => {
+    event.preventDefault();
+    disconnect();
+  };
   dialog.onclose = () => {
     if (dialog.open) return; // A queued close event can arrive after reopening.
     clearInterval(waiting);
     waiting = undefined;
-    reset(initial);
+    if (live) reset(initial);
   };
   function leave() {
     if (dialog.open) {
@@ -213,32 +241,78 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       dialog.close();
     }
   }
-  document.addEventListener("visibilitychange", () => { if (live && document.hidden) leave(); });
+  // A short app switch pauses this page only. Never renew the Mac's
+  // lease in the background or restore a connection after navigation.
+  document.addEventListener("visibilitychange", () => {
+    if (!dialog.open) return;
+    if (document.hidden) {
+      if (pause) return;
+      if (live?.finishing) return leave();
+      view++;
+      let resolve;
+      const visible = new Promise(done => { resolve = done; });
+      pause = {visible, resolve, until:Date.now() + 10000, timer:setTimeout(leave, 10000)};
+      if (!live) return;
+      clearTimeout(live.timer);
+      discardInput(live);
+      live.recovery++;
+      URL.revokeObjectURL(image.src);
+      image.removeAttribute("src");
+      if (live.login) live.login.hidden = true;
+      intro.hidden = false;
+      notice.textContent = localize("Reconnecting…");
+    } else if (pause) {
+      // iOS may suspend timers until the app comes back.
+      if (Date.now() >= pause.until) return leave();
+      clearPause();
+      if (live?.exchange) void live.exchange();
+      else if (live) void pump(live);
+    }
+  });
   window.addEventListener("pagehide", leave);
 
   async function readFrame(session) {
     const {lease, sequence} = session;
+    const initialView = view;
     const fields = {lease, sequence, binary:true, compact:!image.classList.contains("zoomed") && session.slow};
     // Only reads can recover. Require a fresh picture before making the controls live again.
-    for (const delay of [0, 250, 500, 1000, 2000]) {
+    const retries = [250, 500, 1000, 2000];
+    const captures = [...retries];
+    let delay = 0;
+    while (true) {
       if (delay) {
         await new Promise(resolve => setTimeout(resolve, delay));
+        if (session !== live) throw Error("ended");
+        if (pause) await pause.visible;
         if (session !== live || document.hidden) throw Error("ended");
+        if (initialView !== view) return null;
       }
       try {
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
-        const packet = await request("frame", {...fields, refresh:!!delay});
+        const missing = !image.hasAttribute("src");
+        const packet = await request("frame", {...fields, refresh:!!delay || missing,
+          freshView:session.recovery || undefined});
+        // Screen Sharing may need a new capture even on the last network retry.
+        if (packet.state === "refreshing") {
+          if (!captures.length) break;
+          delay = captures.shift();
+          continue;
+        }
         return {...packet, requestedAt};
       } catch (error) {
         if (point || session.queue.length || session !== live ||
             error.message === "denied" || error.message === "rejected") throw error;
+        if (!delay && initialView === view) session.recovery++;
+        if (!retries.length) break;
+        delay = retries.shift();
+        pressedControl = null;
         controls.hidden = viewport.hidden = handoff.hidden = connect.hidden = true;
         intro.hidden = false;
         notice.textContent = localize("Reconnecting…");
       }
     }
-    return {state:"offline"};
+    return initialView === view ? {state:"offline"} : null;
   }
   function displayFrame(blob) {
     const previous = image.src;
@@ -247,7 +321,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     return image.decode();
   }
   async function pump(session) {
-    if (session.busy || session.finishing || point || session !== live) return;
+    if (session.busy || session.finishing || point || session !== live || pause || document.hidden) return;
+    const requestedView = view;
     session.busy = true;
     clearTimeout(session.timer);
     const start = performance.now();
@@ -258,21 +333,42 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
       const packet = input ? await request("input", {
-        lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command,
+        lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
       }) : await readFrame(session);
       if (session !== live) return;
+      if (!packet) {
+        session.busy = false;
+        return pump(session);
+      }
+      if (input && packet.state === "stale") {
+        // The Mac rejected the input before dispatch. Never replay it or the
+        // following keys (especially Return) against a different picture.
+        discardInput(session);
+        dropped.hidden = false;
+        session.sequence = packet.sequence;
+        session.busy = false;
+        return pump(session);
+      }
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
-      if (packet.image) {
-        await displayFrame(packet.image);
+      // Consume any in-flight acknowledgement, but never display pre-switch pixels.
+      if (packet.image && requestedView === view) {
+        try { await displayFrame(packet.image); }
+        catch (error) { if (requestedView === view) throw error; }
         if (session !== live) return;
+      }
+      if (requestedView !== view) {
+        session.busy = false;
+        return pump(session);
+      }
+      if (packet.image) {
         intro.hidden = true;
         controls.hidden = !!session.finishing;
         viewport.hidden = false;
         exit.textContent = localize("Disconnect");
       }
       if (!input) {
-        const elapsed = performance.now() - start;
+        const elapsed = performance.now() - packet.requestedAt;
         // Keep the lower resolution for this connection. Switching back on a fast
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
@@ -294,7 +390,31 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (live === session) reset(errors.interrupted);
     }
   }
-  resume.onclick = async () => {
+  // A held press can finish after recovery. Require a new gesture on
+  // the refreshed controls while preserving keyboard and voice activation.
+  function onPress(button, action) {
+    let space;
+    button.onkeydown = key => {
+      if (key.repeat && (key.key === " " || key.key === "Enter")) key.preventDefault();
+      else if (key.key === " ") space = pressedControl = {button};
+    };
+    button.onkeyup = key => {
+      if (key.key !== " ") return;
+      if (!space || pressedControl !== space) key.preventDefault();
+      else pressedControl = null;
+      space = null;
+    };
+    button.onpointerdown = () => { pressedControl = {button, frame:live?.frame}; };
+    button.onpointercancel = () => { pressedControl = null; };
+    button.onclick = event => {
+      const press = pressedControl;
+      pressedControl = null;
+      const pointer = event.detail || event.pointerType;
+      if (pointer && press?.button !== button) return;
+      return action(pointer ? press.frame : live?.frame);
+    };
+  }
+  onPress(resume, async () => {
     const session = live;
     if (!session || session.finishing || point || session.queue.length || resume.disabled || resume.hidden) return;
     resume.disabled = true;
@@ -315,10 +435,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         void showMessagePopup(localize("Couldn’t confirm Resume. Check the chat before trying again."));
       }
     }
-  };
-  function signIn(session, {viewer, offer, account}) {
+  });
+  function signIn(session, {viewer, offer, account}, startView) {
     title.textContent = localize("Mac · Screen Sharing");
     const frame = session.login = node("iframe");
+    // A late start reply can predate revocation during a switch.
+    frame.hidden = startView !== view;
     frame.title = localize("Mac sign-in");
     frame.setAttribute("sandbox","allow-scripts");
     frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
@@ -328,9 +450,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     // Serialize the one submission with heartbeats. Never retry a sign-in.
     let pending;
     async function exchange() {
-      if (session !== live || session.busy) return;
+      if (session !== live || session.busy || pause || document.hidden) return;
+      clearTimeout(session.timer);
+      const requestedView = view;
       session.busy = true;
-      const response = pending;
+      if (pending && pending.view !== view) return reset(errors.ended);
+      const response = pending?.data;
+      if (response) session.signedIn = true;
       pending = undefined;
       try {
         const result = await request("sign-in", {lease:session.lease, sequence:session.sequence, response});
@@ -338,6 +464,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         session.sequence = result.sequence;
         if (result.state === "waiting" && !response) {
+          if (requestedView !== view) return exchange();
+          if (session.login && frame.hidden) port1.postMessage(view);
           session.timer = setTimeout(exchange, pending ? 0 : 3000);
         } else if (result.state === "opening" || result.state === "verifying") {
           if (result.state === "opening" && !session.opening) {
@@ -346,22 +474,30 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           }
           session.timer = setTimeout(exchange, 250);
         } else if (result.state === "connected" && session.signedIn) {
+          session.exchange = null;
           clearLogin(session);
           notice.textContent = localize("Opening the shared display…");
           void pump(session);
         } else reset(errors[result.state]);
       } catch { if (session === live) reset(errors.interrupted); }
     }
+    session.exchange = exchange;
     port1.onmessage = ({data}) => {
       if (session !== live || !session.login || session.signedIn) return;
       if (data === true) {
         clearTimeout(session.timeout);
-        intro.hidden = true;
         exit.textContent = localize("Disconnect");
+        if (frame.hidden) return void exchange();
+        intro.hidden = true;
         session.timer = setTimeout(exchange, 3000);
-      } else if (typeof data === "string") {
-        pending = data;
-        session.signedIn = true;
+      } else if (typeof data === "number") {
+        // Expose the form only after it knows which view may submit.
+        if (data !== view || pause || document.hidden) return;
+        frame.hidden = false;
+        intro.hidden = true;
+      } else if (typeof data?.response === "string") {
+        if (frame.hidden || document.hidden || data.view !== view) return reset(errors.ended);
+        pending = {data:data.response, view};
         clearLogin(session);
         notice.textContent = localize("Verifying Mac sign-in…");
         intro.hidden = false;
@@ -370,9 +506,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       } else reset(errors.interrupted);
     };
     frame.onload = () => {
-      if (session === live) frame.contentWindow.postMessage({offer, account, labels:{
+      if (session === live) frame.contentWindow.postMessage({offer, account, view, acknowledgeView:true, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
-        hint:localize("Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password."),
+        hint:localize("Use Password AutoFill or enter your Mac login. The lock screen may ask again. Disconnecting can leave the Mac unlocked."),
         submit:localize("Sign in"),
       }}, "*", [port2]);
     };
@@ -381,6 +517,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   connect.onclick = start;
   async function start() {
+    // A previous task may finish stopping after the phone has left the app.
+    // Keep Start available instead of requesting verification in the background.
+    if (document.hidden) return;
     if (!ticket && !el("#stop").hidden) { notice.textContent = localize(errors.busy); return; }
     const attempt = ++generation;
     let verifying = false;
@@ -388,23 +527,29 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     notice.textContent = localize("Connecting…");
     try {
       const challenge = await request("challenge", {sharedDisplay:true});
+      if (pause) await pause.visible;
       if (generation !== attempt) return;
+      if (document.hidden) return reset(initial);
       if (challenge.state) return reset(errors[challenge.state]);
       verifying = true;
       const response = await navigator.credentials.get({publicKey:
         PublicKeyCredential.parseRequestOptionsFromJSON(challenge.publicKey)});
+      if (pause) await pause.visible;
       if (generation !== attempt) return;
+      if (document.hidden) return reset(initial);
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
+      const startView = view;
       const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
+      if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
         if (result.lease) release(result.lease);
         if (generation === attempt) leave();
         return;
       }
       if (!result.lease) return reset(errors[result.state]);
-      live = {lease: result.lease, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
-      if (result.viewer && challenge.signIn) signIn(live, result);
+      live = {lease: result.lease, recovery:view - startView, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
+      if (result.viewer && challenge.signIn) signIn(live, result, startView);
       else void pump(live);
     } catch (error) {
       if (generation !== attempt) return;
@@ -414,9 +559,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
   }
   function send(command, frame = live?.frame) {
-    if (!live || live.finishing || viewport.hidden) return;
+    if (!live || live.finishing || viewport.hidden || pause || document.hidden) return;
     if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) return reset(errors.interrupted);
     resume.disabled = true;
+    dropped.hidden = true;
     live.idle = 0;
     const tail = live.queue.at(-1)?.command;
     if (command.kind === "text" && tail?.kind === "text" && tail.text.length + command.text.length <= 10) {
@@ -429,11 +575,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     button.setAttribute("aria-pressed", String(on));
     return on;
   }
-  zoom.onclick = () => {
+  onPress(zoom, () => {
     image.classList.toggle("zoomed", toggle(zoom));
     if (live) void pump(live);
-  };
-  double.onclick = () => toggle(double);
+  });
+  onPress(double, () => toggle(double));
   image.onpointerdown = event => {
     if (!event.isPrimary || !event.isTrusted || !live || live.finishing) return;
     image.setPointerCapture(event.pointerId);
@@ -473,13 +619,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
   };
   controls.querySelectorAll("[data-remote-key]").forEach(button => {
-    button.onclick = () => send({kind:button.dataset.remoteKey});
+    onPress(button, frame => send({kind:button.dataset.remoteKey}, frame));
   });
-  let warned = false;
   function hostStatus(result) {
     banner.hidden = !result.active;
-    if (result.lockFailed && !warned) void showMessagePopup(localize(errors.lockFailed));
-    warned = !!result.lockFailed;
   }
   banner.querySelector("button").onclick = async () => {
     try {

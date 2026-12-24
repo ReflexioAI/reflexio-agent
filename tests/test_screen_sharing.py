@@ -118,24 +118,6 @@ def test_cold_service_has_one_bounded_startup_window(server, monkeypatch):
     channel.close.assert_called_once()
 
 
-def test_lock_verifies_state(monkeypatch):
-    mac = MagicMock()
-    monkeypatch.setattr(sharing.mac_control, "Mac", lambda: mac)
-    monkeypatch.setattr(sharing, "time", SimpleNamespace(sleep=lambda _: None))
-    state = MagicMock(return_value="locked")
-    monkeypatch.setattr(sharing.mac_control, "desktop_state", state)
-    assert sharing.lock_console()
-    mac.quartz.CGEventPost.assert_not_called()
-    state.side_effect = ["unlocked", "locked", "locked"]
-    assert sharing.lock_console()
-    assert mac.quartz.CGEventPost.call_count == 2
-    state.side_effect = None
-    state.return_value = "unlocked"
-    assert not sharing.lock_console()
-    mac.quartz.CGEventPost.side_effect = RuntimeError
-    assert not sharing.lock_console()
-
-
 @pytest.fixture
 def display(monkeypatch):
     import socket

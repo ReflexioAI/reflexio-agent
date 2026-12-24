@@ -64,7 +64,7 @@ On Mac, use [Companion](docs/chat.md#mac-companion) for voice control or
 
 ## Update an installation
 
-Finish running tasks, quit older clients and stop the service. [Back up the
+Finish running tasks and [back up the
 entire profile](docs/configuration.md#profile-storage) before upgrading.
 
 **Installed Mac app** · Reflexio checks for a new stable release shortly after
@@ -73,6 +73,22 @@ the update or choose **Remind Me Later** to silence that version for 24 hours.
 Use **Reflexio Agent → Check for Updates** anytime, even if you've turned off
 **Settings → General → Automatic updates**. The CLI updates separately.
 
+**From a terminal on the Mac** · With the app already running its bundled
+server, run this as the signed-in Mac user. The screen can stay locked.
+
+```sh
+"/Applications/Reflexio Agent.app/Contents/MacOS/Reflexio Agent" --update-and-restart
+```
+
+This requests the latest stable update for both the app and its bundled
+server. Remote access will briefly disconnect during restart. Keep another
+way to reach the Mac until you verify it reopened. Exit zero means the app
+is current or accepted the restart. Check the installed version afterward
+with `defaults read "/Applications/Reflexio Agent.app/Contents/Info" CFBundleShortVersionString`.
+If the service is busy, retry when it finishes. If administrator approval
+is required, use the app menu. A separately started service or CLI needs
+its own update. Older versions need a menu update before this command works.
+
 If the Mac app says it can't verify your copy or requires a manual update,
 choose **Download Installer** or get the latest
 [Mac disk image](https://github.com/ReflexioAI/reflexio-agent/releases/latest).
@@ -80,7 +96,7 @@ Quit Reflexio, open the disk image and drag **Reflexio Agent** into
 **Applications**. Choose **Replace** and reopen the app. Your chats and
 settings live outside the app. Leave the files inside the app alone.
 
-**Source checkout** · From the original checkout, run
+**Source checkout** · Quit older clients, stop the service and from the original checkout run
 
 ```sh
 git fetch origin

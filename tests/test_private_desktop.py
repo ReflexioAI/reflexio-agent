@@ -385,11 +385,11 @@ def test_explicit_sign_in_grant(tmp_path):
         "takeover",
         "error",
         "resume",
-        "failed",
         "relocked",
         "locked",
         "lost",
         "stale",
+        "expired_key",
     ],
 )
 def test_sign_in_lifetime(mac, monkeypatch, ending):
@@ -412,8 +412,6 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     display = login.open_display.return_value
     captured = desktop.time.monotonic()
     display.snapshot.side_effect = [None, (captured, b"pixels"), (captured, b"pixels")]
-    lock = MagicMock(return_value=ending not in ("failed", "expiry"))
-    monkeypatch.setattr(sharing, "lock_console", lock)
     monkeypatch.setattr(sharing, "SignIn", lambda: login)
     owner = MagicMock()
     owner.desktop_grant.return_value = "grant"
@@ -434,7 +432,7 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     assert update("sign-in", 0)["state"] == "waiting"
     assert update("sign-in", 1, response="sample")["state"] == "opening"
     assert update("sign-in", 2)["state"] == "connected"
-    if ending == "stale":
+    if ending in ("stale", "expired_key"):
         now = captured + 2.9
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
     assert update("frame", 3)["image"]
@@ -452,8 +450,32 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         assert update("input", 4, input=tap, frame=4) == {"state": "interrupted"}
         display.perform.assert_called_once()
     elif ending == "lost":
+        now = captured + 0.8
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+        display.snapshot.side_effect = [(captured + 0.2, b"pixels")] * 2
+        assert update("frame", 4, refresh=True)["image"]
+        assert update("frame", 5, refresh=True, freshView=1) == {"state": "refreshing"}
+        display.snapshot.side_effect = [(now + 0.1, b"pixels")]
+        now += 0.2
+        assert update("frame", 5, refresh=True, freshView=1)["image"]
         display.snapshot.side_effect = ConnectionError
-        assert update("frame", 4)["state"] == "interrupted"
+        assert update("frame", 6)["state"] == "interrupted"
+    elif ending == "expired_key":
+        # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
+        now = captured + 3.1
+        display.snapshot.side_effect = [(now, b"pixels")] * 2
+        # An in-flight refresh completes ahead of the queued key.
+        assert not update("frame", 4)["image"]
+        key = {"kind": "return"}
+        assert update("input", 5, input=key, frame=4, reportStale=True) == {
+            "state": "stale",
+            "sequence": 6,
+        }
+        display.perform.assert_not_called()
+        assert update("frame", 6)["image"]
+        assert update("input", 7, input=key, frame=7)["state"] == "connected"
+        display.perform.assert_called_once_with(key)
+        assert update("end", 8)["state"] == "ended"
     elif ending == "stale":
         # A new picture at the server cannot refresh the one still on the phone.
         now = captured + 5.8
@@ -472,16 +494,10 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         control.intervention = desktop.ProviderWait("device", "grant", ready=True)
         assert update("resume", 4)["state"] == "resumed"
     else:
-        assert update("end", 4)["state"] == ("lockFailed" if ending == "failed" else "ended")
+        assert update("end", 4)["state"] == "ended"
     assert not control.active(owner)
     control.close()
-    if ending in ("failed", "expiry"):
-        assert update("frame", 4) == {"state": "lockFailed"}
-        assert update("end", 4) == {"state": "lockFailed"}
-        assert control.update(owner, "different", {"lease": begin["lease"], "action": "end"}) == {
-            "state": "ended"
-        }
-    lock.assert_called_once()
+    assert update("frame", 4) == {"state": "ended"}
     mac.CGWindowListCreateImage.assert_not_called()
     mac.CGEventPost.assert_not_called()
     login.open_display.assert_called_once()
@@ -512,7 +528,6 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     login.open_display.return_value.partial = failure == "partial"
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
-    monkeypatch.setattr(sharing, "lock_console", lambda: True)
     owner = MagicMock()
     owner.desktop_grant.return_value = "scope"
     control = desktop.PrivateDesktop()
