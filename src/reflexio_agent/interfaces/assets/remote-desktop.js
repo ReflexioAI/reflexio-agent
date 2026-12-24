@@ -137,12 +137,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     return response.json();
   }
   async function release(lease, notify = false) {
+    const attempt = generation;
     try {
       if ((await request("end", {lease})).state === "ended") return;
     } catch {
       // The host expires the lease if the connection is lost.
     }
-    if (notify) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
+    if (notify && generation === attempt) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
   }
   function clearLogin(session) {
     clearTimeout(session.timeout);
@@ -166,7 +167,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     keyboard.value = "";
     double.setAttribute("aria-pressed", "false");
   }
-  function reset(message) {
+  function reset(message, notify = false) {
     clearPause();
     generation++;
     if (message === initial) connect.textContent = localize("Start remote desktop");
@@ -174,7 +175,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed) void release(live.lease, message === initial);
+      if (!live.resumed) void release(live.lease, notify);
       live.queue.length = 0;
       live = null;
     }
@@ -218,12 +219,21 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   recovery.onclick = async () => {
     if (recoveryTicket || el("#stop").hidden || await stopChat({waitForEnd:true})) open();
   };
-  exit.onclick = () => dialog.close();
+  // End control synchronously, before a pending input failure can consume the lease.
+  function disconnect() {
+    reset(initial, true);
+    dialog.close();
+  }
+  exit.onclick = disconnect;
+  dialog.oncancel = event => {
+    event.preventDefault();
+    disconnect();
+  };
   dialog.onclose = () => {
     if (dialog.open) return; // A queued close event can arrive after reopening.
     clearInterval(waiting);
     waiting = undefined;
-    reset(initial);
+    if (live) reset(initial);
   };
   function leave() {
     if (dialog.open) {
