@@ -389,7 +389,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           freshView:session.recovery || undefined});
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
+          if (session !== live || initialView !== view) return null;
           if (!captures.length) break;
+          // A stale picture cannot be a target for new or queued gestures.
+          discardInput(session);
+          intro.hidden = false;
+          notice.textContent = localize("Reconnecting…");
           delay = captures.shift();
           continue;
         }

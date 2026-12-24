@@ -967,6 +967,12 @@ def test_owner_desktop_return(tmp_path, endpoint):
         expect(p.locator("#desktopEcho")).to_be_empty()
         switch_app(p, False)
         expect(frame).to_be_visible()
+        # A delayed replacement picture must hide the previous input target.
+        p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=2)
+        expect(p.locator("#desktopNotice")).to_contain_text("Reconnecting")
+        expect(frame).to_be_hidden()
+        expect(k).to_be_hidden()
+        expect(frame).to_be_visible()
         assert actions.count("challenge") == 1
         p.locator("#desktopChat").tap()
         p.locator("#endPausedDesktop").tap()
