@@ -1278,7 +1278,7 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 #pausedDesktop { justify-content: space-between; padding-block: 4px; }
 #pausedDesktop button { min-height: 44px; }
 #desktopTimeout { font-size: 13px; color: var(--muted); }
-#desktopTimeout select { font-size: 16px; min-height: 44px; background: var(--card); color: var(--ink); }
+#desktopTimeout select { font-size: 16px; min-height: 44px; background-color: var(--card); color: var(--ink); }
 #desktopKeys { flex: 2 1 330px; min-width: 0; }
 #desktopControls #desktopKeys button { flex: none; }
 #desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
