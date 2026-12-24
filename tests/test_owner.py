@@ -1718,6 +1718,23 @@ desk.screen_sharing.lock_console=relock
             }""")
             form.locator("#secret").press("Enter")
 
+        # A delayed noVNC callback belongs to the view that submitted it.
+        connect.click()
+        expect(account).to_have_value("sample")
+        password.fill("disposable")
+        form.locator("button").evaluate("""button => {
+            window.ScreenClient.prototype.sendCredentials = function() {
+                window.delayed = () => this._sock._websocket.send(new TextEncoder().encode("sample"));
+            };
+            button.click();
+        }""")
+        switch_app(phone, True)
+        switch_app(phone, False)
+        expect(password).to_be_visible()
+        form.locator("button").evaluate("() => window.delayed()")
+        expect(notice).to_contain_text("ended")
+        expect(viewer).to_be_hidden()
+
         # Submit while a heartbeat reply is outstanding. Leaving must cancel
         # the queued submission, even if that heartbeat succeeds later.
         connect.click()
@@ -1727,10 +1744,24 @@ desk.screen_sharing.lock_console=relock
         submit()
         expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
         switch_app(phone, True)
-        phone.evaluate("deliverReply()")
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const result = await send(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "end") {
+                    window.fetch = send;
+                    window.ended = true;
+                    throw new Error("Lost end acknowledgement");
+                }
+                return result;
+            };
+            deliverReply();
+        }""")
         switch_app(phone, False)
         expect(notice).to_contain_text("ended")
         expect(viewer).to_be_hidden()
+        phone.wait_for_function("window.ended === true")
+        expect(phone.get_by_text("Couldn’t confirm the Mac locked.", exact=False)).to_be_hidden()
         (tmp_path / "reject").touch()
         connect.click()
         submit()

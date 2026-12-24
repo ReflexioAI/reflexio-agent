@@ -37,7 +37,8 @@ window.initial.then(event => {
   if (!isSecureContext || !crypto.subtle) return fail();
   // The Mac already negotiated the version and Apple-only security type.
   // Forward just the single account-authentication packet. Never send text to the parent.
-  let step = 0;
+  let step = 0, view = event.data.view, submittedView;
+  port.onmessage = event => { view = event.data; };
   const channel = {
     binaryType:"arraybuffer", protocol:"", readyState:1,
     onmessage:null, onerror:null, onopen:null, close:fail,
@@ -45,7 +46,7 @@ window.initial.then(event => {
       if (++step === 1 && new TextDecoder().decode(bytes) === "RFB 003.008\n") return;
       if (step === 2 && bytes.length === 1 && bytes[0] === 30) return;
       if (step !== 3 || !submit.disabled) return fail();
-      port.postMessage(btoa(String.fromCharCode(...bytes)));
+      port.postMessage({view:submittedView, response:btoa(String.fromCharCode(...bytes))});
     }
   };
   const client = new window.ScreenClient(document.createElement("div"), channel);
@@ -63,6 +64,7 @@ window.initial.then(event => {
   submit.onclick = () => {
     if (submit.disabled || !account.value || !secret.value) return;
     if ([account,secret].some(input => new TextEncoder().encode(input.value).length > 63)) return fail();
+    submittedView = view;
     submit.disabled = true;
     try {
       client.sendCredentials({username:account.value, password:secret.value});

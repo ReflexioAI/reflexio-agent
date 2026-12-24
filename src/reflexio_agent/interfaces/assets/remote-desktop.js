@@ -414,6 +414,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       session.busy = true;
       if (pending && pending.view !== view) return reset(errors.ended);
       const response = pending?.data;
+      if (response) session.signedIn = true;
       pending = undefined;
       try {
         const result = await request("sign-in", {lease:session.lease, sequence:session.sequence, response});
@@ -423,6 +424,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (result.state === "waiting" && !response) {
           if (requestedView !== view) return exchange();
           if (session.login) {
+            port1.postMessage(view);
             frame.hidden = false;
             intro.hidden = true;
           }
@@ -450,10 +452,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (frame.hidden) return void exchange();
         intro.hidden = true;
         session.timer = setTimeout(exchange, 3000);
-      } else if (typeof data === "string") {
-        if (frame.hidden || document.hidden) return reset(errors.ended);
-        pending = {data, view};
-        session.signedIn = true;
+      } else if (typeof data?.response === "string") {
+        if (frame.hidden || document.hidden || data.view !== view) return reset(errors.ended);
+        pending = {data:data.response, view};
         clearLogin(session);
         notice.textContent = localize("Verifying Mac sign-in…");
         intro.hidden = false;
@@ -462,7 +463,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       } else reset(errors.interrupted);
     };
     frame.onload = () => {
-      if (session === live) frame.contentWindow.postMessage({offer, account, labels:{
+      if (session === live) frame.contentWindow.postMessage({offer, account, view, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
         hint:localize("Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password."),
         submit:localize("Sign in"),
