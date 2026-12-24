@@ -176,8 +176,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     clearTyping();
     double.setAttribute("aria-pressed", "false");
   }
-  function reset(message, notify = false) {
-    if (!dock.hidden && message === errors.interrupted) void showMessagePopup(localize(message));
+  function reset(message, {notify = false, expired = false} = {}) {
+    let ending;
+    if (!dock.hidden && message !== initial && !expired) void showMessagePopup(localize(message));
     dock.hidden = chat.hidden = true;
     resetZoom();
     clearPause();
@@ -187,7 +188,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed) void release(live.lease, notify);
+      if (!live.resumed) ending = release(live.lease, notify);
       live.queue.length = 0;
       live = null;
     }
@@ -208,9 +209,18 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     title.textContent = mainDisplay;
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
+    return ending;
   }
-  function open() {
-    if (!dock.hidden) return restore();
+  async function open() {
+    if (!dock.hidden) {
+      if (!recoveryTicket) return restore();
+      // A waiting task needs its own scoped connection and fresh verification.
+      const pending = recoveryTicket;
+      const ending = reset(initial);
+      const attempt = generation;
+      await ending;
+      if (attempt !== generation || pending !== recoveryTicket || document.hidden) return;
+    }
     ticket = recoveryTicket;
     if (local) {
       const devices = el("#devicesNav");
@@ -235,7 +245,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   };
   // End control synchronously, before a pending input failure can consume the lease.
   function disconnect() {
-    reset(initial, true);
+    reset(initial, {notify:true});
     dialog.close();
   }
   exit.onclick = disconnect;
@@ -251,7 +261,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   };
   function leave() {
     if (dialog.open || pause) {
-      reset(errors.ended);
+      reset(errors.ended, {expired:true});
       dialog.close();
     }
   }
@@ -279,7 +289,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (park) {
       hold.result = request("pause", {lease:live.lease, seconds}).catch(() => null);
       hold.result.then(result => {
-        if (pause !== hold || result?.state !== "paused") return;
+        if (pause !== hold) return;
+        if (result?.state !== "paused") {
+          const reason = errors[result?.state] || errors.offline;
+          reset(reason);
+          return;
+        }
         hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
         clearTimeout(hold.timer);
         hold.timer = setTimeout(leave, Math.max(0, hold.until - Date.now()));

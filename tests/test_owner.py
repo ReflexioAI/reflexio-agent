@@ -959,6 +959,20 @@ def test_owner_desktop_return(tmp_path, endpoint):
         p.locator("#desktopChat").tap()
         p.locator("#endPausedDesktop").tap()
         expect(h.locator("#remoteActive")).to_be_hidden()
+        box.fill("/remote")
+        box.press("Enter")
+        expect(frame).to_be_visible()
+        p.evaluate("""() => {
+          const send = window.fetch;
+          window.fetch = (...args) => {
+            if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "pause")
+              return Response.json({state:"local"});
+            return send(...args);
+          };
+        }""")
+        p.locator("#desktopChat").tap()
+        expect(p.locator("#returnDesktop")).to_be_hidden()
+        expect(p.locator(".message-popup")).to_contain_text("Someone used the Mac")
 
 
 @pytest.mark.browser
@@ -1539,6 +1553,13 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         toggle.click()
         expect(toggle).to_be_checked()
         phone.evaluate("refreshDevices()")
+        # A parked viewer cannot resume while its own provider lookup is pending.
+        draft = phone.locator("#chat textarea")
+        draft.fill("/remote")
+        draft.press("Enter")
+        expect(phone.locator("#desktopFrame")).to_be_visible()
+        phone.locator("#desktopChat").tap()
+        expect(phone.locator("#returnDesktop")).to_be_visible()
         phone.locator("#attach").set_input_files(icon)
         expect(phone.locator("#attachmentPreview")).to_be_visible()
         draft = phone.locator("#chat textarea")
@@ -1562,6 +1583,7 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
                 Promise.reject(new DOMException("Canceled", "NotAllowedError")) : get(args);
         }""")
         take.tap()
+        expect(phone.locator("#returnDesktop")).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("Passkey verification")
         expect(phone.locator("#desktopNotice")).to_contain_text("device passcode")
         frame = phone.locator("#desktopFrame")
