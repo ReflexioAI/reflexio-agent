@@ -542,3 +542,31 @@ test("shutdown and native rejection settle the terminal request without restarti
     assert.ok(!f.calls.includes("restart"));
   }
 });
+
+test("a manual restart cannot claim a pending terminal recheck", async t => {
+  const f = staged(t);
+  f.command(() => {});
+  await waitFor(() => f.calls.includes("download"));
+  f.updater.emit("update-downloaded");
+  f.deferred("The service is busy.");
+  const results = [];
+  const pending = f.command(ok => results.push(ok));
+  assert.equal(f.restartPrepared(),true);
+  f.restartAccepted();
+  await pending;
+  assert.deepEqual(results,[false]);
+  assert.equal(f.calls.filter(c => c === "restart").length,2);
+});
+
+test("interrupting the transfer prevents a later native installation", async t => {
+  let deliver;
+  const f = staged(t, () => new Promise(resolve => { deliver = resolve; }));
+  const result = new Promise(resolve => f.command(resolve));
+  await waitFor(() => deliver);
+  f.interrupt();
+  deliver(new Response("archive"));
+  assert.equal(await result,false);
+  f.manual.click();
+  await waitFor(() => f.windows[0].state?.title === "Update interrupted");
+  assert.ok(!f.calls.includes("download"));
+});

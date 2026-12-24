@@ -85,13 +85,15 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       try {
         const release = await latest();
         if (reply !== send) return;
+        if (release?.tag_name && release.tag_name !== tag)
+          return finish(false, "The prepared version differs from the latest release. Use the latest disk image from GitHub Releases.");
         const zip = list => list?.find(asset => asset.name === base + ".zip");
         const published = zip(release?.assets);
         if (phase === "ready" && !legacy && release?.tag_name === tag &&
             !release.draft && !release.prerelease && usable(published) &&
-            published.digest === zip(assets).digest && writable()) return install();
+            published.digest === zip(assets).digest && writable()) return install(send);
       } catch { /* Keep the prepared update available to the app menu. */ }
-      if (reply === send) finish(false, "Cannot confirm the prepared release. Use Check for Updates.");
+      if (reply === send) finish(false, "Cannot verify the prepared release. Retry later or use the latest disk image.");
       return;
     }
     // Refresh the stable release even if an older offer is still open.
@@ -228,6 +230,14 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
   }
   async function download(authorized = false) {
     phase = "downloading";
+    const caller = reply;
+    function interrupted() {
+      if (!caller || caller === reply) return false;
+      cleanup();
+      phase = "idle";
+      render("Update interrupted", "Check for updates to try again.", "Try Again");
+      return true;
+    }
     const url = releases + "/download/" + tag + "/";
     const version = tag.slice(1);
     let feed = url + base + ".json";
@@ -236,7 +246,9 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     try {
       if (!legacy) {
         const path = await prepare({dir, base, installed, tag, assets, url, request, report});
+        if (interrupted()) return;
         await checkVersion(path, version);
+        if (interrupted()) return;
         mark("verified");
         render("Verifying update…", "Checking the app signature. You can keep working.");
         if (!authorized && !writable()) {
@@ -251,6 +263,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
           return;
         }
         server = await serveArchive(path, version, assets.find(a => a.name === base + ".zip"));
+        if (interrupted()) return;
         feed = server.url;
       }
       mark("native");
@@ -262,9 +275,11 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       timer.unref();
       autoUpdater.setFeedURL({url:feed, serverType:"json"});
       autoUpdater.checkForUpdates();
-    } catch { failed(); }
+    } catch { if (!interrupted()) failed(); }
   }
-  function install() {
+  function install(confirmed) {
+    if (phase === "ready" && reply && confirmed !== reply)
+      finish(false, "A separate restart was requested in the app.");
     phase = "installing";
     mark("restart");
     render("Restarting Reflexio…", "Applying version " + tag.slice(1) + ". Reflexio will reopen automatically.");
