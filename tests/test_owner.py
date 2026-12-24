@@ -1700,15 +1700,15 @@ desk.screen_sharing.lock_console=relock
         expect(account).to_have_value("sample")
         password.fill("disposable")
         # Releasing a press begun in the old view cannot submit credentials.
-        button = form.locator("button")
-        box = button.bounding_box()
+        sign_in = form.locator("button")
+        box = sign_in.bounding_box()
         assert box
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         phone.mouse.move(x, y)
         phone.mouse.down()
         switch_app(phone, True)
         switch_app(phone, False)
-        expect(button).to_be_visible()
+        expect(sign_in).to_be_visible()
         phone.mouse.up()
         expect(password).to_have_value("disposable")
         expect(viewer).to_be_hidden()
