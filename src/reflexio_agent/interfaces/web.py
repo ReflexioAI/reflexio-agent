@@ -2507,7 +2507,6 @@ def serve(
                     200,
                     {
                         "active": desktop_control.active(owner),
-                        "lockFailed": desktop_control.relock_failed,
                     },
                 )
             if not self.remote:

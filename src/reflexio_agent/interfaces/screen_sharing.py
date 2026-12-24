@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 
 from reflexio_agent.interfaces.shared_display import SharedDisplay
-from reflexio_agent.tools import mac_control, visual
 
 ASSETS = Path(__file__).parent / "assets" / "screen-sharing"
 PROGRAM = (
@@ -133,21 +132,3 @@ class SignIn:
 
     def close(self):
         self.socket.close()
-
-
-def lock_console():
-    """Request the standard Lock Screen shortcut and check the actual result."""
-    try:
-        if mac_control.desktop_state() == "unlocked":
-            q = mac_control.Mac().quartz
-            for down in (True, False):
-                event = q.CGEventCreateKeyboardEvent(None, visual.KEYS["q"], down)
-                q.CGEventSetFlags(event, visual.MODIFIERS["command"] | visual.MODIFIERS["control"])
-                q.CGEventPost(q.kCGSessionEventTap, event)
-            for _ in range(20):
-                if mac_control.desktop_state() != "unlocked":
-                    break
-                time.sleep(0.05)
-        return mac_control.desktop_state() == "locked"
-    except Exception:
-        return False

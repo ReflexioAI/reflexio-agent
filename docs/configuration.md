@@ -244,8 +244,10 @@ Return within 10 seconds to continue if the Mac still allows the connection.
 Control waits for a fresh picture. An interrupted system prompt may need
 another attempt. Leaving for longer, closing the page or choosing
 **Disconnect** ends the connection. The five-minute limit still applies.
-**The Mac can remain unlocked during a brief app switch.** Choose
-**Disconnect** before leaving it unattended.
+**Disconnect ends remote control. macOS controls screen locking.** This also
+applies when you unlock the Mac remotely. Anyone nearby can use an unlocked
+Mac. To secure it immediately, choose **Apple menu → Lock Screen** on the
+Mac before disconnecting.
 
 #### Sign in when the Mac is locked
 
@@ -272,11 +274,8 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
    Screen Sharing can wake the display and Reflexio keeps it awake during
    the connection. People nearby may see it. If no picture arrives, control
    stops. The agent cannot see the session or send it input.
-5. **Disconnect** when finished. For a connection that started locked,
-   Reflexio requests a screen lock and checks the result. Connection loss
-   can take up to 12 seconds to detect after sign-in. This depends on the
-   service staying alive and the Mac accepting its Lock Screen shortcut.
-   Test it on your network before relying on it while away.
+5. **Disconnect** when finished. If the network drops, the Mac can take up
+   to 12 seconds to detect the loss after sign-in.
 
 To revoke, choose **Remove Mac sign-in** on the Mac or turn off **Remote
 desktop** for that device. Turning either off ends its active connection.

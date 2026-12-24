@@ -1126,7 +1126,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
             )
         ) as refreshed:
             expect(phone.locator("#desktopNotice")).to_contain_text("Reconnecting")
-        assert refreshed.value.request.post_data_json["freshView"] == 1
+        assert (refreshed.value.request.post_data_json or {})["freshView"] == 1
         assert refreshed.value.headers["content-type"] == "image/jpeg"
         assert refreshed.value.body() == icon.read_bytes()
         expect(frame).to_be_visible()
@@ -1614,11 +1614,7 @@ def render(self, session):
     age = 2.9 if (root/'slow-picture').exists() else 0
     return time.monotonic()-age, session.snapshot()
 Display.render_shared=render
-def relock():
-    (root/'locked').touch()
-    return not (root/'failed').exists()
 desk.screen_sharing.SignIn=Login
-desk.screen_sharing.lock_console=relock
 """
     with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
         host.locator("#devicesNav").click()
@@ -1811,7 +1807,6 @@ desk.screen_sharing.lock_console=relock
         expect(notice).to_contain_text("ended")
         expect(viewer).to_be_hidden()
         phone.wait_for_function("window.ended === true")
-        expect(phone.get_by_text("Couldn’t confirm the Mac locked.", exact=False)).to_be_hidden()
         (tmp_path / "reject").touch()
         connect.click()
         submit()
@@ -1863,12 +1858,19 @@ desk.screen_sharing.lock_console=relock
         expect(viewer).to_be_hidden()
         switch_app(phone, False)
         expect(viewer).to_be_visible()
-        exit_button.click()
-        for _ in range(60):
-            if locked.exists():
-                break
-            time.sleep(0.05)
-        assert locked.exists()
+        # Simulate a successful console unlock during Screen Sharing.
+        locked.unlink()
+        expect(host.locator("#remoteActive")).to_be_visible()
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("action") == "end"
+            )
+        ):
+            exit_button.click()
+        expect(host.locator("#remoteActive")).to_be_hidden()
+        assert not locked.exists()
+        locked.touch()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         submit()

@@ -385,7 +385,6 @@ def test_explicit_sign_in_grant(tmp_path):
         "takeover",
         "error",
         "resume",
-        "failed",
         "relocked",
         "locked",
         "lost",
@@ -413,8 +412,6 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     display = login.open_display.return_value
     captured = desktop.time.monotonic()
     display.snapshot.side_effect = [None, (captured, b"pixels"), (captured, b"pixels")]
-    lock = MagicMock(return_value=ending not in ("failed", "expiry"))
-    monkeypatch.setattr(sharing, "lock_console", lock)
     monkeypatch.setattr(sharing, "SignIn", lambda: login)
     owner = MagicMock()
     owner.desktop_grant.return_value = "grant"
@@ -497,16 +494,10 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         control.intervention = desktop.ProviderWait("device", "grant", ready=True)
         assert update("resume", 4)["state"] == "resumed"
     else:
-        assert update("end", 4)["state"] == ("lockFailed" if ending == "failed" else "ended")
+        assert update("end", 4)["state"] == "ended"
     assert not control.active(owner)
     control.close()
-    if ending in ("failed", "expiry"):
-        assert update("frame", 4) == {"state": "lockFailed"}
-        assert update("end", 4) == {"state": "lockFailed"}
-        assert control.update(owner, "different", {"lease": begin["lease"], "action": "end"}) == {
-            "state": "ended"
-        }
-    lock.assert_called_once()
+    assert update("frame", 4) == {"state": "ended"}
     mac.CGWindowListCreateImage.assert_not_called()
     mac.CGEventPost.assert_not_called()
     login.open_display.assert_called_once()
@@ -537,7 +528,6 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     login.open_display.return_value.partial = failure == "partial"
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
-    monkeypatch.setattr(sharing, "lock_console", lambda: True)
     owner = MagicMock()
     owner.desktop_grant.return_value = "scope"
     control = desktop.PrivateDesktop()

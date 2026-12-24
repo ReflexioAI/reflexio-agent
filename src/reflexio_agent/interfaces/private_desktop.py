@@ -163,8 +163,6 @@ class PrivateDesktop:
         self.waiting: dict[str, ProviderWait] = {}
         self.login: screen_sharing.SignIn | None = None
         self.shared = None
-        self.relock_failed = False
-        self.failed_connection: bytes | None = None
         self.close()
 
     def close(self):
@@ -174,11 +172,6 @@ class PrivateDesktop:
                 self.shared = None
             if self.login:
                 self.login.close()
-                # Physical activity ends control, but doesn't identify the person at the Mac.
-                if self.login.submitted:
-                    self.relock_failed = not screen_sharing.lock_console()
-                    if self.relock_failed:
-                        self.failed_connection = self.connection_id(self.access, self.lease)
                 self.login = None
             self.awaiting_login = False
             self.saw_unlocked = False
@@ -273,7 +266,6 @@ class PrivateDesktop:
             elif state != "ready":
                 return {"state": state}
             self.close()
-            self.relock_failed = False
             self.screen = MacDisplay()
             self.awaiting_login = sign_in
             self.intervention = pending
@@ -375,22 +367,7 @@ class PrivateDesktop:
             return False
         return mac_control.desktop_state() != "unavailable"
 
-    @staticmethod
-    def connection_id(access, lease):
-        return hashlib.sha256(f"{access}:{lease}".encode()).digest()
-
     def update(self, owner, access, args):
-        with self.lock:
-            result = self._update(owner, access, args)
-            # The watchdog or a local revoke may have already ended this lease.
-            if (
-                self.failed_connection
-                and self.connection_id(access, args.get("lease")) == self.failed_connection
-            ):
-                return {"state": "lockFailed"}
-            return result
-
-    def _update(self, owner, access, args):
         with self.lock:
             if not self.active(owner) or access != self.access or args.get("lease") != self.lease:
                 return {"state": "ended"}
