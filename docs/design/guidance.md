@@ -135,6 +135,27 @@ to defaults. Make a useful path immediate when it fits the user's intent
 and existing grants. Ask where the user needs a choice or the action needs
 new authority.
 
+### Respect existing choices
+
+Before adding a default or taking an action, ask who owns the decision and
+what the person has already chosen. Follow the applicable setting in the
+operating system or other app. Leave enforcement with its owner so later
+changes take effect too. A shadow preference or an extra action can defeat
+a choice even when the original setting stays untouched.
+
+If the choice seems risky or conflicts with the request, explain the specific
+consequence and offer an alternative. Leave the choice intact unless the
+user authorizes a change. Keep a one-time exception limited to that task.
+If a required permission is missing, stop at that boundary.
+
+A preference can guide how to act. Only an [applicable grant](invariants.md#actions-and-permissions)
+can authorize the action. For example, letting an app capture the screen
+does not give a new device permission to view it.
+
+When remote control ends, end the connection and discard pending input.
+Leave screen locking to the operating system unless the user requests a lock.
+If the screen could stay unlocked, tell the user before they sign in.
+
 ### Extend an existing capability first
 
 1. Identify the [owner](definitions.md#capability-guide) of the record or

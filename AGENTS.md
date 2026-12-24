@@ -23,6 +23,11 @@ if it fails.
 | Interruptible actions | Follow [evolving intent](docs/design/guidance.md#follow-the-users-evolving-intent). Identify what invalidates a pending action, the last chance to stop it and how to verify its effect. [Test corrections before and after that point](docs/development.md#live-testing). |
 | Learning | Follow [learning and revisions](docs/design/invariants.md#learning-and-revisions). Consolidate within a kind during extraction. Tune only an existing revision with new evidence. Reuse component validation and revision checks. Separate controlled lifecycle tests from live provider observations. |
 
+Before changing defaults or permissions, [check existing choices](docs/design/guidance.md#respect-existing-choices)
+in the operating system and other apps. Explain conflicts to the user before
+proposing an override. Verify that the feature follows a changed setting and
+that ending the action leaves unrelated settings and grants intact.
+
 ## Keep the installation small
 
 Before adding a built-in, [try an existing capability](docs/design/guidance.md#extend-an-existing-capability-first).
