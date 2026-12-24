@@ -4,7 +4,7 @@ const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
-let installing = false, updateDeferred, requestUpdate, restartAccepted;
+let installing = false, updateDeferred, requestUpdate, restartAccepted, interruptUpdate;
 let child, window, tray, quitting, restarting, setup;
 function show() {
   if (!window) return;
@@ -66,7 +66,8 @@ function start() {
       const {manual, checkbox, automatic, deferred, restartPrepared} = updater;
       updateDeferred = deferred;
       restartAccepted = updater.restartAccepted;
-      if (message.managed && !setup) requestUpdate = updater.command;
+      interruptUpdate = updater.interrupt;
+      if (message.managed) requestUpdate = updater.command;
       addUpdateCheck(electron, manual);
       const login = require("./login.cjs").loginItem(electron, () => {
         if (window && !window.isDestroyed()) window.webContents.send("reflexio:login-changed");
@@ -125,6 +126,7 @@ if (require("./update-command.cjs").singleInstance(app, show, reply => {
 })) {
   app.on("activate", show);
   app.on("before-quit", event => {
+    if (!installing) interruptUpdate?.();
     if (!child) return;
     event.preventDefault();
     if (!quitting) child.stdin.write("q");

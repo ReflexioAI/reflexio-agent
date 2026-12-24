@@ -66,12 +66,34 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     reply = undefined;
     send?.(ok, message);
   }
-  function command(send) {
+  async function latest() {
+    const response = await request("https://api.github.com/repos/" + repo + "/releases/latest",
+      {signal: AbortSignal.timeout(15000)});
+    if (!response.ok && response.status !== 404) throw new Error();
+    return response.ok ? response.json() : null;
+  }
+  function interrupt() {
+    if (reply && phase !== "installing") finish(false, "Update interrupted by shutdown.");
+  }
+  async function command(send) {
     if (reply || !["idle", "ready", "available", "authorization"].includes(phase))
       return send(false, "An update is already in progress. Try again later.");
     if (!writable()) return send(false, "Use Check for Updates. Administrator approval may be required.");
     reply = send;
-    if (phase === "ready") return install();
+    if (phase === "ready") {
+      // Squirrel owns the staged archive. Never substitute a different release.
+      try {
+        const release = await latest();
+        if (reply !== send) return;
+        const zip = list => list?.find(asset => asset.name === base + ".zip");
+        const published = zip(release?.assets);
+        if (phase === "ready" && !legacy && release?.tag_name === tag &&
+            !release.draft && !release.prerelease && usable(published) &&
+            published.digest === zip(assets).digest && writable()) return install();
+      } catch { /* Keep the prepared update available to the app menu. */ }
+      if (reply === send) finish(false, "Cannot confirm the prepared release. Use Check for Updates.");
+      return;
+    }
     // Refresh the stable release even if an older offer is still open.
     phase = "idle";
     panel?.close();
@@ -257,7 +279,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     if (!panel) show(inactive);
   }
   autoUpdater.on("error", () => { if (phase === "downloading") failed(); });
-  autoUpdater.on("update-not-available", () => { if (phase === "downloading") current(); });
+  autoUpdater.on("update-not-available", () => { if (phase === "downloading") reply ? failed() : current(); });
   autoUpdater.on("update-available", () => {
     if (phase === "downloading" && legacy) render("Downloading Reflexio " + tag.slice(1) + "…", "Reflexio will verify the update and restart automatically. Reopening may take a minute.");
   });
@@ -286,12 +308,13 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     render("Checking for updates…", "Currently installed: Reflexio " + installed);
     if (interactive) show();
     try {
-      const response = await request("https://api.github.com/repos/" + repo + "/releases/latest",
-        {signal: AbortSignal.timeout(15000)});
-      if (!response.ok && response.status !== 404) throw new Error();
-      const release = response.ok ? await response.json() : null;
+      const caller = reply;
+      const release = await latest();
+      if (caller && caller !== reply) return;
       tag = release?.tag_name || "";
       mark("checked");
+      if (reply && (!tag.startsWith("v") || !version.test(tag.slice(1)) ||
+          release.prerelease || release.draft)) return failed();
       if (!tag.startsWith("v") || release.prerelease || release.draft || !newer(tag.slice(1), installed)) {
         current();
         return;
@@ -301,6 +324,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
       const has = name => assets.some(asset => asset.name === name);
       const hasFeed = has(base + ".json") && has(base + ".zip");
       const native = hasFeed && await verify();
+      if (caller && caller !== reply) return;
       const title = "Reflexio " + tag.slice(1) + " is available";
       const detail = "You’re using version " + installed + ". ";
       legacy = !usable(assets.find(a => a.name === base + ".zip"));
@@ -386,7 +410,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
   function restartAccepted() {
     finish(true, "Restart requested for Reflexio " + tag.slice(1) + ". Verify the version after reopening.");
   }
-  return {checkbox, command, restartAccepted, restartPrepared, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
+  return {checkbox, command, interrupt, restartAccepted, restartPrepared, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
 }
 
 // Preserve Electron's standard menus, shortcuts and native macOS roles.

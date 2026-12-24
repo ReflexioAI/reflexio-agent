@@ -472,20 +472,26 @@ test("explicit local update while locked waits for service shutdown and can retr
   assert.deepEqual(results, []);
   f.deferred("The service is busy.");
   assert.match(results.pop()[1], /still working/);
-  f.command(reply);
+  f.release.tag_name = "v1.2.0";
+  await f.command(reply);
+  assert.equal(results.pop()[0], false);
+  f.release.tag_name = "v1.1.0";
+  await f.command(reply);
+  assert.equal(f.calls.at(-1), "restart");
   f.restartAccepted();
-  assert.deepEqual(f.calls.slice(-2), ["restart","restart"]);
+  assert.equal(f.calls.filter(c => c === "restart").length, 2);
   assert.equal(results.pop()[0], true);
   assert.equal(f.automatic(), false);
   assert.deepEqual(f.windows, []);
 });
 
 test("command reports current, unsupported, administrator and failed checks without UI", async t => {
-  for (const mode of ["current","unsupported","administrator","failed","unsigned","changed"]) {
+  for (const mode of ["current","unsupported","administrator","failed","unsigned","changed","invalid"]) {
     let checks = 0;
     const f = fixture(t, mode !== "unsigned", async () => new Response("archive"),
       () => mode !== "administrator" && (mode !== "changed" || ++checks === 1));
     if (mode === "current") f.release.tag_name = "v1.0.0";
+    if (mode === "invalid") f.release.tag_name = "vX";
     if (mode === "failed") f.release.assets = null;
     if (mode === "changed") Object.assign(f.release.assets[1], {
       size:7, digest:"sha256:" + createHash("sha256").update("archive").digest("hex")
@@ -521,4 +527,18 @@ test("local app command accepts only the exact option and a fixed reply destinat
   assert.equal(requests, 1);
   const {readFileSync} = await import("node:fs");
   assert.deepEqual(JSON.parse(readFileSync(join(dir,"update-"+key+".result"))), {ok:true,message:"Current"});
+});
+
+test("shutdown and native rejection settle the terminal request without restarting", async t => {
+  for (const shutdown of [true,false]) {
+    const f = staged(t);
+    const result = new Promise(resolve => f.command(resolve));
+    await waitFor(() => f.calls.includes("download"));
+    if (shutdown) {
+      f.interrupt();
+      f.updater.emit("update-downloaded");
+    } else f.updater.emit("update-not-available");
+    assert.equal(await result,false);
+    assert.ok(!f.calls.includes("restart"));
+  }
 });
