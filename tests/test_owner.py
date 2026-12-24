@@ -968,7 +968,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
         switch_app(p, False)
         expect(frame).to_be_visible()
         # A delayed replacement picture must hide the previous input target.
-        p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=2)
+        p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=6)
         expect(p.locator("#desktopNotice")).to_contain_text("Reconnecting")
         expect(frame).to_be_hidden()
         expect(k).to_be_hidden()

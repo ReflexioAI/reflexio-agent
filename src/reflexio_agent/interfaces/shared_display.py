@@ -221,12 +221,14 @@ class SharedDisplay:
                     self._send(full)
                 # Incremental reads can be silent indefinitely. Ask for a fresh
                 # full picture on an idle display before old input targets expire.
-                if (frame := self._frame) is not None:
+                if not covered and (frame := self._frame) is not None:
                     wait = max(0, frame[0] + 1.25 - time.monotonic())
                     del frame
                     if not select.select([self.socket], [], [], wait)[0]:
                         if self._refresh.is_set():
                             continue
+                        # Apple can split even an idle full refresh across replies.
+                        covered = missing_pixels()
                         self._send(full)
                 changed = self._update(canvas, covered)
                 if self._refresh.is_set():
