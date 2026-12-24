@@ -408,6 +408,13 @@ class Environment:
             return host.execute(args, self.approve_host, check_host, self.event)
         if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
+        if tool == "personal" and self.capabilities.phone_city:
+            if args != {"op": "read", "source": "location"}:
+                raise ValueError("Only a nearby city can be requested from this iPhone.")
+            self.review_action(
+                tool, args, {"provider": "iPhone", "name": "nearby city"}, confirmed_by_source=True
+            )
+            return {"nearby_city": self.capabilities.phone_city(self.requests.check)}
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(
                 args, self.browser.prompt, self.requests.check, review=self.review_action

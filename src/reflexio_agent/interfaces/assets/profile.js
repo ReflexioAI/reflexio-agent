@@ -1,4 +1,4 @@
-/* exported setupProfile, devicePosition */
+/* exported setupProfile, devicePosition, deviceCity */
 /* global showMessagePopup */
 function devicePosition() {
   return new Promise((resolve, reject) =>
@@ -19,6 +19,19 @@ function nearbyCity({latitude, longitude}, cities) {
     }
   }
   return result;
+}
+
+// Only the public list of city centers is shared between lookups. Always
+// match a new position on the device, including after a change of city.
+let cityIndex;
+async function deviceCity(api, coords) {
+  if (coords.accuracy > 10000) return "";
+  if (!cityIndex) {
+    const response = await api("/profile-cities", {signal: AbortSignal.timeout(12000)});
+    if (!response.ok) return "";
+    cityIndex = await response.json();
+  }
+  return nearbyCity(coords, cityIndex);
 }
 
 function setupProfileWeather(el) {
@@ -77,7 +90,7 @@ function setupProfileRegion(el, api, menu, available) {
   const showWeather = setupProfileWeather(el);
   const lifetime = 30 * 60000;
   let country, city = "", expires = 0, timer, request = 0, opened = false;
-  let cities, pending, permission;
+  let pending, permission;
 
   function draw() {
     clearTimeout(timer);
@@ -101,14 +114,7 @@ function setupProfileRegion(el, api, menu, available) {
     const position = nativePosition ? await nativePosition(locationMode.value) : await devicePosition();
     if (current !== request) return "";
     if (!position.coords) throw position;
-    const {coords} = position;
-    if (coords.accuracy > 10000) return "";
-    if (!cities) {
-      const response = await api("/profile-cities");
-      if (!response.ok) return "";
-      cities = await response.json();
-    }
-    return nearbyCity(coords, cities);
+    return deviceCity(api, position.coords);
   }
   async function refresh() {
     if (!locationMode.value || locationMode.value === "off" || pending || (city && Date.now() < expires)) return;

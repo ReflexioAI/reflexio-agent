@@ -236,6 +236,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/keep-awake": {"mode": str},
     "/context-diagnostics": {"enabled?": bool},
     "/credential": {"action": str, "value?": str},
+    "/phone-city": {"id": str, "token": str, "city?": str},
     "/browser-handoff": {
         "id": str,
         "token": str,
@@ -434,6 +435,8 @@ def serve(
     terminal_requests = BrowserRequests()
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
+    # Phone replies can never answer a host permission or browser decision.
+    city_requests = BrowserRequests()
 
     def pending_host(session, local):
         return host_requests.current(session) or (
@@ -463,7 +466,7 @@ def serve(
             waiting = waiting_unlock.union(waiting_permission)
             generation = sidebar_generation
         for sid in active:
-            if pending_decision(sid, administer) or sid in waiting:
+            if pending_decision(sid, administer) or city_requests.current(sid) or sid in waiting:
                 active[sid] = "attention"
             elif desktop_control.provider_status(sid, None)[0] or waiting_for_credentials(sid):
                 active[sid] = "credentials"
@@ -966,7 +969,9 @@ def serve(
                         for (_, name), description in Catalog.load(("skills",)).descriptions.items()
                     ],
                 )
-            if path == "/profile-cities" and access.administer and personal_host:
+            if path == "/profile-cities":
+                if "gzip" in self.headers.get("Accept-Encoding", "").replace(" ", "").split(","):
+                    return self.reply(200, places.compressed_index(), encoding="gzip")
                 return self.reply(200, places.city_index())
             if path == "/profile":
                 return self.reply(200, read_profile())
@@ -1212,6 +1217,9 @@ def serve(
                                     "needsKey": not access.administer and not self.remote,
                                 }
                             )
+                        city = city_requests.current(s.id)
+                        if city and self.controls_city(s.id, city["token"]):
+                            rows.append({"kind": "browser_request", "data": city})
                         if offer := browser_requests.available(
                             s.id, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
                         ):
@@ -1271,6 +1279,11 @@ def serve(
             except (ValueError, OSError):
                 pass
             self.reply(404, {})
+
+        def controls_city(self, session, token):
+            return city_requests.control(
+                session, token, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
+            )
 
         def decide_browser(self, s, args):
             if (
@@ -1957,6 +1970,29 @@ def serve(
                 ):
                     raise InterruptedError("Background browser access revoked.")
 
+            city_requested = False
+
+            def request_city(check):
+                nonlocal city_requested
+                if city_requested:
+                    raise ValueError("City already requested. Ask the user which city to use.")
+                city_requested = True
+
+                def still_paired():
+                    check()
+                    check_access()
+
+                still_paired()
+                city = city_requests.request(
+                    s.id,
+                    {"action": "phone_city"},
+                    still_paired,
+                    control=OriginDecision(viewer, key),
+                )
+                if not city:
+                    raise ValueError("Nearby city unavailable. Ask which city to use.")
+                return city
+
             capabilities = Capabilities(
                 locked_voice=locked_voice,
                 background_browser=background,
@@ -1970,6 +2006,12 @@ def serve(
                 else None,
                 desktop_access=desktop_access,
                 phone_time=phone_time,
+                phone_city=request_city
+                if viewer
+                and scheme == "https"
+                and phone_time
+                and self.headers.get("X-Reflexio-Phone-City") == "1"
+                else None,
                 html_preview=True,
                 live=live,
                 voice_task=handlers[mode](nonce) if voice_task else None,
@@ -2386,6 +2428,16 @@ def serve(
                 return self.reply(200, {})
             if self.path == "/host-decision":
                 return self.decide_host(s.id, args)
+            if self.path == "/phone-city":
+                token, city = args["token"], args.get("city")
+                if not self.controls_city(s.id, token):
+                    return self.reply(403, {})
+                if city and city not in places.city_names():
+                    return self.reply(400, {})
+                accepted = city_requests.answer(
+                    s.id, token, city is not None, persist=lambda _: city
+                )
+                return self.reply(200 if accepted else 409, {})
             if self.path == "/browser-handoff":
                 token = args["token"]
                 if args["action"] == "request":

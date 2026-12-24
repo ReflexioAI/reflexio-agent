@@ -647,6 +647,7 @@
       if (document.documentElement.hasAttribute("data-phone-alerts") && (path === "/send" || path === "/retry")) {
         const now = new Date();
         headers["X-Reflexio-Phone-Time"] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        if (navigator.geolocation && location.protocol === "https:") headers["X-Reflexio-Phone-City"] = "1";
       }
       const response = await fetch(path, {...options, headers});
       // Only replay a request explicitly rejected before dispatch. A transport
@@ -2599,6 +2600,38 @@
         s.dataset.kind = e.kind;
         if (e.id && (e.kind === "user" || e.kind === "assistant")) s.dataset.eventId = e.id;
         if (e.kind === "browser_request") {
+          if (e.data.action === "phone_city") {
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            const share = node("button", localize("Share nearby city"));
+            const decline = node("button", localize("Decline"));
+            const answer = async allow => {
+              share.disabled = decline.disabled = true;
+              try {
+                let city;
+                if (allow) {
+                  city = "";
+                  share.textContent = localize("Loading…");
+                  try {
+                    const nearby = await deviceCity(api, (await devicePosition()).coords);
+                    if (!document.hidden && view === chatView && nearby) city = nearby.name;
+                  } catch { /* No fix. Let the agent ask which city to use. */ }
+                }
+                await post("/phone-city", {id: active, token: e.data.token, city});
+                await update();
+              } catch (error) {
+                share.disabled = decline.disabled = false;
+                share.textContent = localize("Share nearby city");
+                alert(error.message);
+              }
+            };
+            share.onclick = () => answer(true);
+            decline.onclick = () => answer(false);
+            actions.append(share, decline);
+            s.append(node("p", localize("Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.")), actions);
+            transcript.append(s);
+            continue;
+          }
           if (["offer", "requested"].includes(e.data.action)) {
             const ask = node("button", localize("Request control"));
             ask.disabled = e.data.action === "requested";
