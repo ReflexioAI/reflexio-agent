@@ -6082,6 +6082,21 @@ def test_detached_companion_preserves_open_page_and_unsent_draft(chat_page: Page
         page.locator(control).click()
         page.wait_for_function("target => statuses.at(-1)?.target===target", arg=target)
         expect(page.locator("#chat")).to_be_hidden()
+    page.locator("#alertsNav").click()
+    expect(page.locator("#alert-sound")).to_be_checked()
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    ref = (sent.value.post_data_json or {})["working_context"]
+    assert ref["view"] == "alertsPage" and "alert-sound=true" in ref["summary"]
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
+    page.locator("#sidebarDashboard").click()
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    nav.get_by_role("button", name="Tools", exact=True).click()
+    expect(page.locator("#dashboardStats")).to_contain_text("Updated this week")
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    ref = (sent.value.post_data_json or {})["working_context"]
+    assert ref["view"] == "tools" and "Updated this week" in ref["summary"]
     page.locator("#openCompanion").click()
     page.wait_for_function("window.stopped")
     expect(draft).to_have_value("Unsent notes to myself")
@@ -6130,11 +6145,25 @@ def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_p
     q('#noteList [data-path="Garden.md"]').first.click()
     expect(q("#noteReader")).to_contain_text("Private draft content")
     q("#openCompanion").click()
+    hold = tmp_path / "hold-voice-reply"
+    hold.touch()
     ref = ask()
     assert ref["path"] == "Garden.md" and ref["revision"] == note["revision"]
     assert "Private draft" not in str(ref)
+    updated = vault.execute(
+        root,
+        dict(op="update", path="Garden.md", revision=note["revision"], content="Choose rosemary."),
+    )
+    hold.unlink()
     expect(q("section[data-kind=assistant]")).to_have_count(2)
-    expect(q("#noteReader")).to_contain_text("Private draft content")
+    expect(q("#noteReader")).to_contain_text("Choose rosemary.")
+    page.evaluate("utterance.onend()")
+    hold.touch()
+    assert ask()["revision"] == updated["revision"]
+    vault.execute(root, dict(op="delete", path="Garden.md", revision=updated["revision"]))
+    hold.unlink()
+    expect(q("#noteEditor")).to_be_hidden()
+    expect(q("#notesPage")).to_be_visible()
     q("#openCompanion").click()
 
 

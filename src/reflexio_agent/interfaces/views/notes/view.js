@@ -1394,9 +1394,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   async function refreshWorking(ref) {
     if (page.hidden) return;
-    void load();
     const entry = current;
-    if (!ref?.path || ref.dirty || JSON.stringify(ref) !== JSON.stringify(workingContext())) return;
+    // A missing note is a deletion only once the folder listing has caught up.
+    await load();
+    if (entry !== current || !ref?.path || ref.dirty || JSON.stringify(ref) !== JSON.stringify(workingContext())) return;
     const data = await post("/notes", {op:"read", scope:entry.scope, path:entry.path, render:true}).catch(() => null);
     if (entry !== current || JSON.stringify(ref) !== JSON.stringify(workingContext()) || data?.revision === entry.revision) return;
     if (!data) {
