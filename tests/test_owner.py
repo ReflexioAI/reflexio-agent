@@ -977,7 +977,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
 
 @pytest.mark.browser
 @pytest.mark.e2e
-@pytest.mark.parametrize("delivered", [True, False])
+@pytest.mark.parametrize("delivered", [True, False, "lost_pause"])
 def test_desktop_pause_during_input(tmp_path, endpoint, delivered):
     with desktop_clients(tmp_path, endpoint) as (host, phone, _):
         host.locator("#ownerDevices [role=switch]").click()
@@ -993,6 +993,7 @@ def test_desktop_pause_during_input(tmp_path, endpoint, delivered):
                 if (args[0] !== "/private-desktop") return send(...args);
                 const action = JSON.parse(args[1].body).action;
                 if (action === "pause") {
+                    if (delivered === "lost_pause") throw new TypeError("Lost pause");
                     const reply = await send(...args);
                     window.afterPause();
                     return reply;
@@ -1012,6 +1013,8 @@ def test_desktop_pause_during_input(tmp_path, endpoint, delivered):
         phone.locator("#desktopChat").tap()
         if delivered:
             expect(phone.locator(".message-popup")).to_contain_text("Control interrupted")
+            if delivered == "lost_pause":
+                phone.evaluate("afterPause()")
             assert (tmp_path / "input").read_text().splitlines().count("return") == 1
         else:
             phone.wait_for_function("!document.querySelector('#desktopDropped').hidden")
@@ -1582,6 +1585,27 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
             navigator.credentials.get = args => ++window.checks === 1 ?
                 Promise.reject(new DOMException("Canceled", "NotAllowedError")) : get(args);
         }""")
+        # A delayed and then lost disconnect must not start a passkey check.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "end") {
+                    window.fetch = send;
+                    await new Promise(resolve => { window.failEnd = resolve; });
+                    throw new TypeError("Lost disconnect");
+                }
+                return send(...args);
+            };
+        }""")
+        take.tap()
+        phone.wait_for_function("!!window.failEnd")
+        expect(take).to_be_disabled()
+        expect(phone.locator("#returnDesktop")).to_be_disabled()
+        phone.evaluate("failEnd()")
+        expect(phone.locator(".message-popup")).to_contain_text("confirm disconnect")
+        phone.locator(".message-popup button[value=accept]").tap()
+        expect(phone.locator("#returnDesktop")).to_be_enabled()
+        assert phone.evaluate("checks") == 0
         take.tap()
         expect(phone.locator("#returnDesktop")).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("Passkey verification")

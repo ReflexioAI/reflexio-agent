@@ -146,11 +146,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   async function release(lease, notify = false) {
     const attempt = generation;
     try {
-      if ((await request("end", {lease})).state === "ended") return;
+      if ((await request("end", {lease})).state === "ended") return true;
     } catch {
       // The host expires the lease if the connection is lost.
     }
     if (notify && generation === attempt) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
+    return false;
   }
   function clearLogin(session) {
     clearTimeout(session.timeout);
@@ -177,7 +178,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     double.setAttribute("aria-pressed", "false");
   }
   function reset(message, {notify = false, expired = false} = {}) {
-    let ending;
     if (!dock.hidden && message !== initial && !expired) void showMessagePopup(localize(message));
     dock.hidden = chat.hidden = true;
     resetZoom();
@@ -188,7 +188,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed) ending = release(live.lease, notify);
+      if (!live.ended) void release(live.lease, notify);
       live.queue.length = 0;
       live = null;
     }
@@ -209,17 +209,22 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     title.textContent = mainDisplay;
     exit.textContent = localize("Close");
     notice.textContent = localize(message);
-    return ending;
   }
+  let releasing = false;
   async function open() {
+    if (releasing || pause?.waking) return;
     if (!dock.hidden) {
       if (!recoveryTicket) return restore();
       // A waiting task needs its own scoped connection and fresh verification.
       const pending = recoveryTicket;
-      const ending = reset(initial);
-      const attempt = generation;
-      await ending;
-      if (attempt !== generation || pending !== recoveryTicket || document.hidden) return;
+      const session = live;
+      releasing = recovery.disabled = back.disabled = openButton.disabled = true;
+      const ended = await release(session.lease, true);
+      releasing = recovery.disabled = back.disabled = openButton.disabled = false;
+      if (live !== session || !ended) return;
+      session.ended = true;
+      reset(initial);
+      if (pending !== recoveryTicket || document.hidden) return;
     }
     ticket = recoveryTicket;
     if (local) {
@@ -292,7 +297,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (pause !== hold) return;
         if (result?.state !== "paused") {
           const reason = errors[result?.state] || errors.offline;
-          reset(reason);
+          reset(live?.sending ? errors.interrupted : reason);
           return;
         }
         hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
@@ -303,7 +308,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   async function restore() {
     const hold = pause;
-    if (!hold || hold.waking || document.hidden) return;
+    if (!hold || hold.waking || releasing || document.hidden) return;
     if (Date.now() >= hold.until) return leave();
     if (hold.result) {
       hold.waking = back.disabled = true;
@@ -412,9 +417,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) return reset(errors.interrupted);
     const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
+      session.sending = !!input;
       const packet = input ? await request("input", {
         lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
       }) : await readFrame(session);
+      session.sending = false;
       if (session !== live) return;
       if (!packet) {
         session.busy = false;
@@ -513,7 +520,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     try {
       const result = await request("resume", {lease:session.lease, sequence:session.sequence});
       if (session !== live) return;
-      if (result.state === "resumed") { session.resumed = true; dialog.close(); }
+      if (result.state === "resumed") { session.ended = true; dialog.close(); }
       else reset(errors[result.state]);
     } catch {
       if (session === live) {
