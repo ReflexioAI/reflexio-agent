@@ -136,12 +136,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
-  async function release(lease) {
+  async function release(lease, notify = false) {
     try {
-      await request("end", {lease});
+      if ((await request("end", {lease})).state === "ended") return;
     } catch {
       // The host expires the lease if the connection is lost.
     }
+    if (notify) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
   }
   function clearLogin(session) {
     clearTimeout(session.timeout);
@@ -173,7 +174,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (live) {
       clearTimeout(live.timer);
       clearLogin(live);
-      if (!live.resumed) void release(live.lease);
+      if (!live.resumed) void release(live.lease, message === initial);
       live.queue.length = 0;
       live = null;
     }
@@ -497,7 +498,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     frame.onload = () => {
       if (session === live) frame.contentWindow.postMessage({offer, account, view, acknowledgeView:true, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
-        hint:localize("Choose your saved Mac login with Password AutoFill or enter it here. The Mac lock screen may still ask for your password."),
+        hint:localize("Use Password AutoFill or enter your Mac login. The lock screen may ask again. Disconnecting can leave the Mac unlocked."),
         submit:localize("Sign in"),
       }}, "*", [port2]);
     };

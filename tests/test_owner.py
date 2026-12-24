@@ -1688,6 +1688,7 @@ desk.screen_sharing.SignIn=Login
         expect(password).to_have_attribute("type", "password")
         expect(password).to_have_attribute("autocomplete", "current-password")
         expect(form.locator("p")).to_contain_text("Password AutoFill")
+        expect(form.locator("p")).to_contain_text("Disconnecting can leave the Mac unlocked")
         account.press("Enter")
         expect(password).to_be_focused()
         phone.evaluate("""() => {
