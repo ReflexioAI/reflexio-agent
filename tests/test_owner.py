@@ -963,7 +963,16 @@ def test_owner_desktop_return(tmp_path, endpoint):
                 if (action === "frame" && ++reads >= 6) {
                     if (reads === 7) window.typingDuringRead = true;
                     await wait(reads === 6 ? 800 : 1010);
-                    if (reads === 8) window.typingAfterRead = true;
+                    if (reads === 8) {
+                        // Hold the next idle poll until the first key starts its write.
+                        const schedule = window.setTimeout;
+                        window.setTimeout = (fn, ms, ...args) => {
+                            if (ms !== 35) return schedule(fn, ms, ...args);
+                            window.setTimeout = schedule;
+                            window.typingAfterRead = true;
+                            return schedule(fn, 6000);
+                        };
+                    }
                 }
                 return reply;
             };
