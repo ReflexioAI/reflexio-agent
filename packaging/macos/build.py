@@ -60,6 +60,7 @@ def build(volume, identity=None, profile=None):
         "mac.cjs",
         "login.cjs",
         "updates.cjs",
+        "update-command.cjs",
         "staging.cjs",
         "update-preload.cjs",
         "update.html",
