@@ -72,6 +72,7 @@ def build(volume, identity=None, profile=None):
     for name in (
         "desktop_window.cjs",
         "desktop_preload.cjs",
+        "companion_panel.cjs",
         "assets/app-icon.png",
         "assets/logo-dark.svg",
     ):

@@ -6045,3 +6045,94 @@ def test_companion_stream_waits_for_partial_domains_but_flushes_on_pause(chat_pa
     }""")
     page.wait_for_function("spoken.length === 2")
     assert page.evaluate("spoken.at(-1)") == "Done."
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_detached_companion_preserves_open_page_and_unsent_draft(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      window.statuses = [];
+      reflexioCompanion.request = async (action, value) => {
+        if (action === "status") statuses.push(value);
+        return action === "present" && value === "companion" ? "detached" : true;
+      };
+      reflexioCompanion.onPanelAction = () => {};
+    }""")
+    draft = page.locator("#chat form textarea")
+    draft.fill("Unsent notes to myself")
+    page.locator("#openTasks").click()
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss these tasks."}))
+    page.locator("#openCompanion").click()
+    page.wait_for_function('statuses.at(-1)?.state==="listening"')
+    assert page.evaluate("statuses.at(-1).target") == "Tasks"
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    msg = sent.value.post_data_json or {}
+    assert msg["text"] == "Discuss these tasks." and msg["working_context"]["page"] == "tasks"
+    assert "Unsent" not in str(msg)
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Discuss these tasks.")
+    expect(page.locator("#tasks")).to_be_visible()
+    expect(draft).to_have_value("Unsent notes to myself")
+    for control, target in [
+        ("#openNotes", "Files"),
+        ("#sidebarDashboard", "Dashboard"),
+        ("#sidebarSettings", "Settings"),
+    ]:
+        page.locator(control).click()
+        page.wait_for_function("target => statuses.at(-1)?.target===target", arg=target)
+        expect(page.locator("#chat")).to_be_hidden()
+    page.locator("#openCompanion").click()
+    page.wait_for_function("window.stopped")
+    expect(draft).to_have_value("Unsent notes to myself")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import tasks, vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    item = tasks.execute({"op": "create", "title": "Book Kyoto hotel"})
+    root = vault.configure("create")
+    assert root
+    note = vault.execute(
+        root, {"op": "create", "path": "Garden.md", "content": "Private draft content"}
+    )
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      reflexioCompanion.onPanelAction=()=>{};
+      reflexioCompanion.request=async(action, arg) =>
+        action==="present" && arg==="companion" ? "detached":true;
+    }""")
+    q = page.locator
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss this."}))
+
+    def ask():
+        page.wait_for_function(
+            'window.proc && document.querySelector("#voiceStage").dataset.state==="listening"'
+        )
+        with page.expect_request("**/send") as sent:
+            page.evaluate("blocks(3,.3);blocks(7,0)")
+        return (sent.value.post_data_json or {})["working_context"]
+
+    q("#openTasks").click()
+    q(".task-body").filter(has_text="Kyoto").click()
+    expect(q("#taskName")).to_have_value("Book Kyoto hotel")
+    q("#openCompanion").click()
+    ref = ask()
+    assert ref["id"] == item["created"] and ref["revision"] == item["revision"]
+    assert not ref["dirty"]
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    q("#openCompanion").click()
+    q("#taskCancel").click()
+    q("#openNotes").click()
+    q('#noteList [data-path="Garden.md"]').first.click()
+    expect(q("#noteReader")).to_contain_text("Private draft content")
+    q("#openCompanion").click()
+    ref = ask()
+    assert ref["path"] == "Garden.md" and ref["revision"] == note["revision"]
+    assert "Private draft" not in str(ref)
+    expect(q("section[data-kind=assistant]")).to_have_count(2)
+    expect(q("#noteReader")).to_contain_text("Private draft content")
+    q("#openCompanion").click()

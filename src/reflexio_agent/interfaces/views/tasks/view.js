@@ -1354,6 +1354,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       if (item) selectedTask = item.id;
       bindPlanning(item);
       delete taskEditor.dataset.owner;
+      delete taskEditor.dataset.modified;
       taskEditor.classList.toggle("quick", !item);
       el("#taskDetails").hidden = !item;
       el("#taskLocation").value = item?.location || "";
@@ -1425,6 +1426,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         el("#task" + button.id.slice(6)).focus();
       };
     }
+    taskEditor.addEventListener("input", () => { taskEditor.dataset.modified = "true"; });
     el("#taskClose").onclick = () => taskEditor.close();
     el("#taskMic").onclick = () => composer.recordTask(el("#taskName"), el("#taskError"));
     taskEditor.onclose = () => {
@@ -1432,7 +1434,8 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       finishInlineEdit();
       capture++;
       composer.cancelTask();
-      if (taskEditor.dataset.denied) {
+      if (taskEditor.dataset.denied || taskEditor.dataset.refresh) {
+        delete taskEditor.dataset.refresh;
         delete taskEditor.dataset.denied;
         void loadTasks();
       }
@@ -1711,7 +1714,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       }
       openOptions(taskOptions, anchor);
     }
-    let taskToday = "", taskView = "all";
+    let taskToday = "", taskView = "all", visibleTasks = [];
     const filterMenu = el("#taskFilters"), filterButton = el("#taskFilter");
     const filters = new Map();
     // Keep the same controls, keyboard focus targets and filter state in both layouts.
@@ -2285,6 +2288,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       el("#newEvent").hidden=!planningVisible || !outlook.targets?.length;
       filterButton.disabled=drafts;
       if (drafts) {
+        visibleTasks = [];
         taskSidebar.replaceChildren();
         for (const entry of suggestions) draftRow(entry);
         if (!suggestions.length) body.append(node("p",localize("No suggestions")));
@@ -2335,6 +2339,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         const left = order(a), right = order(b);
         return typeof left === "number" ? left - right : compare(left, right);
       });
+      visibleTasks = items;
       const current = taskNavigation(items);
       if (layout === "details") {
         if (current) reviewTask(current, body);
@@ -2568,6 +2573,26 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       }
     }
     return {
+      workingContext() {
+        if (tasks.hidden) return;
+        const item = taskEditor.open ? editingTask : layout === "details" && visibleTasks.find(t => t.id === selectedTask);
+        if (item) return {page:"tasks", view:taskView, layout, id:item.id, revision:item.revision,
+          dirty:taskEditor.open && !!taskEditor.dataset.modified};
+        const visible = visibleTasks.slice(0,10).map(t => t.title).join("\n").slice(0,650);
+        return {page:"tasks", view:taskView, layout, summary:visible};
+      },
+      async refreshWorking(ref) {
+        if (tasks.hidden || tasksLoading) return;
+        if (taskEditor.open) {
+          const prior = editingTask;
+          if (!prior || ref?.id !== prior.id || taskEditor.dataset.modified) return;
+          const {items} = await post("/tasks",{action:"read"}).catch(() => ({}));
+          if (!items || editingTask !== prior || !taskEditor.open || taskEditor.dataset.modified ||
+              items.some(t => t.id === prior.id && t.revision === prior.revision)) return;
+          taskEditor.dataset.refresh = "true";
+          taskEditor.close();
+        } else await loadTasks();
+      },
       access, update, newTask, open: openTaskPage, hide: hideTasks,
       reset() { linkedRevision = ""; },
       clear() { sessionTasks.hidden = true; taskLinks.hidePopover(); },

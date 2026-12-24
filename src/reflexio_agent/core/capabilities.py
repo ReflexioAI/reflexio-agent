@@ -111,6 +111,7 @@ class Capabilities:
     spoken_reply: bool = False
     # A local, voice-only turn. Restricts tools without granting any Mac access.
     companion: "PermissionRules | None" = None
+    working_context: dict | None = None
     locked_voice: bool = False
     background_browser: bool = False
     continuity_check: Callable[[], None] | None = None
@@ -149,6 +150,7 @@ class Capabilities:
             personal_access=False,
             voice_task=None,
             voice_focus=None,
+            working_context=None,
             spoken_reply=False,
             endpoint=None,
             phone_time="",

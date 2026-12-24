@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
   const pickerPort = initial.searchParams.get("picker");
   const picker = pickerPort ? "http://127.0.0.1:" + pickerPort : initial.origin;
   const pickerKey = initial.hash.slice(1).split(".").at(-1);
-  let overlay, panel, selecting = false;
+  let overlay, panel, toggleCompanion, selecting = false;
   function sizeOverlay() {
     if (!overlay) return;
     const [width, height] = win.getContentSize();
@@ -114,8 +114,7 @@ app.whenReady().then(async () => {
   }
   if (mac) {
     // Only the verified main chat may resize the window or start the native selection UI.
-    const key = "CommandOrControl+Shift+J";
-    let original, registered = false;
+    let original, voicePanel;
     const fromChat = event => event.sender === win.webContents &&
       event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url);
     const trusted = event => fromChat(event) && !overlay;
@@ -160,7 +159,47 @@ app.whenReady().then(async () => {
       return true;
     }
     // Voice stays in the chat renderer. Losing its visible controls ends capture.
+    function closeVoicePanel() {
+      const previous = voicePanel;
+      voicePanel = null;
+      if (previous && !previous.isDestroyed()) previous.destroy();
+    }
+    async function presentVoice() {
+      if (voicePanel || original || screenLocked) return false;
+      const { screen } = require("electron");
+      const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      const width = Math.min(404, area.width), height = 56;
+      const bar = voicePanel = new BrowserWindow({
+        type: "panel", frame: false, show: false, resizable: false, fullscreenable: false,
+        title: "Companion", width, height, alwaysOnTop: true,
+        x: area.x + Math.floor((area.width-width)/2), y: area.y + area.height-height-24,
+        webPreferences: {sandbox:true, contextIsolation:true, nodeIntegration:false,
+          preload:join(__dirname, "companion_panel.cjs")},
+      });
+      bar.webContents.setWindowOpenHandler(() => ({action:"deny"}));
+      bar.webContents.on("will-navigate", event => event.preventDefault());
+      const lost = () => { if (voicePanel === bar && !screenLocked) interrupt(); };
+      bar.on("hide", lost);
+      bar.on("closed", lost);
+      bar.webContents.on("render-process-gone", lost);
+      try {
+        await bar.loadURL(`data:text/html,<meta http-equiv=Content-Security-Policy content="default-src 'none'; style-src 'unsafe-inline'"><body>`);
+        if (voicePanel !== bar) return false;
+        bar.showInactive();
+        return "detached";
+      } catch {
+        if (voicePanel === bar) closeVoicePanel();
+        return false;
+      }
+    }
+    function panelAction(event, action) {
+      if (voicePanel && event.sender === voicePanel.webContents &&
+          event.senderFrame === event.sender.mainFrame && ["end","stop"].includes(action))
+        win.webContents.send("reflexio:panel-action", action);
+    }
+    ipcMain.on("reflexio:panel-action", panelAction);
     function interrupt() {
+      closeVoicePanel();
       clearPointer();
       if (!win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
     }
@@ -177,8 +216,8 @@ app.whenReady().then(async () => {
       screenLocked = false;
       interrupt();
     }
-    win.on("hide", () => { if (!screenLocked) interrupt(); });
-    win.on("minimize", interrupt);
+    win.on("hide", () => { if (!screenLocked && !voicePanel) interrupt(); });
+    win.on("minimize", () => { if (!voicePanel) interrupt(); });
     powerMonitor?.on("lock-screen", locking);
     powerMonitor?.on("unlock-screen", unlocking);
     powerMonitor?.on("suspend", interrupt);
@@ -197,19 +236,24 @@ app.whenReady().then(async () => {
       win.setBounds(original);
       original = null;
     }
-    function toggle() {
+    toggleCompanion = () => {
       if (panel || overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
       win.webContents.send("reflexio:companion-toggle");
-    }
+    };
     ipcMain.handle("reflexio:companion", async (event, action, x, y, w, h) => {
-      if (action === "visible") return fromChat(event) && win.isVisible() && !win.isMinimized();
+      if (action === "visible") return fromChat(event) && (voicePanel ? voicePanel.isVisible() : win.isVisible() && !win.isMinimized());
+      if (action === "restore" && fromChat(event)) { closeVoicePanel(); restore(); return true; }
+      if (action === "status" && voicePanel && fromChat(event)) {
+        voicePanel.webContents.send("reflexio:status", x);
+        return true;
+      }
       // Dismissing the share picker can resize the hidden window while the
       // native area selector is still running, including when Escape cancels.
       if (!trusted(event) || (selecting && action !== "fit")) return false;
       // The voice shortcut belongs to the current app and its selection. Show
       // the controls above it without activating Reflexio or its composer.
-      const listen = action === "present" && x === "companion" && !win.isFullScreen();
-      if (action === "present" && !listen) {
+      if (action === "present" && x === "companion") return presentVoice();
+      if (action === "present") {
         if (win.isMinimized()) win.restore();
         win.show();
         return true;
@@ -226,8 +270,9 @@ app.whenReady().then(async () => {
         return true;
       }
       if (action === "avoid") {
-        if (!original || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
-        const box = win.getBounds();
+        const floating = voicePanel || (original && win);
+        if (!floating || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
+        const box = floating.getBounds();
         const [left, top, width, height] = x;
         const clear = (a, b) => a + box.width <= left || a >= left + width ||
           b + box.height <= top || b >= top + height;
@@ -239,7 +284,7 @@ app.whenReady().then(async () => {
         if (area.x > right || area.y > bottom) return false;
         for (const [a, b] of [[right, box.y], [area.x, box.y], [box.x, bottom], [box.x, area.y]]) {
           if (a >= area.x && a <= right && b >= area.y && b <= bottom && clear(a, b)) {
-            win.setBounds({...box, x:a, y:b});
+            floating.setBounds({...box, x:a, y:b});
             return true;
           }
         }
@@ -250,10 +295,6 @@ app.whenReady().then(async () => {
         if (action === "point") return pointAt(x, y, w, h);
         const box = win.getBounds();
         return [box.x, box.y, box.width, box.height, win.isFocused() ? process.pid : 0];
-      }
-      if (action === "register") {
-        if (!registered) registered = globalShortcut.register(key, toggle);
-        return registered;
       }
       if ((action === "capture" && original) || action === "dictate-area") {
         const { mkdtemp, readFile, rm } = require("node:fs/promises");
@@ -281,16 +322,11 @@ app.whenReady().then(async () => {
           if (dir) await rm(dir, {recursive: true, force: true});
         }
       }
-      if (action === "restore") { restore(); return true; }
-      if (!listen && action !== "open" && action !== "close") return false;
+      if (voicePanel || (action !== "open" && action !== "close")) return false;
       if (win.isFullScreen()) return false;
       if (win.isMinimized()) win.restore();
       // Only the caller that creates a floating window owns its restoration.
-      if (listen && original) {
-        if (!win.isVisible()) win.showInactive();
-        return true;
-      }
-      if ((listen || action === "open") && !original) {
+      if (action === "open" && !original) {
         const { screen } = require("electron");
         const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
         const width = Math.min(510, area.width), height = Math.min(60, area.height);
@@ -300,20 +336,18 @@ app.whenReady().then(async () => {
           y: area.y + Math.max(0, area.height - height - 24), width, height});
         win.setAlwaysOnTop(true, "floating");
       } else if (action === "close") restore();
-      if (listen) {
-        win.showInactive();
-        return "floating";
-      }
       win.show();
       win.focus();
       return true;
     });
-    function release() {
-      if (registered) globalShortcut.unregister(key);
-      registered = false;
-    }
-    win.webContents.on("did-navigate", () => { release(); restore(); });
-    win.once("closed", () => { clearPointer(); release(); ipcMain.removeHandler("reflexio:companion"); });
+    win.webContents.on("did-navigate", () => { closeVoicePanel(); restore(); });
+    win.webContents.on("render-process-gone", closeVoicePanel);
+    win.once("closed", () => {
+      clearPointer();
+      closeVoicePanel();
+      ipcMain.removeListener("reflexio:panel-action", panelAction);
+      ipcMain.removeHandler("reflexio:companion");
+    });
   }
   // A recorded accelerator: distinct modifiers, at least one besides Shift, then one key.
   const dictationAccelerator = /^(?:(?:CommandOrControl|Control|Super|Alt|Shift)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right|[-=[\];',./`\\])$/;
@@ -326,7 +360,7 @@ app.whenReady().then(async () => {
     return new Set(modifiers).size === modifiers.length && modifiers.some(part => part !== "Shift");
   };
   // Reuse the authenticated window. No second renderer, session or credential.
-  const bindings = {dictation: [], voiceChat: [], launcher: []};
+  const bindings = {companion: [], dictation: [], voiceChat: [], launcher: []};
   let lastLaunch = -Infinity;
   function toggleLauncher() {
     const now = performance.now();
@@ -492,9 +526,9 @@ app.whenReady().then(async () => {
     win.webContents.send("reflexio:toggle-dictation", target);
   }
   ipcMain.handle("reflexio:dictation-shortcut", (event, key, voiceChat = false) => {
-    if (voiceChat === true && !mac) return false;
-    const kind = voiceChat === "launcher" ? "launcher" : voiceChat ? "voiceChat" : "dictation";
-    const toggle = {launcher:toggleLauncher, voiceChat:toggleVoiceChat, dictation:toggleDictation}[kind];
+    if (voiceChat && voiceChat !== "launcher" && !mac) return false;
+    const kind = voiceChat === "launcher" || voiceChat === "companion" ? voiceChat : voiceChat ? "voiceChat" : "dictation";
+    const toggle = {companion:toggleCompanion, launcher:toggleLauncher, voiceChat:toggleVoiceChat, dictation:toggleDictation}[kind];
     const dictationKeys = bindings[kind];
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return false;

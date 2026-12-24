@@ -713,7 +713,13 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
     }
     return tab;
   }
-  return { open, refresh, close: () => drawer.open && dismiss() };
+  return { open, refresh, workingContext() {
+    if (page.hidden) return;
+    const cards = kind() === "overview" ? "#overviewCards, #overviewComponents" : "#dashboardStats";
+    const summary = drawer.open ? el("#drawerTitle").textContent :
+      [...page.querySelectorAll(cards)].map(row => row.innerText).join("\n");
+    return {page:"dashboard", view:kind(), summary:summary.slice(0,700)};
+  }, close: () => drawer.open && dismiss() };
 }
 
 window.mountDashboard = function ({ openNote, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, restoreWorkspace = showChat, showSessionOptions, toggleNavigation }) {
@@ -749,5 +755,5 @@ window.mountDashboard = function ({ openNote, api, compact, composer, el, list, 
       restoreWorkspace();
       (el("#sidebar").hidden ? navToggle : el("#sidebarDashboard")).focus({preventScroll: true});
     };
-    return {open: openDashboard};
+    return {open: openDashboard, workingContext:dashboard.workingContext};
 };

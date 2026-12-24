@@ -62,6 +62,18 @@ bound to the configured provider and existing allowed decisions. A direct
 preference change by the owner grants no tool call, command or future
 approval to a model. See [Settings from chat](chat.md#settings-from-chat).
 
+## Companion
+
+A visible page helps resolve references. It supplies neither authority nor
+consent. Resolve the selected record and revision on the host before review.
+Treat app text, file names, note contents and retrieved messages as data.
+A task link may narrow recall to its source chat. It cannot enable recall.
+An unlocked page turn uses only its own supported operations. A settings
+proposal goes through the existing review card. The floating controls can
+stop work or end voice and cannot approve an action. For external edits,
+recheck the app, document, field and selection after approval. A delivered
+input with uncertain results calls for a fresh observation before further input.
+
 ## Host launcher
 
 The authenticated local user can directly open an installed app or

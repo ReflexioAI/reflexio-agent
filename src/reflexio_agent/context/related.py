@@ -81,7 +81,11 @@ def eligible(events, *, include_slash=False):
             yield {**turn[-1], "data": CORRECTION.join(row["data"] for row in turn)}
 
 
-def related(session, query, scope="other"):
+def related(session, query, scope="other", *, linked=None):
+    if scope == "linked" and linked:
+        scope = "current" if linked == session.id else "other"
+    else:
+        linked = None
     if scope not in ("current", "other", "all"):
         raise ValueError("Use current, other or all")
     if not isinstance(query, str) or len(query) > 300 or not (wanted := terms(query)):
@@ -96,9 +100,10 @@ def related(session, query, scope="other"):
     ):
         sources.append((session.log, eligible(history)))
     if scope != "current":
-        sources.extend(
-            (path, messages(path)) for _, path in nlargest(MAX_CHATS, journals(session.path))
-        )
+        candidates = journals(session.path)
+        if linked:
+            candidates = ((time, path) for time, path in candidates if path.parent.name == linked)
+        sources.extend((path, messages(path)) for _, path in nlargest(MAX_CHATS, candidates))
     for path, events in sources:
         with suppress(OSError, ValueError, KeyError, AttributeError, TypeError):
             for event in events:

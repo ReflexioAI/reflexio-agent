@@ -7,6 +7,7 @@
   /><title>reflexio agent · Conversations</title>
   <link rel="stylesheet" href="/assets/chat.css" />
   <!-- view styles -->
+<button id="openCompanion" type="button" aria-label="Companion" title="Companion" aria-pressed="false" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg></button>
   <div class="sidebar-toolbar">
     <span>Reflexio</span>
     <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
@@ -47,7 +48,6 @@
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
       <button id="openRemote" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg> Remote desktop</button>
-      <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg> Companion</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <div id="recents"></div>
@@ -3671,21 +3671,21 @@
         else void showMessagePopup("Change saved. Reopen chat after finishing your draft.");
       } catch (error) { void showMessagePopup(error.message); }
     }
-    el("#chat form").onsubmit = async (e) => {
-      e.preventDefault();
-      const command = draft.value.trim();
-      if (navigateFromDraft(command)) return;
-      if (el("#chat button[type=submit]").disabled) return;
-      if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
+    el("#chat form").onsubmit = e => { e.preventDefault(); return sendMessage(); };
+    async function sendMessage(spoken) {
+      const command = (spoken || draft.value).trim();
+      if (!spoken && navigateFromDraft(command)) return;
+      if (!spoken && el("#chat button[type=submit]").disabled) return;
+      if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn(spoken);
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       if ((local || (workspace && command.startsWith("/interface open "))) && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
-      if (models.command(draft.value)) { closeCommands(); return; }
+      if (!spoken && models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
       sendingDrafts.set(target, view);
       const input = el("#chat form textarea");
-      const text = input.value;
-      const voiceError = companion?.submissionError();
+      const text = spoken || input.value;
+      const voiceError = !spoken && companion?.submissionError();
       const terminal_mode = terminalModeFor(target);
       const pending = el("#commandPending");
       if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
@@ -3712,7 +3712,8 @@
         const computerOnly = companion?.computerOnly();
         const call = companion?.call();
         const focus = companion?.focusKey();
-        const message = await attachments.message(text, sent);
+        const message = spoken ? {text} : await attachments.message(text, sent);
+        if (spoken) message.working_context = companion.workingContext();
         if (computerOnly) Object.assign(message, call, {companion: true});
         if (focus && computerOnly) message.voice_focus = focus;
         if (voiceTask) message.voice_task = voiceTask;
@@ -3728,17 +3729,17 @@
         const admin = ["/candidates", "/library", "/show", "/apply", "/undo"].includes(text.split(" ")[0]);
         models.sent(target, session, selection, !admin);
         sendingDrafts.delete(target);
-        if (savedDraft(target) === text) {
+        if (!spoken && savedDraft(target) === text) {
           saveDraft(target, "");
           if (view !== chatView && id === target && input.value === text) restoreDraft();
         }
         if (view === chatView) {
-          const nextDraft = input.value === text ? "" : input.value;
+          const nextDraft = !spoken && input.value === text ? "" : input.value;
           if (!target && session && nextDraft) {
             saveDraft(session, nextDraft);
             if (savedDraft(target) === nextDraft) saveDraft(target, "");
           }
-          await select(session, {reveal: true, sent, draftText: nextDraft});
+          await select(session, {reveal: !spoken, sent, draftText: nextDraft, stay:!!spoken, preserveDraft:!!spoken});
         }
       } catch (err) {
         if (view === chatView) {
@@ -3763,15 +3764,15 @@
       await list();
     };
     const draft = el("#chat form textarea"), commandMenu = el("#commandMenu");
-    async function redirectTurn() {
-      const button = el("#redirect"), text = draft.value, view = chatView;
-      if (button.hidden || button.disabled || !text.trim() || el("#stop").hidden) return;
+    async function redirectTurn(spoken) {
+      const button = el("#redirect"), text = spoken || draft.value, view = chatView;
+      if (button.hidden || (!spoken && button.disabled) || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
       const voiceError = companion?.submissionError();
       button.disabled = true;
       try {
         await post("/steer", { id, run: el("#stop").dataset.run, text });
-        if (view === chatView && draft.value === text) {
+        if (!spoken && view === chatView && draft.value === text) {
           draft.value = "";
           draft.dispatchEvent(new Event("input"));
           el("#companionHint").textContent = localize("Correction queued");
@@ -3786,7 +3787,35 @@
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
-        stopReading: replyActions.stop, voiceService, session: () => id,
+        stopReading: replyActions.stop, voiceService, session: () => id, sendSpeech:sendMessage,
+        pageLabel() {
+          if (el("#settingsSidebar:not([hidden])")) return localize("Settings");
+          if (el("#dashboardPage:not([hidden])")) return localize("Dashboard");
+          if (el("#tasks:not([hidden])")) return localize("Tasks");
+          if (el("#notesPage:not([hidden])")) return localize("Files");
+          return localize("Companion");
+        },
+        workingContext() {
+          if (!document.hasFocus()) return;
+          const settings = el('#settingsSidebar:not([hidden]) [aria-current=page]');
+          if (settings) {
+            const view = settings.getAttribute("aria-controls");
+            const toggles = document.getElementById(view)?.querySelectorAll("input.settings-switch[type=checkbox]") || [];
+            const summary = [...toggles].filter(input => input.id && input.getClientRects().length)
+              .map(input => input.id + "=" + input.checked).join(", ").slice(0,600);
+            return {page:"settings", view, summary};
+          }
+          return taskView?.workingContext() || notesView?.workingContext() || dashboardView?.workingContext();
+        },
+        finishSpeech(ref, text) {
+          if (ref?.page === "tasks") void taskView?.refreshWorking(ref);
+          if (ref?.page === "files") void notesView?.refreshWorking(ref);
+          if (ref?.page !== "settings" || !text.startsWith("/settings ") || document.querySelector(":modal") ||
+              el('#settingsSidebar:not([hidden]) [aria-current=page]')?.getAttribute("aria-controls") !== ref.view) return;
+          const card = settingCards.card(text.trim());
+          if (card) settingCards.show(card);
+          return !!card;
+        },
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
@@ -3808,10 +3837,9 @@
       floatingChat = togglePanel;
       function toggleCompanion() {
         if (companion.listening()) return companion.end();
-        if (launching || resizing || companion.dialogOpen()) return;
+        if (launching || resizing || companion.dialogOpen(true)) return;
         if (!bar.hidden) return togglePanel();
         if (!features.computer_use || el("#liveVoice").hidden) return;
-        showChat();
         if (!el("#stop").hidden || pendingPrompt || sendingView === chatView) {
           return showMessagePopup(localize("Finish the current task, recording or attachment first."));
         }
@@ -3839,7 +3867,7 @@
           launching = false;
         }
       };
-      el("#redirect").onclick = redirectTurn;
+      el("#redirect").onclick = () => redirectTurn();
       el("#openCompanion").hidden = false;
       el("#expandChat").onclick = togglePanel;
       if (features.computer_use && !el("#liveVoice").hidden) voiceControl = toggleCompanion;
@@ -3847,7 +3875,7 @@
       if (voiceControl) el("#openCompanion").title = localize("Start voice control") + " · " +
         localize("Pausing sends your words to chat. Replies play aloud.");
       bridge.onToggle(toggleCompanion);
-      void bridge.request("register");
+      if (!window.reflexioShortcuts?.setCompanion) void bridge.request("register");
       capture.onclick = () => { el("#livePicker").close(); void captureArea(false); };
       el('#livePicker [value="file"]').onclick = () => { el("#livePicker").close(); el("#attach").click(); };
       el('#livePicker [value="dictate"]').onclick = () => { el("#livePicker").close(); composer.toggleDictation(); };
@@ -3896,7 +3924,7 @@
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
-        voiceChat,
+        voiceChat, companion: voiceControl,
         search: openSearch,
         launcher: openLauncher,
         find: openChatFind,
@@ -4278,7 +4306,7 @@
       if (document.hidden) waitingForReply?.abort();
       else { void refreshDevices(); void update(true); }
     });
-    setInterval(() => { if (!desktopMinimized && !document.hidden) void update(true); }, 600);
+    setInterval(() => { if (companion?.detached() || (!desktopMinimized && !document.hidden)) void update(true); }, 600);
     setInterval(() => {
       if (!desktopMinimized && !document.hidden) refreshSidebar();
     }, 1500);

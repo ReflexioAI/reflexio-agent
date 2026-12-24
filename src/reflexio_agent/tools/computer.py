@@ -455,6 +455,12 @@ class Computer:
                             (i for i, item in self.items.items() if item == focus.field),
                             None,
                         )
+                        if state["focused"] is None or self.incomplete:
+                            state["next"] = (
+                                "The accessibility tree may omit the active document. Use "
+                                "screenshot with this window ID to see the content before "
+                                "discussing or editing it. Verify the target before typing."
+                            )
                 return observed(state)
             if (
                 pid != self.pid
