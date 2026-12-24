@@ -854,6 +854,17 @@ if (root/"provider").exists():
         browser.close()
 
 
+def switch_app(phone, hidden):
+    phone.evaluate(
+        """hidden => {
+        if (hidden) Object.defineProperty(document, "hidden", {value:true, configurable:true});
+        else delete document.hidden;
+        document.dispatchEvent(new Event("visibilitychange"));
+    }""",
+        hidden,
+    )
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_owner_private_desktop(tmp_path, endpoint, route):
@@ -939,6 +950,40 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
             connect.click()
             expect(frame).to_be_visible()
         assert renewed.value.ok
+        # Hold an input acknowledgement across an app switch. The subsequent
+        # Return must be dropped even if the original key went through.
+        phone.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await original(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                    window.fetch = original;
+                    await new Promise(resolve => { window.ackKey = resolve; });
+                }
+                return response;
+            };
+        }""")
+        phone.locator("#desktopInput").press("a")
+        phone.wait_for_function("!!window.ackKey")
+        phone.locator("#desktopInput").press("Enter")
+        original = frame.get_attribute("src")
+        switch_app(phone, True)
+        expect(frame).to_be_hidden()
+        assert frame.get_attribute("src") is None
+        expect(phone.locator("#desktopControls")).to_be_hidden()
+        phone.evaluate("ackKey()")
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("refresh") is True
+            )
+        ):
+            switch_app(phone, False)
+        expect(frame).to_be_visible()
+        assert frame.get_attribute("src") != original
+        expect(phone.locator("#desktopDropped")).to_be_visible()
+        assert (tmp_path / "input").read_text() == "text\n"
+        (tmp_path / "input").unlink()
         assert phone.evaluate("window.desktopChecks") == 1
         phone.locator("#exitDesktop").click()
         expect(phone.locator("#privateDesktop")).to_be_hidden()
@@ -1045,7 +1090,11 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         (tmp_path / "interrupt").unlink()
         connect.click()
         expect(frame).to_be_visible()
-        phone.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        # Simulate timers frozen by iOS until the grace period has elapsed.
+        switch_app(phone, True)
+        phone.evaluate("window.realNow = Date.now; Date.now = () => window.realNow() + 11000")
+        switch_app(phone, False)
+        phone.evaluate("Date.now = window.realNow")
         expect(phone.locator("#privateDesktop")).to_be_hidden()
         assert frame.get_attribute("src") is None
         expect(host.locator("#remoteActive")).to_be_hidden()
@@ -1112,7 +1161,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact", timeout=9000)
         expect(host.locator("#remoteActive")).to_be_hidden()
 
-        # Leaving the app during start must release a late lease without showing a frame.
+        # Navigating away during start must release a late lease without showing a frame.
         delayed = []
         phone.route(
             "**/private-desktop",
@@ -1610,6 +1659,11 @@ desk.screen_sharing.lock_console=relock
         expect(form.locator("p")).to_contain_text("Password AutoFill")
         account.press("Enter")
         expect(password).to_be_focused()
+        switch_app(phone, True)
+        expect(phone.locator("#privateDesktop iframe")).to_be_hidden()
+        switch_app(phone, False)
+        expect(password).to_be_visible()
+        expect(account).to_have_value("sample")
         password.fill("disposable")
         expect(viewer).to_be_hidden()
         assert phone.evaluate(
@@ -1688,6 +1742,10 @@ desk.screen_sharing.lock_console=relock
         assert not (tmp_path / "input").exists()
         assert locked.exists()
         expect(exit_button).to_have_text("Disconnect")
+        switch_app(phone, True)
+        expect(viewer).to_be_hidden()
+        switch_app(phone, False)
+        expect(viewer).to_be_visible()
         exit_button.click()
         for _ in range(60):
             if locked.exists():
@@ -1698,8 +1756,10 @@ desk.screen_sharing.lock_console=relock
         phone.locator("#chat textarea").press("Enter")
         submit()
         expect(viewer).to_be_visible()
+        switch_app(phone, True)
         (tmp_path / "disabled").touch()
         button.click()
+        switch_app(phone, False)
         expect(button).to_have_text("Allow Mac sign-in")
         expect(button).to_be_disabled()
         expect(notice).to_contain_text("ended")

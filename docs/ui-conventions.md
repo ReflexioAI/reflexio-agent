@@ -272,6 +272,10 @@ input into chat, or resend an interrupted request on disconnect.
 On an approved device, **Remote desktop** and **Take control** start
 passkey verification directly. Show setup while waiting for a device grant.
 Offer a manual retry if verification is canceled. Keep **Disconnect** separate from **Resume**.
+Distinguish a brief app switch from an explicit disconnect. Hide private
+content immediately, discard pending input and stop background polling.
+Continue only within the original authorization and timeout. Require a fresh
+host response before showing the sign-in form or accepting input again.
 Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view
 without replaying a gesture. Make uncertain outcomes explicit.

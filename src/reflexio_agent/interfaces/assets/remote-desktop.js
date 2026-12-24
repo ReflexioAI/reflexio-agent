@@ -151,7 +151,24 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     session.login?.remove();
     session.login = null;
   }
+  let pause, view = 0;
+  function clearPause() {
+    clearTimeout(pause?.timer);
+    pause?.resolve();
+    pause = null;
+  }
+  function discardInput(session) {
+    if (session.queue.length || point || pressedControl) dropped.hidden = false;
+    session.queue.length = 0;
+    point = pressedControl = null;
+    controls.hidden = viewport.hidden = handoff.hidden = true;
+    controls.querySelector(":focus")?.blur();
+    resume.blur();
+    keyboard.value = "";
+    double.setAttribute("aria-pressed", "false");
+  }
   function reset(message) {
+    clearPause();
     generation++;
     if (message === initial) connect.textContent = localize("Start remote desktop");
     else if (live) connect.textContent = localize("Reconnect");
@@ -215,7 +232,33 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       dialog.close();
     }
   }
-  document.addEventListener("visibilitychange", () => { if (live && document.hidden) leave(); });
+  // A short app switch pauses this page only. Never renew the Mac's
+  // lease in the background or restore a connection after navigation.
+  document.addEventListener("visibilitychange", () => {
+    if (!dialog.open) return;
+    if (document.hidden) {
+      if (pause) return;
+      if (live?.finishing) return leave();
+      view++;
+      let resolve;
+      const visible = new Promise(done => { resolve = done; });
+      pause = {visible, resolve, until:Date.now() + 10000, timer:setTimeout(leave, 10000)};
+      if (!live) return;
+      clearTimeout(live.timer);
+      discardInput(live);
+      URL.revokeObjectURL(image.src);
+      image.removeAttribute("src");
+      if (live.login) live.login.hidden = true;
+      intro.hidden = false;
+      notice.textContent = localize("Reconnecting…");
+    } else if (pause) {
+      // iOS may suspend timers until the app comes back.
+      if (Date.now() >= pause.until) return leave();
+      clearPause();
+      if (live?.exchange) void live.exchange();
+      else if (live) void pump(live);
+    }
+  });
   window.addEventListener("pagehide", leave);
 
   async function readFrame(session) {
@@ -225,12 +268,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     for (const delay of [0, 250, 500, 1000, 2000]) {
       if (delay) {
         await new Promise(resolve => setTimeout(resolve, delay));
+        if (session !== live) throw Error("ended");
+        if (pause) await pause.visible;
         if (session !== live || document.hidden) throw Error("ended");
       }
       try {
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
-        const packet = await request("frame", {...fields, refresh:!!delay});
+        const packet = await request("frame", {...fields, refresh:!!delay || !image.hasAttribute("src")});
         return {...packet, requestedAt};
       } catch (error) {
         if (point || session.queue.length || session !== live ||
@@ -249,7 +294,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     return image.decode();
   }
   async function pump(session) {
-    if (session.busy || session.finishing || point || session !== live) return;
+    if (session.busy || session.finishing || point || session !== live || pause || document.hidden) return;
+    const requestedView = view;
     session.busy = true;
     clearTimeout(session.timer);
     const start = performance.now();
@@ -266,15 +312,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (input && packet.state === "stale") {
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
-        session.queue.length = 0;
-        point = pressedControl = null;
-        controls.hidden = viewport.hidden = handoff.hidden = true;
-        // Cancel keyboard activation (e.g. a held Space) even when the
-        // controls reappear before the browser has processed the layout.
-        controls.querySelector(":focus")?.blur();
-        resume.blur();
-        keyboard.value = "";
-        double.setAttribute("aria-pressed", "false");
+        discardInput(session);
         dropped.hidden = false;
         session.sequence = packet.sequence;
         session.busy = false;
@@ -282,9 +320,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
-      if (packet.image) {
-        await displayFrame(packet.image);
+      // Consume any in-flight acknowledgement, but never display pre-switch pixels.
+      if (packet.image && requestedView === view) {
+        try { await displayFrame(packet.image); }
+        catch (error) { if (requestedView === view) throw error; }
         if (session !== live) return;
+      }
+      if (requestedView !== view) {
+        session.busy = false;
+        return pump(session);
+      }
+      if (packet.image) {
         intro.hidden = true;
         controls.hidden = !!session.finishing;
         viewport.hidden = false;
@@ -360,7 +406,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     // Serialize the one submission with heartbeats. Never retry a sign-in.
     let pending;
     async function exchange() {
-      if (session !== live || session.busy) return;
+      if (session !== live || session.busy || pause || document.hidden) return;
+      clearTimeout(session.timer);
+      const requestedView = view;
       session.busy = true;
       const response = pending;
       pending = undefined;
@@ -370,6 +418,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         session.sequence = result.sequence;
         if (result.state === "waiting" && !response) {
+          if (requestedView !== view) return exchange();
+          if (session.login) {
+            frame.hidden = false;
+            intro.hidden = true;
+          }
           session.timer = setTimeout(exchange, pending ? 0 : 3000);
         } else if (result.state === "opening" || result.state === "verifying") {
           if (result.state === "opening" && !session.opening) {
@@ -378,12 +431,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           }
           session.timer = setTimeout(exchange, 250);
         } else if (result.state === "connected" && session.signedIn) {
+          session.exchange = null;
           clearLogin(session);
           notice.textContent = localize("Opening the shared display…");
           void pump(session);
         } else reset(errors[result.state]);
       } catch { if (session === live) reset(errors.interrupted); }
     }
+    session.exchange = exchange;
     port1.onmessage = ({data}) => {
       if (session !== live || !session.login || session.signedIn) return;
       if (data === true) {
@@ -420,15 +475,18 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     notice.textContent = localize("Connecting…");
     try {
       const challenge = await request("challenge", {sharedDisplay:true});
-      if (generation !== attempt) return;
+      if (pause) await pause.visible;
+      if (generation !== attempt || document.hidden) return;
       if (challenge.state) return reset(errors[challenge.state]);
       verifying = true;
       const response = await navigator.credentials.get({publicKey:
         PublicKeyCredential.parseRequestOptionsFromJSON(challenge.publicKey)});
-      if (generation !== attempt) return;
+      if (pause) await pause.visible;
+      if (generation !== attempt || document.hidden) return;
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
       const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
+      if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
         if (result.lease) release(result.lease);
         if (generation === attempt) leave();
@@ -446,7 +504,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
   }
   function send(command, frame = live?.frame) {
-    if (!live || live.finishing || viewport.hidden) return;
+    if (!live || live.finishing || viewport.hidden || pause || document.hidden) return;
     if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) return reset(errors.interrupted);
     resume.disabled = true;
     dropped.hidden = true;
