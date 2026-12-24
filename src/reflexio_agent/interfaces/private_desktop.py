@@ -442,8 +442,18 @@ class PrivateDesktop:
                     # picture's deadline. Older combined requests target the last frame.
                     target = args.get("frame") if action == "input" else sequence
                     captured = self.frame_times.get(target) if type(target) is int else None
-                    if captured is None or time.monotonic() - captured > 3:
+                    if captured is None:
                         raise InterruptedError
+                    if time.monotonic() - captured > 3:
+                        # Only a known, undelivered input can be discarded safely.
+                        # Consume its sequence and require a new picture even if unchanged.
+                        if action != "input" or args.get("reportStale") is not True:
+                            raise InterruptedError
+                        self.sequence += 1
+                        self.last_poll = False
+                        self.frame_times.clear()
+                        self.digest = b""
+                        return {"state": "stale", "sequence": self.sequence}
                     if self.shared:
                         self.shared.perform(command)
                     else:
@@ -467,8 +477,11 @@ class PrivateDesktop:
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence
                 self.last_frame = captured
+                # A shared picture may already be nearly three seconds old when
+                # requested. Remember its timestamp through the phone's own
+                # three-second window solely to identify rejected inputs.
                 self.frame_times = {
-                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 3
+                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 6
                 }
                 self.frame_times[self.sequence] = captured
                 self.expires = min(self.deadline, time.monotonic() + 12)

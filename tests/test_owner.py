@@ -854,6 +854,35 @@ if (root/"provider").exists():
         browser.close()
 
 
+def hold_desktop_reply(phone, action):
+    phone.evaluate(
+        """action => {
+        const send = window.fetch;
+        window.deliverReply = null;
+        window.fetch = async (...args) => {
+            const result = await send(...args);
+            if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === action) {
+                window.fetch = send;
+                await new Promise(done => { window.deliverReply = done; });
+            }
+            return result;
+        };
+    }""",
+        action,
+    )
+
+
+def switch_app(phone, hidden):
+    phone.evaluate(
+        """hidden => {
+        if (hidden) Object.defineProperty(document, "hidden", {value:true, configurable:true});
+        else delete document.hidden;
+        document.dispatchEvent(new Event("visibilitychange"));
+    }""",
+        hidden,
+    )
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_owner_private_desktop(tmp_path, endpoint, route):
@@ -939,6 +968,30 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
             connect.click()
             expect(frame).to_be_visible()
         assert renewed.value.ok
+        # Hold an input acknowledgement across an app switch. The subsequent
+        # Return must be dropped even if the original key went through.
+        hold_desktop_reply(phone, "input")
+        phone.locator("#desktopInput").press("a")
+        phone.wait_for_function("!!window.deliverReply")
+        phone.locator("#desktopInput").press("Enter")
+        original = frame.get_attribute("src")
+        switch_app(phone, True)
+        expect(frame).to_be_hidden()
+        assert frame.get_attribute("src") is None
+        expect(phone.locator("#desktopControls")).to_be_hidden()
+        phone.evaluate("deliverReply()")
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("refresh") is True
+            )
+        ):
+            switch_app(phone, False)
+        expect(frame).to_be_visible()
+        assert frame.get_attribute("src") != original
+        expect(phone.locator("#desktopDropped")).to_be_visible()
+        assert (tmp_path / "input").read_text() == "text\n"
+        (tmp_path / "input").unlink()
         assert phone.evaluate("window.desktopChecks") == 1
         phone.locator("#exitDesktop").click()
         expect(phone.locator("#privateDesktop")).to_be_hidden()
@@ -1045,7 +1098,11 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         (tmp_path / "interrupt").unlink()
         connect.click()
         expect(frame).to_be_visible()
-        phone.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        # Simulate timers frozen by iOS until the grace period has elapsed.
+        switch_app(phone, True)
+        phone.evaluate("window.realNow = Date.now; Date.now = () => window.realNow() + 11000")
+        switch_app(phone, False)
+        phone.evaluate("Date.now = window.realNow")
         expect(phone.locator("#privateDesktop")).to_be_hidden()
         assert frame.get_attribute("src") is None
         expect(host.locator("#remoteActive")).to_be_hidden()
@@ -1112,7 +1169,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact", timeout=9000)
         expect(host.locator("#remoteActive")).to_be_hidden()
 
-        # Leaving the app during start must release a late lease without showing a frame.
+        # Navigating away during start must release a late lease without showing a frame.
         delayed = []
         phone.route(
             "**/private-desktop",
@@ -1296,6 +1353,46 @@ engine.Requests.ask = ask
         assert not (tmp_path / "input").exists()
 
 
+def held_during_refresh(phone, viewer, button, slow=None):
+    """Hold a control across an expired key. Release must not act on the new view."""
+    phone.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+            if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                window.fetch = original;
+                await new Promise(resolve => { window.deliverKey = resolve; });
+            }
+            return original(...args);
+        };
+    }""")
+    phone.locator("#desktopInput").press("a")
+    if slow:
+        phone.locator("#desktopInput").press("Enter")
+    phone.wait_for_function("!!window.deliverKey")
+    # A touch beginning before rejection may finish after the new picture.
+    touch = phone.context.new_cdp_session(phone)
+    rect = button.bounding_box()
+    assert rect
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {
+            "type": "touchStart",
+            "touchPoints": [
+                {"x": rect["x"] + 20, "y": rect["y"] + (rect["height"] - 7 if slow else 7)}
+            ],
+        },
+    )
+    if slow:
+        slow.unlink()
+    phone.wait_for_timeout(200 if slow else 3100)
+    phone.evaluate("deliverKey()")
+    dropped = phone.locator("#desktopDropped")
+    expect(dropped).to_be_visible()
+    expect(viewer).to_be_visible()
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    expect(dropped).to_be_visible()
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_resume_original_phone_request(tmp_path, endpoint, route):
@@ -1357,6 +1454,8 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         expect(resume).to_be_visible()
         assert phone.evaluate("checks") == 3
         assert not phone.evaluate("document.documentElement.scrollWidth>innerWidth")
+        held_during_refresh(phone, frame, resume)
+        expect(resume).to_be_enabled()
         phone.locator("#desktopInput").press_sequentially("sample")
         expect(resume).to_be_enabled()
         resume.click()
@@ -1504,7 +1603,10 @@ class Login:
         assert locked()=='locked'
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
     def close(self): pass
-Display.render_shared=lambda self, session: (time.monotonic(), session.snapshot())
+def render(self, session):
+    age = 2.9 if (root/'slow-picture').exists() else 0
+    return time.monotonic()-age, session.snapshot()
+Display.render_shared=render
 def relock():
     (root/'locked').touch()
     return not (root/'failed').exists()
@@ -1556,7 +1658,22 @@ desk.screen_sharing.lock_console=relock
         expect(notice).to_contain_text("didn’t respond in time")
         expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
         (tmp_path / "timeout").unlink()
+        # A late start reply cannot display the login form until the Mac
+        # rechecks the still-active grant after the app switch.
+        hold_desktop_reply(phone, "start")
         connect.click()
+        phone.wait_for_function("!!window.deliverReply")
+        switch_app(phone, True)
+        phone.evaluate("deliverReply()")
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        with phone.expect_request(
+            lambda req: (
+                req.url.endswith("/private-desktop")
+                and (req.post_data_json or {}).get("action") == "sign-in"
+            ),
+            timeout=2500,
+        ):
+            switch_app(phone, False)
         account, password = form.locator("#account"), form.locator("#secret")
         expect(account).to_have_value("sample")
         expect(account).to_have_attribute("autocomplete", "username")
@@ -1565,7 +1682,54 @@ desk.screen_sharing.lock_console=relock
         expect(form.locator("p")).to_contain_text("Password AutoFill")
         account.press("Enter")
         expect(password).to_be_focused()
+        phone.evaluate("""() => {
+            const post = MessagePort.prototype.postMessage;
+            MessagePort.prototype.postMessage = function(...args) {
+                if (typeof args[0] !== "number") return post.apply(this, args);
+                MessagePort.prototype.postMessage = post;
+                window.resumeForm = () => post.apply(this, args);
+            };
+        }""")
+        switch_app(phone, True)
+        expect(phone.locator("#privateDesktop iframe")).to_be_hidden()
+        switch_app(phone, False)
+        phone.wait_for_function("!!window.resumeForm")
+        expect(phone.locator("#privateDesktop iframe")).to_be_hidden()
+        phone.evaluate("resumeForm()")
+        expect(password).to_be_visible()
+        expect(account).to_have_value("sample")
         password.fill("disposable")
+        # Releasing a press begun in the old view cannot submit credentials.
+        sign_in = form.locator("button")
+        box = sign_in.bounding_box()
+        assert box
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        phone.mouse.move(x, y)
+        phone.mouse.down()
+        switch_app(phone, True)
+        switch_app(phone, False)
+        expect(sign_in).to_be_visible()
+        phone.mouse.up()
+        expect(password).to_have_value("disposable")
+        sign_in.dispatch_event("pointerdown")
+        sign_in.dispatch_event("pointercancel")
+        sign_in.dispatch_event("click", {"detail": 1})
+        expect(password).to_have_value("disposable")
+        sign_in.focus()
+        phone.keyboard.down("Space")
+        switch_app(phone, True)
+        switch_app(phone, False)
+        expect(sign_in).to_be_visible()
+        sign_in.focus()
+        sign_in.evaluate("""button => {
+            button.addEventListener("keyup", event => {
+                button.dataset.canceled = String(event.defaultPrevented);
+            }, {once:true});
+        }""")
+        phone.keyboard.down("Space")
+        phone.keyboard.up("Space")
+        expect(sign_in).to_have_attribute("data-canceled", "true")
+        expect(password).to_have_value("disposable")
         expect(viewer).to_be_hidden()
         assert phone.evaluate(
             'document.querySelector("#privateDesktop iframe").contentDocument === null'
@@ -1596,6 +1760,51 @@ desk.screen_sharing.lock_console=relock
             }""")
             form.locator("#secret").press("Enter")
 
+        # A delayed noVNC callback belongs to the view that submitted it.
+        connect.click()
+        expect(account).to_have_value("sample")
+        password.fill("disposable")
+        form.locator("button").evaluate("""button => {
+            window.ScreenClient.prototype.sendCredentials = function() {
+                const bytes = new TextEncoder().encode("sample");
+                window.delayed = () => this._sock._websocket.send(bytes);
+            };
+            button.click();
+        }""")
+        switch_app(phone, True)
+        switch_app(phone, False)
+        expect(password).to_be_visible()
+        form.locator("button").evaluate("() => window.delayed()")
+        expect(notice).to_contain_text("ended")
+        expect(viewer).to_be_hidden()
+
+        # Submit while a heartbeat reply is outstanding. Leaving must cancel
+        # the queued submission, even if that heartbeat succeeds later.
+        connect.click()
+        expect(password).to_be_visible()
+        hold_desktop_reply(phone, "sign-in")
+        phone.wait_for_function("!!window.deliverReply")
+        submit()
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        switch_app(phone, True)
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                const result = await send(...args);
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === "end") {
+                    window.fetch = send;
+                    window.ended = true;
+                    throw new Error("Lost end acknowledgement");
+                }
+                return result;
+            };
+            deliverReply();
+        }""")
+        switch_app(phone, False)
+        expect(notice).to_contain_text("ended")
+        expect(viewer).to_be_hidden()
+        phone.wait_for_function("window.ended === true")
+        expect(phone.get_by_text("Couldn’t confirm the Mac locked.", exact=False)).to_be_hidden()
         (tmp_path / "reject").touch()
         connect.click()
         submit()
@@ -1619,11 +1828,19 @@ desk.screen_sharing.lock_console=relock
         exit_button.click()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
+        slow = tmp_path / "slow-picture"
+        slow.touch()
         submit()
         expect(viewer).to_be_visible()
         assert locked.exists()
         expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")
+        # An old shared picture plus a little network delay can expire before
+        # the first key reaches the Mac. Return queued behind it must not run.
+        held_during_refresh(phone, viewer, phone.locator('[data-remote-key="return"]'), slow)
+        dropped = phone.locator("#desktopDropped")
+        assert not (tmp_path / "shared-input").exists()
         viewer.tap()
+        expect(dropped).to_be_hidden()
         phone.locator("#desktopInput").press("a")
         phone.locator("#desktopInput").press("Enter")
         log = tmp_path / "shared-input"
@@ -1635,6 +1852,10 @@ desk.screen_sharing.lock_console=relock
         assert not (tmp_path / "input").exists()
         assert locked.exists()
         expect(exit_button).to_have_text("Disconnect")
+        switch_app(phone, True)
+        expect(viewer).to_be_hidden()
+        switch_app(phone, False)
+        expect(viewer).to_be_visible()
         exit_button.click()
         for _ in range(60):
             if locked.exists():
@@ -1645,8 +1866,10 @@ desk.screen_sharing.lock_console=relock
         phone.locator("#chat textarea").press("Enter")
         submit()
         expect(viewer).to_be_visible()
+        switch_app(phone, True)
         (tmp_path / "disabled").touch()
         button.click()
+        switch_app(phone, False)
         expect(button).to_have_text("Allow Mac sign-in")
         expect(button).to_be_disabled()
         expect(notice).to_contain_text("ended")

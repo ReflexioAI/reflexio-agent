@@ -687,6 +687,7 @@
     "Recent chats": "Chats recientes",
     "Recently updated": "Actualizados recientemente",
     "Recents": "Recientes",
+    "Screen out of date. Input discarded. Check the screen before continuing.": "La imagen estaba desactualizada. Se descartó la entrada. Revisa la pantalla antes de continuar.",
     "Reconnecting…": "Reconectando…",
     "Recording from your default microphone…": "Grabando con el micrófono predeterminado…",
     "Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.": "Las grabaciones se transcriben en el equipo del agente con un modelo Whisper local, así que tu audio no se envía a un servicio en la nube. La primera grabación descarga el modelo.",

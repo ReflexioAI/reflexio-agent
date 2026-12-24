@@ -687,6 +687,7 @@
     "Recent chats": "最近聊天",
     "Recently updated": "最近更新",
     "Recents": "最近",
+    "Screen out of date. Input discarded. Check the screen before continuing.": "画面已过期，输入已丢弃。请确认屏幕内容后再继续。",
     "Reconnecting…": "正在重新连接…",
     "Recording from your default microphone…": "正在使用默认麦克风录音…",
     "Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.": "录音由智能体主机上的本地 Whisper 模型转录，音频不会发送到云端。首次录音时会下载模型。",

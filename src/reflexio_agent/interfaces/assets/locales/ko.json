@@ -687,6 +687,7 @@
     "Recent chats": "최근 채팅",
     "Recently updated": "최근 업데이트됨",
     "Recents": "최근 항목",
+    "Screen out of date. Input discarded. Check the screen before continuing.": "화면이 오래되어 입력을 취소했습니다. 계속하기 전에 화면을 확인하세요.",
     "Reconnecting…": "다시 연결하는 중…",
     "Recording from your default microphone…": "기본 마이크로 녹음 중…",
     "Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.": "녹음은 에이전트 호스트에서 로컬 Whisper 모델로 텍스트로 변환되므로 오디오가 클라우드 서비스로 전송되지 않습니다. 처음 녹음할 때 모델을 다운로드합니다.",

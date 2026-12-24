@@ -233,8 +233,19 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    can still see the display. Avoid capturing sensitive content in chat.
 
 Brief connection failures pause input while the phone requests a fresh
-image. A lost reply to a tap or keystroke stops control. Check the result
-before repeating the action. Leaving the app ends the private view.
+image. If the Mac rejects input because the picture expired, the phone
+discards that action and any queued input, then refreshes the picture.
+Check the focused field and its contents before continuing.
+A lost reply to a tap or keystroke stops control. Check the result
+before repeating the action.
+
+Switching apps hides the picture and sign-in form and cancels queued input.
+Return within 10 seconds to continue if the Mac still allows the connection.
+Control waits for a fresh picture. An interrupted system prompt may need
+another attempt. Leaving for longer, closing the page or choosing
+**Disconnect** ends the connection. The five-minute limit still applies.
+**The Mac can remain unlocked during a brief app switch.** Choose
+**Disconnect** before leaving it unattended.
 
 #### Sign in when the Mac is locked
 

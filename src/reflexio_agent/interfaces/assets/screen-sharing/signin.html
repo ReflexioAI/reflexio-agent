@@ -37,7 +37,11 @@ window.initial.then(event => {
   if (!isSecureContext || !crypto.subtle) return fail();
   // The Mac already negotiated the version and Apple-only security type.
   // Forward just the single account-authentication packet. Never send text to the parent.
-  let step = 0;
+  let step = 0, view = event.data.view, submittedView;
+  port.onmessage = message => {
+    view = message.data;
+    if (event.data.acknowledgeView) port.postMessage(view);
+  };
   const channel = {
     binaryType:"arraybuffer", protocol:"", readyState:1,
     onmessage:null, onerror:null, onopen:null, close:fail,
@@ -45,7 +49,9 @@ window.initial.then(event => {
       if (++step === 1 && new TextDecoder().decode(bytes) === "RFB 003.008\n") return;
       if (step === 2 && bytes.length === 1 && bytes[0] === 30) return;
       if (step !== 3 || !submit.disabled) return fail();
-      port.postMessage(btoa(String.fromCharCode(...bytes)));
+      const response = btoa(String.fromCharCode(...bytes));
+      // A chat already open during an upgrade expects the original string.
+      port.postMessage(submittedView === undefined ? response : {view:submittedView, response});
     }
   };
   const client = new window.ScreenClient(document.createElement("div"), channel);
@@ -60,9 +66,23 @@ window.initial.then(event => {
     field("main").hidden = false;
     port.postMessage(true);
   }, {once:true});
-  submit.onclick = () => {
+  let pressedView, spaceView;
+  submit.onpointerdown = () => { pressedView = view; };
+  submit.onpointercancel = () => { pressedView = undefined; };
+  submit.onkeydown = key => {
+    if (key.repeat) key.preventDefault();
+    else if (key.key === " ") spaceView = view;
+  };
+  submit.onkeyup = key => {
+    if (key.key === " " && spaceView !== view) key.preventDefault();
+  };
+  submit.onclick = click => {
+    // Keyboard and assistive activation have no pointer sequence.
+    if (click.detail && pressedView !== view) return;
+    pressedView = undefined;
     if (submit.disabled || !account.value || !secret.value) return;
     if ([account,secret].some(input => new TextEncoder().encode(input.value).length > 63)) return fail();
+    submittedView = view;
     submit.disabled = true;
     try {
       client.sendCredentials({username:account.value, password:secret.value});
@@ -71,7 +91,7 @@ window.initial.then(event => {
     }
   };
   account.onkeydown = event => { if (event.key === "Enter") secret.focus(); };
-  secret.onkeydown = event => { if (event.key === "Enter") submit.click(); };
+  secret.onkeydown = event => { if (event.key === "Enter" && !event.repeat) submit.click(); };
   const handshake = Uint8Array.from(atob(offer), c => c.charCodeAt(0));
   // noVNC waits for another packet after processing the protocol version.
   channel.onmessage({data:handshake.slice(0, 12).buffer});
