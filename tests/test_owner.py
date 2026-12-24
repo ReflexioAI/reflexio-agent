@@ -962,7 +962,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
                 const reply = await original(...args);
                 if (action === "frame" && ++reads >= 6) {
                     if (reads === 7) window.typingDuringRead = true;
-                    await wait(950);
+                    await wait(reads === 6 ? 800 : 1050);
                 }
                 return reply;
             };

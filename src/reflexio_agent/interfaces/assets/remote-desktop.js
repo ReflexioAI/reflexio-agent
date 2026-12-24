@@ -440,7 +440,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
       discardInput(session);
     }
-    const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
+    // Drain keys typed during a read before asking for another picture.
+    // During continuous typing, refresh between batches only when the last
+    // read and write timings suggest the next key will still arrive in time.
+    const target = session.queue[0]?.frame;
+    const age = target && start - target.requestedAt;
+    const refresh = target && target === session.frame && session.sequence !== target.sequence &&
+      age > 1100 && age + target.readTime + session.writeTime < 3000;
+    const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
       const packet = input ? await request("input", {
@@ -448,6 +455,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }) : await readFrame(session);
       session.sending = false;
       if (session !== live) return;
+      if (input) session.writeTime = performance.now() - start;
       if (!packet) {
         session.busy = false;
         return pump(session);
@@ -490,8 +498,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Keep the lower resolution for this connection. Switching back on a fast
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
-        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
-        session.lastFrame = performance.now();
+        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt, readTime:elapsed};
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
         if (!handoff.hidden) {
@@ -501,14 +508,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         }
       }
       session.busy = false;
-      // On a still screen, include transfer time in the poll period. If two
-      // reads would exhaust the three-second target window, leave time to
-      // type before starting another read that would block input.
+      // Include transfer time in idle polling. If a read alone takes a third
+      // of the three-second target window, retain the full idle gap for input
+      // instead of immediately blocking it behind another long read.
       const elapsed = performance.now() - start;
       let interval = Math.max(35, 100 - elapsed);
       if (session.idle >= 5) {
         const period = document.activeElement === keyboard ? 400 : 1000;
-        interval = elapsed * 2 >= 3000 ? 1000 : Math.max(35, period - elapsed);
+        interval = elapsed >= 1000 ? 1000 : Math.max(35, period - elapsed);
       }
       session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
