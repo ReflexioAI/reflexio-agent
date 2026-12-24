@@ -192,6 +192,7 @@ class PrivateDesktop:
             self.last_poll = False
             self.retry_sequence = None
             self.frame_times: dict[int, float] = {}
+            self.refresh_view, self.refresh_after = 0, 0.0
 
     def active(self, owner):
         with self.lock:
@@ -466,17 +467,21 @@ class PrivateDesktop:
                         return {"state": "connected", "sequence": self.sequence}
                 screen.compact = args.get("compact") is True
                 if self.shared:
+                    # Only a viewer requesting a post-switch capture can retry
+                    # this state. Keep the same boundary throughout its retries.
+                    view = args.get("freshView")
+                    if refresh and type(view) is int and view > self.refresh_view:
+                        self.refresh_view, self.refresh_after = view, time.monotonic()
                     captured, image = screen.render_shared(self.shared)
+                    if self.refresh_after and captured <= self.refresh_after:
+                        return {"state": "refreshing"}
+                    self.refresh_after = 0.0
                 else:
                     captured = time.monotonic()
                     image = screen.capture()
                 screen.check()
                 if not image or not self.active(owner) or not self.display_allowed(readiness()):
                     raise InterruptedError
-                # Screen Sharing can return the cached capture for several polls.
-                # Do not renew the input window with the pre-switch frame.
-                if self.shared and refresh and self.frame_times and captured <= self.last_frame:
-                    return {"state": "refreshing"}
                 self.sequence += 1
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence

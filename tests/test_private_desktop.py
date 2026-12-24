@@ -440,9 +440,6 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
     assert update("frame", 3)["image"]
     assert control.frame_times[4] == captured
-    display.snapshot.side_effect = [(captured, b"pixels")]
-    assert update("frame", 4, refresh=True) == {"state": "refreshing"}
-    assert control.sequence == 4
     if ending == "expiry":
         control.expires = 0
     elif ending == "relocked":
@@ -456,8 +453,16 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         assert update("input", 4, input=tap, frame=4) == {"state": "interrupted"}
         display.perform.assert_called_once()
     elif ending == "lost":
+        now = captured + 0.8
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+        display.snapshot.side_effect = [(captured + 0.2, b"pixels")] * 2
+        assert update("frame", 4, refresh=True)["image"]
+        assert update("frame", 5, refresh=True, freshView=1) == {"state": "refreshing"}
+        display.snapshot.side_effect = [(now + 0.1, b"pixels")]
+        now += 0.2
+        assert update("frame", 5, refresh=True, freshView=1)["image"]
         display.snapshot.side_effect = ConnectionError
-        assert update("frame", 4)["state"] == "interrupted"
+        assert update("frame", 6)["state"] == "interrupted"
     elif ending == "expired_key":
         # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
         now = captured + 3.1

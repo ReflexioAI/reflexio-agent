@@ -544,6 +544,7 @@ test("shutdown and native rejection settle the terminal request without restarti
 });
 
 test("a manual restart cannot claim a pending terminal recheck", async t => {
+  t.mock.timers.enable({apis:["Date"]});
   const f = staged(t);
   f.command(() => {});
   await waitFor(() => f.calls.includes("download"));
@@ -551,6 +552,7 @@ test("a manual restart cannot claim a pending terminal recheck", async t => {
   f.deferred("The service is busy.");
   const results = [];
   const pending = f.command(ok => results.push(ok));
+  t.mock.timers.tick(30 * 60_000);
   assert.equal(f.restartPrepared(),true);
   f.restartAccepted();
   await pending;
@@ -585,4 +587,14 @@ test("a late native download cannot restart after the terminal deadline", async 
   assert.equal(await result,false);
   assert.ok(!f.calls.includes("restart"));
   assert.equal(f.windows.length,1);
+});
+
+test("a stalled preparation cannot enter native staging after the deadline", async t => {
+  t.mock.timers.enable({apis:["Date"]});
+  const f = staged(t, async () => {
+    t.mock.timers.tick(30 * 60_000);
+    return new Response("archive");
+  });
+  assert.equal(await new Promise(resolve => f.command(resolve)),false);
+  assert.ok(!f.calls.includes("download"));
 });

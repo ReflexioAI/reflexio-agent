@@ -244,6 +244,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     phase = "downloading";
     const caller = reply;
     function interrupted() {
+      if (caller && caller === reply && Date.now() >= deadline) expire();
       if (!caller || caller === reply) return false;
       cleanup();
       phase = "idle";
@@ -290,12 +291,12 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell, powerMonitor},
     } catch { if (!interrupted()) failed(); }
   }
   function install(confirmed) {
+    if (phase === "ready" && reply && confirmed !== reply)
+      finish(false, "A separate restart was requested in the app.");
     if (reply && Date.now() >= deadline) {
       expire();
       return deferred("Restart when you’re ready.", true);
     }
-    if (phase === "ready" && reply && confirmed !== reply)
-      finish(false, "A separate restart was requested in the app.");
     phase = "installing";
     mark("restart");
     render("Restarting Reflexio…", "Applying version " + tag.slice(1) + ". Reflexio will reopen automatically.");

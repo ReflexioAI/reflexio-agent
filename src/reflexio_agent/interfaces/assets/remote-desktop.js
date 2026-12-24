@@ -275,7 +275,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       try {
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
-        const packet = await request("frame", {...fields, refresh:!!delay || !image.hasAttribute("src")});
+        const missing = !image.hasAttribute("src");
+        const packet = await request("frame", {...fields, refresh:!!delay || missing,
+          freshView:missing && view ? view : undefined});
         if (packet.state === "refreshing") continue;
         return {...packet, requestedAt};
       } catch (error) {
