@@ -1128,6 +1128,8 @@
     "Allow reading": "읽기 허용",
     "Use in every chat": "모든 채팅에서 사용",
     "Location, contacts and calendar": "위치, 연락처 및 캘린더",
+    "Share nearby city": "가까운 도시 공유",
+    "Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.": "이번 답변을 위해 이 iPhone에서 가까운 도시를 AI 제공업체와 공유할까요? 좌표는 휴대폰에만 남습니다.",
     "Share your approximate location with your AI provider?": "대략적인 위치를 AI 제공업체와 공유할까요?",
     "Allow “{site}” and share its result with your AI provider?": "“{site}”을 허용하고 결과를 AI 제공업체와 공유할까요?",
     "Location unavailable. Check browser permissions or share a city in chat.": "위치를 사용할 수 없습니다. 브라우저 권한을 확인하거나 채팅에 도시를 입력하세요.",

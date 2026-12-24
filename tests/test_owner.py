@@ -1456,6 +1456,108 @@ web.perform_task = run_task
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_phone_city_is_one_shot_and_bound_to_the_requesting_phone(tmp_path, endpoint, route):
+    extra = """
+from reflexio_agent.models import Requests
+def ask(self,messages,purpose,**kw):
+    if purpose != "chat": return {}
+    if not hasattr(self, "asked"):
+        self.asked = True
+        return {"tool":"personal","args":{"op":"read","source":"location"}}
+    for city in ("Las Cruces, NM, USA", "Phoenix, AZ, USA"):
+        if city in str(messages[-1]):
+            return {"reply":city}
+    return {"reply":"Which city?"}
+Requests.ask = ask
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        phone.evaluate("""() => {
+            document.documentElement.dataset.phoneAlerts = "";
+            document.documentElement.dataset.alertInstall = "a".repeat(64);
+        }""")
+        phone.context.grant_permissions(["geolocation"])
+        phone.context.set_geolocation({"latitude": 32.319942, "longitude": -106.76376})
+        draft = phone.locator("#chat textarea")
+        share = phone.get_by_role("button", name="Share nearby city")
+        reply = phone.get_by_label("Assistant reply").last
+
+        def ask():
+            expect(phone.locator("#stop")).to_be_hidden()
+            draft.fill("What's the weather now for today?")
+            draft.press("Enter")
+            expect(share).to_be_visible(timeout=10000)
+
+        ask()
+        request = phone.evaluate("""async () => {
+            const headers = {"X-Reflexio-Render":"markdown"};
+            const rows = await (await api("/" + id, {headers})).json();
+            return {id, token:rows.find(row => row.kind === "browser_request").data.token,
+                city:"Las Cruces, NM, USA"};
+        }""")
+        decide = """async data => (await api('/phone-city', {method:'POST',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).status"""
+        assert host.evaluate(decide, request) == 403
+        assert (
+            host.evaluate(
+                "async sid => (await api('/' + sid + '/pending-city')).json()", request["id"]
+            )
+            == {}
+        )
+        assert (
+            phone.evaluate(
+                """async data => {
+              const key = sessionStorage.reflexioConnection;
+              try {
+                sessionStorage.reflexioConnection = "other";
+                return (await api("/phone-city", {method:"POST",
+                  headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)})).status;
+              } finally {sessionStorage.reflexioConnection = key;}
+            }""",
+                request,
+            )
+            == 403
+        )
+        assert phone.evaluate(decide, request | {"city": "untrusted text"}) == 400
+        with phone.expect_request("**/phone-city") as submit:
+            share.tap()
+        assert submit.value.post_data_json == request
+        expect(reply).to_contain_text(request["city"])
+        assert phone.evaluate(decide, request) == 403
+        phone.context.set_geolocation({"latitude": 33.4484, "longitude": -112.074})
+        ask()
+        share.tap()
+        expect(reply).to_contain_text("Phoenix, AZ, USA")
+        ask()
+        phone.get_by_role("button", name="Decline", exact=True).tap()
+        expect(reply).to_contain_text("Which city?")
+        phone.context.set_geolocation(None)
+        ask()
+        share.tap()
+        expect(share).to_be_hidden()
+        expect(reply).to_contain_text("Which city?")
+        expect(phone.locator("#stop")).to_be_hidden()
+        # Stop before the system location dialog returns. No late city submission.
+        late = []
+        phone.on("request", lambda r: late.append(r) if r.url.endswith("/phone-city") else None)
+        phone.evaluate("""() => {
+            navigator.geolocation.getCurrentPosition = ok => {
+                const coords = {latitude:32.32,longitude:-106.76,accuracy:10};
+                window.finishFix = () => ok({coords});
+            };
+        }""")
+        ask()
+        share.tap()
+        phone.wait_for_function("!!window.finishFix")
+        phone.locator("#stop").tap()
+        expect(share).to_be_hidden()
+        expect(phone.locator("#stop")).to_be_hidden()
+        phone.evaluate("window.finishFix()")
+        phone.evaluate("update()")
+        assert not late
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_away_browser_on_owner_phone(tmp_path, endpoint, route):
     extra = """
 from reflexio_agent.core import engine

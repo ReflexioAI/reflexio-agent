@@ -62,14 +62,14 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     ]
     commands.clear()
 
-    def reject(cmd, *, check):
+    def reject(cmd, *, check, **kwargs):
         record(cmd, check=check)
         if "submit" in cmd:
             raise subprocess.CalledProcessError(1, cmd)
 
     monkeypatch.setattr(subprocess, "run", reject)
     with pytest.raises(subprocess.CalledProcessError):
-        signing["notarize"](bundle, "test")
+        signing["notarize"](bundle, signing["notary_credentials"]("test"))
     assert len(commands) == 2
     assert "--wait" in commands[-1]
 
@@ -96,3 +96,78 @@ def test_mac_passkey_profile(tmp_path, monkeypatch):
     data["ExpirationDate"] = datetime(2020, 1, 1)
     with pytest.raises(ValueError):
         profile()
+
+
+@pytest.mark.unit
+def test_file_keychain_used_for_preflight_app_and_installer(tmp_path, monkeypatch):
+    signing = runpy.run_path(str(SCRIPT))
+    keychain = tmp_path / "Release Credentials.keychain-db"
+    keychain.touch()
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[1] == "notarytool":
+            assert kwargs["stdin"] == subprocess.DEVNULL
+            if cmd[2] == "history":
+                assert kwargs["timeout"] and kwargs["stdout"] == subprocess.DEVNULL
+        return subprocess.CompletedProcess(cmd, 0, b'{"status":"Accepted","id":"ticket"}')
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert signing["notary_credentials"]("default") == ["--keychain-profile", "default"]
+    assert not calls
+    auth = signing["notary_credentials"]("release", keychain)
+    assert auth == ["--keychain-profile", "release", "--keychain", str(keychain)]
+    assert calls.pop() == ["xcrun", "notarytool", "history", *auth]
+    for target in (tmp_path / "App.app", tmp_path / "Installer.dmg"):
+        signing["notarize"](target, auth)
+        upload = target
+        if target.suffix == ".app":
+            archive = calls.pop(0)
+            assert archive[:-1] == ["ditto", "-c", "-k", "--keepParent", target]
+            upload = archive[-1]
+        assert calls == [
+            ["xcrun", "notarytool", "submit", upload, *auth, "--wait", "--output-format", "json"],
+            ["xcrun", "stapler", "staple", target],
+            ["xcrun", "stapler", "validate", target],
+        ]
+        calls.clear()
+
+
+@pytest.mark.unit
+def test_preflight_does_not_fall_back(tmp_path, monkeypatch):
+    credentials = runpy.run_path(str(SCRIPT))["notary_credentials"]
+    keychain = tmp_path / "release.keychain-db"
+    with pytest.raises(SystemExit, match="missing"):
+        credentials("release", keychain)
+    keychain.touch()
+
+    def unavailable(cmd, **kwargs):
+        assert "--keychain" in cmd
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", unavailable)
+    with pytest.raises(SystemExit, match="preflight failed"):
+        credentials("release", keychain)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("response", "diagnostic"),
+    [
+        (b'{"status":"Invalid","id":"abc"}', "Invalid.*notarytool log abc"),
+        (b'{"status":"In Progress"}', "In Progress.*notarytool history"),
+        (b"{}", "notarytool history"),
+        (b"", "notarytool history"),
+    ],
+)
+def test_only_staple_after_acceptance(tmp_path, monkeypatch, response, diagnostic):
+    signing = runpy.run_path(str(SCRIPT))
+
+    def run(cmd, **kwargs):
+        assert cmd[2] == "submit"
+        return subprocess.CompletedProcess(cmd, 0, response)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(SystemExit, match=diagnostic):
+        signing["notarize"](tmp_path / "Installer.dmg", signing["notary_credentials"]("release"))

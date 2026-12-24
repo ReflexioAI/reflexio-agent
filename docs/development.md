@@ -316,14 +316,41 @@ project version to a higher major.minor.patch, refresh the lock, then build from
 the reviewed commit. On each target Mac architecture, use a Developer ID
 Application identity and a validated notarytool Keychain profile.
 
+For unattended builds on a signed-in Mac, enroll a separate profile once
+in the file-based login keychain. Apple's [notarytool guide](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool)
+explains how the default store differs. Enter an [app-specific password](https://support.apple.com/en-us/102654)
+only at Apple's prompt. Keep passwords out of arguments, logs and the repository.
+
 ```sh
-uv run --managed-python --python 3.12 --locked python packaging/macos/build.py \
-  --identity "Developer ID Application: YOUR NAME (TEAMID)" --profile reflexio-notary
+xcrun notarytool store-credentials reflexio-release \
+  --keychain "$HOME/Library/Keychains/login.keychain-db" \
+  --apple-id YOUR_APPLE_ACCOUNT_EMAIL --team-id TEAMID
 ```
 
-This signs the nested runtimes and app, submits the app to Apple, staples its
-ticket, generates the ZIP and feed in dist, then signs and notarizes the DMG.
-Omit both flags for a local preview. To regenerate the feed from an already
+Run the following from the release runner with the screen locked. Verify the
+Developer ID signing key and GitHub release access in the same session.
+This requires the login keychain to remain available. A locked keychain,
+logout or reboot can require the owner to sign in again. Leave the Mac's
+keychain and screen lock policies in place.
+
+```sh
+uv run --managed-python --python 3.12 --locked python packaging/macos/build.py \
+  --identity "Developer ID Application: YOUR NAME (TEAMID)" \
+  --profile reflexio-release --keychain "$HOME/Library/Keychains/login.keychain-db"
+```
+
+With an explicit keychain the builder checks access using `notarytool history`
+before building. Both submissions use that same profile. For the default
+store, omit `--keychain` and use your existing profile. Omit all signing
+options for a local preview.
+
+The build signs the nested runtimes and app, submits the app to Apple, staples
+its ticket, generates the ZIP and feed in dist, then signs and notarizes the
+DMG. Publish only after the entire command succeeds. If a submission is
+interrupted, check `xcrun notarytool history` and `xcrun notarytool log ID`
+with the same `--keychain-profile` and `--keychain` before retrying.
+
+To regenerate the feed from an already
 signed and stapled app use
 `uv run --locked python packaging/macos/release.py "/path/to/Reflexio Agent.app"`.
 
@@ -343,7 +370,10 @@ overwrite an existing version. To roll back, ship the fix with a higher version.
 
 Exercise the update from the preceding signed release. Verify integrity,
 fallback to a full download, restart with work in progress and preservation
-of the profile. CLI installations need their own upgrade.
+of the profile. For a running desktop app that supports unattended updates,
+run `"/Applications/Reflexio Agent.app/Contents/MacOS/Reflexio Agent" --update-and-restart`
+in the owner's session and verify the installed version and service after restart.
+CLI installations need their own upgrade.
 
 ## Lean builds
 

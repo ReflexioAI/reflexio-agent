@@ -540,10 +540,19 @@ In isolated browsing mode on a host with a graphical display the agent uses a de
 
 ## Personal data
 
+On iPhone, ask for local information such as “What’s the weather now?”
+over a secure connection. Tap **Share nearby city** in chat and allow
+location access if iOS asks. The phone matches one location against the
+public city list described below. Only the city label goes to the service
+and your AI provider. It can appear in the reply. This choice applies to
+one request and leaves your saved home unchanged. If you decline, use an
+HTTP connection or have no nearby match, type the city instead. Asking
+about a named place or **at home** uses that place directly.
+
 Open **Settings → Personal data** in a local chat on the Mac or Linux
 computer running the service. Host commands must be enabled. These controls
-apply to the personal data tool in local, top-level chats. Paired clients,
-delegated runs and background jobs cannot request this tool.
+apply to host sources in local, top-level chats. Paired clients,
+delegated runs and background jobs cannot request these sources.
 
 New sources start off. Existing Mac permissions still apply to the same
 shortcuts. Switching sources resets both permissions for that category.

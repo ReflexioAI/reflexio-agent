@@ -93,6 +93,7 @@ class BrowserRequests:
             "computer": "Computer use",
             "app": "Desktop app",
             "personal": "Personal data",
+            "phone_city": "Nearby city",
             "gmail": "Gmail",
             "review": "Action",
         }.get(details.get("action"), "Browser" if "site" in details else "Command")
