@@ -5474,15 +5474,21 @@ def test_locked_companion_is_conversation_only(chat_page: Page, tmp_path, allow)
             expect(control).to_be_enabled()
             expect(control).to_be_checked()
         page.get_by_role("button", name="Back to chat").click()
-    page.locator("#openCompanion").click()
-    page.wait_for_function("voiceState === 'listening'")
-    (tmp_path / "test-lock").touch()
-    with page.expect_response(
-        lambda r: (
-            r.url.endswith("/window-share")
-            and (r.request.post_data_json or {}).get("action") == "voice-check"
+
+    def voice_check(response):
+        return (
+            response.url.endswith("/window-share")
+            and (response.request.post_data_json or {}).get("action") == "voice-check"
         )
-    ):
+
+    # The initial heartbeat can detect the simulated lock and stop the call
+    # before the test starts watching for the lock response.
+    with page.expect_response(voice_check) as initial:
+        page.locator("#openCompanion").click()
+    assert initial.value.json()["locked"] is False
+    page.wait_for_function("voiceState === 'listening'")
+    with page.expect_response(voice_check):
+        (tmp_path / "test-lock").touch()
         page.evaluate("lockNow()")
     if allow:
         hold = tmp_path / "hold-voice-reply"
@@ -6254,6 +6260,13 @@ def test_detached_companion_review_and_failed_correction(chat_page: Page, tmp_pa
     page.route("**/dictation", lambda r: r.fulfill(status=503, json={"error": "Try again"}))
     page.evaluate("blocks(3,.3);blocks(7,0)")
     page.wait_for_function("statuses.some(s => s.notice)", timeout=4000)
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Review this list."}))
+    page.route("**/send", lambda r: r.fulfill(status=409, json={"error": "Focus lost"}), times=1)
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("dialog[open]")).to_contain_text("Review this list.")
+    expect(draft).to_have_value("Keep my draft")
+    q("dialog[open] button").last.click()
+    page.wait_for_function('statuses.at(-1)?.state==="listening" && mic.enabled')
     page.route("**/dictation", lambda r: r.fulfill(json={"text": "Discuss this."}))
     page.evaluate("blocks(3,.3);blocks(7,0)")
     expect(q("section[data-kind=assistant]")).to_have_count(1)

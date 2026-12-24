@@ -381,9 +381,7 @@ class Environment:
             return notifications.execute(self.session.id, args)
         if tool == "tasks" and self.capabilities.task_access:
             result = tasks.execute(args, self.requests.check, self.session.id)
-            if self.working:
-                self.working.task_saved(result)
-            return result
+            return self.working.saved(result) if self.working else result
         if tool == "vault" and self.vault_root is not None:
             if "delivery" in args:
                 return delivery.notes(self, args)
@@ -395,7 +393,8 @@ class Environment:
                     args["content"],
                     check=self.requests.check,
                 )
-            return vault.execute(self.vault_root, args, check=self.requests.check)
+            result = vault.execute(self.vault_root, args, check=self.requests.check)
+            return self.working.saved(result) if self.working else result
         if tool == "terminal" and self.capabilities.host_prompt and self.capabilities.terminals:
             return self.capabilities.terminals.execute(
                 self.session,

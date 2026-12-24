@@ -254,7 +254,10 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   }
   // A rejected send leaves the generated text in the composer. Keep it in the
   // error dialog for review, without blocking the next utterance or retrying it.
-  function submissionError() {
+  function submissionError(spoken) {
+    // Detached speech never enters the composer. Recover the transcript
+    // directly, including after a failed correction to a running turn.
+    if (spoken) return message => message + "\n\n" + spoken;
     const job = microphone;
     if (!job?.submitting) return;
     const text = draft.value;

@@ -3685,7 +3685,7 @@
       sendingDrafts.set(target, view);
       const input = el("#chat form textarea");
       const text = spoken || input.value;
-      const voiceError = !spoken && companion?.submissionError();
+      const voiceError = companion?.submissionError(spoken);
       const terminal_mode = terminalModeFor(target);
       const pending = el("#commandPending");
       if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
@@ -3768,7 +3768,7 @@
       const button = el("#redirect"), text = spoken || draft.value, view = chatView;
       if (button.hidden || (!spoken && button.disabled) || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
-      const voiceError = !spoken && companion?.submissionError();
+      const voiceError = companion?.submissionError(spoken);
       button.disabled = true;
       try {
         await post("/steer", { id, run: el("#stop").dataset.run, text });
@@ -3778,8 +3778,7 @@
           el("#companionHint").textContent = localize("Correction queued");
         }
       } catch (error) {
-        const message = spoken ? error.message + "\n\n" + spoken : error.message;
-        await showMessagePopup(voiceError ? voiceError(message) : message);
+        await showMessagePopup(voiceError ? voiceError(error.message) : error.message);
       } finally {
         button.disabled = false;
       }

@@ -86,11 +86,13 @@ class WorkingContext:
             raise InterruptedError("The selected task changed. Refresh Tasks and ask again.")
         return item
 
-    def task_saved(self, result):
-        # Follow only our own acknowledged change. External edits must still
-        # invalidate the reference before another action or linked search.
-        if self.ref.get("id") and result.get("id") == self.ref["id"] and result.get("revision"):
+    def saved(self, result):
+        # Follow only acknowledged writes to the selection. Reads must never
+        # adopt a newer revision written by someone else.
+        key, target = ("path", "updated") if self.page == "files" else ("id", "id")
+        if self.ref.get(key) and result.get(target) == self.ref[key] and result.get("revision"):
             self.ref["revision"] = result["revision"]
+        return result
 
     def folder(self):
         if self.root != vault.selected() or vault.folder_scope(self.root) != self.ref.get("scope"):

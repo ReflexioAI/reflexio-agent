@@ -113,11 +113,21 @@ def test_note_updates_are_bound_to_the_open_saved_version(companion):
         companion("files", dirty=True, **ref).working.check("vault", args)
     with pytest.raises(ValueError):
         env.dispatch("vault", {**args, "path": "Other.md"}, "")
-    env.dispatch("vault", args, "")
+    saved = env.dispatch("vault", args, "")
     with pytest.raises(ValueError):
         env.dispatch("vault", args, "")
     env.dispatch("vault", dict(op="create", path="Extra.md", content="Extra"), "")
-    assert (root / path).read_text() == "New"
+    second = dict(args, revision=saved["revision"], content="Revised")
+    result = env.dispatch("vault", second, "")
+    assert (root / path).read_text() == "Revised"
+    assert env.capabilities.working_context == {"page": "files", **ref}
+    vault.execute(root, dict(args, revision=result["revision"], content="External"))
+    current = env.dispatch("vault", dict(op="read", path=path), "")
+    with pytest.raises(ValueError):
+        env.dispatch("vault", dict(args, revision=current["revision"]), "")
+    with pytest.raises(ValueError):
+        env.dispatch("vault", dict(args, revision=result["revision"]), "")
+    assert (root / path).read_text() == "External"
     vault.configure("disconnect")
     with pytest.raises(InterruptedError):
         env.working.check("vault", args)
