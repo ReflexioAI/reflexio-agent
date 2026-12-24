@@ -159,6 +159,11 @@ class SharedDisplay:
         data = bytearray(size)
         view = memoryview(data)
         while view:
+            # A full refresh can stall between fragments as the Mac wakes.
+            # Allow the picture freshness window without extending input writes.
+            remaining = self._started + 3 - time.monotonic()
+            if remaining <= 0 or not select.select([self.socket], [], [], remaining)[0]:
+                raise TimeoutError
             count = self.socket.recv_into(view)
             if not count:
                 raise ConnectionError
@@ -170,6 +175,7 @@ class SharedDisplay:
         try:
             # The owner enforces the first-picture deadline while Apple wakes up.
             select.select([self.socket], [], [])
+            self._started = time.monotonic()
             self.width, self.height, name = struct.unpack(">HH16xI", self._read(24))
             size = self.width * self.height
             if not 0 < size <= 16_777_216 or name > 65536:
@@ -198,6 +204,7 @@ class SharedDisplay:
                 if self._refresh.is_set():
                     self._refresh.clear()
                     self._frame = None
+                    self.partial = False
                     if assertion is not None:
                         assertion.terminate()
                         assertion.wait()
@@ -214,17 +221,21 @@ class SharedDisplay:
                     self._send(full)
                 # Incremental reads can be silent indefinitely. Ask for a fresh
                 # full picture on an idle display before old input targets expire.
-                if self._frame is not None and not select.select([self.socket], [], [], 1.25)[0]:
-                    if self._refresh.is_set():
-                        continue
-                    self._send(full)
+                if not covered and (frame := self._frame) is not None:
+                    wait = max(0, frame[0] + 1.25 - time.monotonic())
+                    del frame
+                    if not select.select([self.socket], [], [], wait)[0]:
+                        if self._refresh.is_set():
+                            continue
+                        # Apple can split even an idle full refresh across replies.
+                        covered = missing_pixels()
+                        self._send(full)
                 changed = self._update(canvas, covered)
                 if self._refresh.is_set():
                     continue
                 if covered:
                     missing = covered.find(b"\0")
                     if missing >= 0:
-                        self.partial |= changed
                         if not select.select([self.socket], [], [], 0.35)[0]:
                             row = missing // self.width
                             self._send(
@@ -234,9 +245,12 @@ class SharedDisplay:
                     covered.clear()
                     self.partial = False
                 if changed:
-                    stamp = time.monotonic()
+                    pixels = bytes(canvas)
+                    if time.monotonic() - self._started >= 3:
+                        raise TimeoutError
                     if not self._refresh.is_set():
-                        self._frame = (stamp, bytes(canvas))
+                        self._frame = (self._started, pixels)
+                    del pixels
                 if not select.select([self.socket], [], [], 0.08)[0] and self._viewing.is_set():
                     self._send(incremental)
         except (OSError, ValueError):
@@ -251,8 +265,12 @@ class SharedDisplay:
         while True:
             if covered is None and not select.select([self.socket], [], [], 0)[0]:
                 return False
-            if self._frame is None:
-                select.select([self.socket], [], [])
+            # Bell and clipboard messages before the first pixels have their
+            # own budgets. A split picture keeps its original deadline.
+            if not self.partial:
+                if self._frame is None and covered is not None:
+                    select.select([self.socket], [], [])
+                self._started = time.monotonic()
             kind = self._read(1)[0]
             if kind == 0:
                 break
@@ -279,6 +297,9 @@ class SharedDisplay:
                 or area > self.width * self.height * 2
             ):
                 raise ConnectionError
+            if covered:
+                # A valid rectangle can stall before the rest of this update arrives.
+                self.partial = True
             pixels = self._read(w * h * 4)
             start = (y * self.width + x) * 4
             if covered:
@@ -296,8 +317,11 @@ class SharedDisplay:
 
     def snapshot(self):
         frame = self._frame
-        if self._closed.is_set() or (frame is not None and time.monotonic() - frame[0] > 3):
+        if self._closed.is_set():
             raise ConnectionError
+        # A replacement may still be assembling when the old picture expires.
+        if frame is not None and time.monotonic() - frame[0] > 3:
+            return None
         return frame
 
     def perform(self, command):

@@ -15,6 +15,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     try { localStorage.desktopPauseSeconds = timeout.value; } catch { /* This page only */ }
   };
   const dropped = el("#desktopDropped");
+  const invalidText = "Text not sent. Enter up to 10 printable characters at a time.";
+  function reportDropped(message = "Screen out of date. Input discarded. Check the screen before continuing.") {
+    dropped.textContent = localize(message);
+    dropped.hidden = false;
+  }
   const initial = "Verify your passkey to control this Mac for up to five minutes. Only you see this view in Reflexio.";
   const errors = {
     busy: "Finish other tasks and window sharing on the Mac, then reconnect.",
@@ -167,12 +172,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     pause = null;
   }
   function discardInput(session) {
-    if (session.queue.length || point || pressedControl) dropped.hidden = false;
+    if (session.queue.length || point || pressedControl) reportDropped();
     session.queue.length = 0;
     clearTouches();
     point = pressedControl = null;
     controls.hidden = viewport.hidden = handoff.hidden = true;
     controls.querySelector(":focus")?.blur();
+    resume.disabled = true;
     resume.blur();
     clearTyping();
     double.setAttribute("aria-pressed", "false");
@@ -371,7 +377,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const fields = {lease, sequence, binary:true, zoomed:scale > 1, compact:scale === 1 && session.slow};
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
-    const captures = [...retries];
+    let captureDeadline;
     let delay = 0;
     while (true) {
       if (delay) {
@@ -384,24 +390,32 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       try {
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
-        const missing = !image.hasAttribute("src");
+        const missing = viewport.hidden || !image.hasAttribute("src");
         const packet = await request("frame", {...fields, refresh:!!delay || missing,
           freshView:session.recovery || undefined});
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
-          if (!captures.length) break;
-          delay = captures.shift();
+          if (session !== live || initialView !== view) return null;
+          // A responsive Mac may only have a short window of fresh pixels.
+          captureDeadline ??= performance.now() + 4000;
+          if (performance.now() >= captureDeadline) break;
+          // A stale picture cannot be a target for new or queued gestures.
+          discardInput(session);
+          intro.hidden = false;
+          notice.textContent = localize("Reconnecting…");
+          delay = 250;
           continue;
         }
         return {...packet, requestedAt};
       } catch (error) {
-        if (point || session.queue.length || session !== live ||
-            error.message === "denied" || error.message === "rejected") throw error;
+        if (session !== live || error.message === "denied" || error.message === "rejected") throw error;
+        if (initialView !== view) return null;
+        // Only a read failed. Cancel unsent keys, never retry an input request.
+        discardInput(session);
         if (!delay && initialView === view) session.recovery++;
         if (!retries.length) break;
         delay = retries.shift();
-        pressedControl = null;
-        controls.hidden = viewport.hidden = handoff.hidden = connect.hidden = true;
+        connect.hidden = true;
         intro.hidden = false;
         notice.textContent = localize("Reconnecting…");
       }
@@ -423,7 +437,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     // Keep input ordered. A lost response must never replay a key, click or Resume.
     // Sustained typing must still get fresh visual feedback within the host's input window.
     // A new capture cannot renew a gesture made against an old picture.
-    if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) return reset(errors.interrupted);
+    if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
+      discardInput(session);
+    }
     const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
     try {
       session.sending = !!input;
@@ -440,13 +456,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
         discardInput(session);
-        dropped.hidden = false;
+        reportDropped(packet.reason === "unsupportedText" ? invalidText : undefined);
         session.sequence = packet.sequence;
         session.busy = false;
         return pump(session);
       }
       if (packet.state === "paused" && requestedView !== view) {
-        if (input) dropped.hidden = false;
+        if (input) reportDropped();
         session.busy = false;
         return pump(session);
       }
@@ -477,8 +493,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
         session.lastFrame = performance.now();
         session.idle = packet.image ? 0 : session.idle + 1;
-        handoff.hidden = !ticket;
-        if (ticket) {
+        handoff.hidden = !ticket || viewport.hidden;
+        if (!handoff.hidden) {
           hint.textContent = localize(packet.ready ? "Return control to Reflexio." : "Waiting for provider access");
           resume.hidden = !packet.ready;
           resume.disabled = !!session.queue.length || !!session.finishing;
@@ -664,7 +680,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   function send(command, frame = live?.frame) {
     if (!live || live.finishing || viewport.hidden || pause || document.hidden) return;
-    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) return reset(errors.interrupted);
+    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) {
+      // Nothing in this queue has been sent. Drop it and refresh on the same lease.
+      discardInput(live);
+      reportDropped();
+      void pump(live);
+      return;
+    }
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
@@ -765,10 +787,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   };
   // The phone can't know whether a remote field is a password field. Never
   // retain masked characters, even for a later reveal. Echo new keys only.
-  let echoTimer;
   const echo = el("#desktopEcho");
   function clearTyping() {
-    clearTimeout(echoTimer);
     echo.textContent = keyboard.value = "";
     reveal.setAttribute("aria-pressed", "false");
   }
@@ -777,29 +797,36 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const show = reveal.getAttribute("aria-pressed") !== "true";
     clearTyping();
     reveal.setAttribute("aria-pressed", String(show));
-    if (show) echoTimer = setTimeout(clearTyping, 5000);
     keyboard.focus();
   });
+  const segmenter = Intl.Segmenter && new Intl.Segmenter(undefined, {granularity:"grapheme"});
+  function characters(text) {
+    return segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
+  }
   function preview(kind, text = "") {
-    clearTimeout(echoTimer);
-    const letters = Array.from(echo.textContent);
-    if (kind === "text") {
-      letters.push(...(reveal.getAttribute("aria-pressed") === "true" ? text : "•".repeat(Array.from(text).length)));
-    } else if (kind === "backspace") letters.pop();
-    else return clearTyping();
-    echo.textContent = letters.slice(-80).join("");
+    if (kind !== "text" && kind !== "backspace") return clearTyping();
+    // Segment across events so an accent or emoji modifier can extend
+    // the last character. In masked mode the previous text is only bullets.
+    const letters = characters(echo.textContent + text);
+    if (kind === "backspace") letters.pop();
+    echo.textContent = reveal.getAttribute("aria-pressed") === "true"
+      ? letters.slice(-1024).join("") : "•".repeat(Math.min(letters.length, 1024));
     echo.scrollLeft = echo.scrollWidth;
-    echoTimer = setTimeout(clearTyping, 5000);
   }
   keyboard.onblur = clearTyping;
   keyboard.oninput = event => {
     if (event.isComposing) return;
     const text = keyboard.value;
     keyboard.value = "";
-    if (event.isTrusted && text && text.length <= 10 && !pause && !viewport.hidden) {
-      preview("text", text);
-      send({kind:"text", text});
+    if (!event.isTrusted || !text || pause || viewport.hidden) return;
+    // Match the Mac's printable-text boundary. An unsupported character
+    // must never turn a local edit into a failed remote command.
+    if (Array.from(text).length > 10 || /[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(text)) {
+      reportDropped(invalidText);
+      return;
     }
+    preview("text", text);
+    send({kind:"text", text});
   };
   keyboard.onkeydown = event => {
     const kind = {Enter:"return", Backspace:"backspace", Tab:"tab", ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right"}[event.key];
@@ -810,7 +837,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
   };
   controls.querySelectorAll("[data-remote-key]").forEach(button => {
-    onPress(button, frame => send({kind:button.dataset.remoteKey}, frame));
+    // Keep the iPhone keyboard and its preview in place for accessory keys.
+    button.addEventListener("pointerdown", event => event.preventDefault());
+    onPress(button, frame => {
+      const kind = button.dataset.remoteKey;
+      preview(kind);
+      send({kind}, frame);
+    });
   });
   function hostStatus(result) {
     banner.hidden = !result.active;

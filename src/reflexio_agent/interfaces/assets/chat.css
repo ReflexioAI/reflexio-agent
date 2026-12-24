@@ -1289,6 +1289,7 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 #desktopTyping:has(#desktopEcho:not(:empty)) #desktopInput { caret-color: transparent; }
 #desktopTyping:has(#desktopEcho:not(:empty)) #desktopInput::placeholder { color: transparent; }
 #desktopEcho { position: absolute; inset: 0 10px; line-height: 44px; font-size: 16px; overflow: hidden; white-space: pre; pointer-events: none; }
+#desktopTyping:focus-within #desktopEcho:not(:empty)::after { content: ""; border-inline-end: 2px solid var(--primary); }
 #desktopTyping:has(input:not(:placeholder-shown)) #desktopEcho { visibility: hidden; }
 @media (max-width: 760px) {
   #privateDesktop { border-radius: 0; }

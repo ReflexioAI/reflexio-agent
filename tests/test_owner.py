@@ -947,16 +947,42 @@ def test_owner_desktop_return(tmp_path, endpoint):
         assert p.evaluate("localStorage.desktopPauseSeconds") == "60"
         k = p.locator("#desktopInput")
         k.press("a")
-        assert "a" not in p.locator("#desktopEcho").inner_text()
+        echo = p.locator("#desktopEcho")
+        expect(echo).to_have_text("•")
+        p.keyboard.insert_text("👍")
+        p.keyboard.insert_text("🏻")
+        expect(echo).to_have_text("••")
+        k.press("Backspace")
+        expect(echo).to_have_text("•")
         p.locator("#desktopReveal").tap()
         k.press_sequentially("abc")
-        expect(p.locator("#desktopEcho")).to_have_text("abc")
+        expect(echo).to_have_text("abc")
+        p.wait_for_timeout(5300)
+        expect(echo).to_have_text("abc", timeout=500)
+        p.locator('[data-remote-key="backspace"]').tap()
+        expect(echo).to_have_text("ab")
+        expect(k).to_be_focused()
+        p.keyboard.insert_text("👍🏻")
+        expect(echo).to_have_text("ab👍🏻")
+        p.locator('[data-remote-key="backspace"]').tap()
+        expect(echo).to_have_text("ab")
+        p.keyboard.insert_text("a\u200db")
+        expect(p.locator("#desktopDropped")).to_contain_text("Text not sent")
+        expect(echo).to_have_text("ab")
+        k.press("d")
+        expect(echo).to_have_text("abd")
+        expect(p.locator("#desktopDropped")).to_be_hidden()
+        p.locator('[data-remote-key="return"]').tap()
+        expect(echo).to_be_empty()
+        expect(p.locator("#desktopReveal")).to_have_attribute("aria-pressed", "false")
         p.wait_for_timeout(500)
         p.locator("#desktopChat").tap()
         expect(box).to_be_visible()
         box.fill("Hello from chat")
         box.press("Enter")
         expect(p.locator("article").last).to_contain_text("Offline demo:", timeout=10000)
+        # The streamed answer may appear while the turn still owns the desktop.
+        expect(p.locator("#stop")).to_be_hidden(timeout=10000)
         p.locator("#returnDesktop").tap()
         expect(frame).to_be_visible()
         p.wait_for_timeout(400)
@@ -964,6 +990,12 @@ def test_owner_desktop_return(tmp_path, endpoint):
         expect(frame).to_be_hidden()
         expect(p.locator("#desktopEcho")).to_be_empty()
         switch_app(p, False)
+        expect(frame).to_be_visible()
+        # A delayed replacement picture must hide the previous input target.
+        p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=6)
+        expect(p.locator("#desktopNotice")).to_contain_text("Reconnecting")
+        expect(frame).to_be_hidden()
+        expect(k).to_be_hidden()
         expect(frame).to_be_visible()
         assert actions.count("challenge") == 1
         p.locator("#desktopChat").tap()
@@ -1303,7 +1335,8 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         assert (tmp_path / "input").read_text().splitlines().count("tap") == 2
         connect.click()
         expect(frame).to_be_visible()
-        # A delayed tap acknowledgment must not carry a queued key into a new dialog.
+        # A delayed acknowledgment must drop expired keys without ending control.
+        checks = phone.evaluate("desktopChecks")
         before = (tmp_path / "input").read_text()
         phone.evaluate("""() => {
             const send = window.fetch;
@@ -1318,11 +1351,10 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         }""")
         frame.tap()
         phone.locator("#desktopInput").press("Enter")
-        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted", timeout=7500)
-        assert (tmp_path / "input").read_text() == before + "tap\n"
-        connect.click()
+        expect(phone.locator("#desktopDropped")).to_be_visible(timeout=7500)
         expect(frame).to_be_visible()
-        checks = phone.evaluate("desktopChecks")
+        assert (tmp_path / "input").read_text() == before + "tap\n"
+        assert phone.evaluate("desktopChecks") == checks
         phone.route("**/private-desktop", lambda r: r.abort(), times=2)
         expect(phone.locator("#desktopNotice")).to_contain_text("Reconnecting")
         expect(frame).to_be_visible()
@@ -1810,7 +1842,10 @@ def test_stop_then_control(tmp_path, endpoint):
         phone.mouse.down()
         phone.wait_for_timeout(1500)
         phone.mouse.up()
-        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        # The expired gesture never left the phone. Refresh without ending control.
+        expect(phone.locator("#desktopDropped")).to_be_visible()
+        expect(frame).to_be_visible(timeout=7500)
+        expect(host.locator("#remoteActive")).to_be_visible()
         assert not (tmp_path / "input").exists()
         (tmp_path / "allow").touch()
 

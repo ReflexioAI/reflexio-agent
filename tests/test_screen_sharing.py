@@ -198,8 +198,14 @@ def test_shared_picture_and_input(display):
     # Static images must also be renewed while the phone is polling.
     assert receive(peer, 10)[0:2] == b"\x03\x00"
     screen._frame = (-4, bytes(32))
-    with pytest.raises(ConnectionError):
+    peer.sendall(update_header(0, 0, 4, 1) + bytes(16))
+    assert receive(peer, 10) == bytes([3, 0, 0, 0, 0, 1, 0, 4, 0, 1])
+    assert screen.snapshot() is None
+    with pytest.raises(InterruptedError):
         screen.perform({"kind": "return"})
+    peer.sendall(update_header(0, 1, 4, 1) + b"B" * 16)
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == bytes(16) + b"B" * 16
 
 
 def test_pause_suspends_shared_display(display):
@@ -297,6 +303,55 @@ def test_unusable_stream_closes(display, bad):
     else:
         peer.close()
     assert screen._closed.wait(2)
+    with pytest.raises(ConnectionError):
+        screen.snapshot()
+
+
+def test_bell_before_first_picture_does_not_start_its_deadline(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(b"\x02")
+    assert not screen._closed.wait(3.2)
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    assert screen.snapshot()[1] == bytes(32)
+
+
+def test_delayed_pixels_after_resume(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    screen.set_paused(True)
+    peer.sendall(update_header() + bytes(32))
+    screen.set_paused(False)
+    assert receive(peer, 10)[:2] == bytes([3, 0])
+    peer.sendall(update_header() + b"A" * 16)
+    assert not screen._closed.wait(1.25)
+    assert screen.snapshot() is None
+    with pytest.raises(InterruptedError):
+        screen.perform({"kind": "return"})
+    peer.sendall(b"B" * 16)
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == b"A" * 16 + b"B" * 16
+    # Assembly already consumed the idle interval. Request fresh pixels now.
+    peer.settimeout(0.8)
+    assert receive(peer, 10)[:2] == bytes([3, 0])
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    assert screen.snapshot()[1] == bytes(32)
+
+
+def test_incomplete_picture_still_times_out(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(b"\0\0\0\x02" + update_header(0, 0, 4, 1)[4:] + bytes(16))
+    peer.sendall(update_header(0, 1, 4, 1)[4:] + bytes(4))
+    assert not screen._closed.wait(1.6)
+    peer.sendall(bytes(8))
+    # More progress cannot restart the deadline for the same picture.
+    assert screen._closed.wait(2)
+    assert screen.partial
     with pytest.raises(ConnectionError):
         screen.snapshot()
 

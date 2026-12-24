@@ -441,6 +441,7 @@ def test_explicit_sign_in_grant(tmp_path):
         "lost",
         "stale",
         "expired_key",
+        "unsupported_text",
     ],
 )
 def test_sign_in_lifetime(mac, monkeypatch, ending):
@@ -503,7 +504,8 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     elif ending == "lost":
         now = captured + 0.8
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
-        display.snapshot.side_effect = [(captured + 0.2, b"pixels")] * 2
+        display.snapshot.side_effect = [None] + [(captured + 0.2, b"pixels")] * 2
+        assert update("frame", 4) == {"state": "refreshing"}
         assert update("frame", 4, refresh=True)["image"]
         assert update("frame", 5, refresh=True, freshView=1) == {"state": "refreshing"}
         display.snapshot.side_effect = [(now + 0.1, b"pixels")]
@@ -511,6 +513,17 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         assert update("frame", 5, refresh=True, freshView=1)["image"]
         display.snapshot.side_effect = ConnectionError
         assert update("frame", 6)["state"] == "interrupted"
+    elif ending == "unsupported_text":
+        key = {"kind": "text", "text": "x\u0378"}
+        assert update("input", 4, input=key, frame=4, reportStale=True) == {
+            "state": "stale",
+            "reason": "unsupportedText",
+            "sequence": 5,
+        }
+        display.perform.assert_not_called()
+        display.snapshot.side_effect = [(captured, b"pixels")]
+        assert update("frame", 5)["image"]
+        assert update("end", 6)["state"] == "ended"
     elif ending == "expired_key":
         # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
         now = captured + 3.1
@@ -558,7 +571,16 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
 
 
 @pytest.mark.parametrize(
-    "failure", ["no_pixels", "partial", "wrong_action", "local_unlock", "expired", "verifying"]
+    "failure",
+    [
+        "no_pixels",
+        "partial",
+        "partial_closed",
+        "wrong_action",
+        "local_unlock",
+        "expired",
+        "verifying",
+    ],
 )
 def test_no_control_before_shared_display(mac, monkeypatch, failure):
     sharing = desktop.screen_sharing
@@ -576,7 +598,9 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     login.submit.side_effect = accept
     login.poll.return_value = None if failure == "verifying" else True
     login.open_display.return_value.snapshot.return_value = None
-    login.open_display.return_value.partial = failure == "partial"
+    login.open_display.return_value.partial = failure in ("partial", "partial_closed")
+    if failure == "partial_closed":
+        login.open_display.return_value.snapshot.side_effect = ConnectionError
     create = MagicMock(return_value=login)
     monkeypatch.setattr(sharing, "SignIn", create)
     owner = MagicMock()
@@ -612,6 +636,7 @@ def test_no_control_before_shared_display(mac, monkeypatch, failure):
     expected = {
         "no_pixels": "displayTimeout",
         "partial": "displayIncomplete",
+        "partial_closed": "displayIncomplete",
         "verifying": "signInTimeout",
     }
     assert result == {"state": expected.get(failure, "interrupted")}

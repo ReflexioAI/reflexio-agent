@@ -63,7 +63,7 @@ class MacDisplay:
         # These are Apple's session pixels. Never capture the console as a fallback.
         frame = display.snapshot()
         if not frame:
-            # The display drops its previous picture while paused.
+            # The last picture expired or was discarded during a pause.
             return 0.0, b""
         captured, pixels = frame
         q = self.q
@@ -351,8 +351,9 @@ class PrivateDesktop:
                 self.login_deadline = time.monotonic() + 12
             ready = self.shared and self.shared.snapshot() is not None
         except OSError:
+            partial = self.shared and self.shared.partial
             self.close()
-            return {"state": "sharingClosed"}
+            return {"state": "displayIncomplete" if partial else "sharingClosed"}
         if accepted is False:
             self.close()
             return {"state": "rejected"}
@@ -462,7 +463,15 @@ class PrivateDesktop:
                     captured = self.frame_times.get(target) if type(target) is int else None
                     if captured is None:
                         raise InterruptedError
+                    rejection = None
                     if time.monotonic() - captured > 3:
+                        rejection = "stale"
+                    elif command.get("kind") == "text":
+                        # Browser and host Unicode versions can differ. Reject before dispatch.
+                        text = command.get("text")
+                        if isinstance(text, str) and not text.isprintable():
+                            rejection = "unsupportedText"
+                    if rejection:
                         # Only a known, undelivered input can be discarded safely.
                         # Consume its sequence and require a new picture even if unchanged.
                         if action != "input" or args.get("reportStale") is not True:
@@ -471,7 +480,11 @@ class PrivateDesktop:
                         self.last_poll = False
                         self.frame_times.clear()
                         self.digest = b""
-                        return {"state": "stale", "sequence": self.sequence}
+                        # Older viewers recognize only the stale/undelivered response.
+                        result = {"state": "stale", "sequence": self.sequence}
+                        if rejection != "stale":
+                            result["reason"] = rejection
+                        return result
                     if self.shared:
                         self.shared.perform(command)
                     else:
@@ -491,6 +504,8 @@ class PrivateDesktop:
                     if refresh and type(view) is int and view > self.refresh_view:
                         self.refresh_view, self.refresh_after = view, time.monotonic()
                     captured, image = screen.render_shared(self.shared)
+                    if not image and "input" not in args:
+                        return {"state": "refreshing"}
                     if self.refresh_after and captured <= self.refresh_after:
                         return {"state": "refreshing"}
                     self.refresh_after = 0.0
