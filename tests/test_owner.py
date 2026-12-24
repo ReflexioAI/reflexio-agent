@@ -1724,7 +1724,8 @@ desk.screen_sharing.lock_console=relock
         password.fill("disposable")
         form.locator("button").evaluate("""button => {
             window.ScreenClient.prototype.sendCredentials = function() {
-                window.delayed = () => this._sock._websocket.send(new TextEncoder().encode("sample"));
+                const bytes = new TextEncoder().encode("sample");
+                window.delayed = () => this._sock._websocket.send(bytes);
             };
             button.click();
         }""")
