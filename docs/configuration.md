@@ -223,9 +223,11 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    in chat. Verify your passkey. If you left setup open while granting
    access, choose **Start remote desktop** to begin verification.
    Tap to click, swipe vertically to scroll, or select **Double-click**
-   before tapping. Use **Zoom** to pan around the screen and **Keyboard**
-   for short text. Check the focused field before typing.
-4. Choose **Disconnect** to return to chat. Moving the pointer, clicking,
+   before tapping. Pinch to zoom up to 12× or tap **Zoom** for 4×. Drag to pan.
+   Check the focused field before typing. The eye shows only what you type
+   next. It resets after five idle seconds or when you leave the field.
+4. Choose **Chat** to pause, then **Return to desktop** to continue.
+   Choose **Disconnect** to end control. Moving the pointer, clicking,
    scrolling or typing on the Mac ends remote control immediately. Changing
    displays also stops it. Chat stays signed in. Choose **Reconnect** and
    verify your passkey to start a new desktop session. The desktop view and input are
@@ -240,7 +242,10 @@ A lost reply to a tap or keystroke stops control. Check the result
 before repeating the action.
 
 Switching apps hides the picture and sign-in form and cancels queued input.
-Return within 10 seconds to continue if the Mac still allows the connection.
+After the first picture, **Pause limit** sets how long you can switch apps
+or return to chat on this device. Choose 10 seconds or 1, 3 (default) or
+5 minutes. The pause cannot extend the original five-minute session.
+During sign-in or a task handoff the app switch limit stays at 10 seconds.
 Control waits for a fresh picture. An interrupted system prompt may need
 another attempt. Leaving for longer, closing the page or choosing
 **Disconnect** ends the connection. The five-minute limit still applies.
@@ -307,7 +312,7 @@ Test the connection before leaving home. Keep the Mac on, logged in,
 unlocked, awake and connected, with Reflexio running. **Settings → General
 → Start at login** helps after you sign in. The device grant survives an
 app restart. The first frame has a 30-second connection window. A live session ends
-after five minutes or twelve seconds without contact. Reconnect with your
+after five minutes or twelve seconds without contact outside a confirmed pause. Reconnect with your
 passkey. Other active chats, terminals and window sharing can prevent
 a connection. A locked screen or a protected
 system dialog may require someone at the Mac. Never put passwords in chat.

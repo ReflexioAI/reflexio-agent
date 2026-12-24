@@ -91,7 +91,7 @@
         error.message === "Service unavailable" || (mode === "resume" && error.message !== "Access unavailable"));
       if (retry) notice.textContent = localize("Check your connection and try again.");
       else if (mode==="create") notice.textContent = localize("On the computer running Reflexio, open Settings → Devices to start setup again.");
-      else if (mode==="sign") notice.textContent = localize("Couldn’t sign in. Try your Reflexio passkey again.");
+      else if (mode==="sign") notice.textContent = localize("Couldn’t sign in. Try your Reflexio passkey again.") + " " + localize("If verification fails, retry and choose your device passcode if offered. Your device may require biometrics.");
       else notice.textContent = localize("First time? On the computer running Reflexio, go to Settings → Devices → Create passkey. Then connect here.");
       button.disabled = false;
       button.textContent = localize(retry ? "Try again" : "Connect with passkey");

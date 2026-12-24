@@ -139,8 +139,8 @@ def display(monkeypatch):
         screen._thread.join(2)
         assert not screen._thread.is_alive()
         if hold.called:
-            hold.return_value.terminate.assert_called_once()
-            hold.return_value.wait.assert_called_once()
+            assert hold.return_value.terminate.call_count == hold.call_count
+            assert hold.return_value.wait.call_count == hold.call_count
 
 
 def receive(peer, n):
@@ -200,6 +200,28 @@ def test_shared_picture_and_input(display):
     screen._frame = (-4, bytes(32))
     with pytest.raises(ConnectionError):
         screen.perform({"kind": "return"})
+
+
+def test_pause_suspends_shared_display(display):
+    import threading
+
+    screen, peer = display
+    stopped = threading.Event()
+    hold = shared_display._hold_display
+    assert isinstance(hold, MagicMock)
+    hold.return_value.wait.side_effect = stopped.set
+    initialize(peer)
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    screen.set_paused(True)
+    peer.sendall(update_header() + bytes(32))
+    assert stopped.wait(2)
+    assert screen.snapshot() is None
+    screen.set_paused(False)
+    assert receive(peer, 10)[:2] == bytes([3, 0])
+    peer.sendall(update_header() + bytes(range(32)))
+    receive(peer, 10)
+    assert screen.snapshot()[1] == bytes(range(32))
 
 
 def test_apple_split_initial_picture(display):

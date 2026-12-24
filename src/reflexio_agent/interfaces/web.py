@@ -527,7 +527,11 @@ def serve(
 
     def working():
         with activity_lock:
-            return bool(active_chats) or terminals.working() or desktop_control.active(owner)
+            return (
+                bool(active_chats)
+                or terminals.working()
+                or (desktop_control.active(owner) and not desktop_control.paused)
+            )
 
     awake = KeepAwake(preference.parent, working) if mac_host else None
 
@@ -2042,7 +2046,7 @@ def serve(
                         )
 
             with activity_lock:
-                private = desktop_control.active(owner)
+                private = desktop_control.active(owner) and not desktop_control.paused
                 stopping = bool(shutdown_action) or private
                 if not stopping:
                     # The first sidebar read may precede the user event. Its arrival
@@ -2556,6 +2560,21 @@ def serve(
                                 )
                         if sign_in and "lease" in result:
                             result = desktop_control.open_login(owner, result["lease"])
+                elif action in {"pause", "wake"}:
+                    # Returning to the viewer must serialize with chat admission.
+                    with activity_lock:
+                        result = desktop_control.update(
+                            owner,
+                            access,
+                            args,
+                            busy=bool(
+                                active_chats
+                                or checking_tasks
+                                or terminals.working()
+                                or windows.active
+                                or shutdown_action
+                            ),
+                        )
                 elif action in {"end", "frame", "input", "resume", "sign-in"}:
                     result = desktop_control.update(owner, access, args)
                 else:

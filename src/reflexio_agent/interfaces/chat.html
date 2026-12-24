@@ -17,7 +17,7 @@
     <strong>Remote desktop active</strong><button type="button">Disconnect</button>
   </div>
   <dialog id="privateDesktop" aria-labelledby="privateTitle">
-    <header><strong id="privateTitle">Mac · Main display</strong><button id="exitDesktop" type="button">Close</button></header>
+    <header><button id="desktopChat" hidden type="button">Chat</button><strong id="privateTitle">Mac · Main display</strong><button id="exitDesktop" type="button">Close</button></header>
     <section id="desktopStart">
       <strong id="desktopCode" hidden></strong>
       <p id="desktopNotice" role="status"></p>
@@ -32,9 +32,18 @@
     <div id="desktopControls" hidden>
       <button id="desktopZoom" aria-pressed="false" type="button">Zoom</button>
       <button id="desktopDouble" aria-pressed="false" type="button">Double-click</button>
-      <input id="desktopInput" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Remote keyboard" placeholder="Keyboard">
+      <label id="desktopTimeout"><span>Pause limit</span>
+        <select aria-label="Pause limit">
+          <option value="10">10 s</option><option value="60">1 min</option>
+          <option value="180" selected>3 min</option><option value="300">5 min</option>
+        </select>
+      </label>
+      <div id="desktopKeys">
+      <div id="desktopTyping"><input id="desktopInput" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Remote keyboard" placeholder="Keyboard"><span id="desktopEcho" aria-hidden="true"></span></div>
+      <button id="desktopReveal" type="button" aria-label="Show typing" title="Show typing" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button data-remote-key="backspace" aria-label="Backspace" type="button">⌫</button>
       <button data-remote-key="return" aria-label="Return" type="button">↵</button>
+    </div>
     </div>
   </dialog>
   <aside id="sidebar">
@@ -191,6 +200,10 @@
       <img alt="Latest task snapshot">
     </dialog>
     <div id="runActivity" role="status" hidden></div>
+    <div id="pausedDesktop" hidden>
+      <button id="returnDesktop" type="button">Return to desktop</button>
+      <button id="endPausedDesktop" type="button">Disconnect</button>
+    </div>
     <button id="controlRecovery" type="button" hidden>Remote desktop…</button>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
@@ -1278,7 +1291,7 @@
     }
     let checkingDevices;
     const privateDesktop = window.setupPrivateDesktop({
-      el, node, api, local, localize, showMessagePopup, stopChat,
+      el, node, api, local, localize, showMessagePopup, stopChat, showChat,
       // A heartbeat already in flight may predate the device grant.
       async refreshDevices() {
         await checkingDevices;

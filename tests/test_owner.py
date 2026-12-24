@@ -599,6 +599,7 @@ def test_owner_access(tmp_path, endpoint, route):
             }""")
             page.locator("#unlock").click()
             expect(page.get_by_role("status")).to_contain_text("Couldn’t sign in")
+            expect(page.get_by_role("status")).to_contain_text("device passcode")
             expect(page.locator("#unlock")).to_be_enabled()
             assert not page.evaluate("sessionStorage.access")
             retry = browser.new_page(ignore_https_errors=True, locale="en-US")
@@ -885,6 +886,76 @@ def switch_app(phone, hidden):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_owner_desktop_return(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (h, p, _):
+        actions = []
+        p.on(
+            "request",
+            lambda r: (
+                actions.append((r.post_data_json or {}).get("action"))
+                if r.url.endswith("private-desktop")
+                else None
+            ),
+        )
+        h.locator("#ownerDevices [role=switch]").click()
+        p.evaluate("refreshDevices()")
+        box = p.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        frame = p.locator("#desktopFrame")
+        expect(frame).to_be_visible(timeout=10000)
+        p.locator("#desktopZoom").tap()
+        p.locator("#desktopZoom").tap()
+        c = p.context.new_cdp_session(p)
+
+        def touch(kind, *positions):
+            c.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touch" + kind,
+                    "touchPoints": [
+                        {"x": x, "y": y, "id": n} for n, (x, y) in enumerate(positions)
+                    ],
+                },
+            )
+
+        r = frame.bounding_box()
+        assert r
+        y = r["y"] + r["height"] / 2
+        touch("Start", (175, y), (215, y))
+        touch("Move", (65, y), (325, y))
+        touch("End")
+        p.wait_for_timeout(300)
+        zoomed = frame.bounding_box()
+        assert zoomed and zoomed["width"] > 1800 and "input" not in actions
+        k = p.locator("#desktopInput")
+        k.press("a")
+        assert "a" not in p.locator("#desktopEcho").inner_text()
+        p.locator("#desktopReveal").tap()
+        k.press_sequentially("abc")
+        expect(p.locator("#desktopEcho")).to_have_text("abc")
+        p.wait_for_timeout(500)
+        p.locator("#desktopChat").tap()
+        expect(box).to_be_visible()
+        box.fill("Hello from chat")
+        box.press("Enter")
+        expect(p.locator("article").last).to_contain_text("Offline demo:", timeout=10000)
+        p.locator("#returnDesktop").tap()
+        expect(frame).to_be_visible()
+        p.wait_for_timeout(400)
+        switch_app(p, True)
+        expect(frame).to_be_hidden()
+        expect(p.locator("#desktopEcho")).to_be_empty()
+        switch_app(p, False)
+        expect(frame).to_be_visible()
+        assert actions.count("challenge") == 1
+        p.locator("#desktopChat").tap()
+        p.locator("#endPausedDesktop").tap()
+        expect(h.locator("#remoteActive")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_owner_private_desktop(tmp_path, endpoint, route):
     """Real TLS, server, UI and WebAuthn. No access to the developer's display."""
     with desktop_clients(tmp_path, endpoint) as (host, phone, icon):
@@ -1106,7 +1177,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(frame).to_be_visible()
         # Simulate timers frozen by iOS until the grace period has elapsed.
         switch_app(phone, True)
-        phone.evaluate("window.realNow = Date.now; Date.now = () => window.realNow() + 11000")
+        phone.evaluate("window.realNow = Date.now; Date.now = () => window.realNow() + 181000")
         switch_app(phone, False)
         phone.evaluate("Date.now = window.realNow")
         expect(phone.locator("#privateDesktop")).to_be_hidden()
@@ -1440,6 +1511,7 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
         }""")
         take.tap()
         expect(phone.locator("#desktopNotice")).to_contain_text("Passkey verification")
+        expect(phone.locator("#desktopNotice")).to_contain_text("device passcode")
         frame = phone.locator("#desktopFrame")
         expect(frame).to_be_hidden()
         assert phone.evaluate("checks") == 1
@@ -1611,6 +1683,7 @@ class Login:
     def snapshot(self):
         if (root/'no-picture').exists(): return None
         return Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes()
+    def set_paused(self,paused): pass
     def perform(self,command):
         assert locked()=='locked'
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")

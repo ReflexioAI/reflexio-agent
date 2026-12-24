@@ -35,6 +35,7 @@ class MacDisplay:
         self.bounds = self.display()
         self.last_input = inputs(self.mac)
         self.compact = False
+        self.zoomed = False
 
     def display(self):
         display = self.q.CGMainDisplayID()
@@ -62,7 +63,8 @@ class MacDisplay:
         # These are Apple's session pixels. Never capture the console as a fallback.
         frame = display.snapshot()
         if not frame:
-            raise ConnectionError
+            # The display drops its previous picture while paused.
+            return 0.0, b""
         captured, pixels = frame
         q = self.q
         image = q.CGImageCreate(
@@ -96,7 +98,8 @@ class MacDisplay:
         bitmap = kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
         return bytes(
             bitmap.representationUsingType_properties_(
-                kit.NSBitmapImageFileTypeJPEG, {kit.NSImageCompressionFactor: 0.64}
+                kit.NSBitmapImageFileTypeJPEG,
+                {kit.NSImageCompressionFactor: 0.85 if self.zoomed else 0.64},
             )
         )
 
@@ -173,6 +176,7 @@ class PrivateDesktop:
             if self.login:
                 self.login.close()
                 self.login = None
+            self.paused = False
             self.awaiting_login = False
             self.saw_unlocked = False
             self.intervention: ProviderWait | None = None
@@ -193,6 +197,15 @@ class PrivateDesktop:
                 time.monotonic() >= self.expires or owner.desktop_grant(self.access) != self.grant
             ):
                 self.close()
+            if self.paused:
+                # Observe a lock or local takeover even if the console is unlocked again
+                # before the phone returns.
+                try:
+                    if self.screen is None or not self.display_allowed(readiness()):
+                        raise InterruptedError
+                    self.screen.check()
+                except Exception:
+                    self.close()
             return bool(self.lease)
 
     def provider_wait(self, owner, session, viewer, grant, notify):
@@ -367,7 +380,7 @@ class PrivateDesktop:
             return False
         return mac_control.desktop_state() != "unavailable"
 
-    def update(self, owner, access, args):
+    def update(self, owner, access, args, *, busy=False):
         with self.lock:
             if not self.active(owner) or access != self.access or args.get("lease") != self.lease:
                 return {"state": "ended"}
@@ -379,6 +392,34 @@ class PrivateDesktop:
                 if not screen:
                     raise InterruptedError
                 state = readiness()
+                action = args["action"]
+                if self.paused:
+                    if action != "wake":
+                        return {"state": "paused"}
+                    if busy:
+                        return {"state": "busy"}
+                    self.paused = False
+                    self.expires = min(self.deadline, time.monotonic() + 12)
+                    if self.shared:
+                        self.refresh_after = time.monotonic()
+                        self.shared.set_paused(False)
+                    return {"state": "connected"}
+                if action == "pause":
+                    seconds = args.get("seconds")
+                    if type(seconds) is not int or seconds not in (10, 60, 180, 300):
+                        raise ValueError
+                    if self.awaiting_login or not self.frame_times or self.intervention:
+                        raise InterruptedError
+                    screen.check()
+                    if not self.display_allowed(state):
+                        raise InterruptedError
+                    self.paused = True
+                    self.frame_times.clear()
+                    self.digest = b""
+                    if self.shared:
+                        self.shared.set_paused(True)
+                    self.expires = min(self.deadline, time.monotonic() + seconds)
+                    return {"state": "paused", "remaining": max(0, self.expires - time.monotonic())}
                 if self.awaiting_login:
                     screen.check()
                     return self.sign_in(owner, args, state)
@@ -390,7 +431,6 @@ class PrivateDesktop:
                 # only for a fresh, input-free capture after another read.
                 sequence = args.get("sequence")
                 refresh = args.get("refresh") is True
-                action = args["action"]
                 if type(sequence) is not int or action not in ("frame", "input", "resume"):
                     raise ValueError
                 if refresh and ("input" in args or action != "frame"):
@@ -443,6 +483,7 @@ class PrivateDesktop:
                         self.last_poll = False
                         return {"state": "connected", "sequence": self.sequence}
                 screen.compact = args.get("compact") is True
+                screen.zoomed = args.get("zoomed") is True
                 if self.shared:
                     # Only a viewer requesting a post-switch capture can retry
                     # this state. Keep the same boundary throughout its retries.

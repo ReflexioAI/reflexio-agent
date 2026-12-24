@@ -122,14 +122,23 @@ class SharedDisplay:
         self.socket = channel
         self._writer = threading.Lock()
         self._closed = threading.Event()
+        self._viewing = threading.Event()
+        self._viewing.set()
         self._frame: tuple[float, bytes] | None = None
         self.partial = False
         self.width = self.height = 0
         self._thread = threading.Thread(target=self._run, daemon=True, name="shared-display")
         self._thread.start()
 
+    def set_paused(self, paused):
+        if paused:
+            self._viewing.clear()
+        else:
+            self._viewing.set()
+
     def close(self):
         self._closed.set()
+        self._viewing.set()
         # Interrupt even an idle incremental request.
         try:
             self.socket.shutdown(socket.SHUT_RDWR)
@@ -179,6 +188,17 @@ class SharedDisplay:
             incremental = struct.pack(">BBHHHH", 3, 1, 0, 0, self.width, self.height)
             self._send(full)
             while not self._closed.is_set():
+                if not self._viewing.is_set():
+                    self._frame = None
+                    if assertion is not None:
+                        assertion.terminate()
+                        assertion.wait()
+                        assertion = None
+                    self._viewing.wait()
+                    if self._closed.is_set():
+                        break
+                    assertion = _hold_display()
+                    self._send(full)
                 # Incremental reads can be silent indefinitely. Ask for a fresh
                 # full picture on an idle display before old input targets expire.
                 if self._frame is not None and not select.select([self.socket], [], [], 1.25)[0]:
@@ -198,7 +218,7 @@ class SharedDisplay:
                     self.partial = False
                 if changed:
                     self._frame = (time.monotonic(), bytes(canvas))
-                if not select.select([self.socket], [], [], 0.08)[0]:
+                if not select.select([self.socket], [], [], 0.08)[0] and self._viewing.is_set():
                     self._send(incremental)
         except (OSError, ValueError):
             pass
