@@ -250,8 +250,10 @@ Control waits for a fresh picture. An interrupted system prompt may need
 another attempt. Leaving for longer, closing the page or choosing
 **Disconnect** ends the connection. The five-minute limit still applies.
 **Disconnect ends remote control. macOS controls screen locking.** This also
-applies when you unlock the Mac remotely. Anyone nearby can use an unlocked
-Mac. To secure it immediately, choose **Apple menu → Lock Screen** on the
+applies when you unlock the Mac remotely. Apple Screen Sharing may lock
+the Mac immediately when the connection ends, including after a network
+failure or pause expiry. Use **Chat** for a temporary switch. Anyone nearby
+can use an unlocked Mac. To secure it immediately, choose **Apple menu → Lock Screen** on the
 Mac before disconnecting.
 
 #### Sign in when the Mac is locked

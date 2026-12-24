@@ -301,6 +301,32 @@ def test_unusable_stream_closes(display, bad):
         screen.snapshot()
 
 
+def test_delayed_pixels_after_resume(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    screen.set_paused(True)
+    peer.sendall(update_header() + bytes(32))
+    screen.set_paused(False)
+    assert receive(peer, 10)[:2] == bytes([3, 0])
+    peer.sendall(update_header() + b"A" * 16)
+    assert not screen._closed.wait(1.25)
+    assert screen.snapshot() is None
+    with pytest.raises(InterruptedError):
+        screen.perform({"kind": "return"})
+    peer.sendall(b"B" * 16)
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == b"A" * 16 + b"B" * 16
+
+
+def test_incomplete_picture_still_times_out(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(update_header() + bytes(16))
+    assert screen._closed.wait(5)
+
+
 def test_oversize_display(display):
     screen, peer = display
     peer.sendall(b"\xff" * 4 + bytes(20))

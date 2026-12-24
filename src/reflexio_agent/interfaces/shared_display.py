@@ -159,6 +159,10 @@ class SharedDisplay:
         data = bytearray(size)
         view = memoryview(data)
         while view:
+            # A full refresh can stall between fragments as the Mac wakes.
+            # Allow the picture freshness window without extending input writes.
+            if not select.select([self.socket], [], [], 3)[0]:
+                raise TimeoutError
             count = self.socket.recv_into(view)
             if not count:
                 raise ConnectionError
