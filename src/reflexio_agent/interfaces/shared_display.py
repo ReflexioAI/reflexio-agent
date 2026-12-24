@@ -231,7 +231,6 @@ class SharedDisplay:
                 if covered:
                     missing = covered.find(b"\0")
                     if missing >= 0:
-                        self.partial |= changed
                         if not select.select([self.socket], [], [], 0.35)[0]:
                             row = missing // self.width
                             self._send(
@@ -292,6 +291,9 @@ class SharedDisplay:
                 or area > self.width * self.height * 2
             ):
                 raise ConnectionError
+            if covered:
+                # A valid rectangle can stall before the rest of this update arrives.
+                self.partial = True
             pixels = self._read(w * h * 4)
             start = (y * self.width + x) * 4
             if covered:

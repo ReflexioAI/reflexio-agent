@@ -333,11 +333,13 @@ def test_delayed_pixels_after_resume(display):
 def test_incomplete_picture_still_times_out(display):
     screen, peer = display
     initialize(peer)
-    peer.sendall(update_header() + bytes(16))
+    peer.sendall(b"\0\0\0\x02" + update_header(0, 0, 4, 1)[4:] + bytes(16))
+    peer.sendall(update_header(0, 1, 4, 1)[4:] + bytes(4))
     assert not screen._closed.wait(1.6)
     peer.sendall(bytes(8))
     # More progress cannot restart the deadline for the same picture.
     assert screen._closed.wait(2)
+    assert screen.partial
     with pytest.raises(ConnectionError):
         screen.snapshot()
 
