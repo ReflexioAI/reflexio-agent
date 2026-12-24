@@ -1682,9 +1682,20 @@ desk.screen_sharing.lock_console=relock
         expect(form.locator("p")).to_contain_text("Password AutoFill")
         account.press("Enter")
         expect(password).to_be_focused()
+        phone.evaluate("""() => {
+            const post = MessagePort.prototype.postMessage;
+            MessagePort.prototype.postMessage = function(...args) {
+                if (typeof args[0] !== "number") return post.apply(this, args);
+                MessagePort.prototype.postMessage = post;
+                window.resumeForm = () => post.apply(this, args);
+            };
+        }""")
         switch_app(phone, True)
         expect(phone.locator("#privateDesktop iframe")).to_be_hidden()
         switch_app(phone, False)
+        phone.wait_for_function("!!window.resumeForm")
+        expect(phone.locator("#privateDesktop iframe")).to_be_hidden()
+        phone.evaluate("resumeForm()")
         expect(password).to_be_visible()
         expect(account).to_have_value("sample")
         password.fill("disposable")

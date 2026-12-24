@@ -423,11 +423,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.sequence = result.sequence;
         if (result.state === "waiting" && !response) {
           if (requestedView !== view) return exchange();
-          if (session.login) {
-            port1.postMessage(view);
-            frame.hidden = false;
-            intro.hidden = true;
-          }
+          if (session.login && frame.hidden) port1.postMessage(view);
           session.timer = setTimeout(exchange, pending ? 0 : 3000);
         } else if (result.state === "opening" || result.state === "verifying") {
           if (result.state === "opening" && !session.opening) {
@@ -452,6 +448,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (frame.hidden) return void exchange();
         intro.hidden = true;
         session.timer = setTimeout(exchange, 3000);
+      } else if (typeof data === "number") {
+        // Expose the form only after it knows which view may submit.
+        if (data !== view || pause || document.hidden) return;
+        frame.hidden = false;
+        intro.hidden = true;
       } else if (typeof data?.response === "string") {
         if (frame.hidden || document.hidden || data.view !== view) return reset(errors.ended);
         pending = {data:data.response, view};

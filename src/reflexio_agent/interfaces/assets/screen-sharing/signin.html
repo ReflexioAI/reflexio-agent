@@ -38,7 +38,10 @@ window.initial.then(event => {
   // The Mac already negotiated the version and Apple-only security type.
   // Forward just the single account-authentication packet. Never send text to the parent.
   let step = 0, view = event.data.view, submittedView;
-  port.onmessage = event => { view = event.data; };
+  port.onmessage = event => {
+    view = event.data;
+    port.postMessage(view);
+  };
   const channel = {
     binaryType:"arraybuffer", protocol:"", readyState:1,
     onmessage:null, onerror:null, onopen:null, close:fail,
@@ -46,7 +49,9 @@ window.initial.then(event => {
       if (++step === 1 && new TextDecoder().decode(bytes) === "RFB 003.008\n") return;
       if (step === 2 && bytes.length === 1 && bytes[0] === 30) return;
       if (step !== 3 || !submit.disabled) return fail();
-      port.postMessage({view:submittedView, response:btoa(String.fromCharCode(...bytes))});
+      const response = btoa(String.fromCharCode(...bytes));
+      // A chat already open during an upgrade expects the original string.
+      port.postMessage(submittedView === undefined ? response : {view:submittedView, response});
     }
   };
   const client = new window.ScreenClient(document.createElement("div"), channel);
