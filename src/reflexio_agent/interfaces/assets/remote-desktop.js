@@ -246,6 +246,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (!live) return;
       clearTimeout(live.timer);
       discardInput(live);
+      live.recovery++;
       URL.revokeObjectURL(image.src);
       image.removeAttribute("src");
       if (live.login) live.login.hidden = true;
@@ -263,6 +264,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
 
   async function readFrame(session) {
     const {lease, sequence} = session;
+    const initialView = view;
     const fields = {lease, sequence, binary:true, compact:!image.classList.contains("zoomed") && session.slow};
     // Only reads can recover. Require a fresh picture before making the controls live again.
     for (const delay of [0, 250, 500, 1000, 2000]) {
@@ -271,24 +273,27 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (session !== live) throw Error("ended");
         if (pause) await pause.visible;
         if (session !== live || document.hidden) throw Error("ended");
+        if (initialView !== view) return null;
       }
       try {
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
         const missing = !image.hasAttribute("src");
         const packet = await request("frame", {...fields, refresh:!!delay || missing,
-          freshView:missing && view ? view : undefined});
+          freshView:session.recovery || undefined});
         if (packet.state === "refreshing") continue;
         return {...packet, requestedAt};
       } catch (error) {
         if (point || session.queue.length || session !== live ||
             error.message === "denied" || error.message === "rejected") throw error;
+        if (!delay && initialView === view) session.recovery++;
+        pressedControl = null;
         controls.hidden = viewport.hidden = handoff.hidden = connect.hidden = true;
         intro.hidden = false;
         notice.textContent = localize("Reconnecting…");
       }
     }
-    return {state:"offline"};
+    return initialView === view ? {state:"offline"} : null;
   }
   function displayFrame(blob) {
     const previous = image.src;
@@ -312,6 +317,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
       }) : await readFrame(session);
       if (session !== live) return;
+      if (!packet) {
+        session.busy = false;
+        return pump(session);
+      }
       if (input && packet.state === "stale") {
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
@@ -520,7 +529,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         return;
       }
       if (!result.lease) return reset(errors[result.state]);
-      live = {lease: result.lease, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
+      live = {lease: result.lease, recovery:view - startView, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
       if (result.viewer && challenge.signIn) signIn(live, result, startView);
       else void pump(live);
     } catch (error) {

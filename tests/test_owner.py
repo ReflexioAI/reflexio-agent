@@ -1126,6 +1126,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
             )
         ) as refreshed:
             expect(phone.locator("#desktopNotice")).to_contain_text("Reconnecting")
+        assert refreshed.value.request.post_data_json["freshView"] == 1
         assert refreshed.value.headers["content-type"] == "image/jpeg"
         assert refreshed.value.body() == icon.read_bytes()
         expect(frame).to_be_visible()
