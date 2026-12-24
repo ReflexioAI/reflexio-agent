@@ -66,7 +66,20 @@ window.initial.then(event => {
     field("main").hidden = false;
     port.postMessage(true);
   }, {once:true});
-  submit.onclick = () => {
+  let pressedView, spaceView;
+  submit.onpointerdown = () => { pressedView = view; };
+  submit.onpointercancel = () => { pressedView = undefined; };
+  submit.onkeydown = key => {
+    if (key.repeat) key.preventDefault();
+    else if (key.key === " ") spaceView = view;
+  };
+  submit.onkeyup = key => {
+    if (key.key === " " && spaceView !== view) key.preventDefault();
+  };
+  submit.onclick = click => {
+    // Keyboard and assistive activation have no pointer sequence.
+    if (click.detail && pressedView !== view) return;
+    pressedView = undefined;
     if (submit.disabled || !account.value || !secret.value) return;
     if ([account,secret].some(input => new TextEncoder().encode(input.value).length > 63)) return fail();
     submittedView = view;
@@ -78,7 +91,7 @@ window.initial.then(event => {
     }
   };
   account.onkeydown = event => { if (event.key === "Enter") secret.focus(); };
-  secret.onkeydown = event => { if (event.key === "Enter") submit.click(); };
+  secret.onkeydown = event => { if (event.key === "Enter" && !event.repeat) submit.click(); };
   const handshake = Uint8Array.from(atob(offer), c => c.charCodeAt(0));
   // noVNC waits for another packet after processing the protocol version.
   channel.onmessage({data:handshake.slice(0, 12).buffer});
