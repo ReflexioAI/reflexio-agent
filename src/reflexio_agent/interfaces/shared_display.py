@@ -257,14 +257,15 @@ class SharedDisplay:
                 assertion.wait()
 
     def _update(self, canvas, covered):
-        # Keep one deadline across rectangles and split full-screen updates.
-        if not self.partial:
-            if self._frame is None and covered is not None:
-                select.select([self.socket], [], [])
-            self._started = time.monotonic()
         while True:
             if covered is None and not select.select([self.socket], [], [], 0)[0]:
                 return False
+            # Bell and clipboard messages before the first pixels have their
+            # own budgets. A split picture keeps its original deadline.
+            if not self.partial:
+                if self._frame is None and covered is not None:
+                    select.select([self.socket], [], [])
+                self._started = time.monotonic()
             kind = self._read(1)[0]
             if kind == 0:
                 break

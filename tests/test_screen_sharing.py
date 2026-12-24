@@ -301,6 +301,16 @@ def test_unusable_stream_closes(display, bad):
         screen.snapshot()
 
 
+def test_bell_before_first_picture_does_not_start_its_deadline(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(b"\x02")
+    assert not screen._closed.wait(3.2)
+    peer.sendall(update_header() + bytes(32))
+    receive(peer, 10)
+    assert screen.snapshot()[1] == bytes(32)
+
+
 def test_delayed_pixels_after_resume(display):
     screen, peer = display
     initialize(peer)
