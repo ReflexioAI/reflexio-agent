@@ -1711,6 +1711,18 @@ desk.screen_sharing.lock_console=relock
         expect(sign_in).to_be_visible()
         phone.mouse.up()
         expect(password).to_have_value("disposable")
+        sign_in.dispatch_event("pointerdown")
+        sign_in.dispatch_event("pointercancel")
+        sign_in.dispatch_event("click", {"detail": 1})
+        expect(password).to_have_value("disposable")
+        sign_in.focus()
+        phone.keyboard.down("Space")
+        phone.keyboard.down("Space")
+        switch_app(phone, True)
+        switch_app(phone, False)
+        expect(sign_in).to_be_visible()
+        phone.keyboard.up("Space")
+        expect(password).to_have_value("disposable")
         expect(viewer).to_be_hidden()
         assert phone.evaluate(
             'document.querySelector("#privateDesktop iframe").contentDocument === null'
