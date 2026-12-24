@@ -946,6 +946,52 @@ def test_owner_desktop_return(tmp_path, endpoint):
         limit.select_option("60")
         assert p.evaluate("localStorage.desktopPauseSeconds") == "60"
         k = p.locator("#desktopInput")
+        # Exercise both sources of queueing on a still screen. Type during
+        # a download, then queue two commands behind an in-flight write.
+        p.evaluate("""() => {
+            const original = window.fetch;
+            let reads = 0, returns = 0;
+            const wait = ms => new Promise(done => setTimeout(done, ms));
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return original(...args);
+                const {action, input} = JSON.parse(args[1].body);
+                if (action === "input") {
+                    if (input.kind === "return" && ++returns === 2) window.fetch = original;
+                    await wait(returns ? 385 : 300);
+                }
+                const reply = await original(...args);
+                if (action === "frame" && ++reads >= 6) {
+                    if (reads === 7) window.typingDuringRead = true;
+                    await wait(reads === 6 ? 800 : 1010);
+                    if (reads === 8) {
+                        // Hold the next idle poll until the first key starts its write.
+                        const schedule = window.setTimeout;
+                        window.setTimeout = (fn, ms, ...args) => {
+                            if (ms !== 35) return schedule(fn, ms, ...args);
+                            window.setTimeout = schedule;
+                            window.typingAfterRead = true;
+                            return schedule(fn, 6000);
+                        };
+                    }
+                }
+                return reply;
+            };
+        }""")
+        k.tap()
+        for signal, keys in (("typingDuringRead", "x"), ("typingAfterRead", "xy")):
+            p.wait_for_function(f"window.{signal}")
+            with p.expect_response(
+                lambda r: (
+                    r.url.endswith("/private-desktop")
+                    and (r.request.post_data_json or {}).get("input", {}).get("kind") == "return"
+                ),
+                timeout=6000,
+            ) as reply:
+                k.press_sequentially(keys)
+                k.press("Enter")
+            assert reply.value.json()["state"] == "connected"
+            expect(p.locator("#desktopDropped")).to_be_hidden()
+        assert (tmp_path / "input").read_text() == "text\nreturn\ntext\ntext\nreturn\n"
         k.press("a")
         echo = p.locator("#desktopEcho")
         expect(echo).to_have_text("•")

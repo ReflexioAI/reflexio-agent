@@ -391,7 +391,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
         const missing = viewport.hidden || !image.hasAttribute("src");
-        const packet = await request("frame", {...fields, refresh:!!delay || missing,
+        // One new picture after settling can replace a slow startup estimate.
+        // Empty replies alone tell us nothing about image transfer speed.
+        const probe = session.idle >= 5 && session.imageTime >= 2000 && !session.probed;
+        if (probe) session.probed = true;
+        const packet = await request("frame", {...fields, refresh:!!delay || missing || probe,
           freshView:session.recovery || undefined});
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
@@ -440,7 +444,22 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
       discardInput(session);
     }
-    const input = start - session.lastFrame > 1100 ? null : session.queue.shift();
+    // Drain keys from the previous picture and complete queued submissions
+    // before refreshing. Start earlier on slow links, reserving delivery time
+    // for the queue and a following key when typing isn't already coalesced.
+    const next = session.queue[0];
+    const target = next?.frame;
+    let refresh = false;
+    if (target && target === session.frame && session.sequence !== target.sequence &&
+        (target.submitted || !session.queue.some(item => item.command.kind === "return"))) {
+      const age = start - target.requestedAt;
+      const windowMs = 3000 - target.readTime;
+      const writes = session.queue.length + (next.batched ? 0 : 1);
+      // Give discrete edits (such as Backspace) a full window after display.
+      const due = next.command.kind === "text" ? Math.min(1100, windowMs / 2) : 1100 + target.readTime;
+      refresh = age >= due && age + writes * session.writeTime < windowMs;
+    }
+    const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
       const packet = input ? await request("input", {
@@ -448,6 +467,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }) : await readFrame(session);
       session.sending = false;
       if (session !== live) return;
+      if (input) session.writeTime = performance.now() - start;
       if (!packet) {
         session.busy = false;
         return pump(session);
@@ -468,6 +488,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
+      if (input?.command.kind === "return") input.frame.submitted = true;
       // Consume any in-flight acknowledgement, but never display pre-switch pixels.
       if (packet.image && requestedView === view) {
         try { await displayFrame(packet.image); }
@@ -490,8 +511,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Keep the lower resolution for this connection. Switching back on a fast
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
-        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
-        session.lastFrame = performance.now();
+        // An empty poll can be much quicker than the next picture after typing.
+        if (packet.image) session.imageTime = elapsed;
+        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt,
+          readTime:Math.max(elapsed, session.imageTime)};
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
         if (!handoff.hidden) {
@@ -501,8 +524,15 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         }
       }
       session.busy = false;
-      // Latest frame only. Poll slowly at rest and promptly after input or motion.
-      const interval = session.idle >= 5 ? 1000 : Math.max(35, 100 - (performance.now() - start));
+      // Include transfer time in idle polling. If a read alone takes a third
+      // of the three-second target window, retain the full idle gap for input
+      // instead of immediately blocking it behind another long read.
+      const elapsed = performance.now() - start;
+      let interval = Math.max(35, 100 - elapsed);
+      if (session.idle >= 5) {
+        const period = document.activeElement === keyboard ? 400 : 1000;
+        interval = elapsed >= 1000 ? 1000 : Math.max(35, period - elapsed);
+      }
       session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
       if (live === session) reset(errors.interrupted);
@@ -690,9 +720,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
-    const tail = live.queue.at(-1)?.command;
-    if (command.kind === "text" && tail?.kind === "text" && tail.text.length + command.text.length <= 10) {
-      tail.text += command.text;
+    live.probed = false;
+    const tail = live.queue.at(-1);
+    if (command.kind === "text" && tail?.command.kind === "text" && tail.command.text.length + command.text.length <= 10) {
+      tail.command.text += command.text;
+      tail.batched = true;
     } else live.queue.push({command, frame});
     void pump(live);
   }
