@@ -463,7 +463,15 @@ class PrivateDesktop:
                     captured = self.frame_times.get(target) if type(target) is int else None
                     if captured is None:
                         raise InterruptedError
+                    rejection = None
                     if time.monotonic() - captured > 3:
+                        rejection = "stale"
+                    elif command.get("kind") == "text":
+                        # Browser and host Unicode versions can differ. Reject before dispatch.
+                        text = command.get("text")
+                        if isinstance(text, str) and not text.isprintable():
+                            rejection = "unsupportedText"
+                    if rejection:
                         # Only a known, undelivered input can be discarded safely.
                         # Consume its sequence and require a new picture even if unchanged.
                         if action != "input" or args.get("reportStale") is not True:
@@ -472,7 +480,7 @@ class PrivateDesktop:
                         self.last_poll = False
                         self.frame_times.clear()
                         self.digest = b""
-                        return {"state": "stale", "sequence": self.sequence}
+                        return {"state": rejection, "sequence": self.sequence}
                     if self.shared:
                         self.shared.perform(command)
                     else:

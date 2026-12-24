@@ -957,6 +957,10 @@ def test_owner_desktop_return(tmp_path, endpoint):
         p.locator('[data-remote-key="backspace"]').tap()
         expect(echo).to_have_text("ab")
         expect(k).to_be_focused()
+        p.keyboard.insert_text("👍🏻")
+        expect(echo).to_have_text("ab👍🏻")
+        p.locator('[data-remote-key="backspace"]').tap()
+        expect(echo).to_have_text("ab")
         p.keyboard.insert_text("a\u200db")
         expect(p.locator("#desktopDropped")).to_contain_text("Text not sent")
         expect(echo).to_have_text("ab")
@@ -1833,7 +1837,10 @@ def test_stop_then_control(tmp_path, endpoint):
         phone.mouse.down()
         phone.wait_for_timeout(1500)
         phone.mouse.up()
-        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        # The expired gesture never left the phone. Refresh without ending control.
+        expect(phone.locator("#desktopDropped")).to_be_visible()
+        expect(frame).to_be_visible(timeout=7500)
+        expect(host.locator("#remoteActive")).to_be_visible()
         assert not (tmp_path / "input").exists()
         (tmp_path / "allow").touch()
 

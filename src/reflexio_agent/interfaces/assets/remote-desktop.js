@@ -15,6 +15,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     try { localStorage.desktopPauseSeconds = timeout.value; } catch { /* This page only */ }
   };
   const dropped = el("#desktopDropped");
+  const invalidText = "Text not sent. Enter up to 10 printable characters at a time.";
   function reportDropped(message = "Screen out of date. Input discarded. Check the screen before continuing.") {
     dropped.textContent = localize(message);
     dropped.hidden = false;
@@ -177,6 +178,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     point = pressedControl = null;
     controls.hidden = viewport.hidden = handoff.hidden = true;
     controls.querySelector(":focus")?.blur();
+    resume.disabled = true;
     resume.blur();
     clearTyping();
     double.setAttribute("aria-pressed", "false");
@@ -450,11 +452,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         return pump(session);
       }
-      if (input && packet.state === "stale") {
+      if (input && ["stale", "unsupportedText"].includes(packet.state)) {
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
         discardInput(session);
-        reportDropped();
+        reportDropped(packet.state === "unsupportedText" ? invalidText : undefined);
         session.sequence = packet.sequence;
         session.busy = false;
         return pump(session);
@@ -491,8 +493,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt};
         session.lastFrame = performance.now();
         session.idle = packet.image ? 0 : session.idle + 1;
-        handoff.hidden = !ticket;
-        if (ticket) {
+        handoff.hidden = !ticket || viewport.hidden;
+        if (!handoff.hidden) {
           hint.textContent = localize(packet.ready ? "Return control to Reflexio." : "Waiting for provider access");
           resume.hidden = !packet.ready;
           resume.disabled = !!session.queue.length || !!session.finishing;
@@ -797,10 +799,15 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     reveal.setAttribute("aria-pressed", String(show));
     keyboard.focus();
   });
+  const segmenter = Intl.Segmenter && new Intl.Segmenter(undefined, {granularity:"grapheme"});
+  function characters(text) {
+    return segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
+  }
   function preview(kind, text = "") {
-    const letters = Array.from(echo.textContent);
+    const letters = characters(echo.textContent);
     if (kind === "text") {
-      letters.push(...(reveal.getAttribute("aria-pressed") === "true" ? text : "•".repeat(Array.from(text).length)));
+      const typed = characters(text);
+      letters.push(...(reveal.getAttribute("aria-pressed") === "true" ? typed : typed.fill("•")));
     } else if (kind === "backspace") letters.pop();
     else return clearTyping();
     echo.textContent = letters.slice(-1024).join("");
@@ -815,7 +822,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     // Match the Mac's printable-text boundary. An unsupported character
     // must never turn a local edit into a failed remote command.
     if (Array.from(text).length > 10 || /[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(text)) {
-      reportDropped("Text not sent. Enter up to 10 printable characters at a time.");
+      reportDropped(invalidText);
       return;
     }
     preview("text", text);

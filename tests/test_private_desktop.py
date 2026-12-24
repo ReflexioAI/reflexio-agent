@@ -441,6 +441,7 @@ def test_explicit_sign_in_grant(tmp_path):
         "lost",
         "stale",
         "expired_key",
+        "unsupported_text",
     ],
 )
 def test_sign_in_lifetime(mac, monkeypatch, ending):
@@ -512,6 +513,16 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         assert update("frame", 5, refresh=True, freshView=1)["image"]
         display.snapshot.side_effect = ConnectionError
         assert update("frame", 6)["state"] == "interrupted"
+    elif ending == "unsupported_text":
+        key = {"kind": "text", "text": "x\u0378"}
+        assert update("input", 4, input=key, frame=4, reportStale=True) == {
+            "state": "unsupportedText",
+            "sequence": 5,
+        }
+        display.perform.assert_not_called()
+        display.snapshot.side_effect = [(captured, b"pixels")]
+        assert update("frame", 5)["image"]
+        assert update("end", 6)["state"] == "ended"
     elif ending == "expired_key":
         # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
         now = captured + 3.1
