@@ -935,6 +935,16 @@ def test_owner_desktop_return(tmp_path, endpoint):
         p.wait_for_timeout(300)
         zoomed = frame.bounding_box()
         assert zoomed and zoomed["width"] > 1800 and "input" not in actions
+        touch("Start", (190, y))
+        touch("Move", (135, y))
+        touch("End")
+        p.wait_for_timeout(300)
+        panned = frame.bounding_box()
+        assert panned and panned["x"] < zoomed["x"] and "input" not in actions
+        limit = p.locator("#desktopTimeout select")
+        expect(limit).to_have_value("180")
+        limit.select_option("60")
+        assert p.evaluate("localStorage.desktopPauseSeconds") == "60"
         k = p.locator("#desktopInput")
         k.press("a")
         assert "a" not in p.locator("#desktopEcho").inner_text()
@@ -1577,6 +1587,11 @@ def test_resume_original_phone_request(tmp_path, endpoint, route):
             phone.evaluate("localStorage.session"),
         )
         assert status == "provider"
+        # A task can only be joined through its own verification flow.
+        phone.locator("#returnDesktop").tap()
+        expect(phone.locator(".message-popup")).to_contain_text("current task")
+        phone.locator(".message-popup button[value=accept]").tap()
+        expect(take).to_be_enabled()
         # A single tap starts verification. Cancellation leaves a manual retry
         # and must never open a screen or silently request verification twice.
         phone.evaluate("""() => {
