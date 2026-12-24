@@ -221,8 +221,9 @@ class SharedDisplay:
                     self._send(full)
                 # Incremental reads can be silent indefinitely. Ask for a fresh
                 # full picture on an idle display before old input targets expire.
-                if self._frame is not None:
-                    wait = max(0, self._frame[0] + 1.25 - time.monotonic())
+                if (frame := self._frame) is not None:
+                    wait = max(0, frame[0] + 1.25 - time.monotonic())
+                    del frame
                     if not select.select([self.socket], [], [], wait)[0]:
                         if self._refresh.is_set():
                             continue
@@ -247,6 +248,7 @@ class SharedDisplay:
                         raise TimeoutError
                     if not self._refresh.is_set():
                         self._frame = (self._started, pixels)
+                    del pixels
                 if not select.select([self.socket], [], [], 0.08)[0] and self._viewing.is_set():
                     self._send(incremental)
         except (OSError, ValueError):
