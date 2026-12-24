@@ -6136,3 +6136,37 @@ def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_p
     expect(q("section[data-kind=assistant]")).to_have_count(2)
     expect(q("#noteReader")).to_contain_text("Private draft content")
     q("#openCompanion").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_protects_task_details_draft(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import tasks
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    tasks.sidebar("create", "Review trip", fields={"owner": "reflexio", "review": True})
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      reflexioCompanion.onPanelAction=()=>{};
+      reflexioCompanion.request=async(action, arg) =>
+        action==="present" && arg==="companion" ? "detached":true;
+    }""")
+    q = page.locator
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss this."}))
+    q("#openTasks").click()
+    q("#taskLayouts [data-layout=details]").click()
+    q("#taskGroups summary").first.click()
+    child = q("#taskGroups").get_by_label("New child task")
+    child.fill("Read terms")
+    q("#openCompanion").click()
+    page.wait_for_function(
+        'window.proc && document.querySelector("#voiceStage").dataset.state==="listening"'
+    )
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    message = sent.value.post_data_json or {}
+    assert message["working_context"]["dirty"] is True
+    assert "Read terms" not in str(message)
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    expect(child).to_have_value("Read terms")
+    q("#openCompanion").click()

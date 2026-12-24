@@ -23,6 +23,9 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       panelError = el("#taskPanelError");
     const taskSidebar = el("#taskSidebar");
     const detailDrafts = new Map();
+    function hasDetailDraft(item) {
+      return !!item && detailDrafts.get(item.id)?.revision === item.revision;
+    }
     let selectedTask = "";
     const suggested = el("#taskSuggested"),
       planning = el("#taskPlanning");
@@ -366,7 +369,10 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         const values = new Map();
         for (const [key, input] of draftFields)
           values.set(key, input.type === "checkbox" ? input.checked : input.value);
-        detailDrafts.set(t.id, {revision: t.revision, run: t.run, state, values});
+        const changed = [...values].some(([key, value]) =>
+          key === "Progress" ? value !== String(t.progress || 0) : !!value);
+        if (changed) detailDrafts.set(t.id, {revision: t.revision, run: t.run, state, values});
+        else detailDrafts.delete(t.id);
       }
       if (inline) {
         const draft = detailDrafts.get(t.id);
@@ -1176,6 +1182,10 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
           applyAccess(false);
           return;
         }
+        // The user may have started a draft while a Companion turn was running.
+        const selected = layout === "details" && byId(selectedTask);
+        if (hasDetailDraft(selected) &&
+            !data.items.some(item => item.id === selected.id && item.revision === selected.revision)) return;
         const clockChanged = hostTime !== data.now && data.now;
         hostTime = data.now || data.today + "T00:00";
         if (
@@ -2577,12 +2587,12 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         if (tasks.hidden) return;
         const item = taskEditor.open ? editingTask : layout === "details" && visibleTasks.find(t => t.id === selectedTask);
         if (item) return {page:"tasks", view:taskView, layout, id:item.id, revision:item.revision,
-          dirty:taskEditor.open && !!taskEditor.dataset.modified};
+          dirty:hasDetailDraft(item) || (taskEditor.open && !!taskEditor.dataset.modified)};
         const visible = visibleTasks.slice(0,10).map(t => t.title).join("\n").slice(0,650);
         return {page:"tasks", view:taskView, layout, summary:visible};
       },
       async refreshWorking(ref) {
-        if (tasks.hidden || tasksLoading) return;
+        if (tasks.hidden || tasksLoading || ref?.dirty || hasDetailDraft(byId(ref?.id))) return;
         if (taskEditor.open) {
           const prior = editingTask;
           if (!prior || ref?.id !== prior.id || taskEditor.dataset.modified) return;

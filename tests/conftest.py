@@ -264,6 +264,15 @@ def wait_for_reply(self, *args, **kwargs):
         time.sleep(.05)
     return answer(self, *args, **kwargs)
 Requests.ask = wait_for_reply
+# The voice browser fixture supplies this handle in its /window-share response.
+# Expired and unrecognized handles must still go through normal validation.
+from types import SimpleNamespace
+take_focus = web.live_window.Windows.take_focus
+def voice_focus(self, key, session):
+    if key == "opaque":
+        return SimpleNamespace(app="Example-Pad", pid=10, window="editor", document=b"draft")
+    return take_focus(self, key, session)
+web.live_window.Windows.take_focus = voice_focus
 desktop_wait.desktop_state = web.desktop_state = lambda: (
     "locked" if (home() / "test-lock").exists() else "unlocked"
 )

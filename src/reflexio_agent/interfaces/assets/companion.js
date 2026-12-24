@@ -686,7 +686,9 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     for (const button of document.querySelectorAll(".spoken-phrase button")) button.disabled = true;
     // Bringing a background window forward refocuses its last text field.
     // Keep that focus event distinct from a user switching to typing.
-    if (standalone && !job.companion) el("#endVoice").focus({preventScroll: true});
+    if (standalone && (!job.companion || !bridge.onPanelAction)) {
+      el("#endVoice").focus({preventScroll: true});
+    }
     job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
     voiceButton(true);
     caption.hidden = false;
