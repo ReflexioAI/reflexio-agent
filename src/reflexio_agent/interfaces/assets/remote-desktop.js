@@ -394,9 +394,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
     }
   });
-  function signIn(session, {viewer, offer, account}) {
+  function signIn(session, {viewer, offer, account}, startView) {
     title.textContent = localize("Mac · Screen Sharing");
     const frame = session.login = node("iframe");
+    // A late start reply can predate revocation during a switch.
+    frame.hidden = startView !== view;
     frame.title = localize("Mac sign-in");
     frame.setAttribute("sandbox","allow-scripts");
     frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
@@ -410,7 +412,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       clearTimeout(session.timer);
       const requestedView = view;
       session.busy = true;
-      const response = pending;
+      if (pending && pending.view !== view) return reset(errors.ended);
+      const response = pending?.data;
       pending = undefined;
       try {
         const result = await request("sign-in", {lease:session.lease, sequence:session.sequence, response});
@@ -443,11 +446,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (session !== live || !session.login || session.signedIn) return;
       if (data === true) {
         clearTimeout(session.timeout);
-        intro.hidden = true;
         exit.textContent = localize("Disconnect");
+        if (frame.hidden) return void exchange();
+        intro.hidden = true;
         session.timer = setTimeout(exchange, 3000);
       } else if (typeof data === "string") {
-        pending = data;
+        if (frame.hidden || document.hidden) return reset(errors.ended);
+        pending = {data, view};
         session.signedIn = true;
         clearLogin(session);
         notice.textContent = localize("Verifying Mac sign-in…");
@@ -468,6 +473,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   connect.onclick = start;
   async function start() {
+    // A previous task may finish stopping after the phone has left the app.
+    // Keep Start available instead of requesting verification in the background.
+    if (document.hidden) return;
     if (!ticket && !el("#stop").hidden) { notice.textContent = localize(errors.busy); return; }
     const attempt = ++generation;
     let verifying = false;
@@ -476,15 +484,18 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     try {
       const challenge = await request("challenge", {sharedDisplay:true});
       if (pause) await pause.visible;
-      if (generation !== attempt || document.hidden) return;
+      if (generation !== attempt) return;
+      if (document.hidden) return reset(initial);
       if (challenge.state) return reset(errors[challenge.state]);
       verifying = true;
       const response = await navigator.credentials.get({publicKey:
         PublicKeyCredential.parseRequestOptionsFromJSON(challenge.publicKey)});
       if (pause) await pause.visible;
-      if (generation !== attempt || document.hidden) return;
+      if (generation !== attempt) return;
+      if (document.hidden) return reset(initial);
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
+      const startView = view;
       const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
@@ -494,7 +505,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (!result.lease) return reset(errors[result.state]);
       live = {lease: result.lease, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
-      if (result.viewer && challenge.signIn) signIn(live, result);
+      if (result.viewer && challenge.signIn) signIn(live, result, startView);
       else void pump(live);
     } catch (error) {
       if (generation !== attempt) return;

@@ -854,6 +854,24 @@ if (root/"provider").exists():
         browser.close()
 
 
+def hold_desktop_reply(phone, action):
+    phone.evaluate(
+        """action => {
+        const send = window.fetch;
+        window.deliverReply = null;
+        window.fetch = async (...args) => {
+            const result = await send(...args);
+            if (args[0] === "/private-desktop" && JSON.parse(args[1].body).action === action) {
+                window.fetch = send;
+                await new Promise(done => { window.deliverReply = done; });
+            }
+            return result;
+        };
+    }""",
+        action,
+    )
+
+
 def switch_app(phone, hidden):
     phone.evaluate(
         """hidden => {
@@ -952,26 +970,16 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         assert renewed.value.ok
         # Hold an input acknowledgement across an app switch. The subsequent
         # Return must be dropped even if the original key went through.
-        phone.evaluate("""() => {
-            const original = window.fetch;
-            window.fetch = async (...args) => {
-                const response = await original(...args);
-                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
-                    window.fetch = original;
-                    await new Promise(resolve => { window.ackKey = resolve; });
-                }
-                return response;
-            };
-        }""")
+        hold_desktop_reply(phone, "input")
         phone.locator("#desktopInput").press("a")
-        phone.wait_for_function("!!window.ackKey")
+        phone.wait_for_function("!!window.deliverReply")
         phone.locator("#desktopInput").press("Enter")
         original = frame.get_attribute("src")
         switch_app(phone, True)
         expect(frame).to_be_hidden()
         assert frame.get_attribute("src") is None
         expect(phone.locator("#desktopControls")).to_be_hidden()
-        phone.evaluate("ackKey()")
+        phone.evaluate("deliverReply()")
         with phone.expect_response(
             lambda r: (
                 r.url.endswith("/private-desktop")
@@ -1650,7 +1658,22 @@ desk.screen_sharing.lock_console=relock
         expect(notice).to_contain_text("didn’t respond in time")
         expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
         (tmp_path / "timeout").unlink()
+        # A late start reply cannot display the login form until the Mac
+        # rechecks the still-active grant after the app switch.
+        hold_desktop_reply(phone, "start")
         connect.click()
+        phone.wait_for_function("!!window.deliverReply")
+        switch_app(phone, True)
+        phone.evaluate("deliverReply()")
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        with phone.expect_request(
+            lambda req: (
+                req.url.endswith("/private-desktop")
+                and (req.post_data_json or {}).get("action") == "sign-in"
+            ),
+            timeout=2500,
+        ):
+            switch_app(phone, False)
         account, password = form.locator("#account"), form.locator("#secret")
         expect(account).to_have_value("sample")
         expect(account).to_have_attribute("autocomplete", "username")
@@ -1695,6 +1718,19 @@ desk.screen_sharing.lock_console=relock
             }""")
             form.locator("#secret").press("Enter")
 
+        # Submit while a heartbeat reply is outstanding. Leaving must cancel
+        # the queued submission, even if that heartbeat succeeds later.
+        connect.click()
+        expect(password).to_be_visible()
+        hold_desktop_reply(phone, "sign-in")
+        phone.wait_for_function("!!window.deliverReply")
+        submit()
+        expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
+        switch_app(phone, True)
+        phone.evaluate("deliverReply()")
+        switch_app(phone, False)
+        expect(notice).to_contain_text("ended")
+        expect(viewer).to_be_hidden()
         (tmp_path / "reject").touch()
         connect.click()
         submit()
