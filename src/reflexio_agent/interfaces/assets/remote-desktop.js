@@ -440,14 +440,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
       discardInput(session);
     }
-    // Drain keys typed during a read before asking for another picture.
-    // During continuous typing, refresh between batches only when the last
-    // read and write timings leave room to deliver the entire queue.
-    const target = session.queue[0]?.frame;
-    const age = target && start - target.requestedAt;
+    // Drain input from the previous picture first. Give individual keystrokes
+    // the usual uninterrupted typing window. When text is already batching,
+    // count transfer time too so continuous typing still gets visual feedback.
+    const next = session.queue[0];
+    const target = next?.frame;
     const refresh = target && target === session.frame && session.sequence !== target.sequence &&
-      session.queue.length === 1 && session.queue[0].command.kind === "text" &&
-      age > 1100 && age + target.readTime + session.writeTime < 3000;
+      next.command.kind !== "return" && start - (next.batched ? target.requestedAt : target.receivedAt) > 1100 &&
+      start - target.requestedAt + target.readTime + session.queue.length * session.writeTime < 3000;
     const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
@@ -500,9 +500,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // compact frame changes the digest even on a still desktop. Zoom stays native.
         if (packet.image && elapsed > 350) session.slow = true;
         // An empty poll can be much quicker than the next picture after typing.
-        if (packet.image) session.imageTime = elapsed;
+        // Age the estimate on unchanged reads so one slow image cannot pin it.
+        session.imageTime = packet.image ? elapsed : (session.imageTime || 0) * 0.5;
         session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt,
-          readTime:Math.max(elapsed, session.imageTime || 0)};
+          receivedAt:performance.now(), readTime:Math.max(elapsed, session.imageTime)};
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
         if (!handoff.hidden) {
@@ -708,9 +709,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
-    const tail = live.queue.at(-1)?.command;
-    if (command.kind === "text" && tail?.kind === "text" && tail.text.length + command.text.length <= 10) {
-      tail.text += command.text;
+    const tail = live.queue.at(-1);
+    if (command.kind === "text" && tail?.command.kind === "text" && tail.command.text.length + command.text.length <= 10) {
+      tail.command.text += command.text;
+      tail.batched = true;
     } else live.queue.push({command, frame});
     void pump(live);
   }
