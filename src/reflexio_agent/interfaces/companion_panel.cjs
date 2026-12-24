@@ -29,12 +29,13 @@ window.addEventListener("DOMContentLoaded", () => {
   for (const button of document.querySelectorAll("button")) {
     button.onclick = () => ipcRenderer.send("reflexio:panel-action", button.id);
   }
-  ipcRenderer.on("reflexio:status", (_, {state, label, target, running, stop, end, theme}) => {
+  ipcRenderer.on("reflexio:status", (_, {state, label, target, running, stop, end, theme, notice}) => {
     document.body.dataset.state = state;
     document.body.style.colorScheme = theme === "system" ? "light dark" : theme;
     const status = document.querySelector("span");
-    status.textContent = [target, state !== "listening" && label].filter(Boolean).join(" · ");
-    status.setAttribute("aria-label", target + " · " + label);
+    status.textContent = notice || [target, state !== "listening" && label].filter(Boolean).join(" · ");
+    status.title = notice || "";
+    status.setAttribute("aria-label", notice || target + " · " + label);
     for (const [id, name] of Object.entries({stop, end})) {
       const button = document.getElementById(id);
       button.setAttribute("aria-label", name);

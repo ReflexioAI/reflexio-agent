@@ -6107,7 +6107,13 @@ def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_p
     from reflexio_agent.tools import tasks, vault
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    item = tasks.execute({"op": "create", "title": "Book Kyoto hotel"})
+    item = tasks.execute(
+        {
+            "op": "create",
+            "title": "Book Kyoto hotel",
+            "subtasks": [{"title": "Ask about breakfast"}],
+        }
+    )
     root = vault.configure("create")
     assert root
     note = vault.execute(
@@ -6140,6 +6146,13 @@ def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_p
     assert not ref["dirty"]
     expect(q("section[data-kind=assistant]")).to_have_count(1)
     q("#openCompanion").click()
+    q("#taskChips").get_by_text("Details").click()
+    q("#taskSteps").get_by_label("Remove subtask").click()
+    q("#openCompanion").click()
+    assert ask()["dirty"] is True
+    expect(q("section[data-kind=assistant]")).to_have_count(2)
+    expect(q("#taskSteps input")).to_have_count(0)
+    q("#openCompanion").click()
     q("#taskCancel").click()
     q("#openNotes").click()
     q('#noteList [data-path="Garden.md"]').first.click()
@@ -6155,7 +6168,7 @@ def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_p
         dict(op="update", path="Garden.md", revision=note["revision"], content="Choose rosemary."),
     )
     hold.unlink()
-    expect(q("section[data-kind=assistant]")).to_have_count(2)
+    expect(q("section[data-kind=assistant]")).to_have_count(3)
     expect(q("#noteReader")).to_contain_text("Choose rosemary.")
     page.evaluate("utterance.onend()")
     hold.touch()
@@ -6199,3 +6212,59 @@ def test_companion_protects_task_details_draft(chat_page: Page, tmp_path, monkey
     expect(q("section[data-kind=assistant]")).to_have_count(1)
     expect(child).to_have_value("Read terms")
     q("#openCompanion").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_detached_companion_review_and_failed_correction(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    prepare_voice(page)
+    q = page.locator
+    page.evaluate("""() => {
+      window.statuses = [];
+      reflexioCompanion.onPanelAction = () => {};
+      reflexioCompanion.request = async (action, arg) => {
+        if (action === "status") statuses.push(arg);
+        return action === "present" && arg === "companion" ? "detached" : true;
+      };
+    }""")
+    draft = q("#chat form textarea")
+    draft.fill("Keep my draft")
+    q("#openTasks").click()
+    q("#openCompanion").click()
+    page.wait_for_function('window.proc && statuses.at(-1)?.state==="listening"')
+    q("#openCompanion").focus()
+    review = q("dialog.companion-review")
+    approval = q("#hostApproval")
+    approval.evaluate("""el => {
+      el.replaceChildren(document.createElement('button'));
+      el.hidden = false;
+    }""")
+    expect(review).to_be_visible()
+    expect(approval).to_be_focused()
+    page.keyboard.press("Tab")
+    q("#openTasks").evaluate("el => el.focus()")
+    assert review.evaluate("el => el.contains(document.activeElement)")
+    approval.evaluate("el => el.hidden = true")
+    expect(review).to_be_hidden()
+    expect(q("#openCompanion")).to_be_focused()
+    page.wait_for_function('statuses.at(-1)?.state==="listening" && mic.enabled')
+    page.route("**/dictation", lambda r: r.fulfill(status=503, json={"error": "Try again"}))
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    page.wait_for_function("statuses.some(s => s.notice)", timeout=4000)
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Discuss this."}))
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    page.evaluate("utterance.onend()")
+    session = Session(page.evaluate("localStorage.session"))
+    session.add("later", "started", {"companion": True})
+    session.add("later", "user", "Please edit")
+    expect(q("#stop")).to_have_attribute("data-run", "later")
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Change course."}))
+    page.route("**/steer", lambda r: r.fulfill(status=503, json={"error": "Offline"}))
+    with page.expect_request("**/steer", timeout=5000):
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("dialog[open]")).to_contain_text("Change course.")
+    expect(draft).to_have_value("Keep my draft")

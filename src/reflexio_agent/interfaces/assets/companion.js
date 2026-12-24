@@ -279,6 +279,27 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     if (job.voiced >= 2 && job.quiet < 3) return "user";
     return playback.state() || (busy() || !stop.hidden ? "working" : "listening");
   }
+  // Use a modal so the browser keeps focus inside the review, makes other
+  // pages inert and restores the active control when the review ends.
+  const review = document.createElement("dialog");
+  review.className = "companion-review";
+  review.setAttribute("aria-label", localize("Companion"));
+  review.oncancel = event => {
+    event.preventDefault();
+    stopVoice();
+  };
+  function showReview(request) {
+    if (request && !review.open) {
+      chat.before(review);
+      review.append(chat);
+      review.showModal();
+      request.tabIndex = -1;
+      request.focus();
+    } else if (!request && review.open) {
+      review.close();
+      review.replaceWith(chat);
+    }
+  }
   function updateStage(job) {
     if (job !== microphone) return;
     const failure = el("#stop[data-failed]")?.dataset.run;
@@ -299,10 +320,11 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     const display = paused && playback.state() === "speaking" ? "speaking" : state;
     const running = !el("#stop").hidden;
     const target = (job.detached && !job.locked && (document.hasFocus() ? pageLabel() : job.app)) || "Companion";
-    const approval = !!document.querySelector('#hostApproval:not([hidden]), section[data-kind="browser_request"] button:enabled');
-    chat.classList.toggle("companion-review", !!job.detached && approval && chat.hidden);
+    showReview(job.detached && chat.hidden && chat.querySelector(
+      '#hostApproval:not([hidden]), section[data-kind="browser_request"]:has(button:enabled)'));
     if (paused === job.paused && display === stage.dataset.state && job.displayedMode === job.mode &&
-        job.target === target && running === job.running) return;
+        job.target === target && running === job.running && job.displayedNotice === job.notice) return;
+    job.displayedNotice = job.notice;
     job.target = target;
     job.running = running;
     job.displayedMode = job.mode;
@@ -322,7 +344,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       preparing: "Preparing voice…", speaking: "Reflexio"};
     speaker.textContent = (job.mode ? job.mode.label + " · " : "") + localize(labels[display]);
     if (job.detached) void bridge.request("status", {state:display, label:speaker.textContent,
-      target, running, theme:document.documentElement.dataset.theme,
+      target, running, notice:job.notice, theme:document.documentElement.dataset.theme,
       stop:localize("Stop"), end:localize("End voice")});
   }
   function stopVoice() {
@@ -351,7 +373,9 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     voiceButton(false);
     caption.hidden = true;
     caption.textContent = "";
-    chat.classList.remove("companion-review");
+    showReview(null);
+    // Cancel a pending load before a second start can acquire a panel.
+    if (job?.presenting) void bridge.request("end-panel");
     if (job?.detached) {
       el("#openCompanion").setAttribute("aria-pressed","false");
       void bridge.request("restore");
@@ -697,9 +721,11 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     try {
       if (standalone) {
         // A global shortcut can start while the main window is minimized.
+        job.presenting = job.companion && !!bridge.onPanelAction;
         const shown = await bridge.request("present", job.companion ? "companion" : "chat");
+        job.presenting = false;
         if (microphone !== job) {
-          if ((shown === "floating" || shown === "detached") && !microphone) void bridge.request("restore");
+          if (shown === "floating" && !microphone) void bridge.request("restore");
           return;
         }
         if (!shown) return stopVoice();

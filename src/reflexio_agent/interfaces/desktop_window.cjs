@@ -242,6 +242,7 @@ app.whenReady().then(async () => {
     };
     ipcMain.handle("reflexio:companion", async (event, action, x, y, w, h) => {
       if (action === "visible") return fromChat(event) && (voicePanel ? voicePanel.isVisible() : win.isVisible() && !win.isMinimized());
+      if (action === "end-panel" && fromChat(event)) { closeVoicePanel(); return true; }
       if (action === "restore" && fromChat(event)) { closeVoicePanel(); restore(); return true; }
       if (action === "status" && voicePanel && fromChat(event)) {
         voicePanel.webContents.send("reflexio:status", x);

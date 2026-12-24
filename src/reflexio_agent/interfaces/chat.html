@@ -3768,7 +3768,7 @@
       const button = el("#redirect"), text = spoken || draft.value, view = chatView;
       if (button.hidden || (!spoken && button.disabled) || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
-      const voiceError = companion?.submissionError();
+      const voiceError = !spoken && companion?.submissionError();
       button.disabled = true;
       try {
         await post("/steer", { id, run: el("#stop").dataset.run, text });
@@ -3778,7 +3778,8 @@
           el("#companionHint").textContent = localize("Correction queued");
         }
       } catch (error) {
-        await showMessagePopup(voiceError ? voiceError(error.message) : error.message);
+        const message = spoken ? error.message + "\n\n" + spoken : error.message;
+        await showMessagePopup(voiceError ? voiceError(message) : message);
       } finally {
         button.disabled = false;
       }

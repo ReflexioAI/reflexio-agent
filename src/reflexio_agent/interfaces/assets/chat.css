@@ -86,12 +86,13 @@ button:not(:disabled):active { opacity: .78; }
 
 :root { --toolbar-height: 48px; --toolbar-left: 14px; --brand-width: 3.5rem; --toolbar-button-width: 36px; }
 .mac-window { --toolbar-left: 84px; }
-#chat[hidden].companion-review {
-  display:flex !important; flex-direction:column; position:fixed; inset:10%; z-index:100;
+dialog.companion-review {
+  width:80vw; height:80vh; padding:0;
   background:var(--page); border:1px solid var(--line); border-radius:16px;
   box-shadow:0 8px 60px #0003;
 }
-#chat[hidden].companion-review form { display:none; }
+.companion-review #chat[hidden] { display:flex !important; flex-direction:column; height:100%; }
+.companion-review #chat form { display:none; }
 #openCompanion {
   position: fixed; top: 4px; right: 10px; z-index: 5; width: 40px; height: 40px;
   display: grid; place-items: center; padding: 0; border-radius: 50%; border: 0;

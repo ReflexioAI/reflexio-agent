@@ -49,7 +49,7 @@ class WorkingContext:
     def __init__(self, caps, root):
         self.caps = caps
         self.root = root
-        self.ref = caps.working_context or {}
+        self.ref = dict(caps.working_context or {})
         self.page = self.ref.get("page")
         self.linked = None
 
@@ -85,6 +85,12 @@ class WorkingContext:
         if not item or item["revision"] != self.ref.get("revision"):
             raise InterruptedError("The selected task changed. Refresh Tasks and ask again.")
         return item
+
+    def task_saved(self, result):
+        # Follow only our own acknowledged change. External edits must still
+        # invalidate the reference before another action or linked search.
+        if self.ref.get("id") and result.get("id") == self.ref["id"] and result.get("revision"):
+            self.ref["revision"] = result["revision"]
 
     def folder(self):
         if self.root != vault.selected() or vault.folder_scope(self.root) != self.ref.get("scope"):

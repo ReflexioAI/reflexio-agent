@@ -1066,6 +1066,11 @@ test("Companion panel renders inert text and only its own controls reach chat", 
     assert.equal(document.querySelector("b"),null);
     assert.equal(document.querySelector("span").textContent,"<b>Notion</b>"+(running?" · Working":""));
   }
+  ipcRenderer.emit("reflexio:status", {}, {
+    state:"listening", label:"Listening", target:"Files", notice:"Audio playback failed",
+    theme:"dark", stop:"Stop", end:"End voice", running:false,
+  });
+  assert.equal(document.querySelector("span").textContent,"Audio playback failed");
   const panel = {sender:bar.webContents,senderFrame:bar.webContents.mainFrame};
   const count = sender.send.mock.callCount();
   ipcMain.emit("reflexio:panel-action",chat,"end");
@@ -1081,4 +1086,20 @@ test("Companion panel renders inert text and only its own controls reach chat", 
   assert.equal(bar.destroy.mock.callCount(),1);
   assert.equal(sender.send.mock.calls.at(-1).arguments[0],"reflexio:companion-hidden");
   window.close();
+});
+
+test("cancelling a loading Companion never closes a subsequent panel", async () => {
+  const {windows, handlers} = await start(launch, {platform:"darwin"});
+  const sender = windows[0].webContents;
+  const chat = {sender, senderFrame:sender.mainFrame};
+  const request = handlers.get("reflexio:companion");
+  const pending = request(chat, "present", "companion");
+  const first = windows.at(-1);
+  assert.equal(await request(chat, "end-panel"), true);
+  assert.equal(await request(chat, "present", "companion"), "detached");
+  assert.equal(await pending, false);
+  assert.equal(first.showInactive.mock.callCount(), 0);
+  assert.equal(first.destroy.mock.callCount(), 1);
+  assert.equal(windows.at(-1).destroy.mock.callCount(), 0);
+  assert.equal(await request(chat, "restore"), true);
 });

@@ -380,7 +380,10 @@ class Environment:
             self.requests.check()
             return notifications.execute(self.session.id, args)
         if tool == "tasks" and self.capabilities.task_access:
-            return tasks.execute(args, self.requests.check, self.session.id)
+            result = tasks.execute(args, self.requests.check, self.session.id)
+            if self.working:
+                self.working.task_saved(result)
+            return result
         if tool == "vault" and self.vault_root is not None:
             if "delivery" in args:
                 return delivery.notes(self, args)

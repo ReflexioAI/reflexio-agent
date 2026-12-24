@@ -1307,7 +1307,10 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       const remove = node("button", "×");
       remove.type = "button";
       remove.setAttribute("aria-label", localize("Remove subtask"));
-      remove.onclick = () => row.remove();
+      remove.onclick = () => {
+        row.remove();
+        taskEditor.dataset.modified = "true";
+      };
       row.append(check, title, remove);
       steps.append(row);
       return title;

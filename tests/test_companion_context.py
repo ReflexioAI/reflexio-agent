@@ -76,17 +76,24 @@ def test_linked_evidence_and_scoped_task_changes(companion):
             env.dispatch(tool, args, "")
     with pytest.raises(ValueError, match="Finish editing"):
         companion("tasks", dirty=True, **ref).working.check("tasks", {"op": "delete"})
+    linked = env.working.linked
     env.working.linked = "unrelated"
     with pytest.raises(InterruptedError, match="linked chat"):
         env.dispatch("search_chats", {"query": "Kyoto hotel"}, "")
+    env.working.linked = linked
     env.dispatch("tasks", {"op": "edit", "due": "2027-01-03"}, "")
+    assert env.dispatch("search_chats", {"query": "Kyoto hotel"}, "") == matches
+    assert env.capabilities.working_context["revision"] == ref["revision"]
+    with pytest.raises(ValueError, match="exact selected"):
+        env.dispatch("tasks", {"op": "complete", **ref}, "")
     items = {t["id"]: t for t in tasks.execute({"op": "list"})["items"]}
     assert items[first]["due"] == "2027-01-03" and not items[second]["due"]
+    external = tasks.execute({"op": "edit", "id": first, "due": "2027-01-05"})
     with pytest.raises(InterruptedError, match="task changed"):
-        env.working.describe(Mock())
+        env.dispatch("search_chats", {"query": "Kyoto hotel"}, "")
     with pytest.raises(ValueError):
         env.dispatch("tasks", {"op": "delete"}, "")
-    current = companion("tasks", id=first, revision=items[first]["revision"])
+    current = companion("tasks", id=first, revision=external["revision"])
     current.dispatch("tasks", {"op": "delete"}, "")
     assert [t["id"] for t in tasks.execute({"op": "list"})["items"]] == [second]
 

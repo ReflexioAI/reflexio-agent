@@ -1048,6 +1048,26 @@ def test_computer_approval(chat_page, tmp_path):
 
 
 @pytest.mark.unit
+def test_companion_keeps_visual_target_when_large_tree_omits_editor(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, _, attrs, _ = desktop
+    children = [f"control{i}" for i in range(201)]
+    attrs.update({key: {"Title": key, "Role": "AXButton"} for key in children})
+    attrs["editor"].update(
+        Frontmost=True, FocusedWindow="editor", FocusedUIElement="field", Children=children
+    )
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+    approve = Mock(return_value=None)
+    state = computer.execute({"op": "inspect"}, approve, Mock())
+    assert state["truncated"] and state["focused"] is None and not state["elements"]
+    assert state["window"] in computer.windows and "screenshot" in state["next"]
+    assert len(str(state)) < 400
+    result = computer.execute({"op": "inspect", "query": "control54"}, approve, Mock())
+    assert {row["Title"] for row in result["elements"].values()} == {"control54"}
+
+
+@pytest.mark.unit
 def test_companion_edits_verified_selection_and_checks_focus_after_review(desktop):
     from reflexio_agent.tools.live_window import VoiceFocus
 
