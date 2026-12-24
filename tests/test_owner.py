@@ -957,6 +957,8 @@ def test_owner_desktop_return(tmp_path, endpoint):
         box.fill("Hello from chat")
         box.press("Enter")
         expect(p.locator("article").last).to_contain_text("Offline demo:", timeout=10000)
+        # The streamed answer may appear while the turn still owns the desktop.
+        expect(p.locator("#stop")).to_be_hidden(timeout=10000)
         p.locator("#returnDesktop").tap()
         expect(frame).to_be_visible()
         p.wait_for_timeout(400)
