@@ -177,6 +177,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     double.setAttribute("aria-pressed", "false");
   }
   function reset(message, notify = false) {
+    if (!dock.hidden && message === errors.interrupted) void showMessagePopup(localize(message));
     dock.hidden = chat.hidden = true;
     resetZoom();
     clearPause();
@@ -414,6 +415,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         return pump(session);
       }
       if (packet.state === "paused" && requestedView !== view) {
+        if (input) dropped.hidden = false;
         session.busy = false;
         return pump(session);
       }
@@ -655,7 +657,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   function resetZoom() {
     scale = 1;
     image.style.width = "";
-
   }
   function magnify(next, x, y, dx = 0, dy = 0) {
     const rect = image.getBoundingClientRect();
@@ -664,7 +665,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const v = (y - dy - rect.top) / rect.height;
     scale = Math.max(1, Math.min(12, next));
     image.style.width = (scale * 100) + "%";
-
     zoom.setAttribute("aria-pressed", String(scale > 1));
     const resized = image.getBoundingClientRect();
     viewport.scrollBy(resized.left + u * resized.width - x, resized.top + v * resized.height - y);
@@ -679,20 +679,20 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const [a,b] = touches.values();
     return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, distance:Math.max(1, Math.hypot(a.x-b.x, a.y-b.y))};
   }
-  image.onpointerdown = event => {
+  viewport.onpointerdown = event => {
     if (!event.isTrusted || !live || live.finishing || pause || !live.frame) return;
-    image.setPointerCapture(event.pointerId);
+    viewport.setPointerCapture(event.pointerId);
     const start = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
     touches.set(event.pointerId, start);
     if (touches.size === 1 && event.isPrimary) {
-      point = start;
+      point = event.target === image ? start : null;
     } else {
       // No finger in a pinch may turn into a remote tap or scroll.
       point = null;
       if (touches.size === 2) pinch = fingers();
     }
   };
-  image.onpointermove = event => {
+  viewport.onpointermove = event => {
     const previous = touches.get(event.pointerId);
     if (!previous) return;
     const x = event.clientX, y = event.clientY;
@@ -707,12 +707,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       viewport.scrollBy(previous.x-x, previous.y-y);
     }
   };
-  image.onpointercancel = () => {
+  viewport.onpointercancel = () => {
     clearTouches();
     point = null;
     if (live) void pump(live);
   };
-  image.onpointerup = event => {
+  viewport.onpointerup = event => {
     touches.delete(event.pointerId);
     if (!point || point.id !== event.pointerId) {
       if (!touches.size && live) void pump(live);
@@ -746,6 +746,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const show = reveal.getAttribute("aria-pressed") !== "true";
     clearTyping();
     reveal.setAttribute("aria-pressed", String(show));
+    if (show) echoTimer = setTimeout(clearTyping, 5000);
     keyboard.focus();
   });
   function preview(kind, text = "") {

@@ -349,7 +349,7 @@ article:empty { display: none; }
 :root { --overview-width: 1100px; --page-gutter: max(5%, (100% - var(--overview-width)) / 2); }
 #tasks:not(.focus-layout), #dashboardPage { --layout-width: var(--overview-width); }
 .settings-content, .dashboard-content, article > section, #chat form,
-#hostApproval, #previewDock, #runActivity, #captureNotice, #terminalJobs {
+#hostApproval, #previewDock, #pausedDesktop, #runActivity, #captureNotice, #terminalJobs {
   width: min(var(--layout-width, 760px), calc(100% - 2 * var(--page-gutter)));
 }
 article > section, #chat form, #hostApproval { margin: 24px auto; }
@@ -1221,7 +1221,7 @@ dialog.verification {
 }
 
 /* Keep the reading column and the collection edge on the same grid. */
-main :is(.settings-content, .dashboard-content), #chat :is(article > section, form, #hostApproval, #previewDock, #runActivity, #terminalJobs, #sessionLinks, .empty) {
+main :is(.settings-content, .dashboard-content), #chat :is(article > section, form, #hostApproval, #previewDock, #pausedDesktop, #runActivity, #terminalJobs, #sessionLinks, .empty) {
   margin-inline: var(--page-gutter) auto;
 }
 #chat .empty { width: min(760px, calc(100% - 2 * var(--page-gutter))); }
@@ -1266,8 +1266,8 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 }
 #privateDesktop button, #desktopInput { min-height: 44px; font-size: 16px; }
 #desktopStart { padding: 12px 24px 24px; max-width: 36em; margin: auto; }
-#desktopViewport { flex: 1; background: #111; overflow: auto; overscroll-behavior: contain; min-height: 0; }
-#desktopFrame { flex: none; max-width: none; display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+#desktopViewport { touch-action: none; flex: 1; background: #111; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+#desktopFrame { flex: none; max-width: none; display: block; width: 100%; height: auto; user-select: none; -webkit-touch-callout: none; }
 #desktopDropped { padding: 8px 12px; font-size: 14px; }
 #desktopHandoff { font-size: 14px; color: var(--muted); }
 #desktopHandoff button { flex: none; }
@@ -1275,7 +1275,7 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 #desktopViewport:not([hidden]) { display: flex; align-items: safe center; }
 #privateTitle { min-width: 0; font-size: 15px; }
 #desktopKeys, #pausedDesktop, #desktopTimeout { display: flex; gap: 6px; align-items: center; }
-#pausedDesktop { justify-content: space-between; padding: 4px 10px; }
+#pausedDesktop { justify-content: space-between; padding-block: 4px; }
 #pausedDesktop button { min-height: 44px; }
 #desktopTimeout { font-size: 13px; color: var(--muted); }
 #desktopTimeout select { font-size: 16px; min-height: 44px; background: var(--card); color: var(--ink); }

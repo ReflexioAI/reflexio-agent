@@ -122,6 +122,7 @@ class SharedDisplay:
         self.socket = channel
         self._writer = threading.Lock()
         self._closed = threading.Event()
+        self._refresh = threading.Event()
         self._viewing = threading.Event()
         self._viewing.set()
         self._frame: tuple[float, bytes] | None = None
@@ -133,6 +134,7 @@ class SharedDisplay:
     def set_paused(self, paused):
         if paused:
             self._viewing.clear()
+            self._refresh.set()
         else:
             self._viewing.set()
 
@@ -179,16 +181,22 @@ class SharedDisplay:
             # Apple may split the initial image across several updates. Count
             # coverage, not rectangle area: parts can overlap or arrive twice.
             self.layout = _layout(self.width, self.height)
-            covered = bytearray(b"\x01") * size
-            for x, y, w, h in self.layout:
-                for row in range(y, y + h):
-                    first = row * self.width + x
-                    covered[first : first + w] = bytes(w)
+
+            def missing_pixels():
+                covered = bytearray(b"\x01") * size
+                for x, y, w, h in self.layout:
+                    for row in range(y, y + h):
+                        first = row * self.width + x
+                        covered[first : first + w] = bytes(w)
+                return covered
+
+            covered = missing_pixels()
             full = struct.pack(">BBHHHH", 3, 0, 0, 0, self.width, self.height)
             incremental = struct.pack(">BBHHHH", 3, 1, 0, 0, self.width, self.height)
             self._send(full)
             while not self._closed.is_set():
-                if not self._viewing.is_set():
+                if self._refresh.is_set():
+                    self._refresh.clear()
                     self._frame = None
                     if assertion is not None:
                         assertion.terminate()
@@ -197,13 +205,22 @@ class SharedDisplay:
                     self._viewing.wait()
                     if self._closed.is_set():
                         break
+                    # Discard any reply buffered during suspension. Even a full
+                    # buffered update predates the viewer's return.
+                    while select.select([self.socket], [], [], 0)[0]:
+                        self._update(canvas, None)
                     assertion = _hold_display()
+                    covered = missing_pixels()
                     self._send(full)
                 # Incremental reads can be silent indefinitely. Ask for a fresh
                 # full picture on an idle display before old input targets expire.
                 if self._frame is not None and not select.select([self.socket], [], [], 1.25)[0]:
+                    if self._refresh.is_set():
+                        continue
                     self._send(full)
                 changed = self._update(canvas, covered)
+                if self._refresh.is_set():
+                    continue
                 if covered:
                     missing = covered.find(b"\0")
                     if missing >= 0:
@@ -217,7 +234,9 @@ class SharedDisplay:
                     covered.clear()
                     self.partial = False
                 if changed:
-                    self._frame = (time.monotonic(), bytes(canvas))
+                    stamp = time.monotonic()
+                    if not self._refresh.is_set():
+                        self._frame = (stamp, bytes(canvas))
                 if not select.select([self.socket], [], [], 0.08)[0] and self._viewing.is_set():
                     self._send(incremental)
         except (OSError, ValueError):
@@ -230,6 +249,8 @@ class SharedDisplay:
 
     def _update(self, canvas, covered):
         while True:
+            if covered is None and not select.select([self.socket], [], [], 0)[0]:
+                return False
             if self._frame is None:
                 select.select([self.socket], [], [])
             kind = self._read(1)[0]

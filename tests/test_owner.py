@@ -921,6 +921,13 @@ def test_owner_desktop_return(tmp_path, endpoint):
 
         r = frame.bounding_box()
         assert r
+        # One finger on the letterbox must not turn a pinch into a Mac click.
+        y = r["y"]
+        touch("Start", (200, y + 30), (180, y - 10))
+        touch("Move", (200, y + 30), (150, y - 80))
+        touch("End")
+        expect(p.locator("#desktopZoom")).to_have_attribute("aria-pressed", "true")
+        p.locator("#desktopZoom").tap()
         y = r["y"] + r["height"] / 2
         touch("Start", (175, y), (215, y))
         touch("Move", (65, y), (325, y))
@@ -952,6 +959,51 @@ def test_owner_desktop_return(tmp_path, endpoint):
         p.locator("#desktopChat").tap()
         p.locator("#endPausedDesktop").tap()
         expect(h.locator("#remoteActive")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("delivered", [True, False])
+def test_desktop_pause_during_input(tmp_path, endpoint, delivered):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        expect(phone.locator("#desktopFrame")).to_be_visible()
+        phone.evaluate(
+            """delivered => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return send(...args);
+                const action = JSON.parse(args[1].body).action;
+                if (action === "pause") {
+                    const reply = await send(...args);
+                    window.afterPause();
+                    return reply;
+                }
+                if (action === "input") {
+                    if (delivered) await send(...args);
+                    await new Promise(resolve => {window.afterPause = resolve;});
+                    if (delivered) throw new TypeError("Lost acknowledgement");
+                }
+                return send(...args);
+            };
+        }""",
+            delivered,
+        )
+        phone.locator("#desktopInput").press("Enter")
+        phone.wait_for_function("!!window.afterPause")
+        phone.locator("#desktopChat").tap()
+        if delivered:
+            expect(phone.locator(".message-popup")).to_contain_text("Control interrupted")
+            assert (tmp_path / "input").read_text().splitlines().count("return") == 1
+        else:
+            phone.wait_for_function("!document.querySelector('#desktopDropped').hidden")
+            phone.locator("#returnDesktop").tap()
+            expect(phone.locator("#desktopDropped")).to_be_visible()
+            assert not (tmp_path / "input").exists()
 
 
 @pytest.mark.browser

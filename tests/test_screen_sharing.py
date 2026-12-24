@@ -217,9 +217,13 @@ def test_pause_suspends_shared_display(display):
     peer.sendall(update_header() + bytes(32))
     assert stopped.wait(2)
     assert screen.snapshot() is None
+    peer.sendall(update_header() + bytes([7] * 32))
     screen.set_paused(False)
     assert receive(peer, 10)[:2] == bytes([3, 0])
-    peer.sendall(update_header() + bytes(range(32)))
+    peer.sendall(update_header(0, 0, 4, 1) + bytes(range(16)))
+    assert receive(peer, 10) == bytes([3, 0, 0, 0, 0, 1, 0, 4, 0, 1])
+    assert screen.snapshot() is None
+    peer.sendall(update_header(0, 1, 4, 1) + bytes(range(16, 32)))
     receive(peer, 10)
     assert screen.snapshot()[1] == bytes(range(32))
 
