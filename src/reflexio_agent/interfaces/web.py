@@ -1099,6 +1099,8 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                if parts[1:] == ["pending-city"]:
+                    return self.reply(200, self.pending_city(s.id) or {})
                 render = len(parts) == 1 and self.headers.get("X-Reflexio-Render") == "markdown"
                 previous = self.headers.get("X-Reply-Version", "") if render else ""
                 if previous:
@@ -1217,8 +1219,7 @@ def serve(
                                     "needsKey": not access.administer and not self.remote,
                                 }
                             )
-                        city = city_requests.current(s.id)
-                        if city and self.controls_city(s.id, city["token"]):
+                        if city := self.pending_city(s.id):
                             rows.append({"kind": "browser_request", "data": city})
                         if offer := browser_requests.available(
                             s.id, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
@@ -1280,10 +1281,12 @@ def serve(
                 pass
             self.reply(404, {})
 
-        def controls_city(self, session, token):
-            return city_requests.control(
-                session, token, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
-            )
+        def pending_city(self, session):
+            city = city_requests.current(session)
+            if city and city_requests.control(
+                session, city["token"], self.bearer(), self.headers.get("X-Reflexio-Connection", "")
+            ):
+                return city
 
         def decide_browser(self, s, args):
             if (
@@ -2430,7 +2433,7 @@ def serve(
                 return self.decide_host(s.id, args)
             if self.path == "/phone-city":
                 token, city = args["token"], args.get("city")
-                if not self.controls_city(s.id, token):
+                if (self.pending_city(s.id) or {}).get("token") != token:
                     return self.reply(403, {})
                 if city and city not in places.city_names():
                     return self.reply(400, {})

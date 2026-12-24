@@ -1490,6 +1490,12 @@ Requests.ask = ask
             headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).status"""
         assert host.evaluate(decide, request) == 403
         assert (
+            host.evaluate(
+                "async sid => (await api('/' + sid + '/pending-city')).json()", request["id"]
+            )
+            == {}
+        )
+        assert (
             phone.evaluate(
                 """async data => {
               const key = sessionStorage.reflexioConnection;
@@ -1521,10 +1527,25 @@ Requests.ask = ask
         share.tap()
         expect(share).to_be_hidden()
         expect(reply).to_contain_text("Which city?")
+        expect(phone.locator("#stop")).to_be_hidden()
+        # Stop before the system location dialog returns. No late city submission.
+        late = []
+        phone.on("request", lambda r: late.append(r) if r.url.endswith("/phone-city") else None)
+        phone.evaluate("""() => {
+            navigator.geolocation.getCurrentPosition = ok => {
+                const coords = {latitude:32.32,longitude:-106.76,accuracy:10};
+                window.finishFix = () => ok({coords});
+            };
+        }""")
         ask()
+        share.tap()
+        phone.wait_for_function("!!window.finishFix")
         phone.locator("#stop").tap()
         expect(share).to_be_hidden()
         expect(phone.locator("#stop")).to_be_hidden()
+        phone.evaluate("window.finishFix()")
+        phone.evaluate("update()")
+        assert not late
 
 
 @pytest.mark.browser
