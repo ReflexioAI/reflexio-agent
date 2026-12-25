@@ -302,10 +302,10 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
         for (const controls of content.querySelectorAll(
           ".reply-actions, .spoken-phrase small, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
+        for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         for (const row of content.querySelectorAll("tr")) {
           row.replaceWith(Array.from(row.cells, cell => cell.textContent.trim()).join(", ") + ".\n");
         }
-        for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         const text = content.textContent.trim();
         if (text || reading?.id === event.id) speak(event.id, text, feedback);
         else feedback.textContent = localize("Read aloud unavailable");

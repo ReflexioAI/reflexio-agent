@@ -129,6 +129,18 @@ def test_captioned_photos_keep_credits_and_fallbacks(chat_page, tmp_path, monkey
     assert spoken.count("四角羊") == spoken.count("View 4") == 1
 
 
+def test_photos_in_a_comparison_sentence_stay_links(chat_page, tmp_path, monkeypatch):
+    open_session(
+        chat_page,
+        tmp_path,
+        monkeypatch,
+        ("assistant", f"![A]({PHOTO_BASE}a.jpg) saves $60 over ![B]({PHOTO_BASE}b.jpg) each year."),
+    )
+    sentence = chat_page.locator("article .markdown p")
+    expect(sentence).to_have_text("A saves $60 over B each year.")
+    expect(sentence.get_by_role("link")).to_have_count(2)
+
+
 def test_wide_comparison_pans_locally_and_reads_cells(chat_page, tmp_path, monkeypatch):
     page = chat_page
     page.set_viewport_size({"width": 320, "height": 700})
@@ -155,12 +167,45 @@ def test_wide_comparison_pans_locally_and_reads_cells(chat_page, tmp_path, monke
     assert label.evaluate("el => el.offsetHeight < 3 * parseFloat(getComputedStyle(el).lineHeight)")
     expect(page.get_by_role("cell", name="$360")).to_be_in_viewport()
     expect(result).to_be_in_viewport()
+    page.keyboard.press("Control+f")
+    find = page.get_by_role("searchbox", name="Find in this chat")
+    find.fill("$60")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    assert page.evaluate("""() => {
+      const [match] = CSS.highlights.get('chat-current-match');
+      const label = document.querySelector("td").getBoundingClientRect();
+      return match.getBoundingClientRect().left >= label.right - 1;
+    }""")
+    find.press("Escape")
     page.locator("#jumpToLatest").click()
     expect(page.get_by_text("Includes signup fees.", exact=True)).to_be_in_viewport()
     page.route("**/speech", lambda route: route.abort())
     with page.expect_request("**/speech") as speech:
         page.get_by_role("button", name="Read aloud", exact=True).click()
     assert "Standard, $60, $25, $0, $0, $360" in speech.value.post_data_json["text"]
+
+
+def test_rich_table_preserves_row_labels_and_spoken_lines(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 700})
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        (
+            "assistant",
+            "```rich-html\n<table><tr><th>Membership</th><th>Commitment</th>"
+            "<th>Renewal options</th></tr><tr><td>Professional</td>"
+            "<td><p>12</p><p>24 months</p></td><td>MonthlySubscription</td></tr></table>\n```",
+        ),
+    )
+    frame = page.get_by_role("table").locator("..")
+    assert frame.evaluate("el => { el.scrollLeft = 500; return el.scrollLeft > 0 }")
+    expect(page.get_by_role("cell", name="Professional")).to_be_in_viewport(ratio=0.98)
+    page.route("**/speech", lambda route: route.abort())
+    with page.expect_request("**/speech") as speech:
+        page.get_by_role("button", name="Read aloud", exact=True).click()
+    assert "12 24 months" in " ".join(speech.value.post_data_json["text"].split())
 
 
 def test_photo_grid_limits_visible_tiles_and_swipes_through_all(chat_page, tmp_path, monkeypatch):

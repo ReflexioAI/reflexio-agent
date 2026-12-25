@@ -191,6 +191,8 @@ window.chatPhotos = function(viewer, imageDimensions) {
         if (part.nodeType === Node.TEXT_NODE && !part.textContent.trim() && !item) continue;
         const link = part.matches?.("strong, em") ? part.querySelector(":scope > a:only-child") : part;
         if (link?.matches?.("a[data-photo], a:has(> [data-photo])")) {
+          // Text between images can be part of one sentence comparing them.
+          if (item?.caption.textContent.trim()) return;
           const photo = link.hasAttribute("data-photo") ? link : link.querySelector(":scope > [data-photo]:only-child");
           const url = photo && previewURL(photo.dataset.photo);
           if (!url || part.textContent.trim() !== photo.textContent.trim()) return;

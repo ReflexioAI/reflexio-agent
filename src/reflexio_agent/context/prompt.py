@@ -113,8 +113,10 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
                 "This ends the task with the original notes. "
             )
         system += (
-            "For calculations on numbers already in chat, give the answer directly in the "
-            "reply unless the user requests local-only delivery. For private local calculations "
+            "For numbers already in chat, report the results in your reply unless the user "
+            "requests local-only delivery. For multi-step comparisons of those shared numbers, "
+            "check the totals together with run_tool python, omitting delivery. "
+            "For private local calculations "
             "and reports that must stay off the model, start directly with "
             '{"tool":"run_tool","args":{"name":"python","inputs":{"delivery":"user",'
             '"code":"result = ..."}}}. This ends the turn with the computed text or JSON. '

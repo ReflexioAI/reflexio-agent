@@ -859,7 +859,7 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
   .markdown .reply-table :is(th, td):not(:first-child) { padding-inline-start: .35em; }
   .markdown .reply-table :is(th, td):not(:last-child) { padding-inline-end: .35em; }
   /* Keep row names beside the values as a wide comparison pans. */
-  .markdown > .reply-table table:has(th:nth-child(4)) :is(th, td):first-child {
+  .markdown .reply-table :is(th, td):first-child:not(:only-child) {
     position: sticky; inset-inline-start: 0; background: var(--page);
     min-width: min(7em, 35vw); max-width: 35vw; overflow-wrap: anywhere;
   }

@@ -110,7 +110,17 @@ function createChatFind(chat, transcript) {
         if (!["auto", "scroll"].includes(style.overflowX) && !["auto", "scroll"].includes(style.overflowY)) continue;
         const match = active.getBoundingClientRect(), view = element.getBoundingClientRect();
         if (match.top < view.top || match.bottom > view.bottom) element.scrollTop += match.top - view.top;
-        if (match.left < view.left || match.right > view.right) element.scrollLeft += match.left - view.left;
+        let left = view.left, right = view.right;
+        if (element.classList.contains("reply-table")) {
+          const cell = active.startContainer.parentElement.closest("td, th");
+          const label = cell?.parentElement.firstElementChild;
+          if (label && cell !== label && getComputedStyle(label).position === "sticky") {
+            const edge = label.getBoundingClientRect();
+            if (style.direction === "rtl") right = edge.left;
+            else left = edge.right;
+          }
+        }
+        if (match.left < left || match.right > right) element.scrollLeft += match.left - left;
       }
       const match = active.getBoundingClientRect(), view = transcript.getBoundingClientRect();
       transcript.scrollTop += match.top - view.top - (view.height - match.height) / 2;
