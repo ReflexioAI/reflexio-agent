@@ -311,9 +311,12 @@ def check_phone_settings(page, host):
     assert not host.evaluate('async()=> (await post("/notifications",{action:"read"})).prefs.sound')
     page.locator("#settingsAssistance").click()
     panel = page.locator("#assistance")
-    expect(panel).to_contain_text("Google Calendar · Not connected")
+    expect(panel.locator("[data-google]")).to_contain_text("Connect on the host")
+    assert not page.evaluate('async()=> (await post("/assistance-push",{})).enabled')
+    assert host.evaluate("""async()=> (await api("/assistance-push",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).status""") == 403
     expect(panel.locator("[name=calendar]")).to_be_hidden()
-    panel.get_by_text("Calendar setup", exact=True).click()
+    panel.get_by_text("More options", exact=True).click()
     expect(panel.get_by_text("Remote desktop", exact=True)).to_be_visible()
     panel.get_by_text("Preview", exact=True).click()
     panel.get_by_text("Enable assistance").click()
@@ -337,6 +340,7 @@ def check_phone_settings(page, host):
         ("/assistance", "poll"),
         ("/assistance", "confirm"),
         ("/assistance", "release"),
+        ("/assistance", "push"),
         ("/notifications", "poll"),
         ("/notifications", "task"),
         ("/access-rules", "review"),

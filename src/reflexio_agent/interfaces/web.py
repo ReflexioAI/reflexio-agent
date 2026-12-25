@@ -157,6 +157,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "shared?": bool,
     },
     "/iphone-push": {"token": str},
+    "/assistance-push": {"token?": str},
     "/device-alerts": {
         "action": str,
         "handoff?": str,
@@ -1577,6 +1578,20 @@ def serve(
                     raise BadRequest(str(exc)) from exc
             return session, text, image, document, document_size
 
+        def assistance_push(self, args):
+            if not (
+                self.remote and personal_host and self.authenticated() and self.access().workspace
+            ):
+                return self.reply(403, {"error": "Sign in with your owner passkey."})
+            if args.get("token") and not apple_push.configured():
+                return self.reply(503, {"error": "Apple push is not configured on this server."})
+            key = self.headers.get("X-Reflexio-Connection", "")
+            try:
+                enabled = self.registry.assistance_push(key, self.bearer(), args.get("token"))
+            except PermissionError:
+                return self.reply(403, {})
+            return self.reply(200, {"enabled": enabled, "configured": apple_push.configured()})
+
         def register_push(self, token):
             if self.scheme() != "https" or not self.access().workspace:
                 return self.reply(403, {"error": "Connect with workspace access over HTTPS."})
@@ -2855,12 +2870,22 @@ def serve(
 
             try:
                 if watch:
+                    if action == "push":
+                        if owner and (attempt := assistance.claim_phone(args["id"])):
+                            apple_push.deliver(owner.devices, attempt)
+                        return self.reply(200, {})
                     result = assistance.handle(
                         args,
                         None if demo else permissions,
                         authorize=authorize,
                         owner=self.local() or (self.remote and self.access().workspace),
+                        phones=owner.devices.destinations()
+                        if owner and action == "confirm"
+                        else (),
                     )
+                    if self.remote:
+                        result["phoneEnabled"] = self.registry.assistance_push(key, self.bearer())
+                        result["pushConfigured"] = apple_push.configured()
                 else:
                     result = notifications.handle(
                         args,
@@ -3024,6 +3049,8 @@ def serve(
                     return self.set_awake(args["mode"])
                 if self.path == "/device-alerts":
                     return self.device_alert_action(args)
+                if self.path == "/assistance-push":
+                    return self.assistance_push(args)
                 if self.path == "/iphone-push":
                     return self.register_push(args["token"])
                 if self.path in {

@@ -84,6 +84,7 @@ struct PhonePermissions: View {
     @State private var reminders = EKEventStore.authorizationStatus(for: .reminder)
     @State private var message: String?
     @State private var working = false
+    @State private var assistance: Connection.AssistanceStatus?
 
     var body: some View {
         NavigationStack {
@@ -98,6 +99,24 @@ struct PhonePermissions: View {
                         Text("Dictation on this iPhone keeps audio on the device. Connect over trusted HTTPS for computer transcription and From iPhone attachments.")
                     } else {
                         Text("Use + in chat to attach a photo or file, or review a phone record. Granting access does not attach anything.")
+                    }
+                }
+                if let connection, connection.server == .owner, let status = assistance {
+                    Section {
+                        if status.configured || status.enabled {
+                            Button(status.enabled ? "Turn off alerts and briefs" : "Enable alerts and briefs") {
+                                run {
+                                    let token = status.enabled ? "" : try await push.register()
+                                    assistance = try await connection.assistanceStatus(status, token: token)
+                                }
+                            }
+                        } else {
+                            Text("Set up Apple push on the host first.")
+                        }
+                    } header: {
+                        Text("Proactive assistance")
+                    } footer: {
+                        Text("Receive urgent alerts and daily briefs on this iPhone. Details stay in Reflexio. Access ends on disconnect or host restart.")
                     }
                 }
                 Section("Voice and photos") {
@@ -229,6 +248,9 @@ struct PhonePermissions: View {
     }
 
     private func refresh() async {
+        if let connection, connection.server == .owner, !working {
+            assistance = try? await connection.assistanceStatus()
+        }
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         speech = SFSpeechRecognizer.authorizationStatus()

@@ -1,9 +1,12 @@
+import Combine
 import UIKit
 import UserNotifications
 import WebKit
 
 @MainActor
 final class PhonePush: NSObject, UIApplicationDelegate, ObservableObject, UNUserNotificationCenterDelegate {
+    nonisolated static let assistanceCategory = "REFLEXIO_ASSISTANCE"
+    @Published var reviewRequested = false
     private var timeout: Task<Void, Never>?
     private var registration: CheckedContinuation<String, Error>?
 
@@ -13,7 +16,22 @@ final class PhonePush: NSObject, UIApplicationDelegate, ObservableObject, UNUser
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.trigger is UNPushNotificationTrigger ? [] : [.banner, .sound]
+        let content = notification.request.content
+        if content.categoryIdentifier == Self.assistanceCategory {
+            return content.sound == nil ? [.banner] : [.banner, .sound]
+        }
+        return notification.request.trigger is UNPushNotificationTrigger ? [] : [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              response.notification.request.trigger is UNPushNotificationTrigger,
+              response.notification.request.content.categoryIdentifier == Self.assistanceCategory else { return }
+        await requestReview()
+    }
+
+    private func requestReview() {
+        reviewRequested = true
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
@@ -47,6 +65,50 @@ final class PhonePush: NSObject, UIApplicationDelegate, ObservableObject, UNUser
 }
 
 extension Connection {
+    struct AssistanceStatus {
+        let key: String
+        let enabled: Bool
+        let configured: Bool
+    }
+
+    func assistanceStatus(_ previous: AssistanceStatus? = nil, token: String? = nil) async throws -> AssistanceStatus {
+        guard server == .owner, ready, let url = browser.url, server.permits(url), url.path == "/" else {
+            throw URLError(.notConnectedToInternet)
+        }
+        let response = try await browser.callAsyncJavaScript("""
+            const key = sessionStorage.reflexioConnection;
+            if (!key || (change && previousKey !== key)) return null;
+            const response = await fetch('/assistance-push', {
+                method:'POST', redirect:'error', credentials:'omit',
+                headers:{'Content-Type':'application/json', Authorization:'Bearer ' + sessionStorage.access,
+                    'X-Reflexio-Connection':key},
+                body:JSON.stringify(change ? {token} : {})
+            });
+            if (!response.ok || key !== sessionStorage.reflexioConnection) return null;
+            const {enabled, configured} = await response.json();
+            const button = document.querySelector('#assistancePhone');
+            if (button) {
+                button.dataset.enabled = String(enabled);
+                button.dispatchEvent(new Event('push-status'));
+            }
+            return {key,enabled,configured};
+            """, arguments: ["previousKey": previous?.key ?? "", "change": token != nil, "token": token ?? ""],
+            in: nil, contentWorld: .defaultClient)
+        guard let data = response as? [String: Any],
+              let key = data["key"] as? String, let enabled = data["enabled"] as? Bool,
+              let configured = data["configured"] as? Bool else {
+            throw URLError(.badServerResponse)
+        }
+        return AssistanceStatus(key: key, enabled: enabled, configured: configured)
+    }
+
+    func openAssistance() async {
+        guard server == .owner, ready, let url = browser.url, server.permits(url), url.path == "/" else { return }
+        _ = try? await browser.callAsyncJavaScript("""
+            if (!document.querySelector('dialog[open]')) document.querySelector('#chatAssistance')?.click();
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+    }
+
     func setPush(token: String) async throws {
         guard server.secure, ready, let url = browser.url, server.permits(url) else { throw URLError(.badURL) }
         let result = try await browser.callAsyncJavaScript("""

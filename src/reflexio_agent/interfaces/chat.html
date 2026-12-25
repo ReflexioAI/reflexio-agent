@@ -343,34 +343,46 @@
   <dialog class="popup" id="assistance" aria-labelledby="assistanceTitle">
     <header>
       <h2 id="assistanceTitle">Proactive assistance</h2>
+      <strong data-mode></strong>
       <form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form>
     </header>
-    <div class="watchBar">
-      <strong data-mode></strong>
-      <button data-retry hidden>Refresh</button>
-      <button data-stop hidden>Stop</button>
-    </div>
     <div role="status"></div>
-    <p data-delivery hidden></p>
-    <div data-review></div>
+    <button data-retry hidden>Refresh</button>
+    <div data-review hidden></div>
     <form data-setup hidden>
-      <h3>Sources</h3>
-      <label><input name="tasks" type="checkbox"> Open tasks and blockers</label>
-      <label><input name="calendar" type="checkbox" aria-describedby="calendarSources"> Calendar today and tomorrow</label>
-      <div id="calendarSources"></div>
-      <label>Gmail <select name="account"><option value="">Off</option></select></label>
-      <small data-mail-hint></small>
-      <div data-mail hidden>
-        <small>Check inbox senders and subjects from the last two days. Verify production alarms in CloudWatch.</small>
-        <label>Only subjects containing<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
-        <label>Authors or topics for your brief<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
-      </div>
-      <h3>Delivery</h3>
-      <label>Daily brief · host time<input name="brief" type="time" required></label>
-      <label><input name="interrupt" type="checkbox"> Allow urgent alerts during quiet hours</label>
-      <p data-consent hidden>Allow Gmail for previews and any checks you enable. Stop to end this access. Chat permissions stay unchanged.</p>
+      <fieldset>
+        <legend>Sources</legend>
+        <label class="watchRow">Tasks<input name="tasks" type="checkbox" class="settings-switch"></label>
+        <div data-google></div>
+        <label class="watchRow" data-connected>Connected calendars<input name="calendar" type="checkbox" class="settings-switch" aria-describedby="calendarSources"></label>
+        <div id="calendarSources"></div>
+        <div data-account></div>
+      </fieldset>
+      <fieldset>
+        <legend>Delivery</legend>
+        <label class="watchRow"><span>Daily brief <small data-zone></small></span><input name="brief" type="time" required></label>
+        <button type="button" id="assistancePhone" class="watchRow text-button" hidden>iPhone alerts <span></span></button>
+      </fieldset>
+      <details data-options>
+        <summary>More options</summary>
+        <div data-mail hidden>
+          <label>Subject filter<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
+          <label>Authors or topics<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
+          <small>Verify production alarms in CloudWatch.</small>
+        </div>
+        <label class="watchRow" data-quiet>Urgent alerts during quiet hours<input name="interrupt" type="checkbox" class="settings-switch"></label>
+        <small data-hours></small>
+        <div data-other></div>
+      </details>
+      <p data-consent hidden>For previews and enabled checks only. Stop revokes access.</p>
       <div class="watchBar"><button type="submit" class="primary">Preview</button><button data-cancel type="button" hidden>Cancel</button></div>
     </form>
+    <div data-controls class="watchBar" hidden>
+      <button data-enable class="primary">Enable assistance</button>
+      <button data-check>Check now</button>
+      <button data-edit>Edit</button>
+      <button data-stop>Stop</button>
+    </div>
   </dialog>
   <dialog id="keepInterface" class="popup" aria-labelledby="keepTitle">
     <form>
