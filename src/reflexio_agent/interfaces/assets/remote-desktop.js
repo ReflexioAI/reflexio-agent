@@ -164,10 +164,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     session.login?.remove();
     session.login = null;
   }
+  const remaining = el("#desktopRemaining");
   let pause, view = 0;
+  function showRemaining() {
+    const seconds = Math.max(0, Math.ceil((pause.until - Date.now()) / 1000));
+    remaining.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
   function clearPause() {
     recovery.disabled = back.disabled = releasing;
     clearTimeout(pause?.timer);
+    clearInterval(pause?.countdown);
+    remaining.textContent = "";
     pause?.resolve();
     pause = null;
   }
@@ -316,6 +323,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           return;
         }
         hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
+        if (!dock.hidden) {
+          showRemaining();
+          hold.countdown = setInterval(showRemaining, 1000);
+        }
         clearTimeout(hold.timer);
         hold.timer = setTimeout(expirePause, Math.max(0, hold.until - Date.now()));
       });
@@ -656,7 +667,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     frame.onload = () => {
       if (session === live) frame.contentWindow.postMessage({offer, account, view, acknowledgeView:true, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
-        hint:localize("Use Password AutoFill or enter your Mac login. The lock screen may ask again. Disconnecting can leave the Mac unlocked."),
+        hint:localize("Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked."),
         submit:localize("Sign in"),
       }}, "*", [port2]);
     };

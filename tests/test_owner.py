@@ -904,8 +904,11 @@ def test_owner_desktop_return(tmp_path, endpoint):
         box.press("Enter")
         frame = p.locator("#desktopFrame")
         expect(frame).to_be_visible(timeout=10000)
-        p.locator("#desktopZoom").tap()
-        p.locator("#desktopZoom").tap()
+        zoom = p.locator("#desktopZoom")
+        assert zoom.evaluate("button => button.offsetWidth < 5")
+        zoom.press("Enter")
+        expect(zoom).to_have_attribute("aria-pressed", "true")
+        zoom.press("Enter")
         c = p.context.new_cdp_session(p)
 
         def touch(kind, *positions):
@@ -927,7 +930,10 @@ def test_owner_desktop_return(tmp_path, endpoint):
         touch("Move", (200, y + 30), (150, y - 80))
         touch("End")
         expect(p.locator("#desktopZoom")).to_have_attribute("aria-pressed", "true")
-        p.locator("#desktopZoom").tap()
+        touch("Start", (110, y + 30), (290, y + 30))
+        touch("Move", (190, y + 30), (210, y + 30))
+        touch("End")
+        expect(zoom).to_have_attribute("aria-pressed", "false")
         y = r["y"] + r["height"] / 2
         touch("Start", (175, y), (215, y))
         touch("Move", (65, y), (325, y))
@@ -1024,6 +1030,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
         p.wait_for_timeout(500)
         p.locator("#desktopChat").tap()
         expect(box).to_be_visible()
+        expect(p.locator("#desktopRemaining")).to_have_text(re.compile(r"^(1:00|0:5[0-9])$"))
         box.fill("Hello from chat")
         box.press("Enter")
         expect(p.locator("article").last).to_contain_text("Offline demo:", timeout=10000)
@@ -1277,13 +1284,13 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(host.locator("#remoteActive")).to_be_visible()
         assert phone.evaluate(async_status, {"action": "start"}) == 403
         assert phone.evaluate(async_status, {"action": "status"}) == 403
-        phone.locator("#desktopZoom").tap()
+        phone.locator("#desktopZoom").press("Enter")
         phone.mouse.move(100, 300)
         phone.mouse.down()
         phone.mouse.move(100, 332)
         phone.mouse.up()
         frame.dispatch_event("pointercancel")
-        phone.locator("#desktopZoom").tap()
+        phone.locator("#desktopZoom").press("Enter")
         frame.tap()
         phone.locator("#desktopDouble").tap()
         frame.tap()
@@ -2057,7 +2064,9 @@ desk.screen_sharing.SignIn=Login
         expect(password).to_have_attribute("type", "password")
         expect(password).to_have_attribute("autocomplete", "current-password")
         expect(form.locator("p")).to_contain_text("Password AutoFill")
-        expect(form.locator("p")).to_contain_text("Disconnecting can leave the Mac unlocked")
+        expect(form.locator("p")).to_contain_text(
+            "macOS may lock the Mac on disconnect or leave it unlocked"
+        )
         account.press("Enter")
         expect(password).to_be_focused()
         phone.evaluate("""() => {

@@ -282,7 +282,9 @@ passkey verification directly. Show setup while waiting for a device grant.
 Offer a manual retry if verification is canceled. Keep **Disconnect** separate from **Resume**.
 Distinguish a brief app switch from an explicit disconnect. Hide private
 content immediately, discard pending input and stop background polling.
-Offer a visible route back from chat and a separate way to end control.
+Show the remaining pause time alongside the route back from chat and a
+separate way to end control. Prefer pinch on touch screens and keep zoom
+available to keyboard and screen reader users.
 Continue only within the original authorization and timeout. A pause
 preference can shorten the remaining time. Keep remote typing masked
 unless the user chooses to see upcoming input. Keep the preview through
