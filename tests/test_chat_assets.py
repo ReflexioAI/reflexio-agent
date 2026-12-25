@@ -1,5 +1,6 @@
 """Edge cases of the chat page's shared browser scripts, driven through the real UI."""
 
+import re
 from uuid import uuid4
 
 import pytest
@@ -33,6 +34,135 @@ def open_session(page: Page, tmp_path, monkeypatch, *events):
     page.evaluate("(id) => localStorage.session = id", session.id)
     page.reload()
     return session
+
+
+PHOTO_BASE = "https://upload.wikimedia.org/wikipedia/commons/6/68/"
+
+
+def photo_response(route):
+    from base64 import b64decode
+
+    assert not {"referer", "cookie", "authorization"}.intersection(route.request.all_headers())
+    route.fulfill(
+        content_type="image/png",
+        headers={"Access-Control-Allow-Origin": "*"},
+        body=b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfsAAAAASUVORK5CYII="
+        ),
+    )
+
+
+def test_photo_gallery_reopens_a_saved_reply_and_preserves_sources(
+    chat_page, tmp_path, monkeypatch
+):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 750})
+    page.context.add_cookies([{"name": "test", "value": "omit", "url": PHOTO_BASE}])
+    page.route(PHOTO_BASE + "**", photo_response)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", "请把照片放在聊天中"),
+        (
+            "assistant",
+            f"纳瓦霍丘罗绵羊\n\n![实拍照一]({PHOTO_BASE}Sheep_%28123%29.jpg)\n\n"
+            f"[![实拍照二]({PHOTO_BASE}two.png)](https://example.org/credit)\n\n"
+            "[照片来源](https://example.org/sources)",
+        ),
+    )
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_have_count(2)
+    left, right = [image.bounding_box() for image in grid.locator("img").all()]
+    assert left["y"] == right["y"] and left["width"] == right["width"]
+    assert left["x"] < right["x"] and right["x"] + right["width"] < 390
+    expect(page.get_by_role("link", name="照片来源")).to_be_visible()
+    grid.get_by_role("button", name="实拍照一").click()
+    dialog = page.get_by_role("dialog", name="Image gallery")
+    expect(dialog.get_by_alt_text("实拍照一")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    expect(dialog.locator("small")).to_have_text("2 / 2")
+    expect(dialog.get_by_role("link")).to_have_attribute("href", "https://example.org/credit")
+    page.keyboard.press("ArrowLeft")
+    expect(dialog.locator("small")).to_have_text("1 / 2")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(grid.get_by_role("button", name="实拍照一")).to_be_focused()
+
+
+def test_photo_grid_limits_visible_tiles_and_swipes_through_all(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    requests = []
+
+    def respond(route):
+        requests.append(route.request.url)
+        photo_response(route)
+
+    page.route("https://images.pexels.com/**", respond)
+    page.route("https://images.unsplash.com/**", respond)
+    page.route(PHOTO_BASE + "**", respond)
+    page.set_viewport_size({"width": 390, "height": 650})
+    body = "\n".join(f"- ![Sheep {i}]({PHOTO_BASE}{i}.webp)" for i in range(4))
+    body += "\n- ![More](https://images.unsplash.com/photo-123-abc?tracking=omit)"
+    body += "\n\nAnother place\n\n![Solo](https://images.pexels.com/photos/42/pexels-photo-42.jpeg)"
+    open_session(page, tmp_path, monkeypatch, ("assistant", body))
+    grids = page.locator(".photo-grid")
+    expect(grids).to_have_count(2)
+    expect(grids.first.locator("img")).to_have_count(4)
+    expect(grids.first).to_be_in_viewport(ratio=0.99)
+    assert not any("unsplash" in url for url in requests)
+    grids.first.locator("button[data-more='+1']").click()
+    viewer = page.locator("#imageViewer")
+    viewer.evaluate("""el => {
+        for (const [type, x] of [["touchstart", 240], ["touchend", 32]]) {
+          const touch = new Touch({identifier: 1, target: el, clientX: x, clientY: 300});
+          el.dispatchEvent(new TouchEvent(type, {touches: [touch], changedTouches: [touch]}));
+        }
+    }""")
+    expect(viewer.get_by_alt_text("More")).to_be_visible()
+    assert "https://images.unsplash.com/photo-123-abc?w=1200&fm=jpg" in requests
+    viewer.get_by_role("button", name="Next image").click()
+    expect(viewer.get_by_alt_text("Sheep 0")).to_be_visible()
+    viewer.get_by_role("button", name="Close image viewer").click()
+    grids.last.locator("img").click()
+    expect(viewer.get_by_alt_text("Solo")).to_be_visible()
+    expect(viewer.locator(".photo-navigation button").first).to_be_hidden()
+    viewer.click(position={"x": 10, "y": 12})
+
+
+def test_photo_preview_keeps_untrusted_and_failed_images_as_links(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    requests = []
+
+    def serve(route):
+        url = route.request.url
+        requests.append(url)
+        headers = {"Access-Control-Allow-Origin": "*"}
+        if url.endswith("redirect.jpg"):
+            headers["Location"] = "https://example.org/redirected"
+            route.fulfill(status=302, headers=headers)
+        elif url.endswith("broken.png"):
+            route.fulfill(content_type="image/png", body=b"not a PNG", headers=headers)
+        else:
+            route.fulfill(content_type="text/html", body="Login", headers=headers)
+
+    page.route(re.compile("^https://"), serve)
+    reply = (
+        f"![First]({PHOTO_BASE}redirect.jpg)  \n![Second]({PHOTO_BASE}broken.png)\n\n"
+        f"![Third]({PHOTO_BASE}login.png)\n\n"
+        "![Third party](https://example.org/tracker.png)\n\n"
+        "![Private](https://127.0.0.1/private.jpg)\n\n"
+        "![Lookalike](https://upload.wikimedia.org.example.org/wikipedia/commons/6/68/other.jpg)\n\n"
+        f"Keep ![<img src=x>]({PHOTO_BASE}inline.png) in prose.\n\n"
+        f"`![example]({PHOTO_BASE}code.png)`\n\n"
+        f"[Normal]({PHOTO_BASE}plain.png)"
+    )
+    open_session(page, tmp_path, monkeypatch, ("assistant", reply))
+    expect(page.locator(".photo-grid a")).to_have_count(3)
+    expect(page.locator("article img")).to_have_count(0)
+    expect(page.get_by_role("link", name="<img src=x>")).to_be_visible()
+    expect(page.get_by_role("link", name="Third party")).to_be_visible()
+    assert sorted(requests) == [PHOTO_BASE + f for f in ["broken.png", "login.png", "redirect.jpg"]]
 
 
 def riff_webp(chunk: bytes, body: bytes) -> bytes:

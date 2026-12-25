@@ -402,6 +402,11 @@
   <dialog id="imageViewer" aria-label="Attached image viewer" closedby="any">
     <button type="button" aria-label="Close image viewer" autofocus>×</button>
     <img alt="Full-size attachment" />
+    <div class="photo-navigation" hidden>
+      <button type="button" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div aria-live="polite" aria-atomic="true"><span></span><small></small> <a target="_blank" rel="noopener noreferrer">Source</a></div>
+      <button type="button" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
   </dialog>
   <!-- Shared by the sidebar and header account buttons, so it must sit outside both views. -->
   <div id="accountMenu" class="popup" popover>
@@ -449,6 +454,7 @@
   <script src="/assets/language.js"></script>
   <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
+  <script src="/assets/photos.js"></script>
   <script src="/assets/popup.js"></script>
   <script src="/assets/mail.js"></script>
   <script src="/assets/weather.js"></script>
@@ -1584,13 +1590,7 @@
       updateJumpToLatest();
       chatFind.refresh();
     });
-    const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
-    imageViewer.querySelector("button").onclick = () => imageViewer.close();
-    imageViewer.onclick = event => { if (event.target === imageViewer) imageViewer.close(); };
-    imageViewer.onclose = () => {
-      URL.revokeObjectURL(viewerImage.src);
-      viewerImage.removeAttribute("src");
-    };
+    const photos = window.chatPhotos(el("#imageViewer"), attachments.imageDimensions);
     let retryingView = null;
     const speechEngine = el("#speechEngine") || {};
     speechEngine.value = localStorage.speechEngine || "local";
@@ -1656,13 +1656,13 @@
       const previews = transcriptView.lastElementChild?.querySelectorAll(
         ".automatic-preview:has(> .interactive) iframe, :scope > .rich-reply:has(+ .reply-actions)"
       );
-      return previews?.[previews.length - 1];
+      return previews?.[previews.length - 1] ?? transcriptView.lastElementChild?.querySelector(":scope > .photo-grid");
     }
     function atLatest() {
       if (transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24) return true;
       // Don't cover the last controls just because the action row is below the fold.
       const preview = latestInterface();
-      return !!preview?.closest(".code-card, .rich-reply").nextElementSibling?.matches(".reply-actions") &&
+      return !!preview?.closest(".code-card, .rich-reply, .photo-grid").nextElementSibling?.matches(".reply-actions") &&
         preview.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
     }
     function updateJumpToLatest() {
@@ -2944,10 +2944,7 @@
             button.setAttribute("aria-haspopup", "dialog");
             button.disabled = !blob;
             button.append(image);
-            button.onclick = () => {
-              viewerImage.src = URL.createObjectURL(blob);
-              imageViewer.showModal();
-            };
+            button.onclick = () => photos.attachment(blob);
             const turn = userTurns.get(e.run);
             (turn || s).prepend(button);
             if (turn) continue;
@@ -3080,6 +3077,7 @@
       } else {
         a.replaceChildren(transcript);
       }
+      photos.enhance(a);
       if (!a.querySelector(".previewing:not(.automatic-preview)")) {
         if (keepScroll) a.scrollTop = scrollTop;
         else scrollToLatest();

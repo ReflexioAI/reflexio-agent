@@ -434,6 +434,17 @@ Choose **Settings → Voice** to change playback on this device. **Device voice*
 
 ## Visual answers
 
+Ask for photos directly in chat to compare them side by side. Tap a photo to
+see it uncropped, then swipe or use the arrows to browse the set. A gallery
+shows up to four previews and a count of any additional photos. **Source**
+opens the original link.
+
+When a gallery comes into view, your device requests public JPEG, PNG or
+WebP images directly from Wikimedia Commons, Pexels or Unsplash. The image
+host sees your network address. Reflexio sends no cookies or referrer and
+doesn't follow redirects. Other sites and unavailable previews stay links.
+Ordinary links, notes, code examples and unfinished replies don't load photos.
+
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 
 Interactive pages, static HTML and SVG illustrations appear directly in chat
