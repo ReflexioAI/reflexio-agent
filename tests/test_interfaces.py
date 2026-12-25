@@ -248,6 +248,9 @@ def test_presentation_guidance_follows_the_active_client():
         assert ('"delivery":"user"' in prompt) == (prompt == desktop)
     assert "numbers already in chat" in desktop and "local-only delivery" in desktop
     assert "compact rows" in mobile and "compact rows" in references["interface"]
+    for guidance in (desktop, mobile, references["interface"]):
+        assert "reuse relevant verified direct links" in guidance
+        assert "exclude repeats" in guidance
     assert "compact rows" not in build_system_prompt(set(), Capabilities())
     assert "natural speech" not in desktop
     assert "natural speech" in build_system_prompt(set(), Capabilities(spoken_reply=True))

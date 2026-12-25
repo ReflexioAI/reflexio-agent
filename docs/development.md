@@ -182,6 +182,11 @@ desktop widths. Score the outcome even when the model chooses a different
 layout. Keep these observations separate from the saved-reply browser tests
 in [test_chat_assets.py](../tests/test_chat_assets.py).
 
+Replay the photo case with both verified URLs as ordinary links in an earlier
+reply. Ask to see the photos in chat without repeating the URLs. Expect the
+pair inline with credits. Then request different photographs. Previously
+shown images must never count as new results.
+
 For a scope check, ask for a table just this once. Then give a recurring
 preference for short bullets on phone plan comparisons. Run `/extract`,
 inspect the resulting skill and try a new comparison and an unrelated
