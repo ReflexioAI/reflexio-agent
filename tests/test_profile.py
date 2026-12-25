@@ -169,3 +169,45 @@ def test_display_name_accepts_a_heading_but_only_uses_the_users_words():
     }
     extract([dict(kind="user", id="u", data="My name is Kai.")], model, Catalog.load())
     assert profile.read(badge=True)["name"] == "Kai"
+
+
+def test_transient_index_failure_preserves_undo_without_repeating_the_write(monkeypatch):
+    from reflexio_agent.components import revisions
+
+    original = revisions.observe
+    failed = False
+
+    def observe(kind, name, body, **options):
+        nonlocal failed
+        if body and not failed and options.get("origin") == "manual":
+            failed = True
+            raise OSError("Temporary indexing failure")
+        return original(kind, name, body, **options)
+
+    monkeypatch.setattr(revisions, "observe", observe)
+    result = profile.update(dict(action="add", section="Travel", text="I take the train."))
+    assert failed
+    (item,) = result["records"]
+    assert item["revision"] == result["undo"]["revision"]
+    noop = profile.update(
+        dict(action="edit", **result["undo"], section="Travel", text=item["text"])
+    )
+    assert noop["undo"] is None
+    assert not profile.update(dict(action="undo", **result["undo"]))["records"]
+
+
+def test_queued_profile_changes_recheck_access_under_each_lock():
+    saved = profile.update(dict(action="add", text="Keep this memory.", section="Work"))
+    original = profile.read()
+    for action in ("hide", "forget", "undo"):
+        for allowed_calls in (0, 1):
+
+            def authorize():
+                nonlocal allowed_calls
+                if not allowed_calls:
+                    raise PermissionError
+                allowed_calls -= 1
+
+            with pytest.raises(PermissionError):
+                profile.update(dict(action=action, **saved["undo"]), authorize=authorize)
+            assert profile.read() == original

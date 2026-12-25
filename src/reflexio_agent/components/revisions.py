@@ -79,10 +79,15 @@ def observe(kind, name, body, *, origin="external", sources=(), journals=(), sin
 def published(kind, name, body, **options):
     # The working file is already committed. Preserve the undo receipt even if
     # indexing fails. A later catalog scan reconciles the observed working copy.
-    try:
-        return observe(kind, name, body, **options)
-    except (OSError, ValueError):
-        logging.getLogger(__name__).warning("Could not index a committed %s revision", kind)
+    for _ in range(2):
+        try:
+            return observe(kind, name, body, **options)
+        except OSError:
+            # Retry while the write lock still identifies this exact revision.
+            continue
+        except ValueError:
+            break
+    logging.getLogger(__name__).warning("Could not index a committed %s revision", kind)
 
 
 def reconcile(entries, kinds):

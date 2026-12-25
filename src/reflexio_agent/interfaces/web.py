@@ -978,9 +978,10 @@ def serve(
             if path == "/profile":
                 if not access.workspace:
                     return self.reply(403, {})
-                return self.reply(
-                    200, profile.read(badge="badge" in parse_qs(urlsplit(self.path).query))
-                )
+                data = profile.read(badge="badge" in parse_qs(urlsplit(self.path).query))
+                if not self.access().workspace:
+                    return self.reply(403, {})
+                return self.reply(200, data)
             if path == "/vault":
                 if not access.workspace:
                     return self.reply(403, {})
@@ -3180,10 +3181,32 @@ def serve(
                         )
                     return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/profile":
-                    if not self.access().workspace:
-                        return self.reply(403, {})
+                    check_grant = (
+                        None
+                        if self.local()
+                        else self.registry.access_check(
+                            self.scheme(),
+                            self.headers.get("X-Reflexio-Connection", ""),
+                            self.bearer(),
+                        )
+                    )
+
+                    def authorize_profile():
+                        if not self.access().workspace:
+                            raise PermissionError
+                        if check_grant:
+                            try:
+                                check_grant()
+                            except ValueError as exc:
+                                raise PermissionError from exc
+
                     try:
-                        return self.reply(200, profile.update(args))
+                        authorize_profile()
+                        data = profile.update(args, authorize=authorize_profile)
+                        authorize_profile()
+                        return self.reply(200, data)
+                    except PermissionError:
+                        return self.reply(403, {})
                     except profile.Conflict:
                         return self.reply(
                             409, {"error": "Memory changed. Reload to see the latest version."}

@@ -40,20 +40,27 @@ test("a late profile response cannot restore private fields after access is revo
   const el = selector => window.document.querySelector(selector);
   const pending = Promise.withResolvers();
   const badge = { name: "Remi", avatar: "" };
-  const api = async path => path === "/profile" ? pending.promise : Response.json(badge);
+  const api = async path => {
+    if (path === "/profile") await pending.promise;
+    return Response.json(badge);
+  };
   window.setupProfile(el, api, () => {}, () => {});
   await setImmediate();
   assert.equal(el("#editProfile strong").textContent, "Remi");
   el("#profileNav").click();
   window.document.dispatchEvent(new window.CustomEvent("workspace-access", {detail:false}));
-  pending.resolve(Response.json(badge));
+  pending.resolve();
   await setImmediate();
   assert.equal(el("#profileName").value, "");
   assert.equal(el("#profileNav").hidden, true);
   assert.equal(el("#profileFields").disabled, true);
   assert.equal(el("#editProfile strong").textContent, "Your profile");
+  // Active dictation may prevent navigation away from Profile.
+  el("#profilePage").hidden = false;
   window.document.dispatchEvent(new window.CustomEvent("workspace-access", {detail:true}));
   await setImmediate();
   assert.equal(el("#profileNav").hidden, false);
+  assert.equal(el("#profileFields").disabled, false);
+  assert.equal(el("#profileName").value, "Remi");
   assert.equal(el("#editProfile strong").textContent, "Remi");
 });

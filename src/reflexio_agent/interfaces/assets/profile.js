@@ -441,7 +441,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
   function access(enabled) {
     workspace = enabled;
     if (fields) el("#profileNav").hidden = el("#editProfile").hidden = !enabled;
-    if (enabled) return void load(true);
+    if (enabled) return void load(!fields || el("#profilePage").hidden);
     // Invalidate in-flight reads, photo decodes and writes before clearing the UI.
     loading++;
     busy = false;

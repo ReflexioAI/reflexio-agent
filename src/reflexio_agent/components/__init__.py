@@ -249,10 +249,12 @@ def show(identity):
     return (internal(home(), "learning") / "candidates" / str(UUID(identity))).read_text()
 
 
-def undo(identity, *, generation=None):
+def undo(identity, *, generation=None, authorize=None):
     if identity.startswith("memory/"):
         name = identity.removeprefix("memory/")
         with FileLock(internal(home(), "changes.lock")):
+            if authorize:
+                authorize()
             path = target("memory", name)
             _recover_history(name, digest(path.read_text() if path.exists() else None))
             marker = _history_file(name, "latest.json")
@@ -377,10 +379,12 @@ def _replace_text(path, text):
         tmp.unlink(missing_ok=True)
 
 
-def save_memory(name, body, expected, *, generation=None, journals=()):
+def save_memory(name, body, expected, *, generation=None, journals=(), authorize=None):
     if body is not None and (not isinstance(body, str) or not 0 < len(body) <= 50000):
         raise ValueError("Invalid memory text")
     with FileLock(internal(home(), "changes.lock")):
+        if authorize:
+            authorize()
         return _write(
             "memory",
             name,

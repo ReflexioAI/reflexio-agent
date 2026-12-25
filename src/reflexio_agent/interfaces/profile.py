@@ -81,7 +81,7 @@ def read(*, badge=False) -> dict:
     )
 
 
-def _write(key, revision, body=None, *, reverse=False):
+def _write(key, revision, authorize, body=None, *, reverse=False):
     if not isinstance(key, str) or not isinstance(revision, str) or not revision:
         raise ValueError("Expected a memory and revision.")
     path = target("memory", key)
@@ -92,9 +92,11 @@ def _write(key, revision, body=None, *, reverse=False):
         raise ValueError("Invalid memory length")
     try:
         if reverse:
-            undo("memory/" + key, generation=revision)
+            undo("memory/" + key, generation=revision, authorize=authorize)
         else:
-            return save_memory(key, body, digest(previous), generation=revision)
+            return save_memory(
+                key, body, digest(previous), generation=revision, authorize=authorize
+            )
     except ValueError as exc:
         raise Conflict() from exc
 
@@ -122,8 +124,9 @@ def _text(value, limit):
     return value.strip()
 
 
-def update(args) -> dict:
+def update(args, *, authorize=lambda: None) -> dict:
     with FileLock(internal(home(), "profile-view.json.lock")):
+        authorize()
         action = args.get("action")
         prefs = _appearance()
         key = args.get("key")
@@ -137,13 +140,14 @@ def update(args) -> dict:
                 name = _text(args["name"], 100)
                 if "\n" in name or "\r" in name:
                     raise ValueError("Expected a single name.")
-                if head := _write(NAME, rev, name or None):
+                if head := _write(NAME, rev, authorize, name or None):
                     receipt = dict(key=NAME, revision=head["revision"])
             prefs["avatar"] = photo
         elif action in ("show", "hide"):
             if not isinstance(key, str) or key == NAME or not rev:
                 raise Conflict()
             with FileLock(internal(home(), "changes.lock")):
+                authorize()
                 path = target("memory", key)
                 if (
                     not path.is_file()
@@ -155,7 +159,7 @@ def update(args) -> dict:
                     (keys.add if enabled else keys.discard)(key)
                     prefs[choice] = sorted(keys)
         elif action == "undo":
-            _write(key, rev, reverse=True)
+            _write(key, rev, authorize, reverse=True)
         elif action in ("add", "edit", "forget"):
             if action == "add":
                 key, rev = "personal-" + uuid4().hex[:12], "absent"
@@ -166,7 +170,7 @@ def update(args) -> dict:
                 if not text or "\n" in section or "\r" in section or key == NAME:
                     raise ValueError("Invalid personal memory.")
                 body = f"# {section}\n\n{text}" if section else text
-            if head := _write(key, rev, body):
+            if head := _write(key, rev, authorize, body):
                 receipt = dict(key=key, revision=head["revision"])
         else:
             raise ValueError("Unknown profile action.")

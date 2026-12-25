@@ -85,7 +85,14 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
         == 403
     )
     assert client.get(lan + "/profile", headers=trusted).status_code == 200
+    change = client.post(
+        lan + "/profile",
+        headers=trusted,
+        json={"action": "add", "section": "Food", "text": "I like peaches."},
+    )
+    assert change.status_code == 200
     page.locator("#profileNav").click()
+    expect(page.locator(".profile-copy")).to_have_text("I like peaches.")
     expect(page.locator("#profileName")).to_be_enabled()
     page.locator("#profileName").fill("Private draft")
     page.locator("#vaultNav").click()
@@ -175,6 +182,7 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     expect(page.locator("#vaultNav")).to_be_hidden()
     expect(page.locator("#profileNav")).to_be_hidden()
     expect(page.locator("#profileName")).to_have_value("")
+    expect(page.locator("#profileMemories")).to_be_empty()
     expect(page.locator("#profileName")).to_be_disabled()
     expect(page.locator("#taskName")).to_be_enabled()
     route, parsed = pending.pop()
