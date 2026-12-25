@@ -2088,6 +2088,9 @@ desk.screen_sharing.SignIn=Login
             timeout=2500,
         ):
             switch_app(phone, False)
+        # The account is populated before the resumed view acknowledges the form.
+        # Wait for the parent to expose the iframe before sending keyboard input.
+        expect(phone.locator("#privateDesktop iframe")).to_be_visible()
         account, password = form.locator("#account"), form.locator("#secret")
         expect(account).to_have_value("sample")
         expect(account).to_have_attribute("autocomplete", "username")
