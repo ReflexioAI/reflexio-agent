@@ -2084,7 +2084,7 @@ wheels = [
 
 [[package]]
 name = "reflexio-agent"
-version = "0.1.29"
+version = "0.1.28"
 source = { editable = "." }
 dependencies = [
     { name = "babel" },

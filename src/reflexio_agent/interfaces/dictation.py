@@ -192,13 +192,19 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
         name = options["model"]
         model = _model(live and name in WHISPER, name)
         words = list(dict.fromkeys([*options["words"], *hints]))[:64]
-        prompt = ", ".join(words)[:420]
         language = options["language"]
         if name in QWEN:
+            # Bias the decoder toward the spoken stop command, without rewriting
+            # similar phrases in the transcript or changing ordinary dictation.
+            hotwords = words
+            if live and not preview and language != "zh":
+                commands = ("End voice", "Stop voice", "Exit Companion")
+                hotwords = list(dict.fromkeys([*words, *commands]))[:64]
             text = model.generate(
-                audio, language=None if language == "auto" else language, hotwords=words or None
+                audio, language=None if language == "auto" else language, hotwords=hotwords or None
             ).text.strip()
         else:
+            prompt = ", ".join(words)[:420]
             segments = model.transcribe(audio, language=language, initial_prompt=prompt)
             text = " ".join(s.text.strip() for s in segments).strip()
         return clean(text, words) if options["cleanup"] == "clean" and not preview else text
