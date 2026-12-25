@@ -400,6 +400,37 @@ def test_visual_takeover_during_secondary_hold(pad):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("end", [0, 116])
+def test_companion_reports_the_current_field_without_text_and_rechecks_before_input(pad, end):
+    _, _, mac, attrs, approve = pad
+    tool = Computer(companion=Mock())
+
+    def run(op, **kwargs):
+        return tool.execute({"op": op, **kwargs}, approve, Mock())
+
+    (window,) = run("windows", app="TextEdit")["windows"]
+    attrs["field"].update(NumberOfCharacters=end, Value="private text")
+    mac.selection.return_value = [end, 0]
+    mac.frame.return_value = SimpleNamespace(
+        origin=SimpleNamespace(x=30, y=482), size=SimpleNamespace(width=650, height=59)
+    )
+    state = run("screenshot", window=window)
+    assert ("at the end" if end else "empty") in state["caret"]
+    assert "472–531" in state["caret"] and "private" not in str(state)
+    mac.selection.return_value = [1, 0]
+    with pytest.raises(ValueError, match="Caret moved"):
+        run("key", key="return", frame=state["frame"])
+    mac.quartz.CGEventPostToPid.assert_not_called()
+    assert "caret" not in run("screenshot", window=window)
+    mac.selection.return_value = [end, 0]
+    attrs["field"]["Subrole"] = "AXSecureTextField"
+    assert "caret" not in run("screenshot", window=window)
+    attrs["field"]["Subrole"] = None
+    mac.frame.return_value = None
+    assert "caret" not in run("screenshot", window=window)
+
+
+@pytest.mark.unit
 def test_visual_keys_and_unicode(pad):
     run, window, mac, _, _ = pad
     q = mac.quartz

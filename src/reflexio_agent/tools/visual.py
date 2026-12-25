@@ -253,6 +253,7 @@ class Frame:
     image: bytes
     focused: object
     user_input: tuple
+    caret_end: int | None = None
 
     @classmethod
     def capture(cls, mac, pid, window, check):
@@ -276,6 +277,40 @@ class Frame:
     def describe(self):
         _, b = self.identity
         return {"frame": self.token, "width": b["Width"], "height": b["Height"]}
+
+    def caret_hint(self, mac, window):
+        """Locate an insertion point even during the invisible part of a blink."""
+        field = self.focused
+        if (
+            not field
+            or mac.get(field, "Window") != window
+            or mac.get(field, "Subrole") == "AXSecureTextField"
+            or mac.get(field, "Role") not in {"AXTextArea", "AXTextField"}
+        ):
+            return None
+        end = mac.get(field, "NumberOfCharacters")
+        if not isinstance(end, int) or end < 0 or mac.selection(field) != [end, 0]:
+            return None
+        rect = mac.frame(field)
+        if not rect:
+            return None
+        bounds = self.identity[1]
+        top = rect.origin.y - bounds["Y"]
+        bottom = top + rect.size.height
+        left = rect.origin.x - bounds["X"]
+        if not (
+            0 <= top < bottom <= bounds["Height"]
+            and 0 <= left < left + rect.size.width <= bounds["Width"]
+        ):
+            return None
+        self.caret_end = int(end)
+        rows = f"Focused field at rows {int(top)}–{int(bottom)} px. "
+        if end:
+            return (
+                rows + "Caret at the end of existing text. Typing continues the SAME line. "
+                'For a new list item here use {"op":"key","key":"return"} with this frame first.'
+            )
+        return rows + "Caret in an empty field. Use type for text here without clicking."
 
     def resolve_click(self, args):
         """Resolve an explicitly scaled point to window pixels before action review."""
@@ -497,6 +532,11 @@ class Frame:
         elif op in POINTER:
             self.pointer(q, args, guard)
         else:
+            if self.caret_end is not None and (
+                mac.selection(self.focused) != [self.caret_end, 0]
+                or mac.get(self.focused, "NumberOfCharacters") != self.caret_end
+            ):
+                raise ValueError("Caret moved. Check the field before typing.")
             for index, (code, flags, text) in enumerate(keyboard(args)):
                 down, up = (
                     q.CGEventCreateKeyboardEvent(None, code, pressed) for pressed in (True, False)

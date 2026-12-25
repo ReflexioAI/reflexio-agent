@@ -724,6 +724,9 @@ class Computer:
                     [bounds[k] for k in ("X", "Y", "Width", "Height")],
                 )
         result = {"captured": self.title, **frame.describe()}
+        if self.companion and not self.live and not self.page:
+            if caret := frame.caret_hint(mac, self.window):
+                result["caret"] = caret
         if previous:
             result["screen_changed"] = frame.image != previous.image
         return result
