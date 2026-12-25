@@ -32,7 +32,10 @@ VISIBLE_PAGE = (
     "Never switch tools to bypass a restriction."
 )
 
-VOICE_CORRECTIONS = (
+VOICE_GUIDANCE = (
+    " Lead with the result in natural speech. Include the key difference or uncertainty. "
+    "Make sense without the screen. Use short sentences with units. "
+    "Skip tables, equations, URLs, markup and calculation steps unless requested."
     " Voice transcripts can contain sound-alike words. Interpret corrections in light of the "
     "last question. If a correction sounds like an unrelated task or the target remains "
     "ambiguous, ask one short question naming both possibilities before acting."
@@ -51,7 +54,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         if capabilities.working_context and not capabilities.locked_voice:
             from reflexio_agent.context.working import instructions
 
-            return instructions(capabilities) + VOICE_CORRECTIONS
+            return instructions(capabilities) + VOICE_GUIDANCE
         return (
             "You are Reflexio Companion, a voice assistant controlling the user's Mac. "
             'Return one JSON object per decision: {"reply":"short spoken answer"} or '
@@ -92,7 +95,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "Speak concisely, without markup. Keep text written in the app complete."
             + " "
             + VISIBLE_PAGE
-            + VOICE_CORRECTIONS
+            + VOICE_GUIDANCE
             + (
                 "\nFor questions about this document, selected text or edits here, "
                 'start with {"tool":"computer","args":{"op":"inspect"}} to check the window '
@@ -116,7 +119,11 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
                 "This ends the task with the original notes. "
             )
         system += (
-            "For local calculations and reports start directly with "
+            "For numbers already in chat, report the results in your reply unless the user "
+            "requests local-only delivery. For multi-step comparisons of those shared numbers, "
+            "check the totals together with run_tool python, omitting delivery. "
+            "For private local calculations "
+            "and reports that must stay off the model, start directly with "
             '{"tool":"run_tool","args":{"name":"python","inputs":{"delivery":"user",'
             '"code":"result = ..."}}}. This ends the turn with the computed text or JSON. '
             'To chain calls use inputs={"delivery":"hold","code":"result = ..."} '
@@ -415,7 +422,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "reporting success and never repeat uncertain input. For other operations, "
             'first consult {"tool":"read_result","args":{"ref":"tools","offset":0,"limit":3000}}. '
             "Use ref tools for tasks, notes and workspace actions, execution for scripts "
-            "and apps, browser for web controls, connectors for APIs, interface for previews. "
+            "and apps, browser for web controls, connectors for APIs, interface for photos "
+            "and previews. "
             "Page by character offset as needed."
         )
     if app_access:
@@ -453,7 +461,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "\nCompanion is reading your reply aloud. For actions, give one short spoken "
             "confirmation of the verified result or the blocker. Avoid reading back what "
             "you just wrote unless asked. Keep requested document content complete."
-            + VOICE_CORRECTIONS
+            + VOICE_GUIDANCE
         )
     if endpoint:
         from zoneinfo import ZoneInfo
@@ -464,6 +472,11 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
     elif capabilities.phone_time:
         stable += f"\niPhone local time {capabilities.phone_time}."
     if capabilities.phone_time or (endpoint and endpoint.kind == "iPhone"):
+        if html_preview:
+            stable += (
+                "\nThis iPhone has a narrow screen. Put the key result first. Keep comparisons "
+                "readable without panning, using short rows or stacked items when needed."
+            )
         stable += (
             "\nFor local requests from this iPhone (including weather without a place), "
             "use the user's current location. Honor an explicit destination or 'at home' "

@@ -1660,13 +1660,15 @@
       const previews = transcriptView.lastElementChild?.querySelectorAll(
         ".automatic-preview:has(> .interactive) iframe, :scope > .rich-reply:has(+ .reply-actions)"
       );
-      return previews?.[previews.length - 1] ?? transcriptView.lastElementChild?.querySelector(":scope > .photo-grid");
+      return previews?.[previews.length - 1] ?? transcriptView.lastElementChild?.querySelector(
+        ':scope[data-kind="assistant"] > :is(.photo-grid, .reply-table)'
+      );
     }
     function atLatest() {
       if (transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24) return true;
       // Don't cover the last controls just because the action row is below the fold.
       const preview = latestInterface();
-      return !!preview?.closest(".code-card, .rich-reply, .photo-grid").nextElementSibling?.matches(".reply-actions") &&
+      return !!preview?.closest(".code-card, .rich-reply, .photo-grid, .reply-table").nextElementSibling?.matches(".reply-actions") &&
         preview.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
     }
     function updateJumpToLatest() {
@@ -1681,7 +1683,12 @@
       followLatest = true;
       const preview = latestInterface();
       if (preview && pinnedReply !== previewKey(preview)) {
-        const rect = preview.getBoundingClientRect();
+        let rect = preview.getBoundingClientRect();
+        // Keep a short verdict in view above a long comparison or gallery.
+        if (preview.matches(".reply-table, .photo-grid")) {
+          const lead = preview.parentElement.getBoundingClientRect();
+          if (rect.top - lead.top < transcriptView.clientHeight / 3) rect = lead;
+        }
         // At the minimum readable scale there may be less than 6px to spare.
         const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
         transcriptView.scrollTop += rect.top - transcriptView.getBoundingClientRect().top - inset;
@@ -2816,6 +2823,13 @@
           s.className = "markdown";
           s.setAttribute("aria-label", localize("Assistant reply"));
           s.innerHTML = e.markdown_html;
+          // Pan a wide comparison independently of the surrounding answer.
+          for (const table of s.querySelectorAll("table")) {
+            const frame = node("div", "");
+            frame.className = "reply-table";
+            table.replaceWith(frame);
+            frame.append(table);
+          }
           for (const card of s.querySelectorAll(".code-card")) {
             const toolbar = el("#codeToolbar").content.cloneNode(true);
             toolbar.querySelector(".code-language").textContent = card.dataset.language;

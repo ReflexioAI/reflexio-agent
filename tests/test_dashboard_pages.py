@@ -232,6 +232,14 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     expect(drawer).to_be_visible()
     page.keyboard.press("Escape")
     expect(drawer).to_be_hidden()
+    # Move to the next result before the browser dispatches the queued close event.
+    rows.first.press("Enter")
+    drawer.evaluate("""dialog => new Promise(resolve => {
+        dialog.addEventListener("close", () => resolve(true), {once: true});
+        dialog.close();
+        document.querySelectorAll("#dashboardTable tbody tr")[1].focus();
+    })""")
+    expect(rows.nth(1)).to_be_focused()
     rows.nth(1).press(" ")
     expect(page.get_by_role("dialog", name="Chat 00")).to_be_visible()
     page.mouse.click(10, 400)  # The backdrop closes the drawer.

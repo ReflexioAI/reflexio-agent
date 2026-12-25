@@ -88,7 +88,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
     if (!viewer.open) viewer.showModal();
     const blob = await (item.download ?? download(item.url));
     if (current !== item) return;
-    caption.textContent = blob ? item.label : localize("Image unavailable.");
+    caption.textContent = blob ? item.description : localize("Image unavailable.");
     if (blob) {
       image.onerror = () => {
         image.hidden = true;
@@ -127,7 +127,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
     const grid = document.createElement("div");
     grid.className = "photo-grid";
     // Read aloud must work before any download, including for offscreen items.
-    grid.dataset.descriptions = items.map(item => item.label).join("\n");
+    grid.dataset.descriptions = items.map(item => item.description).join("\n");
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", localize("Image gallery") + " · " + items.length);
     for (const [index, item] of items.slice(0, 4).entries()) {
@@ -135,13 +135,27 @@ window.chatPhotos = function(viewer, imageDimensions) {
       tile.type = "button";
       tile.setAttribute("aria-haspopup", "dialog");
       tile.setAttribute("aria-label", item.label + " · " + (index + 1) + " / " + items.length);
-      tile.onclick = () => show(items, index);
+      tile.onclick = () => {
+        // WebKit doesn't focus a tapped button. Give the dialog a return target.
+        tile.focus({preventScroll: true});
+        show(items, index);
+      };
       if (index === 3 && items.length > 4) tile.dataset.more = "+" + (items.length - 4);
-      grid.append(tile);
+      const figure = document.createElement("figure");
+      figure.append(tile);
+      if (item.caption.textContent.trim()) figure.append(item.caption);
+      grid.append(figure);
+    }
+    // Keep credits beyond the preview limit accessible without fetching more images.
+    for (const item of items.slice(4)) {
+      if (!item.caption.textContent.trim()) continue;
+      const row = document.createElement("div");
+      row.append(item.link, " ", ...item.caption.childNodes);
+      grid.append(row);
     }
     grid.loadPhotos = () => {
       delete grid.loadPhotos;
-      Array.from(grid.children).forEach(async (tile, index) => {
+      grid.querySelectorAll("figure > button").forEach(async (tile, index) => {
         const item = items[index];
         const blob = await (item.download = download(item.url));
         const thumb = new Image();
@@ -150,6 +164,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
           thumb.src = URL.createObjectURL(blob);
           try {
             await thumb.decode();
+            if (item.keepLabel) item.caption.prepend(item.label);
             tile.append(thumb);
             return;
           } catch {
@@ -168,17 +183,43 @@ window.chatPhotos = function(viewer, imageDimensions) {
   function photosIn(block) {
     if (!block.matches("p, ul, ol")) return;
     const items = [];
-    for (const link of block.querySelectorAll("a")) {
-      const photo = link.hasAttribute("data-photo") ? link : link.querySelector(":scope > [data-photo]:only-child");
-      const url = photo && previewURL(photo.dataset.photo);
-      if (!url || link.textContent !== photo.textContent) return;
-      items.push({url, link, label: photo.textContent});
+    // Only photo-led paragraphs and flat list items. Never move an image
+    // out of running prose, or discard a citation while grouping photos.
+    for (const row of block.matches("p") ? [block] : block.children) {
+      const content = row.querySelector(":scope > p:only-child") || row;
+      let item;
+      for (const part of content.childNodes) {
+        if (part.nodeType === Node.TEXT_NODE && !part.textContent.trim() && !item) continue;
+        const link = part.matches?.("strong, em") ? part.querySelector(":scope > a:only-child") : part;
+        if (link?.matches?.("a[data-photo], a:has(> [data-photo])")) {
+          // Text between images can be part of one sentence comparing them.
+          if (item?.caption.textContent.trim()) return;
+          const photo = link.hasAttribute("data-photo") ? link : link.querySelector(":scope > [data-photo]:only-child");
+          const url = photo && previewURL(photo.dataset.photo);
+          if (!url || part.textContent.trim() !== photo.textContent.trim()) return;
+          item = {url, link, label: photo.textContent, caption: document.createElement("figcaption")};
+          items.push(item);
+        } else {
+          if (!item || part.matches?.("ul, ol, p") || part.querySelector?.("[data-photo]")) return;
+          item.caption.append(part.cloneNode(true));
+        }
+      }
     }
-    // Don't absorb captions, prose or ordinary links into the gallery.
     if (!items.length) return;
-    const remaining = block.cloneNode(true);
-    for (const link of remaining.querySelectorAll("a")) link.remove();
-    if (!remaining.textContent.trim()) return items;
+    for (const item of items) {
+      const caption = item.caption.textContent.trim();
+      // A bare continuation can depend on the image label as its subject.
+      // Classify the caption once, so later formatting doesn't split it.
+      const first = Array.from(item.caption.childNodes).find(
+        node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+      );
+      if (first && !/^\s*[·—–|]/.test(first.textContent)) {
+        if (!/[·—–|]\s*$/.test(first.textContent) || !first.nextSibling?.matches?.("a")) return;
+        item.keepLabel = true;
+      }
+      item.description = caption && caption !== item.label ? item.label + " · " + caption : item.label;
+    }
+    return items;
   }
 
   function enhance(article) {

@@ -171,6 +171,27 @@ For a paired Mac voice-control trial, use the
 [disposable editor and recorded request](../tests/benchmark_companion.py).
 Check the field and checkbox directly and count any manual insertion steps.
 
+### Evaluate chat answers
+
+Run the [presentation cases](../tests/data/presentation-cases.jsonl) through
+the changed chat with a real provider and disposable profile. Start a new
+chat for each case. Use the same model and inputs across revisions. Record
+the first useful fact on screen or in speech, taps to reach it, panning,
+elapsed time, model calls and any missing evidence. Try both phone and
+desktop widths. Score the outcome even when the model chooses a different
+layout. Keep these observations separate from the saved-reply browser tests
+in [test_chat_assets.py](../tests/test_chat_assets.py).
+
+Replay the photo case with both verified URLs as ordinary links in an earlier
+reply. Ask to see the photos in chat without repeating the URLs. Expect the
+pair inline with credits. Then request different photographs. Previously
+shown images must never count as new results.
+
+For a scope check, ask for a table just this once. Then give a recurring
+preference for short bullets on phone plan comparisons. Run `/extract`,
+inspect the resulting skill and try a new comparison and an unrelated
+request. Verify the scope and remove the disposable profile.
+
 ### Measure local delivery
 
 With Docker running and a MiniMax subscription key exported as `MINIMAX_API_KEY`,

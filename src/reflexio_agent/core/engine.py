@@ -18,6 +18,7 @@ from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
+from reflexio_agent.context.budget import cost
 from reflexio_agent.context.builder import RESOURCE, Background, Builder
 from reflexio_agent.context.compact import History, encode
 from reflexio_agent.context.prompt import build_system_prompt
@@ -664,9 +665,10 @@ def _invoke(env, task, context):
     if env.capabilities.voice_task:
         return env.capabilities.voice_task(env, task, context)
     compact = env.capabilities.live or (env.attachment and builder.budget.window <= 8192)
-    instructions = build_system_prompt(
+    base = build_system_prompt(
         env.browser.origins, env.capabilities, references=builder.results.items if compact else None
     )
+    instructions = base
     if env.capabilities.companion and (visible := env.working.describe(env.requests.check)):
         context = visible + "\n" + context
     if getattr(env, "parallel", False):
@@ -721,6 +723,19 @@ def _invoke(env, task, context):
         {"role": "user", "content": "Background for the current task:\n" + context},
         {"role": "user", "content": task_content},
     ]
+    # Page tool contracts before rejecting a short request on a small model.
+    # Keep the turn's instructions, including any worker or attachment restrictions.
+    if (
+        not compact
+        and not env.capabilities.companion
+        and sum(cost(m) for m in messages) > builder.budget.available
+    ):
+        messages[0]["content"] = (
+            build_system_prompt(
+                env.browser.origins, env.capabilities, references=builder.results.items
+            )
+            + instructions[len(base) :]
+        )
     requests = env.requests
     steering = env.capabilities.steering
 

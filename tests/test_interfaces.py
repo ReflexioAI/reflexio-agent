@@ -236,6 +236,27 @@ def test_damaged_page_does_not_block_recovery(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.unit
+def test_presentation_guidance_follows_the_active_client():
+    desktop = build_system_prompt(set(), Capabilities(html_preview=True, local_results=True))
+    phone = Capabilities(html_preview=True, phone_time="2026-12-24T12:30")
+    mobile = build_system_prompt(set(), phone)
+    references = {}
+    compact = build_system_prompt(set(), phone, references=references)
+    for prompt in (desktop, mobile, compact):
+        assert "Lead with the answer" in prompt
+        assert ("narrow screen" in prompt) == (prompt != desktop)
+        assert ('"delivery":"user"' in prompt) == (prompt == desktop)
+    assert "numbers already in chat" in desktop and "local-only delivery" in desktop
+    assert "compact rows" in mobile and "compact rows" in references["interface"]
+    for guidance in (desktop, mobile, references["interface"]):
+        assert "reuse relevant verified direct links" in guidance
+        assert "exclude repeats" in guidance
+    assert "compact rows" not in build_system_prompt(set(), Capabilities())
+    assert "natural speech" not in desktop
+    assert "natural speech" in build_system_prompt(set(), Capabilities(spoken_reply=True))
+
+
+@pytest.mark.unit
 def test_preview_instructions_follow_access():
     def prompt(**options):
         return build_system_prompt(set(), Capabilities(html_preview=True, **options))
