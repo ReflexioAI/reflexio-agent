@@ -323,10 +323,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           return;
         }
         hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
-        if (!dock.hidden) {
-          showRemaining();
-          hold.countdown = setInterval(showRemaining, 1000);
-        }
+        if (!dock.hidden) showRemaining();
         clearTimeout(hold.timer);
         hold.timer = setTimeout(expirePause, Math.max(0, hold.until - Date.now()));
       });
@@ -366,6 +363,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (!pause) suspend();
     if (!pause) return;
     dock.hidden = false;
+    showRemaining();
+    pause.countdown ??= setInterval(showRemaining, 1000);
     dialog.close();
     showChat();
   }
