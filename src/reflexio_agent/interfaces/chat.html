@@ -343,31 +343,45 @@
   <dialog class="popup" id="assistance" aria-labelledby="assistanceTitle">
     <header>
       <h2 id="assistanceTitle">Proactive assistance</h2>
+      <strong data-mode></strong>
       <form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form>
     </header>
-    <div class="watchBar">
-      <strong data-mode></strong>
-      <button data-retry hidden>Refresh</button>
-      <button data-stop hidden>Stop</button>
-    </div>
     <div role="status"></div>
-    <p data-delivery hidden></p>
-    <div data-review></div>
+    <button data-retry hidden>Refresh</button>
+    <div data-review hidden></div>
     <form data-setup hidden>
-      <p>Preview what deserves your attention without changing the sources. Checks run on the host computer.</p>
-      <label><input name="tasks" type="checkbox"> Open tasks and blockers</label>
-      <label><input name="calendar" type="checkbox"> Calendar today and tomorrow</label>
-      <label>Gmail <select name="account"><option value="">Off</option></select></label>
-      <p data-mail-hint>To include Gmail, authorize reads for all chats on the host computer first.</p>
-      <div data-mail hidden>
-        <p>Check inbox senders and subjects from the last two days. Production alarm subjects can trigger alerts. Verify them in CloudWatch.</p>
-        <label>Only subjects containing<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
-        <label>Authors or topics for your brief<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
-      </div>
-      <label>Daily brief · host time<input name="brief" type="time" required></label>
-      <label><input name="interrupt" type="checkbox"> Allow urgent alerts during quiet hours</label>
+      <fieldset>
+        <legend>Sources</legend>
+        <label class="watchRow">Tasks<input name="tasks" type="checkbox" class="settings-switch"></label>
+        <div data-google></div>
+        <label class="watchRow" data-connected>Connected calendars<input name="calendar" type="checkbox" class="settings-switch" aria-describedby="calendarSources"></label>
+        <div id="calendarSources"></div>
+        <div data-account></div>
+      </fieldset>
+      <fieldset>
+        <legend>Delivery</legend>
+        <label class="watchRow"><span>Daily brief <small data-zone></small></span><input name="brief" type="time" required></label>
+      </fieldset>
+      <details data-options>
+        <summary>More options</summary>
+        <div data-mail hidden>
+          <label>Subject filter<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
+          <label>Authors or topics<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
+          <small>Verify production alarms in CloudWatch.</small>
+        </div>
+        <label class="watchRow" data-quiet>Urgent alerts during quiet hours<input name="interrupt" type="checkbox" class="settings-switch"></label>
+        <small data-hours></small>
+        <div data-other></div>
+      </details>
+      <p data-consent hidden>For previews and enabled checks only. Stop revokes access.</p>
       <div class="watchBar"><button type="submit" class="primary">Preview</button><button data-cancel type="button" hidden>Cancel</button></div>
     </form>
+    <div data-controls class="watchBar" hidden>
+      <button data-enable class="primary">Enable assistance</button>
+      <button data-check>Check now</button>
+      <button data-edit>Edit</button>
+      <button type="button" data-stop>Stop</button>
+    </div>
   </dialog>
   <dialog id="keepInterface" class="popup" aria-labelledby="keepTitle">
     <form>
@@ -402,6 +416,11 @@
   <dialog id="imageViewer" aria-label="Attached image viewer" closedby="any">
     <button type="button" aria-label="Close image viewer" autofocus>×</button>
     <img alt="Full-size attachment" />
+    <div class="photo-navigation" hidden>
+      <button type="button" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div aria-live="polite" aria-atomic="true"><span></span><small></small> <a target="_blank" rel="noopener noreferrer">Source</a></div>
+      <button type="button" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
   </dialog>
   <!-- Shared by the sidebar and header account buttons, so it must sit outside both views. -->
   <div id="accountMenu" class="popup" popover>
@@ -449,6 +468,7 @@
   <script src="/assets/language.js"></script>
   <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
+  <script src="/assets/photos.js"></script>
   <script src="/assets/popup.js"></script>
   <script src="/assets/mail.js"></script>
   <script src="/assets/weather.js"></script>
@@ -1281,6 +1301,7 @@
       if (!notesView) el("[data-scope=notes]").hidden = !workspace;
       if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
       if (!workspace && searchDialog.open) searchDialog.close();
+      document.dispatchEvent(new CustomEvent("workspace-access", {detail: workspace}));
       settingsView?.access();
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
       else {
@@ -1336,6 +1357,7 @@
     const canManageAlerts = features.alert_host;
     const assistance = features.task_host && window.setupAssistance({
       post, el, node, localize, desktop: desktopClient && desktopNotifications,
+      remote: window.resumeOwner && privateDesktop.open,
     });
     // A dialog can close mid-save. Both surfaces must read after that write settles.
     let alertWrites = Promise.resolve();
@@ -1584,13 +1606,7 @@
       updateJumpToLatest();
       chatFind.refresh();
     });
-    const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
-    imageViewer.querySelector("button").onclick = () => imageViewer.close();
-    imageViewer.onclick = event => { if (event.target === imageViewer) imageViewer.close(); };
-    imageViewer.onclose = () => {
-      URL.revokeObjectURL(viewerImage.src);
-      viewerImage.removeAttribute("src");
-    };
+    const photos = window.chatPhotos(el("#imageViewer"), attachments.imageDimensions);
     let retryingView = null;
     const speechEngine = el("#speechEngine") || {};
     speechEngine.value = localStorage.speechEngine || "local";
@@ -1656,13 +1672,15 @@
       const previews = transcriptView.lastElementChild?.querySelectorAll(
         ".automatic-preview:has(> .interactive) iframe, :scope > .rich-reply:has(+ .reply-actions)"
       );
-      return previews?.[previews.length - 1];
+      return previews?.[previews.length - 1] ?? transcriptView.lastElementChild?.querySelector(
+        ':scope[data-kind="assistant"] > :is(.photo-grid, .reply-table)'
+      );
     }
     function atLatest() {
       if (transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24) return true;
       // Don't cover the last controls just because the action row is below the fold.
       const preview = latestInterface();
-      return !!preview?.closest(".code-card, .rich-reply").nextElementSibling?.matches(".reply-actions") &&
+      return !!preview?.closest(".code-card, .rich-reply, .photo-grid, .reply-table").nextElementSibling?.matches(".reply-actions") &&
         preview.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
     }
     function updateJumpToLatest() {
@@ -1677,7 +1695,12 @@
       followLatest = true;
       const preview = latestInterface();
       if (preview && pinnedReply !== previewKey(preview)) {
-        const rect = preview.getBoundingClientRect();
+        let rect = preview.getBoundingClientRect();
+        // Keep a short verdict in view above a long comparison or gallery.
+        if (preview.matches(".reply-table, .photo-grid")) {
+          const lead = preview.parentElement.getBoundingClientRect();
+          if (rect.top - lead.top < transcriptView.clientHeight / 3) rect = lead;
+        }
         // At the minimum readable scale there may be less than 6px to spare.
         const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
         transcriptView.scrollTop += rect.top - transcriptView.getBoundingClientRect().top - inset;
@@ -2812,6 +2835,13 @@
           s.className = "markdown";
           s.setAttribute("aria-label", localize("Assistant reply"));
           s.innerHTML = e.markdown_html;
+          // Pan a wide comparison independently of the surrounding answer.
+          for (const table of s.querySelectorAll("table")) {
+            const frame = node("div", "");
+            frame.className = "reply-table";
+            table.replaceWith(frame);
+            frame.append(table);
+          }
           for (const card of s.querySelectorAll(".code-card")) {
             const toolbar = el("#codeToolbar").content.cloneNode(true);
             toolbar.querySelector(".code-language").textContent = card.dataset.language;
@@ -2944,10 +2974,7 @@
             button.setAttribute("aria-haspopup", "dialog");
             button.disabled = !blob;
             button.append(image);
-            button.onclick = () => {
-              viewerImage.src = URL.createObjectURL(blob);
-              imageViewer.showModal();
-            };
+            button.onclick = () => photos.attachment(blob);
             const turn = userTurns.get(e.run);
             (turn || s).prepend(button);
             if (turn) continue;
@@ -3080,6 +3107,7 @@
       } else {
         a.replaceChildren(transcript);
       }
+      photos.enhance(a);
       if (!a.querySelector(".previewing:not(.automatic-preview)")) {
         if (keepScroll) a.scrollTop = scrollTop;
         else scrollToLatest();
@@ -4341,13 +4369,13 @@
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ settingCards, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ select, settingCards, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;
-      setupProfile(el, api, post, null, false);
+      setupProfile(el, api, post, null, false, null, workspace);
       el("#greeting").textContent = localize("What’s on your mind?");
     }
     let pollingSidebar = false;

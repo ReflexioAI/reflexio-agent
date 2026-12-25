@@ -38,6 +38,36 @@ def observe(builder, messages, text, tool="shell"):
     messages.append({"role": "user", "content": "Tool observation: " + text})
 
 
+def test_minimum_window_can_answer_with_local_cli_capabilities(tmp_path, monkeypatch):
+    from reflexio_agent.core import engine
+    from reflexio_agent.core.capabilities import Capabilities
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "config.yaml").write_text(f"vault_path: {tmp_path / 'notes'}\n")
+    chat = Session(str(uuid4()))
+    chat.set_title("test")
+
+    def ask(self, messages, purpose):
+        assert purpose == "chat"
+        assert messages[-1]["content"] == "Hi"
+        self.left -= 1
+        return {"reply": "Hello"}
+
+    monkeypatch.setattr(engine.Requests, "ask", ask)
+    engine.run(
+        chat,
+        "Hi",
+        secret="placeholder",
+        config=engine.settings({"calls": 1, "context_window": 4096}),
+        capabilities=Capabilities(
+            local_results=True, vault_access=True, chat_recall=True, manage_tools=True
+        ),
+    )
+    assert chat.events()[-1]["data"] == "complete"
+    assert any(e["kind"] == "assistant" and e["data"] == "Hello" for e in chat.events())
+
+
 def test_budget():
     assert Budget.resolve({"model": "llama3.2"}).window == 8192
     assert (

@@ -311,8 +311,10 @@ def check_phone_settings(page, host):
     assert not host.evaluate('async()=> (await post("/notifications",{action:"read"})).prefs.sound')
     page.locator("#settingsAssistance").click()
     panel = page.locator("#assistance")
-    expect(panel.locator("[name=calendar]")).to_be_checked()
-    panel.locator("[name=calendar]").uncheck()
+    expect(panel.locator("[data-google]")).to_contain_text("Connect on the host")
+    expect(panel.locator("[name=calendar]")).to_be_hidden()
+    panel.get_by_text("More options", exact=True).click()
+    expect(panel.get_by_text("Remote desktop", exact=True)).to_be_visible()
     panel.get_by_text("Preview", exact=True).click()
     panel.get_by_text("Enable assistance").click()
     expect(panel.locator("[data-mode]")).to_have_text("Enabled")
@@ -2090,6 +2092,9 @@ desk.screen_sharing.SignIn=Login
             timeout=2500,
         ):
             switch_app(phone, False)
+        # The account is populated before the resumed view acknowledges the form.
+        # Wait for the parent to expose the iframe before sending keyboard input.
+        expect(phone.locator("#privateDesktop iframe")).to_be_visible()
         account, password = form.locator("#account"), form.locator("#secret")
         expect(account).to_have_value("sample")
         expect(account).to_have_attribute("autocomplete", "username")

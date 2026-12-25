@@ -295,6 +295,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
+        for (const grid of content.querySelectorAll(".photo-grid")) grid.replaceWith(grid.dataset.descriptions + "\n");
         for (const card of content.querySelectorAll(".code-card.previewing:has(.document-preview)")) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
@@ -302,6 +303,9 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
           ".reply-actions, .spoken-phrase small, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
+        for (const row of content.querySelectorAll("tr")) {
+          row.replaceWith(Array.from(row.cells, cell => cell.textContent.trim()).join(", ") + ".\n");
+        }
         const text = content.textContent.trim();
         if (text || reading?.id === event.id) speak(event.id, text, feedback);
         else feedback.textContent = localize("Read aloud unavailable");

@@ -102,6 +102,11 @@ For multi-step setup, take the person to the existing preview or settings
 control. Keep settings discoverable on restricted devices and explain
 where to grant access. Label times with the clock that drives the schedule.
 
+When setup leads to an ongoing service, show the choices before activation
+and the result first once configured. Keep one next action in view. Show
+account scope when selected, recovery when blocked and optional filters
+on demand. Keep Stop available during a slow check.
+
 ## Launcher and search
 
 - Start with a focused field. Grow downward from a stable top edge. Show
@@ -159,6 +164,10 @@ screen to their outcome. Count selections, confirmations and dismissals.
 For each extra step, write down what new information it shows or what
 decision it changes. Remove steps that only repeat a choice.
 
+- When the user has [already made the choice](design/guidance.md#respect-existing-choices),
+  explain any material risk where it matters. Let them continue without
+  acknowledging the warning again. If a proposed alternative changes a
+  setting, show its scope and leave it unchanged unless they choose it.
 - With no valid targets, show the reason or the next setup step. With one
   unambiguous target, open it directly. With several, let the user choose.
   Recheck the target, access and current view after a wait.
@@ -188,6 +197,9 @@ decision it changes. Remove steps that only repeat a choice.
 - List the empty, ready, busy, restricted and error states before choosing
   controls. Give each task one clear next action. Use a verb that describes
   its effect. Hide irrelevant actions and explain temporary blocks.
+- In a source picker, distinguish an available login from a connected source
+  and an active selection. If there is nothing to select, show the setup
+  step in place of a dropdown containing only **Off**.
 - Use Settings for preferences and ongoing controls. Keep activity history
   where users act on it. Show Retry only while recovery is needed.
 - Make views usable with sensible defaults. When permission or a download is
@@ -307,6 +319,16 @@ Prefill the Mac account and mark the isolated sign-in fields for Password
 AutoFill. Keep submission explicit. Never forward the Screen Sharing
 password to the remote keyboard or guess which screen has focus.
 
+### Presenting learned information
+
+Show the user's own information first. Omit empty sections and let new
+topics appear as the underlying records change. Use the same column for
+reading and inline editing. Offer a plain way to add a fact even when
+learning is off. Keep sources and less frequent actions beside each fact.
+Label hiding and forgetting separately. Explain what survives removal,
+offer Undo and preserve a draft if a newer revision prevents saving.
+Render personal text as text and build controls with the app's components.
+
 ### Desktop engineering guidance
 
 Use one product identity for the OS permission experience. Request a device
@@ -315,6 +337,28 @@ inside Reflexio Agent so the prompt, Settings instructions and macOS Location
 Services entry agree. Give each process only the entitlements it needs.
 Keep profile display choices separate from authorization for chat tools.
 Check the signed build on a real device, including denial and recovery.
+
+## Chat answers
+
+Put the result and the qualification that could change a decision together.
+Keep the answer usable when a preview fails or a listener cannot see the screen.
+Show a tool's result once. Make optional detail, sources and editing available
+where they help. Keep [host-only results](#permissions) behind their disclosure.
+
+For comparisons, align values and units. Prefer short rows on phones.
+Keep the verdict above the table, pan wide tables independently of the reply
+and keep row names legible while panning. Read cells with audible separation.
+Test with the [presentation cases](development.md#evaluate-chat-answers).
+
+## Photo replies
+
+Group consecutive photos in the reading column with equal-size previews.
+Keep the first row in view and let vertical gestures scroll the conversation.
+Reserve space before loading. Show the whole image when opened, with a short
+description, position, source and swipe, button or arrow-key navigation.
+Keep captions and attribution beside the image they describe, including
+credits beyond the preview limit. Leave images embedded in prose in context.
+A failed preview should leave a usable link.
 
 ## Personal interfaces
 

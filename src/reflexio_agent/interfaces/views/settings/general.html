@@ -85,9 +85,8 @@
       <header class="page-intro">
         <h1>Profile</h1>
       </header>
-      <form id="profileForm" class="settings-card">
-        <fieldset id="profileFields" aria-describedby="profilePrivacy" disabled>
-          <p id="profilePrivacy" class="settings-hint">Paired devices can view and edit your profile. Only your name and About you are shared with your chat model.</p>
+      <form id="profileForm">
+        <fieldset id="profileFields" disabled>
           <div class="avatar-editor">
             <label class="upload" title="Upload photo">
               <span class="avatar" aria-hidden="true"></span>
@@ -97,14 +96,17 @@
               </svg>
               <input type="file" id="avatarFile" aria-label="Upload photo" accept="image/png,image/jpeg,image/webp">
             </label>
-            <button type="button" id="removeAvatar">Remove</button>
+            <input id="profileName" aria-label="Name" maxlength="100" placeholder="Your name" autocomplete="name">
+            <button type="button" class="text-button" id="removeAvatar" hidden>Remove</button>
           </div>
-          <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
-          <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
-          <label for="profileHomeAddress">Home address</label><textarea id="profileHomeAddress" maxlength="500" rows="2" autocomplete="section-home street-address"></textarea>
-          <label for="profileWorkAddress">Work address</label><textarea id="profileWorkAddress" maxlength="500" rows="2" autocomplete="section-work street-address"></textarea>
-          <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
-          <div class="settings-actions"><button type="submit" class="primary" hidden>Save profile</button><span id="profileStatus" class="settings-status" role="status"></span></div>
+          <div class="settings-actions" id="profileActions">
+            <button type="submit" class="primary" hidden>Save profile</button>
+            <button type="button" id="profileCancel" hidden>Cancel</button>
+            <span id="profileStatus" class="settings-status" role="status"></span>
+            <button type="button" class="text-button" id="profileUndo" hidden>Undo</button>
+            <button type="button" id="profileReload" hidden>Reload</button>
+          </div>
+          <div id="profileMemories"></div>
         </fieldset>
       </form>
     </div>

@@ -77,6 +77,25 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 403
     assert client.get(lan + "/vault", headers=trusted).status_code == 403
     trusted["Authorization"] = "Bearer " + page.evaluate("sessionStorage.access")
+    assert client.get(lan + "/profile", headers=headers).status_code == 403
+    assert (
+        client.post(
+            lan + "/profile", headers=headers, json={"action": "add", "text": "No"}
+        ).status_code
+        == 403
+    )
+    assert client.get(lan + "/profile", headers=trusted).status_code == 200
+    change = client.post(
+        lan + "/profile",
+        headers=trusted,
+        json={"action": "add", "section": "Food", "text": "I like peaches."},
+    )
+    assert change.status_code == 200
+    page.locator("#profileNav").click()
+    expect(page.locator(".profile-copy")).to_have_text("I like peaches.")
+    expect(page.locator("#profileName")).to_be_enabled()
+    page.locator("#profileName").fill("Private draft")
+    page.locator("#vaultNav").click()
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403
@@ -145,6 +164,13 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     row.get_by_text("Revoke access").click()
     expect(row).to_contain_text("Grant access")
     assert client.get(lan + "/vault", headers=trusted).status_code == 403
+    assert client.get(lan + "/profile", headers=trusted).status_code == 403
+    assert (
+        client.post(
+            lan + "/profile", headers=trusted, json={"action": "add", "text": "No"}
+        ).status_code
+        == 403
+    )
     assert client.post(lan + "/notes", headers=trusted, json=read).status_code == 403
     assert client.post(lan + "/tasks", headers=trusted, json=work).status_code == 403
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
@@ -154,6 +180,10 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     expect(page.locator("#taskStart")).to_be_hidden()
     expect(page.locator("#connectionRole")).to_have_text("Paired access")
     expect(page.locator("#vaultNav")).to_be_hidden()
+    expect(page.locator("#profileNav")).to_be_hidden()
+    expect(page.locator("#profileName")).to_have_value("")
+    expect(page.locator("#profileMemories")).to_be_empty()
+    expect(page.locator("#profileName")).to_be_disabled()
     expect(page.locator("#taskName")).to_be_enabled()
     route, parsed = pending.pop()
     assert route.request.post_data_json["action"] == "parse"

@@ -130,10 +130,23 @@ def test_local_options_and_cache(isolated, monkeypatch):
     d.configure({"words": ["ElevenLabs"]})
     assert d.transcribe(b"xx", live=True) == "Use Eleven Labs."
     d.configure({"cleanup": "clean"})
-    assert d.transcribe(b"xx", preview=True) == "Use Eleven Labs."
+    assert d.transcribe(b"xx", live=True, preview=True) == "Use Eleven Labs."
+    assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs"]
+    commands = ["End voice", "Stop voice", "Exit Companion"]
     for live in (True, False):
         assert d.transcribe(b"xx", live=live) == "Use ElevenLabs."
-        assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs"]
+        expected = ["ElevenLabs", *commands] if live else ["ElevenLabs"]
+        assert model.generate.call_args.kwargs["hotwords"] == expected
+    model.generate.return_value = SimpleNamespace(text="Text and voice.")
+    assert d.transcribe(b"xx", live=True, hints=["End voice"]) == "Text and voice."
+    assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs", *commands]
+    full = [f"Term {i}" for i in range(64)]
+    d.configure({"words": full})
+    d.transcribe(b"xx", live=True, hints=["Extra"])
+    assert model.generate.call_args.kwargs["hotwords"] == [*full, *commands]
+    d.configure({"language": "zh", "words": ["ElevenLabs"]})
+    d.transcribe(b"xx", live=True)
+    assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs"]
 
 
 @pytest.mark.browser

@@ -54,6 +54,19 @@ parts that change independently. Switching task views should preserve the
 same records. If only the colors vary, a shared theme may give people
 the same choice with less upkeep.
 
+### Present the outcome first
+
+*From [Minimalism] and [User sovereignty].* Choose the simplest form that
+lets the person understand, decide or act on their current device. A fare
+comparison can lead with the cheaper option and show the totals together.
+If the person wants to try different trip counts, an inline control can
+save repeated questions. One fixed calculation usually needs only a sentence.
+
+Respect the requested format. Keep uncertainty and decisive evidence visible.
+Leave presentation preferences with the person's [local rules](../learning.md).
+Keep deliberate steps that protect a private result or authorize an action.
+See [chat answers](../ui-conventions.md#chat-answers).
+
 ### On-demand capabilities
 
 *From [Minimalism] and [Evidence].* Create or acquire a capability when a
@@ -143,10 +156,15 @@ operating system or other app. Leave enforcement with its owner so later
 changes take effect too. A shadow preference or an extra action can defeat
 a choice even when the original setting stays untouched.
 
-If the choice seems risky or conflicts with the request, explain the specific
-consequence and offer an alternative. Leave the choice intact unless the
-user authorizes a change. Keep a one-time exception limited to that task.
-If a required permission is missing, stop at that boundary.
+- **Act** when the request and current authority cover the outcome. Carry
+  out delegated work without asking the person to repeat a decision.
+- **Advise** when a choice carries a material risk. Explain who could be
+  affected and offer an alternative. Disagreement alone gives Reflexio
+  no authority to override the choice or demand another confirmation.
+- **Ask** when conflicting instructions or a gap in authority leave a
+  consequential decision open. Ask only for the missing decision. Keep
+  a one-time exception limited to that task. If a required permission is
+  missing, stop the affected action until it is granted.
 
 A preference can guide how to act. Only an [applicable grant](invariants.md#actions-and-permissions)
 can authorize the action. For example, letting an app capture the screen
@@ -155,6 +173,9 @@ does not give a new device permission to view it.
 When remote control ends, end the connection and discard pending input.
 Leave screen locking to the operating system unless the user requests a lock.
 If the screen could stay unlocked, tell the user before they sign in.
+If the system itself locks on disconnect, explain that behavior. Changing
+a system setting for every client is a separate decision from ending one
+session.
 
 ### Extend an existing capability first
 
@@ -203,6 +224,11 @@ Keep history searchable until the user deletes it. Most conversations need
 no note. Consider what would be lost, how long the information matters and
 whether organizing it would help reuse it.
 
+- Give each fact one owner. Memory owns durable personal facts. Profile
+  groups current revisions for the person to inspect and correct. Keep only
+  presentation choices such as visibility and a photo in the view. Use the
+  existing learning pass for summarization and the existing revision check
+  for corrections. Opening a page should never start another learning pass.
 - Find related passages across authorized chats. Review ambiguous matches.
   Preserve source links and distinguish decisions, hypotheses and open questions.
 - Open linked documents in the shared [Notes editor](../workspace.md#notes).

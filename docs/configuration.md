@@ -4,13 +4,22 @@
 
 ## Profile
 
-In **Settings → Profile**, enter a **Home address** or **Work address** and
-choose **Save profile**. Both fields are optional and accept multiple lines.
-Clear either field and save again to remove that address.
+**Settings → Profile** shows what Reflexio remembers about you. Topics appear
+as you chat when [learning](learning.md) is available. You can always choose
+**Add a memory**, change your name or upload a photo. No setup is required.
+The same name and photo appear on your other devices. Without a photo,
+Reflexio draws a colored badge locally using your initials or **Me**.
 
-The service computer stores your profile. Paired devices can view and edit
-it, so use HTTPS when connecting over Wi-Fi. Reflexio includes only **Name**
-and **About you** from your profile in chat prompts.
+Select a statement to correct it. Open **…** to see a source chat when
+available, hide the statement or forget it. **Hide from profile** changes
+only the display. **Other memories** lets you show it again. **Forget**
+removes the active memory from Profile, Dashboard and future memory retrieval.
+The original conversation and local revision history remain. Use **Undo**
+to recover a mistaken edit or removal.
+
+Viewing and editing require full workspace access. Opening Profile reads
+local memories without a model call. A relevant memory may be included
+in a later model request. The photo stays out of chat prompts.
 
 On Mac, **Settings → Personal data → Profile location** is local to the
 desktop installation. The app stores only the chosen mode in
@@ -141,7 +150,9 @@ command that opens the profile migrates it automatically. Use
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
-| `.internal/state/` | Profile, permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
+| `memory/*.md` | Personal and other facts, including the optional `display-name.md`. Profile and Dashboard read the same files. |
+| `.internal/state/profile-view.json` | Optional photo and keys shown or hidden on Profile. An older `profile.json` is ignored and left in place. |
+| `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |
@@ -327,6 +338,11 @@ system dialog may require someone at the Mac. Never put passwords in chat.
 ## Calendar availability
 
 ### Connected accounts
+
+For [proactive assistance](chat.md#proactive-assistance) alone, an owner
+can preview a signed-in Google primary calendar for today and tomorrow.
+This stores the selected address with the watch and creates no calendar
+mirror. Use Tasks for calendar selection, availability limits or planning.
 
 On the host, open **Settings → Tasks → Connected calendars**. For another
 account, expand **Add account**. Pick a source if several are available,

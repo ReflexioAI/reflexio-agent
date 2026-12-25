@@ -5,7 +5,14 @@ import pytest
 from playwright.sync_api import expect
 
 from reflexio_agent.configuration.permissions import PermissionRules
-from reflexio_agent.tools import assistance, gmail, notifications, tasks
+from reflexio_agent.tools import (
+    assistance,
+    calendar_accounts,
+    calendar_api,
+    gmail,
+    notifications,
+    tasks,
+)
 
 NOW = datetime(2026, 12, 23, 19)
 ACCOUNT = "owner@example.org"
@@ -260,7 +267,9 @@ def test_assistance_controls(assistance_page):
 
     expect(panel.locator('[name="tasks"]')).to_be_checked()
     panel.locator('[name="tasks"]').uncheck()
-    panel.locator('[name="calendar"]').uncheck()
+    expect(panel.locator('[name="calendar"]')).to_be_hidden()
+    expect(panel.locator('[name="account"]')).to_be_hidden()
+    expect(panel).to_contain_text("Gmail is unavailable in demo mode.")
     click("Preview")
     expect(panel).to_contain_text("Choose at least one source")
     click("Refresh")
@@ -452,8 +461,8 @@ def test_waiting_and_urgent_prerequisites():
 
 @pytest.mark.browser
 @pytest.mark.e2e
-@pytest.mark.parametrize("stage", ["poll", "confirm"])
-def test_stop_at_desktop_handoff(assistance_page, stage):
+@pytest.mark.parametrize("stage, stop", [("poll", True), ("confirm", True), ("confirm", False)])
+def test_desktop_handoff_during_setup(assistance_page, stage, stop):
     page = assistance_page
     panel = page.locator("#assistance")
     page.evaluate(
@@ -469,9 +478,17 @@ def test_stop_at_desktop_handoff(assistance_page, stage):
     }""",
         stage,
     )
+    # This handoff includes the daily brief regardless of the runner's local time.
+    panel.locator('[name="brief"]').fill("00:00")
     panel.get_by_role("button", name="Preview", exact=True).click()
     panel.get_by_role("button", name="Enable assistance").click()
     page.wait_for_function("!!window.resumeDelivery")
+    if not stop:
+        panel.get_by_text("Edit", exact=True).click()
+        panel.get_by_text("Cancel", exact=True).click()
+        page.evaluate("resumeDelivery()")
+        page.wait_for_function("notices.length===2")
+        return
     panel.get_by_text("Stop", exact=True).click()
     expect(panel.locator("[data-mode]")).to_have_text("Off")
     if stage == "confirm":
@@ -591,3 +608,310 @@ def test_earliest_deadline_reaches_the_actionable_prerequisite():
     assert not check(first, dict(second, paused=True), third)
     assert not check(first, third)
     assert not check(dict(first, after="b"), second, third)
+
+
+@pytest.mark.integration
+def test_owner_preview_is_bound_to_the_watch(tmp_path, monkeypatch, watch):
+    rules = PermissionRules(tmp_path)
+    rules.approve_gmail("only", ACCOUNT, all_sessions=False)
+    config = assistance.DEFAULTS | dict(account=ACCOUNT, subject="quote")
+    active, connected, calls = True, ACCOUNT, []
+
+    def run(*args):
+        calls.append(args)
+        if args == ("auth", "list"):
+            return dict(accounts=[dict(email=connected, services=["gmail"])])
+        assert args[1] == ACCOUNT and args[-1].endswith('subject:"quote"')
+        return dict(messages=[message("quote", "Insurance quote")])
+
+    def authorize():
+        if not active:
+            raise PermissionError
+
+    def owner(action, **kwargs):
+        args = dict(action=action, **kwargs)
+        if action != "read":
+            args.setdefault("revision", owner("read")["revision"])
+        return assistance.handle(args, rules, lambda: NOW, owner=True, authorize=authorize)
+
+    monkeypatch.setattr(gmail, "_run", run)
+    assert not watch("sources")["sources"]["mail"]
+    with pytest.raises(PermissionError):
+        watch("allow", changes=config)
+    assert not calls
+    assert owner("sources")["sources"]["mail"] == [ACCOUNT]
+    assert calls == [("auth", "list")]
+    with pytest.raises(ValueError, match="Gmail access changed"):
+        owner("preview", changes=config)
+    connected = "someone-else@example.org"
+    with pytest.raises(ValueError, match="access changed"):
+        owner("allow", changes=config)
+    connected = ACCOUNT
+
+    def disconnect():
+        nonlocal active
+        active = False
+        return [dict(email=ACCOUNT, services=["gmail"])]
+
+    with monkeypatch.context() as context:
+        context.setattr(gmail, "logins", disconnect)
+        with pytest.raises(PermissionError):
+            owner("allow", changes=config)
+    active = True
+    assert owner("read")["mode"] == "off"
+    owner("allow", changes=config)
+    with pytest.raises(ValueError, match="Gmail access changed"):
+        assistance.handle(
+            dict(action="review", revision=owner("read")["revision"]), None, owner=True
+        )
+    assert all(args == ("auth", "list") for args in calls)
+    with pytest.raises(PermissionError):
+        watch("read")
+    assert owner("review")["items"][0]["title"].startswith("Insurance")
+    assert not rules.gmail_allowed("other", ACCOUNT)
+    assert rules.gmail_allowed("only", ACCOUNT)
+    owner("enable")
+    assert "alerts" in owner("poll")
+    before = owner("read")["revision"]
+    owner("stop")
+    with pytest.raises(ValueError, match="Refresh"):
+        owner("allow", revision=before, changes=config)
+    assert not watch()["config"]["account"]
+    with pytest.raises(ValueError, match="access changed"):
+        watch("preview", changes=config)
+    owner("allow", changes=config)
+    assistance.revoke(ACCOUNT)
+    assert not watch()["config"]["account"]
+
+
+@pytest.mark.integration
+def test_source_discovery_does_not_read_or_expose_records(tmp_path, monkeypatch, watch):
+    permissions = PermissionRules(tmp_path)
+
+    def discover():
+        return assistance.sources(permissions, True, NOW.date())
+
+    for response in [None, [], {"accounts": [None]}, {"accounts": [{"services": "gmail"}]}]:
+        monkeypatch.setattr(gmail, "_run", lambda *args, data=response: data)
+        assert discover()["status"] == "unavailable"
+    monkeypatch.setattr(gmail, "logins", lambda: [])
+    assert discover()["status"] == "missing"
+    monkeypatch.setattr(gmail, "logins", lambda: [dict(email=ACCOUNT, services=["gmail"])] * 2)
+    assert discover()["status"] == "multiple" and not discover()["mail"]
+    monkeypatch.setattr(gmail, "logins", lambda: [{}])
+    assert discover()["status"] == "unavailable"
+    account = dict(
+        provider="gog",
+        mode="busy",
+        label="private",
+        error=True,
+        calendars={
+            "secret": dict(selected=True, events={"private": {}}),
+            "other": dict(selected=False),
+        },
+    )
+    monkeypatch.setattr(assistance.calendar_accounts, "accounts", lambda: dict(a=account))
+    folder = tmp_path / "calendars"
+    folder.mkdir()
+    (folder / "private.ics").write_text("not parsed on setup")
+    result = discover()
+    assert result["calendars"] == [dict(provider="google", selected=1, busy=True, stale=True)]
+    assert result["files"] == 1 and "private" not in json.dumps(result)
+    account.clear()
+    assert discover()["files"] is None
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
+def test_select_gmail_and_review_sources(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 680})
+    page.locator("#sidebarToggle").click()
+    page.locator("#sidebarSettings").click()
+    page.locator("#alertsNav").click()
+    page.locator("#settingsAssistance").click()
+    panel = page.locator("#assistance")
+    expect(panel).to_contain_text(
+        "Google Calendar · 1 selected · Availability only · Refresh needed"
+    )
+    expect(panel).to_contain_text("Outlook · Not connected")
+    select = panel.locator("[name=account]")
+    expect(select).not_to_be_checked()
+    select.check()
+    expect(panel.locator("[data-consent]")).to_be_visible()
+    panel.locator("[name=calendar]").uncheck()
+    panel.get_by_text("More options", exact=True).click()
+    panel.locator("[name=subject]").fill("policy")
+    assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+    panel.get_by_text("Allow and preview", exact=True).click()
+    expect(panel.get_by_text("Insurance policy", exact=True)).to_be_visible()
+    panel.get_by_text("Enable assistance").click()
+    panel.get_by_text("Edit", exact=True).click()
+    expect(select).to_be_checked()
+    select.uncheck()
+    expect(panel.locator("[data-consent]")).to_be_hidden()
+    panel.get_by_text("Pause and preview").click()
+    expect(panel).to_contain_text("Nothing needs your attention")
+    panel.get_by_text("Stop", exact=True).click()
+    expect(select).not_to_be_checked()
+    panel.get_by_text("More options", exact=True).click()
+    panel.get_by_text("Manage calendars").click()
+    expect(page.locator("#calendarCard")).to_be_visible()
+
+
+@pytest.mark.integration
+def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
+    rules = PermissionRules(tmp_path)
+    config = assistance.DEFAULTS | dict(google=ACCOUNT, tasks=False, calendar=False)
+    signed_in = [dict(email=ACCOUNT, services=["calendar"])]
+    reads, linked = [], {}
+    interrupt = False
+
+    def gog(*args):
+        if args == ("auth", "list"):
+            return dict(accounts=signed_in)
+        reads.append(args)
+        if interrupt:
+            owner("stop")
+        tomorrow = (NOW.date() + timedelta(days=1)).isoformat()
+        event = dict(
+            id="a", summary="Flight", start=dict(date=tomorrow), end=dict(date="2026-12-25")
+        )
+        return dict(
+            events=[
+                event,
+                dict(event, id="another"),
+                dict(event, id="cancelled", status="cancelled"),
+                dict(event, id="declined", attendees=[dict(self=True, responseStatus="declined")]),
+            ]
+        )
+
+    def owner(action, **kwargs):
+        args = dict(action=action, **kwargs)
+        if action != "read":
+            args.setdefault("revision", owner("read")["revision"])
+        return assistance.handle(args, rules, lambda: NOW, owner=True)
+
+    monkeypatch.setattr(calendar_accounts, "accounts", lambda: linked)
+    monkeypatch.setattr(gmail, "_run", gog)
+    monkeypatch.setattr(calendar_api, "gog", gog)
+    old = config | dict(tasks=True)
+    del old["google"]
+    assert owner("preview", changes=old)["config"]["google"] == ""
+    assert owner("sources")["sources"]["google"] == [ACCOUNT]
+    assert not watch("sources")["sources"]["google"]
+    with pytest.raises(ValueError, match="Allow Google Calendar"):
+        owner("preview", changes=config)
+    with pytest.raises(ValueError, match="Calendar access changed"):
+        owner("allow", changes=dict(config, google="another@example.org"))
+    owner("allow", changes=config)
+    with pytest.raises(PermissionError):
+        watch("read")
+    assert not reads
+    result = owner("review")
+    assert not result["errors"]
+    suggestions = result["items"]
+    assert [(i["source"], i["title"]) for i in suggestions] == [("Google Calendar", "Flight")] * 2
+    assert suggestions[0]["id"] != suggestions[1]["id"]
+    assert "another" not in json.dumps(suggestions)
+    assert reads[0][:5] == ("--account=" + ACCOUNT, "calendar", "events", "primary", "--all-pages")
+    assert reads[0][5].startswith("--from=2026-12-23T00:00:00")
+    assert reads[0][6].startswith("--to=2026-12-25T00:00:00")
+    owner("enable")
+    linked["busy"] = dict(
+        provider="google",
+        mode="busy",
+        primary=ACCOUNT.upper(),
+        label="work",
+        calendars={},
+        error=True,
+    )
+    assert not owner("sources")["sources"]["google"]
+    assert owner("review")["errors"] and len(reads) == 1
+    linked["busy"].update(primary="work", calendars={ACCOUNT: dict(selected=False)})
+    assert not owner("sources")["sources"]["google"]
+    assert owner("review")["errors"] and len(reads) == 1
+    linked.clear()
+    signed_in[0]["email"] = "another@example.org"
+    assert owner("review")["errors"] and len(reads) == 1
+    signed_in[0]["email"] = ACCOUNT
+    interrupt = True
+    with pytest.raises(ValueError, match="Refresh"):
+        owner("review")
+    assert not watch()["config"]["google"] and watch()["mode"] == "off"
+    assert not calendar_accounts.path().exists()
+    with notifications.store() as store:
+        assert "Flight" not in json.dumps(store) and ACCOUNT not in json.dumps(store)
+
+    signed_in[0]["services"] = ["calendar", "gmail"]
+    rules.approve_gmail("test", ACCOUNT, all_sessions=True)
+    owner("allow", changes=dict(config, account=ACCOUNT, topics="insurance"))
+    owner("stop")
+    assert watch()["config"]["account"] == ACCOUNT
+    assert watch()["config"]["topics"] == "insurance"
+    assert not watch()["config"]["google"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
+@pytest.mark.parametrize("committed", [False, True])
+def test_calendar_choices_and_missing_account(chat_page, committed):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 600})
+    page.locator("#sidebarToggle").click()
+    page.locator("#sidebarSettings").click()
+    page.locator("#alertsNav").click()
+    page.locator("#settingsAssistance").click()
+    panel = page.locator("#assistance")
+    select = panel.locator("[name=google]")
+    expect(select).to_have_value("")
+    select.select_option(index=1)
+    expect(panel.locator("[data-consent]")).to_be_visible()
+    assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+    panel.locator("[name=calendar]").uncheck()
+    panel.get_by_text("Allow and preview", exact=True).click()
+    expect(panel).to_contain_text("Google Calendar unavailable")
+    expect(panel.locator("[data-enable]")).to_be_hidden()
+    panel.locator("[data-edit]").click()
+    select.select_option("other@example.org")
+    panel.get_by_text("Allow and preview", exact=True).click()
+    panel.locator("[data-enable]").click()
+    expect(panel.locator("[data-mode]")).to_have_text("Enabled")
+    panel.locator("[data-edit]").click()
+    expect(select).to_have_value("other@example.org")
+    expect(panel.locator("[data-stop]")).to_be_visible()
+    page.evaluate(
+        """committed=>{
+        const fetch = window.fetch;
+        window.fetch = async (url, opts)=>{
+            if (url !== "/assistance" || JSON.parse(opts.body).action !== "allow")
+                return fetch(url,opts);
+            const reply = committed && await fetch(url,opts);
+            await new Promise(resolve=>window.resumeApproval=resolve);
+            return reply || fetch(url, opts);
+        };
+    }""",
+        committed,
+    )
+    panel.get_by_text("Pause, allow and preview", exact=True).click()
+    page.wait_for_function("!!window.resumeApproval")
+    with page.expect_response(
+        lambda r: r.url.endswith("/assistance") and r.request.post_data_json["action"] == "stop"
+    ) as first:
+        panel.locator("[data-stop]").click()
+    if committed:
+        assert first.value.status == 400
+        page.evaluate("resumeApproval()")
+    else:
+        assert first.value.status == 200
+        with page.expect_response(
+            lambda r: (
+                r.url.endswith("/assistance") and r.request.post_data_json["action"] == "allow"
+            )
+        ) as late:
+            page.evaluate("resumeApproval()")
+        assert late.value.status >= 400
+    expect(panel.locator("[data-mode]")).to_have_text("Off")
+    expect(select).to_have_value("")

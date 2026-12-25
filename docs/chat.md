@@ -97,18 +97,30 @@ grouped. Missed repeats collapse to one when the app reopens.
 On the host or an [authorized device](#workspace-access), choose **Proactive
 assistance** under `/notifications` or **Settings → Notifications**. Select
 sources and a brief time in the host computer's time zone. Choose
-**Preview** to check once. Review the reasons and suggested next steps,
+**Preview** or **Allow and preview**. Review the reasons and suggested next steps,
 including the collapsed list of ignored items. **Enable assistance** starts
-regular checks while Reflexio Desktop is running and connected. Web chat can
-configure, inspect, refresh or stop the watch. Enabling this from your
-phone leaves automatic checks and proactive alerts on Reflexio Desktop.
-It does not schedule an iPhone alarm or enable iOS push delivery.
+regular checks while Reflexio Desktop is running. After that, the review
+opens first. **Edit** changes sources or delivery. Applying changes pauses
+checks until you enable them again. **More options** holds Gmail filters,
+quiet-hour exceptions and calendar management.
 
 | Source | What gets checked |
 | --- | --- |
-| Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and the first actionable prerequisite in a chain blocking work due today or tomorrow. |
-| Calendar | Upcoming starts today and tomorrow. Travel preparation includes check-in and time to leave. Availability alone provides no meeting details. |
-| [Gmail](#gmail) | Choose an account with all-session read access. Optionally narrow by subject. Use an alarm name in place of its status so recovery messages match too. Match inbox subjects and senders from the last two days against authors or topics separated by commas. |
+| Tasks | Overdue, flagged, high priority or due for review, including prerequisites blocking work due today or tomorrow. |
+| Google Calendar | The primary calendar of a Google account already signed in with `gog` on the host. Read-only, today and tomorrow on the host clock. No Tasks sync. |
+| Connected calendars | Today and tomorrow on calendars selected in [Settings → Tasks](configuration.md#calendar-availability), including Google, Outlook and local iCalendar files. Availability alone provides no meeting details. |
+| [Gmail](#gmail) | Inbox senders and subjects from the last two days. Filter by subject or match authors or topics separated by commas. Filter alarms by name so recoveries match too. |
+
+On the host or a passkey device, turn on **Google Calendar** or **Gmail**.
+Check the displayed address. **Allow and preview** grants read access for
+previews and enabled checks. Chat permissions stay unchanged. **Stop**
+removes assistance-only access. To remove one source, switch it off and
+preview again. Existing all-chat Gmail access has its own
+[revocation control](#privacy-and-delivery). Accounts linked in Tasks
+use **Connected calendars** and keep their selection and privacy settings.
+
+Checks and notifications run on Reflexio Desktop. You can configure
+and review them from the phone.
 
 Checks use local rules. No message bodies or model calls are needed.
 Insurance updates, invitations and topic matches usually go into a single
@@ -132,7 +144,7 @@ Check **Also apply to** only when the displayed group should follow the
 same rule. Remove it under **Saved rules**. These controls leave tasks,
 messages, calendar entries and existing reminders unchanged. Completed
 tasks and canceled events disappear at the next check. **Stop** ends
-regular checks and retains your choices for the next preview.
+regular checks and keeps the other source settings for the next preview.
 
 ### Keep Mac awake
 
@@ -217,7 +229,7 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
-| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and authorized Gmail accounts. |
+| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and Gmail authorized for all chats. Watches with assistance-only Google Calendar or Gmail access require a passkey or the host. |
 | Owner passkey | Includes workspace and notification access. Can change local-chat permissions for the current personal data sources. |
 | Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
 
@@ -433,6 +445,23 @@ Click the speaker beneath a reply to listen, pause, or resume. Desktop and web u
 Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. On Linux it needs speech-dispatcher and a voice such as espeak-ng. Without them, Settings marks **Device voice** as not installed. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
 
 ## Visual answers
+
+Ask for the outcome you need. For example, try “Which pass costs less at
+12 rides?” or “Let me vary the ride count and see where the pass breaks
+even.” You can request a specific format in the same message. To reuse
+one, give a [standing preference](learning.md#give-feedback) such as
+“On my phone, always compare fares in short rows.”
+
+Ask for photos directly in chat to compare them side by side. Tap a photo to
+see it uncropped, then swipe or use the arrows to browse the set. A gallery
+shows up to four previews and a count of any additional photos. **Source**
+opens the original link. Captions and credit links can appear below each photo.
+
+When a gallery comes into view, your device requests public JPEG, PNG or
+WebP images directly from Wikimedia Commons, Pexels or Unsplash. The image
+host sees your network address. Reflexio sends no cookies or referrer and
+doesn't follow redirects. Other sites and unavailable previews stay links.
+Ordinary links, notes, code examples and unfinished replies don't load photos.
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 

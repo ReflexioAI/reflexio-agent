@@ -232,6 +232,14 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     expect(drawer).to_be_visible()
     page.keyboard.press("Escape")
     expect(drawer).to_be_hidden()
+    # Move to the next result before the browser dispatches the queued close event.
+    rows.first.press("Enter")
+    drawer.evaluate("""dialog => new Promise(resolve => {
+        dialog.addEventListener("close", () => resolve(true), {once: true});
+        dialog.close();
+        document.querySelectorAll("#dashboardTable tbody tr")[1].focus();
+    })""")
+    expect(rows.nth(1)).to_be_focused()
     rows.nth(1).press(" ")
     expect(page.get_by_role("dialog", name="Chat 00")).to_be_visible()
     page.mouse.click(10, 400)  # The backdrop closes the drawer.
@@ -709,9 +717,13 @@ def test_dashboard_reopens_filtered_collection_at_reading_position(chat_page: Pa
     assert pane.evaluate("el => el.scrollTop") == 130
 
 
-def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page):
+def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page, tmp_path):
     page = chat_page
     page.set_viewport_size({"width": 1100, "height": 470})
+    folder = tmp_path / "memory"
+    folder.mkdir(exist_ok=True)
+    for n in range(15):
+        (folder / f"hobby-{n}.md").write_text(f"# Hobbies\nInterest {n}")
     page.locator("#sidebarSettings").click()
     page.locator("#profileNav").click()
     page.locator("#profileName").fill("Unsaved")

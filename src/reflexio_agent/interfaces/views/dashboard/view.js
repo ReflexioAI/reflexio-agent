@@ -408,7 +408,11 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
       actions.push(discard);
     }
     el("#drawerActions").replaceChildren(...actions);
-    if (!drawer.open) drawer.showModal();
+    if (!drawer.open) {
+      // Let the dialog restore the row synchronously, including after a pointer click.
+      line.focus({preventScroll: true});
+      drawer.showModal();
+    }
     el("#drawerClose").focus();
     try {
       if (sessions) {
@@ -486,7 +490,8 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
     if (event.target === drawer) void dismiss();
   };
   drawer.onclose = () => {
-    if (opener?.isConnected) opener.focus();
+    // A queued close event must not steal focus from a newer selection.
+    if (!drawer.open && document.activeElement === document.body && opener?.isConnected) opener.focus();
   };
 
   // ---- Overview ------------------------------------------------------------------------------

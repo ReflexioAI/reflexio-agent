@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from reflexio_agent.configuration import settings, setup
 from reflexio_agent.interfaces import setup as cli_setup
@@ -208,8 +208,6 @@ serve(0, True, "")
                 separator.press("ArrowLeft")
                 assert sidebar.evaluate("el => el.offsetWidth") == resized - 16
                 page.get_by_label("Name", exact=True).fill("Sam Rivera")
-                page.get_by_label("Email", exact=True).fill("sam@example.org")
-                page.get_by_label("About you").fill("I prefer short replies.")
                 icon = (
                     Path(__file__).parents[1] / "src/reflexio_agent/interfaces/assets/app-icon.png"
                 )
@@ -223,7 +221,7 @@ serve(0, True, "")
                 assert page.locator("#greeting").inner_text() == "Hey Sam, what’s on your mind?"
                 page.get_by_role("button", name="Open settings").click()
                 page.get_by_role("button", name="Profile", exact=True).click()
-                assert page.get_by_label("About you").input_value() == "I prefer short replies."
+                expect(page.get_by_label("Name", exact=True)).to_have_value("Sam Rivera")
                 page.get_by_role("button", name="Remove", exact=True).click()
                 page.get_by_role("button", name="Save profile").click()
                 page.get_by_text("Profile saved.", exact=True).wait_for()
