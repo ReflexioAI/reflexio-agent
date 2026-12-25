@@ -130,6 +130,27 @@ def test_photo_grid_limits_visible_tiles_and_swipes_through_all(chat_page, tmp_p
     viewer.click(position={"x": 10, "y": 12})
 
 
+def test_photo_only_reply_reads_all_descriptions_before_download(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    pending = []
+    page.route(PHOTO_BASE + "**", lambda route: pending.append(route))
+    labels = ["Black ram", "White ewe", "Two lambs", "A herd", "Four horns"]
+    body = "\n\n".join(
+        f"![{label}]({PHOTO_BASE}{i}.jpg?utm_source=commons.wikimedia.org)"
+        for i, label in enumerate(labels)
+    )
+    open_session(page, tmp_path, monkeypatch, ("assistant", body))
+    expect(page.locator(".photo-grid button")).to_have_count(4)
+    expect(page.locator(".photo-grid img")).to_have_count(0)
+    page.route("**/speech", lambda route: route.abort())
+    with page.expect_request("**/speech") as speech:
+        page.get_by_role("button", name="Read aloud", exact=True).click()
+    assert speech.value.post_data_json["text"].split() == " ".join(labels).split()
+    for route in pending:
+        assert "?" not in route.request.url
+        route.abort()
+
+
 def test_photo_preview_keeps_untrusted_and_failed_images_as_links(chat_page, tmp_path, monkeypatch):
     page = chat_page
     requests = []

@@ -9,10 +9,12 @@ window.chatPhotos = function(viewer, imageDimensions) {
     if (!URL.canParse(raw)) return;
     const url = new URL(raw);
     if (url.username || url.password || url.hash) return;
+    // Commons file pages and stock photo links can include tracking or
+    // resizing parameters. Never forward caller-supplied query strings.
+    url.search = "";
     const path = url.pathname;
-    if (url.origin === "https://upload.wikimedia.org" && !url.search &&
+    if (url.origin === "https://upload.wikimedia.org" &&
         /^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/[^/]+(?:\/\d+px-[^/]+)?\.(?:jpe?g|png|webp)$/i.test(path)) return url;
-    // Use a bounded rendition without any caller-supplied query parameters.
     if (url.origin === "https://images.pexels.com" && /^\/photos\/\d+\/[\w-]+\.jpe?g$/.test(path)) {
       url.search = "w=1200";
       return url;
@@ -124,6 +126,8 @@ window.chatPhotos = function(viewer, imageDimensions) {
   function gallery(items) {
     const grid = document.createElement("div");
     grid.className = "photo-grid";
+    // Read aloud must work before any download, including for offscreen items.
+    grid.dataset.descriptions = items.map(item => item.label).join("\n");
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", localize("Image gallery") + " · " + items.length);
     for (const [index, item] of items.slice(0, 4).entries()) {
