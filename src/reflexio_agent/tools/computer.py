@@ -185,6 +185,8 @@ class Computer:
         elif op in visual.ACTIONS:
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
+            if "point_1000" in args:
+                args = frame.resolve_click(args)
             if op == "drag_between" and (
                 self.live or not destination or destination.frame.token != args.get("to_frame")
             ):
@@ -722,6 +724,9 @@ class Computer:
                     [bounds[k] for k in ("X", "Y", "Width", "Height")],
                 )
         result = {"captured": self.title, **frame.describe()}
+        if self.companion and not self.live and not self.page:
+            if caret := frame.caret_hint(mac, self.window):
+                result["caret"] = caret
         if previous:
             result["screen_changed"] = frame.image != previous.image
         return result

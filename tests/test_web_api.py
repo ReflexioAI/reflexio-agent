@@ -712,7 +712,7 @@ def test_visible_website_uses_existing_permissions_without_pairing(host):
             lambda rows: rows and rows[-1]["kind"] == "browser_request",
         )[-1]["data"]
 
-    for allowed in (True, False):
+    for turn, allowed in enumerate((True, False), start=1):
         request = ask()
         assert request["site"] == site and request["native_browser"]
         decision = {"id": session, "token": request["token"], "allow": True, "scope": "turn"}
@@ -723,9 +723,10 @@ def test_visible_website_uses_existing_permissions_without_pairing(host):
             assert host.post("/browser-decision", json=decision).status_code == 409
             decision = {"id": session, "token": request["token"], "allow": False}
         assert host.post("/browser-decision", json=decision).is_success
+        # The prompt can disappear before the worker appends this turn's reply.
         answer = wait_for(
-            lambda: host.get("/" + session).json(),
-            lambda rows: rows and rows[-1]["kind"] == "assistant",
+            lambda: [row for row in host.get("/" + session).json() if row["kind"] == "assistant"],
+            lambda replies, expected=turn: len(replies) == expected,
         )[-1]["data"]
         assert (answer == "Approved " + site) == allowed
 
