@@ -873,7 +873,8 @@ def test_calendar_choices_and_missing_account(chat_page, committed):
         """committed=>{
         const fetch = window.fetch;
         window.fetch = async (url, opts)=>{
-            if (url !== "/assistance" || JSON.parse(opts.body).action !== "allow") return fetch(url,opts);
+            if (url !== "/assistance" || JSON.parse(opts.body).action !== "allow")
+                return fetch(url,opts);
             const reply = committed && await fetch(url,opts);
             await new Promise(resolve=>window.resumeApproval=resolve);
             return reply || fetch(url, opts);
