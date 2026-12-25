@@ -843,6 +843,14 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     with notifications.store() as store:
         assert "Flight" not in json.dumps(store) and ACCOUNT not in json.dumps(store)
 
+    signed_in[0]["services"].append("gmail")
+    rules.approve_gmail("test", ACCOUNT, all_sessions=True)
+    owner("allow", changes=dict(config, account=ACCOUNT, topics="insurance"))
+    owner("stop")
+    assert watch()["config"]["account"] == ACCOUNT
+    assert watch()["config"]["topics"] == "insurance"
+    assert not watch()["config"]["google"]
+
 
 @pytest.mark.integration
 def test_assistance_push_is_separate_and_rechecked(watch, inbox, tmp_path, monkeypatch):
@@ -953,6 +961,7 @@ def test_calendar_choices_and_missing_account(chat_page, committed):
     expect(panel.locator("[data-mode]")).to_have_text("Enabled")
     panel.locator("[data-edit]").click()
     expect(select).to_have_value("other@example.org")
+    expect(panel.locator("[data-stop]")).to_be_visible()
     page.evaluate(
         """committed=>{
         const fetch = window.fetch;

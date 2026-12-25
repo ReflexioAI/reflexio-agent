@@ -110,7 +110,9 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     part("[data-quiet]").hidden = !state.quiet;
     part("[data-hours]").textContent = state.quiet;
     options.open = false;
-    part("[data-cancel]").hidden = state.mode === "off";
+    const cancel = part("[data-cancel]");
+    cancel.hidden = state.mode === "off";
+    if (!stop.hidden) cancel.after(stop);
     setup.hidden = false;
     updateChoice();
   }
@@ -235,6 +237,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     if (!["review","read","sources"].includes(action)) intent++;
     const expired = () => !dialog.open || version !== generation;
     retry.hidden = review.hidden = setup.hidden = true;
+    controls.append(stop);
     controls.hidden = stop.hidden || ["read", "stop"].includes(action);
     enable.hidden = check.hidden = part("[data-edit]").hidden = true;
     status.textContent = localize("Checking…");

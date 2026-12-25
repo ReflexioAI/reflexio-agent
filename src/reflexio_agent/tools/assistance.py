@@ -642,6 +642,10 @@ def handle(
                 config = dict(config, subject="", topics="")
             if config.get("google") and action != "allow":
                 raise ValueError("Allow Google Calendar access first.")
+            if mail_access and mail_access in accounts(permissions):
+                # Adding a calendar must not turn an existing mail grant into a
+                # watch-only grant whose settings would be discarded on Stop.
+                mail_access = ""
             validate(config, permissions, mail_access)
             state["assistance"] = watch
             if watch.get("config", {}).get("account", "") != config["account"]:
