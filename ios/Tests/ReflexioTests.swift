@@ -89,6 +89,48 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testAssistanceRenewalStaysWithOriginalConnection() async throws {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.navigationDelegate = nil
+        let url = Server.owner.url.appendingPathComponent("")
+        browser.loadHTMLString("""
+            <button id="assistancePhone"></button>
+            <script>
+            sessionStorage.reflexioConnection = "first";
+            window.api = async (_, options) => {
+                if (options.body !== '{}') throw Error('Unexpected enrollment');
+                sessionStorage.access = 'fresh';
+                return {ok:true};
+            };
+            </script>
+            """, baseURL: url)
+        let deadline = ContinuousClock.now + .seconds(60)
+        while browser.isLoading || browser.url != url {
+            guard ContinuousClock.now < deadline else { return XCTFail("Test page did not load") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        connection.ready = true
+        _ = try await browser.callAsyncJavaScript("""
+            window.fetch = async (_, options) => {
+                if (sessionStorage.access !== 'fresh') return {status:401};
+                const enabled = JSON.parse(options.body).token === 'test';
+                return {ok:true, json:async()=>({enabled,configured:true})};
+            };
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let initial = try await connection.assistanceStatus()
+        XCTAssertFalse(initial.enabled)
+        let result = try await connection.assistanceStatus(initial, token: "test")
+        XCTAssertTrue(result.enabled)
+        _ = try await browser.evaluateJavaScript("sessionStorage.reflexioConnection='replaced'")
+        do {
+            _ = try await connection.assistanceStatus(result, token: "")
+            XCTFail("Changed connection accepted the old decision")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .badServerResponse)
+        }
+    }
+
     @MainActor func testSecureChatReservesOnlyNativeMicrophone() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
         let result = try await browser.callAsyncJavaScript("""

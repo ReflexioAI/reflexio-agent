@@ -206,21 +206,40 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       };
       review.append(hidden);
     }
-    const target = state.hasPhones ? "Desktop + iPhone" : "Desktop";
+    const target = state.hasPhones == null ? "Checks on Desktop" : state.hasPhones ? "Desktop + iPhone" : "Desktop";
     review.append(node("small", localize(live ? target : "Keep Reflexio Desktop open for checks.") +
       (live && state.zone ? " · " + state.zone : "")));
     review.hidden = false;
+  }
+  let saving;
+  async function send(action, args) {
+    const body = {action, grant:state?.grant, revision:state?.revision, ...args};
+    const prior = saving;
+    const response = post("/assistance", body);
+    if (["allow", "preview", "enable", "correct", "forget"].includes(action)) saving = response;
+    try {
+      return await response;
+    } catch (error) {
+      // Stop immediately if the write is still pending. If it won the race,
+      // only its exact receipt can authorize stopping the newer revision.
+      if (action !== "stop" || !prior || error.status !== 400) throw error;
+      const receipt = await prior;
+      if (body.grant !== receipt.grant || receipt.revision === body.revision) throw error;
+      return post("/assistance", {...body, revision:receipt.revision});
+    } finally {
+      if (saving === response) saving = null;
+    }
   }
   async function request(action, args = {}) {
     const version = ++generation;
     if (!["review","read","sources"].includes(action)) intent++;
     const expired = () => !dialog.open || version !== generation;
     retry.hidden = review.hidden = setup.hidden = true;
-    controls.hidden = stop.hidden || !["review", "sources", "correct", "forget"].includes(action);
+    controls.hidden = stop.hidden || ["read", "stop"].includes(action);
     enable.hidden = check.hidden = part("[data-edit]").hidden = true;
     status.textContent = localize("Checking…");
     try {
-      const data = await post("/assistance", {action, grant:state?.grant, revision:state?.revision, ...args});
+      const data = await send(action, args);
       if (expired()) return;
       state = data;
       delivery(state.phoneEnabled);

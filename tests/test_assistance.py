@@ -828,6 +828,9 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     )
     assert not owner("sources")["sources"]["google"]
     assert owner("review")["errors"] and len(reads) == 1
+    linked["busy"].update(primary="work", calendars={ACCOUNT: dict(selected=False)})
+    assert not owner("sources")["sources"]["google"]
+    assert owner("review")["errors"] and len(reads) == 1
     linked.clear()
     signed_in[0]["email"] = "another@example.org"
     assert owner("review")["errors"] and len(reads) == 1
@@ -925,7 +928,8 @@ def test_assistance_push_is_separate_and_rechecked(watch, inbox, tmp_path, monke
 @pytest.mark.browser
 @pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
-def test_calendar_choices_and_missing_account(chat_page):
+@pytest.mark.parametrize("committed", [False, True])
+def test_calendar_choices_and_missing_account(chat_page, committed):
     page = chat_page
     page.set_viewport_size({"width": 320, "height": 600})
     page.locator("#sidebarToggle").click()
@@ -945,6 +949,39 @@ def test_calendar_choices_and_missing_account(chat_page):
     panel.locator("[data-edit]").click()
     select.select_option("other@example.org")
     panel.get_by_text("Allow and preview", exact=True).click()
-    expect(panel.locator("[data-enable]")).to_be_visible()
-    panel.locator("[data-stop]").click()
+    panel.locator("[data-enable]").click()
+    expect(panel.locator("[data-mode]")).to_have_text("Enabled")
+    panel.locator("[data-edit]").click()
+    expect(select).to_have_value("other@example.org")
+    page.evaluate(
+        """committed=>{
+        const fetch = window.fetch;
+        window.fetch = async (url, opts)=>{
+            if (url !== "/assistance" || JSON.parse(opts.body).action !== "allow") return fetch(url,opts);
+            const reply = committed && await fetch(url,opts);
+            await new Promise(resolve=>window.resumeApproval=resolve);
+            return reply || fetch(url, opts);
+        };
+    }""",
+        committed,
+    )
+    panel.get_by_text("Pause, allow and preview", exact=True).click()
+    page.wait_for_function("!!window.resumeApproval")
+    with page.expect_response(
+        lambda r: r.url.endswith("/assistance") and r.request.post_data_json["action"] == "stop"
+    ) as first:
+        panel.locator("[data-stop]").click()
+    if committed:
+        assert first.value.status == 400
+        page.evaluate("resumeApproval()")
+    else:
+        assert first.value.status == 200
+        with page.expect_response(
+            lambda r: (
+                r.url.endswith("/assistance") and r.request.post_data_json["action"] == "allow"
+            )
+        ) as late:
+            page.evaluate("resumeApproval()")
+        assert late.value.status >= 400
+    expect(panel.locator("[data-mode]")).to_have_text("Off")
     expect(select).to_have_value("")

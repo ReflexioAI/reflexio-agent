@@ -76,7 +76,7 @@ extension Connection {
         return server.permits(url) && url.path != "/owner"
     }
 
-    func assistanceStatus(_ previous: AssistanceStatus? = nil, token: String? = nil) async throws -> AssistanceStatus {
+    func assistanceStatus(_ previous: AssistanceStatus? = nil, token: String? = nil, renewed: Bool = false) async throws -> AssistanceStatus {
         guard ownerChatReady else {
             throw URLError(.notConnectedToInternet)
         }
@@ -89,7 +89,9 @@ extension Connection {
                     'X-Reflexio-Connection':key},
                 body:JSON.stringify(change ? {token} : {})
             });
-            if (!response.ok || key !== sessionStorage.reflexioConnection) return null;
+            if (key !== sessionStorage.reflexioConnection) return null;
+            if (response.status === 401) return "expired";
+            if (!response.ok) return null;
             const {enabled, configured} = await response.json();
             const button = document.querySelector('#assistancePhone');
             if (button) {
@@ -99,6 +101,18 @@ extension Connection {
             return {key,enabled,configured};
             """, arguments: ["previousKey": previous?.key ?? "", "change": token != nil, "token": token ?? ""],
             in: nil, contentWorld: .defaultClient)
+        // Renew through the chat client only after an explicit rejection. The
+        // Apple token stays in the isolated world and is bound to the original key.
+        if !renewed, response as? String == "expired", ownerChatReady {
+            let ok = try await browser.callAsyncJavaScript("""
+                const response = await api('/assistance-push', {method:'POST',
+                    headers:{'Content-Type':'application/json'}, body:'{}'});
+                return response.ok;
+                """, arguments: [:], in: nil, contentWorld: .page)
+            if ok as? Bool == true {
+                return try await assistanceStatus(previous, token: token, renewed: true)
+            }
+        }
         guard let data = response as? [String: Any],
               let key = data["key"] as? String, let enabled = data["enabled"] as? Bool,
               let configured = data["configured"] as? Bool else {

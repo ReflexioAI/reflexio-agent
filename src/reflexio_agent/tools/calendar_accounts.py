@@ -173,7 +173,7 @@ def google_choices(logins, store):
         value.casefold()
         for a in store.values()
         if a["provider"] in ("google", "gog")
-        for value in (a["primary"], a["label"])
+        for value in (a["primary"], a["label"], *a["calendars"])
     }
     return [name for name in logins if name.casefold() not in linked]
 
