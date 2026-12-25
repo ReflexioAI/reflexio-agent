@@ -33,3 +33,27 @@ test("the badge loads without fetching memories and editing the name uses its re
   assert.deepEqual({ ...changes }, { action:"identity", revision:"absent", name: "Avery Example" });
   assert.equal(el("#editProfile strong").textContent, "Avery Example");
 });
+
+test("a late profile response cannot restore private fields after access is revoked", async t => {
+  const { window } = chatDocument("profile.js");
+  t.after(() => window.close());
+  const el = selector => window.document.querySelector(selector);
+  const pending = Promise.withResolvers();
+  const badge = { name: "Remi", avatar: "" };
+  const api = async path => path === "/profile" ? pending.promise : Response.json(badge);
+  window.setupProfile(el, api, () => {}, () => {});
+  await setImmediate();
+  assert.equal(el("#editProfile strong").textContent, "Remi");
+  el("#profileNav").click();
+  window.document.dispatchEvent(new window.CustomEvent("workspace-access", {detail:false}));
+  pending.resolve(Response.json(badge));
+  await setImmediate();
+  assert.equal(el("#profileName").value, "");
+  assert.equal(el("#profileNav").hidden, true);
+  assert.equal(el("#profileFields").disabled, true);
+  assert.equal(el("#editProfile strong").textContent, "Your profile");
+  window.document.dispatchEvent(new window.CustomEvent("workspace-access", {detail:true}));
+  await setImmediate();
+  assert.equal(el("#profileNav").hidden, false);
+  assert.equal(el("#editProfile strong").textContent, "Remi");
+});

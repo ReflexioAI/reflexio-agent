@@ -242,7 +242,7 @@ function setupProfileRegion(el, api, menu, available) {
   });
 }
 
-function setupProfile(el, api, post, showProfile, available, renderMemories) {
+function setupProfile(el, api, post, showProfile, available, renderMemories, workspace = true) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");
   const status = el("#profileStatus");
@@ -344,7 +344,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories) {
     }
   }
   function open() {
-    if (!el("#profilePage").hidden) return;
+    if (!workspace || !el("#profilePage").hidden) return;
     showProfile();
     if (!busy && save.hidden && !el("#profileEditor")) {
       status.textContent = "";
@@ -352,20 +352,24 @@ function setupProfile(el, api, post, showProfile, available, renderMemories) {
     }
   }
   async function commit(changes) {
-    if (fields.disabled) return;
+    if (fields.disabled || !workspace) return;
+    const request = ++loading;
     busy = fields.disabled = true;
     status.textContent = localize("Saving…");
     try {
-      saved = await post("/profile", changes);
+      const result = await post("/profile", changes);
+      if (request !== loading) return;
+      saved = result;
       draw();
       status.textContent = localize("Profile saved.");
     } catch (err) {
+      if (request !== loading) return;
       el("#profileReload").hidden = err.status !== 409;
       status.textContent = localize(err.status === 409 ?
         "Memory changed. Reload to see the latest version." : "Could not save profile. Please try again.");
       status.scrollIntoView?.({block:"nearest"});
     } finally {
-      busy = fields.disabled = false;
+      if (request === loading) busy = fields.disabled = false;
     }
   }
   if (fields) bindEditor();
@@ -379,6 +383,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories) {
       const file = event.target.files[0];
       if (!file) return;
       event.target.value = "";
+      const request = ++loading;
       busy = fields.disabled = true;
       try {
         if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -386,6 +391,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories) {
         }
         const bitmap = await createImageBitmap(file);
         try {
+          if (request !== loading) return;
           const size = Math.min(bitmap.width, bitmap.height);
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = 160;
@@ -397,9 +403,9 @@ function setupProfile(el, api, post, showProfile, available, renderMemories) {
         preview();
         status.textContent = "";
       } catch (err) {
-        status.textContent = err.message || localize("Could not read photo.");
+        if (request === loading) status.textContent = err.message || localize("Could not read photo.");
       } finally {
-        busy = fields.disabled = false;
+        if (request === loading) busy = fields.disabled = false;
       }
     };
     el("#profileForm").onsubmit = async event => {
@@ -432,5 +438,21 @@ function setupProfile(el, api, post, showProfile, available, renderMemories) {
     };
   }
   markTheme();
-  void load(true);
+  function access(enabled) {
+    workspace = enabled;
+    if (fields) el("#profileNav").hidden = el("#editProfile").hidden = !enabled;
+    if (enabled) return void load(true);
+    // Invalidate in-flight reads, photo decodes and writes before clearing the UI.
+    loading++;
+    busy = false;
+    saved = {name: "", avatar: ""};
+    draw();
+    if (fields) {
+      fields.disabled = true;
+      status.textContent = "";
+      el("#profileMemories").replaceChildren();
+    }
+  }
+  document.addEventListener("workspace-access", event => access(event.detail));
+  access(workspace);
 }

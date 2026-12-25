@@ -1424,7 +1424,7 @@ window.mountSettings = function ({ select, settingCards, commandSettings, refres
     function access() {
       el("#deviceListHint").textContent = session.workspace ? accessSummary() : localize(pairedHint);
       el("#vaultNav").hidden = !session.workspace;
-      if (!session.workspace && !el("#vaultPage").hidden) el("#devicesNav").click();
+      if (!session.workspace && (!el("#vaultPage").hidden || !el("#profilePage").hidden)) el("#devicesNav").click();
     }
     if (!local) {
       deviceHint.hidden = false;
@@ -2262,7 +2262,7 @@ window.mountSettings = function ({ select, settingCards, commandSettings, refres
         area.append(details);
       }
     }
-    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden, renderMemories);
+    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden, renderMemories, session.workspace);
     const deviceVoice = speechEngine.querySelector('option[value="system"]');
     // Voices load asynchronously, and a device without any may never announce them.
     let deviceVoices = true;
