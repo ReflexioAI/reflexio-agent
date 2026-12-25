@@ -55,6 +55,17 @@ class WorkingContext:
 
     def describe(self, check):
         check()
+        if self.caps.locked_voice:
+            return ""
+        if not self.page:
+            if not self.caps.voice_focus:
+                return ""
+            # Keep the app, window title and selection local until an authorized inspect.
+            return (
+                "Current document: the user is working in a specific window. "
+                "Its contents can be requested via computer.inspect (no app or window ID). "
+                "When asked about this document, inspect it before answering."
+            )
         ref = self.ref
         data = {
             k: ref[k][:700]

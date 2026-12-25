@@ -669,8 +669,8 @@ def _invoke(env, task, context):
         env.browser.origins, env.capabilities, references=builder.results.items if compact else None
     )
     instructions = base
-    if env.capabilities.companion and env.working.page:
-        context = env.working.describe(env.requests.check) + "\n" + context
+    if env.capabilities.companion and (visible := env.working.describe(env.requests.check)):
+        context = visible + "\n" + context
     if getattr(env, "parallel", False):
         instructions += (
             "\nParallel worker. Only search, read, run_tool "

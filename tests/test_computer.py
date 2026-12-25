@@ -222,6 +222,41 @@ def test_scroll_comparison_is_transient_and_read_only(pad, change):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "point,pixels", [([508, 607], (670, 515)), ([1000, 1000], (1319, 848)), ([0, 0], (0, 0))]
+)
+def test_scaled_click_reviews_and_delivers_the_same_window_pixels(pad, point, pixels):
+    _, _, mac, _, approve = pad
+    mac.identify.return_value = (1, dict(X=20, Y=10, Width=1320, Height=849))
+    tool = Computer()
+    (window,) = tool.execute({"op": "windows", "app": "TextEdit"}, approve, Mock())["windows"]
+    frame = tool.execute({"op": "screenshot", "window": window}, approve, Mock())["frame"]
+    review = Mock()
+    args = {"op": "click", "frame": frame, "point_1000": point}
+    result = tool.execute(args, approve, Mock(), review=review)
+    x, y = pixels
+    assert result["delivered"]
+    assert review.call_args.args[1] == {"op": "click", "frame": frame, "x": x, "y": y}
+    assert mac.quartz.CGEventCreateMouseEvent.call_args.args[2] == (x + 20, y + 10)
+    with pytest.raises(ValueError, match="Window changed"):
+        tool.execute(args, approve, Mock(), review=review)
+    review.assert_called_once()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "point,extra",
+    [([1, 2], {"x": 3}), ([4, 5], {"y": 0}), ([False, 0], {}), ([1001, 0], {}), ([1], {})],
+)
+def test_invalid_or_mixed_click_units_never_send_input(pad, point, extra):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    with pytest.raises(ValueError, match="point_1000"):
+        run("click", frame=frame, point_1000=point, **extra)
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
 def test_visual_pointer_follows_window_and_checks_each_result(pad):
     run, window, mac, _, _ = pad
     q = mac.quartz
@@ -362,6 +397,37 @@ def test_visual_takeover_during_secondary_hold(pad):
     q.CGEventCreateMouseEvent.assert_called_with(
         None, q.kCGEventRightMouseUp, (30, 30), q.kCGMouseButtonRight
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("end", [0, 116])
+def test_companion_reports_the_current_field_without_text_and_rechecks_before_input(pad, end):
+    _, _, mac, attrs, approve = pad
+    tool = Computer(companion=Mock())
+
+    def run(op, **kwargs):
+        return tool.execute({"op": op, **kwargs}, approve, Mock())
+
+    (window,) = run("windows", app="TextEdit")["windows"]
+    attrs["field"].update(NumberOfCharacters=end, Value="private text")
+    mac.selection.return_value = [end, 0]
+    mac.frame.return_value = SimpleNamespace(
+        origin=SimpleNamespace(x=30, y=482), size=SimpleNamespace(width=650, height=59)
+    )
+    state = run("screenshot", window=window)
+    assert ("at the end" if end else "empty") in state["caret"]
+    assert "472–531" in state["caret"] and "private" not in str(state)
+    mac.selection.return_value = [1, 0]
+    with pytest.raises(ValueError, match="Caret moved"):
+        run("key", key="return", frame=state["frame"])
+    mac.quartz.CGEventPostToPid.assert_not_called()
+    assert "caret" not in run("screenshot", window=window)
+    mac.selection.return_value = [end, 0]
+    attrs["field"]["Subrole"] = "AXSecureTextField"
+    assert "caret" not in run("screenshot", window=window)
+    attrs["field"]["Subrole"] = None
+    mac.frame.return_value = None
+    assert "caret" not in run("screenshot", window=window)
 
 
 @pytest.mark.unit
@@ -582,6 +648,54 @@ def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
             q.CGEventPost.assert_not_called()
     with pytest.raises(ValueError):
         run("drag_between", **params)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("case", ["key", "type", "persistent", "redraw", "wide", "moved", "user"])
+def test_keyboard_waits_for_caret_but_requires_exact_frame(pad, monkeypatch, case):
+    import numpy as np
+
+    from reflexio_agent.tools import visual
+
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    before = np.zeros((600, 800), dtype=np.uint32)
+    after = before.copy()
+    after[478:499, 454] = 1
+    if case == "wide":
+        after[478, 472] = 1
+    monkeypatch.setattr(visual, "pixel_arrays", lambda *_: (before, after))
+    now = 0.0
+
+    def wait(seconds):
+        nonlocal now
+        now += seconds
+        if case == "user" and now >= 1:
+            mac.quartz.CGEventSourceCounterForEventType.return_value = 12
+
+    def pixels(_):
+        if now < 1.15 or case == "persistent":
+            return b"blink"
+        if case == "redraw" and now < 1.4:
+            return b"other"
+        return b"image"
+
+    mac.pixels.side_effect = pixels
+    monkeypatch.setattr(visual, "time", SimpleNamespace(sleep=wait, monotonic=lambda: now))
+    if case == "moved":
+        mac.identify.side_effect = lambda *_: mac.identify.return_value if now < 1 else (2, {})
+        with pytest.raises(ValueError):
+            run("type", frame=frame, text="x")
+    elif case == "user":
+        with pytest.raises(InterruptedError):
+            run("key", frame=frame, key="right")
+    elif case == "key":
+        assert run("key", frame=frame, key="right")["delivered"]
+    else:
+        result = run("type", frame=frame, text="x")
+        assert result["delivered"] == (case == "type")
+    assert mac.quartz.CGEventPostToPid.call_count == (2 if case in {"key", "type"} else 0)
+    assert now < 2.5
 
 
 @pytest.mark.unit
@@ -1780,6 +1894,27 @@ def test_mouse_focus_requires_exposed_shared_window(pad, case):
             turn.unchanged.assert_called_once()
         else:
             mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+def test_companion_distinguishes_a_focused_document_from_a_general_question():
+    from reflexio_agent.context.prompt import build_system_prompt
+    from reflexio_agent.context.working import WorkingContext
+
+    target = Mock(app="Private app", document=b"Private document")
+    caps = Capabilities(companion=Mock(), voice_focus=target)
+    prompt = build_system_prompt([], caps)
+    assert 'start with {"tool":"computer","args":{"op":"inspect"}}' in prompt
+    assert "unrelated questions" in prompt
+    context = WorkingContext(caps, None).describe(Mock())
+    assert "Current document" in context
+    assert "Private" not in prompt + context
+    for unavailable in (
+        Capabilities(companion=Mock()),
+        Capabilities(companion=Mock(), locked_voice=True, voice_focus=target),
+    ):
+        assert "ask which app" in build_system_prompt([], unavailable)
+        assert WorkingContext(unavailable, None).describe(Mock()) == ""
 
 
 @pytest.mark.unit

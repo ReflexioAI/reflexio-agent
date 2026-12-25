@@ -7,7 +7,8 @@ from datetime import datetime, timedelta
 from email.utils import parseaddr
 from uuid import uuid4
 
-from reflexio_agent.tools import gmail, notifications, task_calendar, tasks
+from reflexio_agent.configuration import home
+from reflexio_agent.tools import calendar_accounts, gmail, notifications, task_calendar, tasks
 
 DEFAULTS = dict(
     tasks=True, calendar=True, account="", subject="", topics="", brief="18:00", interrupt=False
@@ -228,14 +229,50 @@ def accounts(permissions):
     ]
 
 
-def validate(config, permissions):
+def sources(permissions, owner, today):
+    """List choices for setup without fetching any events or mail."""
+    mail = accounts(permissions)
+    status = "delegated" if permissions else "demo"
+    google = False
+    if owner and permissions:
+        try:
+            logins = gmail.logins()
+            google = any("calendar" in a["services"] for a in logins)
+            mail = [a["email"] for a in logins if "gmail" in a["services"]]
+            status = "multiple" if len(mail) > 1 else "connected" if mail else "missing"
+            if status == "multiple":
+                mail = []
+        except (ValueError, TypeError, KeyError):
+            mail, status = [], "unavailable"
+    calendars = []
+    try:
+        for a in calendar_accounts.accounts().values():
+            calendars.append(
+                dict(
+                    provider="outlook" if a["provider"] == "outlook" else "google",
+                    selected=sum(c["selected"] for c in a["calendars"].values()),
+                    busy=a["mode"] == "busy",
+                    stale=calendar_accounts.needs_refresh(a, today, 2),
+                )
+            )
+        folder = home() / "calendars"
+        files = 0 if folder.is_symlink() else sum(1 for _ in folder.glob("*.ics"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        files = None
+    return dict(mail=mail, status=status, calendars=calendars, files=files, google=google)
+
+
+def validate(config, permissions, mail_access=""):
     if config.keys() != DEFAULTS.keys() or any(
         type(config[k]) is not type(v) for k, v in DEFAULTS.items()
     ):
         raise ValueError("Check the assistance settings.")
     if not (config["tasks"] or config["calendar"] or config["account"]):
         raise ValueError("Choose at least one source.")
-    if config["account"] and config["account"] not in accounts(permissions):
+    account = config["account"]
+    if account and (
+        not permissions or (account != mail_access and account not in accounts(permissions))
+    ):
         raise ValueError("Gmail access changed. Select an authorized account.")
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", config["brief"]):
         raise ValueError("Choose a local brief time.")
@@ -262,6 +299,7 @@ def revoke(account):
         watch = state.get("assistance", {})
         if account and watch.get("config", {}).get("account") == account:
             forget_mail(watch)
+            watch.pop("mail_access", None)
             config = watch["config"]
             config.update(account="", subject="", topics="")
             change(watch)
@@ -472,13 +510,28 @@ def release(watch, token):
         watch.pop("brief_attempt")
 
 
-def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None) -> dict:
+def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None, owner=False) -> dict:
     action = args["action"]
+    # Account discovery may wait for the host keychain. Recheck authority and
+    # the watch revision under the lock before returning or applying a choice.
+    choices = None
+    mail_access = ""
+    if action in ("sources", "allow"):
+        authorize()
+        choices = sources(permissions, owner, clock().date())
+        if action == "allow":
+            if not owner or not permissions:
+                raise PermissionError
+            mail_access = args["changes"].get("account", "")
+            if not mail_access or mail_access not in choices["mail"]:
+                raise ValueError("Gmail access changed. Refresh the available sources.")
     polling = action in ("poll", "confirm")
     stale = "Assistance changed. Refresh to see the latest settings."
     with notifications.store() as state:
         authorize()
         watch = state.get("assistance", {})
+        if watch.get("mail_access") and not owner:
+            raise PermissionError
         prefs = state["prefs"]
         mode = watch.get("mode", "off")
         if action == "release":
@@ -497,25 +550,30 @@ def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None) -> 
                 return {}
         elif args.get("revision") != watch.get("revision", ""):
             raise ValueError(stale)
+        elif action == "sources":
+            return dict(**settings(watch, prefs, permissions), sources=choices)
         elif action == "stop":
+            if watch.pop("mail_access", None):
+                forget_mail(watch)
+                watch["config"].update(account="", subject="", topics="")
             change(watch, mode="off")
             return settings(watch, prefs, permissions)
-        elif action == "preview":
+        elif action in ("preview", "allow"):
             config = args["changes"]
             if config.get("account") == "":
                 config = dict(config, subject="", topics="")
-            validate(config, permissions)
+            validate(config, permissions, mail_access)
             state["assistance"] = watch
             if watch.get("config", {}).get("account", "") != config["account"]:
                 forget_mail(watch)
-            change(watch, mode="preview", config=config, reviewed=False)
+            change(watch, mode="preview", config=config, reviewed=False, mail_access=mail_access)
             return settings(watch, prefs, permissions)
         elif mode == "off" or action not in ("enable", "review", "correct", "forget"):
             raise ValueError("Preview the sources first.")
         elif action == "enable":
             if mode != "preview" or not watch.get("reviewed"):
                 raise ValueError(stale)
-            validate(watch["config"], permissions)
+            validate(watch["config"], permissions, watch.get("mail_access", ""))
             change(watch, mode="live")
             return settings(watch, prefs, permissions)
         revision = watch["revision"]
@@ -529,7 +587,7 @@ def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None) -> 
             raise ValueError(stale)
         if polling and not (state["prefs"]["enabled"] and state["prefs"]["reminders"]):
             raise ValueError(stale)
-        validate(config, permissions)
+        validate(config, permissions, current.get("mail_access", ""))
         return current
 
     def check():

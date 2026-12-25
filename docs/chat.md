@@ -97,7 +97,7 @@ grouped. Missed repeats collapse to one when the app reopens.
 On the host or an [authorized device](#workspace-access), choose **Proactive
 assistance** under `/notifications` or **Settings → Notifications**. Select
 sources and a brief time in the host computer's time zone. Choose
-**Preview** to check once. Review the reasons and suggested next steps,
+**Preview** or **Allow and preview**. Review the reasons and suggested next steps,
 including the collapsed list of ignored items. **Enable assistance** starts
 regular checks while Reflexio Desktop is running and connected. Web chat can
 configure, inspect, refresh or stop the watch. Enabling this from your
@@ -107,8 +107,23 @@ It does not schedule an iPhone alarm or enable iOS push delivery.
 | Source | What gets checked |
 | --- | --- |
 | Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and the first actionable prerequisite in a chain blocking work due today or tomorrow. |
-| Calendar | Upcoming starts today and tomorrow. Travel preparation includes check-in and time to leave. Availability alone provides no meeting details. |
-| [Gmail](#gmail) | Choose an account with all-session read access. Optionally narrow by subject. Use an alarm name in place of its status so recovery messages match too. Match inbox subjects and senders from the last two days against authors or topics separated by commas. |
+| Calendar | Today and tomorrow on selected Google Calendar and Outlook calendars and local iCalendar files. Availability alone provides no meeting details. Travel preparation includes check-in and time to leave. |
+| [Gmail](#gmail) | Inbox senders and subjects from the last two days. Optionally filter by subject or match authors or topics separated by commas. Use an alarm name in place of its status so recovery messages match too. |
+
+**Ready to connect** means Google is signed in on the host. Use **Manage
+calendars** or follow **Calendar setup** on your phone to [select calendars
+in Settings → Tasks](configuration.md#calendar-availability). Choose **Read
+only** for event titles. Return to setup and check the selected count before
+turning on **Calendar today and tomorrow**.
+
+On the host or a device signed in with your passkey, choose the connected
+Gmail address. **Allow and preview** authorizes that account for this
+assistance setup, including future previews and any regular checks you
+enable. It leaves chat permissions unchanged. Only the host and passkey
+devices can manage or review this setup. **Stop** removes this access.
+Choosing **Off** and previewing again removes Gmail while keeping the
+other selected sources. A pre-existing all-chat grant still works with
+**Preview** and has its own [revocation control](#privacy-and-delivery).
 
 Checks use local rules. No message bodies or model calls are needed.
 Insurance updates, invitations and topic matches usually go into a single
@@ -132,7 +147,7 @@ Check **Also apply to** only when the displayed group should follow the
 same rule. Remove it under **Saved rules**. These controls leave tasks,
 messages, calendar entries and existing reminders unchanged. Completed
 tasks and canceled events disappear at the next check. **Stop** ends
-regular checks and retains your choices for the next preview.
+regular checks and keeps the other source settings for the next preview.
 
 ### Keep Mac awake
 
@@ -217,7 +232,7 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
-| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and authorized Gmail accounts. |
+| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and Gmail authorized for all chats. Watches with assistance-only Gmail access require a passkey or the host. |
 | Owner passkey | Includes workspace and notification access. Can change local-chat permissions for the current personal data sources. |
 | Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
 

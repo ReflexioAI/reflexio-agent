@@ -311,6 +311,20 @@ def scripted(self, messages, purpose, **kw):
     return {"reply": "First reply"} if purpose == "chat" else {"changes": []}
 Requests.ask = scripted
 """
+    if getattr(request, "param", None) == "assistance":
+        first_run = True
+        setup = """
+from reflexio_agent.tools import gmail, calendar_accounts, calendar_api
+def run(*args, **kwargs):
+    if args == ("auth", "list"):
+        return dict(accounts=[dict(email="owner@example.org", services=["gmail"])])
+    assert args[-1].endswith('subject:"policy"')
+    return dict(messages=[dict(id="1", subject="Insurance policy", **{"from":"me"})])
+gmail._run = run
+calendar_api.local_accounts = lambda: []
+calendar_accounts.accounts = lambda: dict(test=dict(provider="google", error=True,
+    mode="busy", calendars={"secret":dict(selected=True)}))
+"""
     if getattr(request, "param", None) == "launcher":
         # Native lookups and launches only use synthetic results on CI.
         first_run = True
