@@ -45,10 +45,12 @@ def _run(*args, body=None):
         raise ValueError("Check your Gmail connection in gog and try again.") from None
 
 
+def logins():
+    return _run("auth", "list").get("accounts") or []
+
+
 def account():
-    accounts = [
-        a["email"] for a in _run("auth", "list").get("accounts") or [] if "gmail" in a["services"]
-    ]
+    accounts = [a["email"] for a in logins() if "gmail" in a["services"]]
     if len(accounts) != 1:
         raise ValueError("Connect one Gmail account with gog auth add and enable Gmail.")
     return accounts[0]

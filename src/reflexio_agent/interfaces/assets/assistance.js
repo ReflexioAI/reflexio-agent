@@ -1,5 +1,5 @@
 // Chat owns this dialog even when Settings and Tasks have been removed.
-window.setupAssistance = function ({post, el, node, localize, desktop}) {
+window.setupAssistance = function ({post, el, node, localize, desktop, remote}) {
   const dialog = el("#assistance"), link = el("#assistanceLink");
   const part = selector => dialog.querySelector(selector);
   const setup = part("[data-setup]"), review = part("[data-review]");
@@ -15,29 +15,84 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     control.onclick = click;
     return control;
   }
+  function calendars({calendars, files, google}) {
+    const box = part("#calendarSources");
+    box.replaceChildren();
+    for (const [provider, name] of [["google", "Google Calendar"], ["outlook", "Outlook"]]) {
+      const rows = calendars.filter(row => row.provider === provider);
+      if (!rows.length) box.append(node("small", localize(name) + " · " +
+        localize(provider === "google" && google ? "Ready to connect" : "Not connected")));
+      for (const row of rows) {
+        box.append(node("small", [localize(name), row.selected + " " + localize("selected"),
+          row.busy && localize("Availability only"), row.stale && localize("Refresh needed")].filter(Boolean).join(" · ")));
+      }
+    }
+    box.append(node("small", localize("iCalendar files") + " · " + (files ?? localize("Check calendar setup"))));
+    const tasks = el("#tasksNav");
+    const local = tasks && !tasks.hidden;
+    const info = node("details");
+    if (!local) {
+      info.append(node("summary", localize("Calendar setup")),
+        node("small", localize("On the host, open Settings → Tasks → Connected calendars. Choose Read only for event titles.")));
+      box.append(info);
+    }
+    if (local || remote) {
+      const manage = button(local ? "Manage calendars" : "Remote desktop", () => {
+        dialog.close();
+        el("#chatAlerts").close();
+        if (local) tasks.click();
+        else remote();
+      });
+      manage.type = "button";
+      manage.className = "text-button";
+      (local ? box : info).append(manage);
+    }
+  }
   function edit() {
     review.hidden = true;
     setup.hidden = false;
-    field("account").length = 1;
-    for (const name of state.accounts) field("account").add(new Option(name, name));
+    calendars(state.sources);
+    const {mail, status} = state.sources;
+    const account = field("account");
+    account.length = 1;
+    for (const name of mail) account.add(new Option(name, name));
     for (const [name, value] of Object.entries(state.config)) {
       field(name)[typeof value === "boolean" ? "checked" : "value"] = value;
     }
-    field("account").disabled = !state.accounts.length;
-    part("[data-mail-hint]").hidden = !!state.accounts.length;
-    field("account").onchange();
-    const running = state.mode !== "off";
-    part("[data-cancel]").hidden = !running;
-    part("[type=submit]").textContent = localize(state.mode === "live" ? "Pause and preview" : "Preview");
+    const empty = !state.sources.calendars.length && state.sources.files === 0;
+    const calendar = field("calendar");
+    if (empty && !state.revision) calendar.checked = false;
+    calendar.hidden = empty && !calendar.checked;
+    const missing = state.config.account && !account.value;
+    account.hidden = !mail.length;
+    const hint = part("[data-mail-hint]");
+    hint.hidden = !!mail.length && !missing;
+    hint.textContent = localize(missing ? "Previous Gmail account unavailable. Continuing removes it." : {
+      multiple:"Use one Gmail-enabled account in gog on the host.",
+      unavailable:"Check the gog sign-in on the host, then reopen setup.",
+      missing:"Connect Gmail with gog on the host, then reopen setup.",
+      delegated:"Choose Gmail on the host or sign in with your passkey.",
+    }[status] || "");
+    part("[data-cancel]").hidden = state.mode === "off";
+    updateChoice();
   }
-  field("account").onchange = () => { part("[data-mail]").hidden = !field("account").value; };
+  function updateChoice() {
+    const account = field("account").value;
+    part("[data-mail]").hidden = !account;
+    const allow = account && !state.accounts.includes(account);
+    part("[data-consent]").hidden = !allow;
+    const live = state.mode === "live";
+    part("[type=submit]").textContent = localize(allow ?
+      (live ? "Pause, allow and preview" : "Allow and preview") : (live ? "Pause and preview" : "Preview"));
+  }
+  field("account").onchange = updateChoice;
   setup.onsubmit = event => {
     event.preventDefault();
     const changes = {};
     for (const [name, value] of Object.entries(state.config)) {
       changes[name] = typeof value === "boolean" ? field(name).checked : field(name).value.trim();
     }
-    void request("preview", {changes});
+    void request(part("[data-consent]").hidden ? "preview" : "allow", {changes});
   };
   function card(item) {
     const row = node("section"), title = node("strong", item.title);
@@ -70,7 +125,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
     const bar = node("div");
     bar.className = "watchBar";
     if (!live && !state.errors.length) bar.append(button("Enable assistance", () => request("enable"), true));
-    bar.append(button("Check now", () => request("review"), live), button("Edit", edit));
+    bar.append(button("Check now", () => request("review"), live), button("Edit", () => request("sources")));
     const note = state.enabled ? localize("Keep Reflexio Desktop open for checks about once a minute.") :
       localize("Checks paused. Turn on notifications and reminders to resume.");
     review.replaceChildren(bar, node("p", note));
@@ -110,7 +165,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
   }
   async function request(action, args = {}) {
     const version = ++generation;
-    if (!["review","read"].includes(action)) intent++;
+    if (!["review","read","sources"].includes(action)) intent++;
     const expired = () => !dialog.open || version !== generation;
     retry.hidden = review.hidden = setup.hidden = true;
     status.textContent = localize("Checking…");
@@ -120,14 +175,14 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
       state = data;
       part("[data-delivery]").hidden = !state.zone;
       if (state.zone) part("[data-delivery]").textContent =
-        localize("Checks and alerts run in Reflexio Desktop. Times use the host clock.") + " · " + state.zone;
+        localize("Checks and alerts run in Reflexio Desktop") + " · " + state.zone;
       mode.textContent = localize({live:"Enabled", preview:"Preview · Alerts off", off:"Off"}[state.mode]);
       stop.hidden = state.mode === "off";
       status.textContent = "";
-      if (state.mode === "off") {
-        link.hidden = true;
-        edit();
-      } else if (state.items) render();
+      if (state.mode === "off") link.hidden = true;
+      if (state.sources) edit();
+      else if (state.mode === "off") void request("sources");
+      else if (state.items) render();
       else {
         if (action === "enable") void poll(true, true);
         void request("review");
@@ -141,7 +196,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop}) {
         mode.textContent = "";
         review.replaceChildren();
         state = null;
-      } else if (action === "preview") setup.hidden = false;
+      } else if (action === "preview" || action === "allow") setup.hidden = false;
     }
   }
   function open() {

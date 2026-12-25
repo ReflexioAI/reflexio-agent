@@ -192,6 +192,9 @@ decision it changes. Remove steps that only repeat a choice.
 - List the empty, ready, busy, restricted and error states before choosing
   controls. Give each task one clear next action. Use a verb that describes
   its effect. Hide irrelevant actions and explain temporary blocks.
+- In a source picker, distinguish an available login from a connected source
+  and an active selection. If there is nothing to select, show the setup
+  step in place of a dropdown containing only **Off**.
 - Use Settings for preferences and ongoing controls. Keep activity history
   where users act on it. Show Retry only while recovery is needed.
 - Make views usable with sensible defaults. When permission or a download is
