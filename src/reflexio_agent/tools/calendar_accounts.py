@@ -156,15 +156,19 @@ def watch(stop):
         stop.wait(60)
 
 
+def needs_refresh(a, start, days):
+    return (
+        a.get("error")
+        or time.time() - a.get("updated", 0) > 900
+        or start < datetime.fromisoformat(a["window"][0]).date()
+        or start + timedelta(days=days) > datetime.fromisoformat(a["window"][1]).date()
+    )
+
+
 def availability(start, days, tolerant):
     result = []
     for a in accounts().values():
-        if (
-            a.get("error")
-            or time.time() - a.get("updated", 0) > 900
-            or start < datetime.fromisoformat(a["window"][0]).date()
-            or start + timedelta(days=days) > datetime.fromisoformat(a["window"][1]).date()
-        ):
+        if needs_refresh(a, start, days):
             if tolerant:
                 continue
             raise ValueError("Refresh connected calendars.")

@@ -1477,12 +1477,18 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 .local-result summary { cursor: pointer; font-weight: 600; }
 .local-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
 
-#assistance { width: 32rem; padding: 0 20px 20px; overflow: auto; overflow-wrap: anywhere; font-size: .9rem; }
+#assistance { width: 32rem; max-height: min(92dvh, calc(100dvh - 32px)); padding: 0 20px 20px; overflow: auto; overflow-wrap: anywhere; font-size: .9rem; }
 #assistance header, #assistance .watchBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #assistance header { justify-content: space-between; position: sticky; top: 0; padding-block: 14px; background: var(--surface-elevated); }
 #assistance h2 { font-size: 1.15rem; margin: 0; }
 #assistance h3 { margin: 20px 0 4px; font-size: .97rem; }
 #assistance [data-mode] { flex: 1; }
+#assistance [data-setup] h3 { border-top: 1px solid var(--divider); padding-top: 12px; margin-top: 12px; }
+#assistance #calendarSources { margin: -5px 0 6px 24px; }
+#assistance [data-setup] :is(select, input:not([type=checkbox])) { min-height: 44px; font-size: 1rem; }
+#assistance [data-setup] input[type=checkbox] { width: 16px; height: 16px; }
+#assistance [data-setup] summary { min-height: 44px; padding-block: 11px; }
+#assistance [data-consent] { font-size: .84rem; margin-bottom: 12px; }
 #assistance .watchBar { margin-block: 6px 10px; }
 #assistance :is(p, small, summary, [role=status]) { color: var(--subtle); }
 #assistance p { margin: 6px 0; }

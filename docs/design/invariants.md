@@ -74,7 +74,11 @@ A passkey owner can manage notification settings and the existing personal
 data sources' local-chat permissions. A paired workspace needs a separate
 HTTPS grant to manage notifications and see assistance previews. Check it
 again on source refresh and before saving. A device managing notification
-settings cannot claim a desktop delivery. A suggested setting in a reply
+settings cannot claim a desktop delivery. Only the host or a passkey owner
+can authorize Gmail just for a watch. Bind the decision to the displayed
+account and watch revision. It grants no chat or paired-device read access
+and expires when that source is removed or the watch is stopped.
+A suggested setting in a reply
 confers no authority. Use trusted controls for the person's decision.
 
 Ordinary updates preserve trust. Resetting remote access invalidates remote

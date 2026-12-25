@@ -260,7 +260,9 @@ def test_assistance_controls(assistance_page):
 
     expect(panel.locator('[name="tasks"]')).to_be_checked()
     panel.locator('[name="tasks"]').uncheck()
-    panel.locator('[name="calendar"]').uncheck()
+    expect(panel.locator('[name="calendar"]')).to_be_hidden()
+    expect(panel.locator('[name="account"]')).to_be_hidden()
+    expect(panel).to_contain_text("Gmail is unavailable in demo mode.")
     click("Preview")
     expect(panel).to_contain_text("Choose at least one source")
     click("Refresh")
@@ -452,8 +454,8 @@ def test_waiting_and_urgent_prerequisites():
 
 @pytest.mark.browser
 @pytest.mark.e2e
-@pytest.mark.parametrize("stage", ["poll", "confirm"])
-def test_stop_at_desktop_handoff(assistance_page, stage):
+@pytest.mark.parametrize("stage, stop", [("poll", True), ("confirm", True), ("confirm", False)])
+def test_desktop_handoff_during_setup(assistance_page, stage, stop):
     page = assistance_page
     panel = page.locator("#assistance")
     page.evaluate(
@@ -472,6 +474,12 @@ def test_stop_at_desktop_handoff(assistance_page, stage):
     panel.get_by_role("button", name="Preview", exact=True).click()
     panel.get_by_role("button", name="Enable assistance").click()
     page.wait_for_function("!!window.resumeDelivery")
+    if not stop:
+        panel.get_by_text("Edit", exact=True).click()
+        panel.get_by_text("Cancel", exact=True).click()
+        page.evaluate("resumeDelivery()")
+        page.wait_for_function("notices.length===2")
+        return
     panel.get_by_text("Stop", exact=True).click()
     expect(panel.locator("[data-mode]")).to_have_text("Off")
     if stage == "confirm":
@@ -591,3 +599,151 @@ def test_earliest_deadline_reaches_the_actionable_prerequisite():
     assert not check(first, dict(second, paused=True), third)
     assert not check(first, third)
     assert not check(dict(first, after="b"), second, third)
+
+
+@pytest.mark.integration
+def test_owner_preview_is_bound_to_the_watch(tmp_path, monkeypatch, watch):
+    rules = PermissionRules(tmp_path)
+    rules.approve_gmail("only", ACCOUNT, all_sessions=False)
+    config = assistance.DEFAULTS | dict(account=ACCOUNT, subject="quote")
+    active, connected, calls = True, ACCOUNT, []
+
+    def run(*args):
+        calls.append(args)
+        if args == ("auth", "list"):
+            return dict(accounts=[dict(email=connected, services=["gmail"])])
+        assert args[1] == ACCOUNT and args[-1].endswith('subject:"quote"')
+        return dict(messages=[message("quote", "Insurance quote")])
+
+    def authorize():
+        if not active:
+            raise PermissionError
+
+    def owner(action, **kwargs):
+        args = dict(action=action, **kwargs)
+        if action != "read":
+            args.setdefault("revision", owner("read")["revision"])
+        return assistance.handle(args, rules, lambda: NOW, owner=True, authorize=authorize)
+
+    monkeypatch.setattr(gmail, "_run", run)
+    assert not watch("sources")["sources"]["mail"]
+    with pytest.raises(PermissionError):
+        watch("allow", changes=config)
+    assert not calls
+    assert owner("sources")["sources"]["mail"] == [ACCOUNT]
+    assert calls == [("auth", "list")]
+    with pytest.raises(ValueError, match="Gmail access changed"):
+        owner("preview", changes=config)
+    connected = "someone-else@example.org"
+    with pytest.raises(ValueError, match="access changed"):
+        owner("allow", changes=config)
+    connected = ACCOUNT
+
+    def disconnect():
+        nonlocal active
+        active = False
+        return [dict(email=ACCOUNT, services=["gmail"])]
+
+    with monkeypatch.context() as context:
+        context.setattr(gmail, "logins", disconnect)
+        with pytest.raises(PermissionError):
+            owner("allow", changes=config)
+    active = True
+    assert owner("read")["mode"] == "off"
+    owner("allow", changes=config)
+    with pytest.raises(ValueError, match="Gmail access changed"):
+        assistance.handle(
+            dict(action="review", revision=owner("read")["revision"]), None, owner=True
+        )
+    assert all(args == ("auth", "list") for args in calls)
+    with pytest.raises(PermissionError):
+        watch("read")
+    assert owner("review")["items"][0]["title"].startswith("Insurance")
+    assert not rules.gmail_allowed("other", ACCOUNT)
+    assert rules.gmail_allowed("only", ACCOUNT)
+    owner("enable")
+    assert "alerts" in owner("poll")
+    before = owner("read")["revision"]
+    owner("stop")
+    with pytest.raises(ValueError, match="Refresh"):
+        owner("allow", revision=before, changes=config)
+    assert not watch()["config"]["account"]
+    with pytest.raises(ValueError, match="access changed"):
+        watch("preview", changes=config)
+    owner("allow", changes=config)
+    assistance.revoke(ACCOUNT)
+    assert not watch()["config"]["account"]
+
+
+@pytest.mark.integration
+def test_source_discovery_does_not_read_or_expose_records(tmp_path, monkeypatch, watch):
+    permissions = PermissionRules(tmp_path)
+
+    def discover():
+        return assistance.sources(permissions, True, NOW.date())
+
+    for response in [None, [], {"accounts": [None]}, {"accounts": [{"services": "gmail"}]}]:
+        monkeypatch.setattr(gmail, "_run", lambda *args, data=response: data)
+        assert discover()["status"] == "unavailable"
+    monkeypatch.setattr(gmail, "logins", lambda: [])
+    assert discover()["status"] == "missing"
+    monkeypatch.setattr(gmail, "logins", lambda: [dict(email=ACCOUNT, services=["gmail"])] * 2)
+    assert discover()["status"] == "multiple" and not discover()["mail"]
+    monkeypatch.setattr(gmail, "logins", lambda: [{}])
+    assert discover()["status"] == "unavailable"
+    account = dict(
+        provider="gog",
+        mode="busy",
+        label="private",
+        error=True,
+        calendars={
+            "secret": dict(selected=True, events={"private": {}}),
+            "other": dict(selected=False),
+        },
+    )
+    monkeypatch.setattr(assistance.calendar_accounts, "accounts", lambda: dict(a=account))
+    folder = tmp_path / "calendars"
+    folder.mkdir()
+    (folder / "private.ics").write_text("not parsed on setup")
+    result = discover()
+    assert result["calendars"] == [dict(provider="google", selected=1, busy=True, stale=True)]
+    assert result["files"] == 1 and "private" not in json.dumps(result)
+    account.clear()
+    assert discover()["files"] is None
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
+def test_select_gmail_and_review_sources(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 680})
+    page.locator("#sidebarToggle").click()
+    page.locator("#sidebarSettings").click()
+    page.locator("#alertsNav").click()
+    page.locator("#settingsAssistance").click()
+    panel = page.locator("#assistance")
+    expect(panel).to_contain_text(
+        "Google Calendar · 1 selected · Availability only · Refresh needed"
+    )
+    expect(panel).to_contain_text("Outlook · Not connected")
+    select = panel.locator("[name=account]")
+    expect(select).to_have_value("")
+    select.select_option(ACCOUNT)
+    expect(panel.locator("[data-consent]")).to_be_visible()
+    panel.locator("[name=calendar]").uncheck()
+    panel.locator("[name=subject]").fill("policy")
+    assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+    panel.get_by_text("Allow and preview", exact=True).click()
+    expect(panel.get_by_text("Insurance policy", exact=True)).to_be_visible()
+    panel.get_by_text("Enable assistance").click()
+    panel.get_by_text("Edit", exact=True).click()
+    expect(select).to_have_value(ACCOUNT)
+    select.select_option("")
+    expect(panel.locator("[data-consent]")).to_be_hidden()
+    panel.get_by_text("Pause and preview").click()
+    expect(panel).to_contain_text("Nothing needs your attention")
+    panel.get_by_text("Stop", exact=True).click()
+    expect(select).to_have_value("")
+    panel.get_by_text("Manage calendars").click()
+    expect(page.locator("#calendarCard")).to_be_visible()

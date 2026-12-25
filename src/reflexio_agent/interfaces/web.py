@@ -2827,7 +2827,17 @@ def serve(
             current = None
             if not self.local():
                 allowed = (
-                    {"read", "preview", "review", "enable", "stop", "correct", "forget"}
+                    {
+                        "read",
+                        "sources",
+                        "allow",
+                        "preview",
+                        "review",
+                        "enable",
+                        "stop",
+                        "correct",
+                        "forget",
+                    }
                     if watch
                     else {"read", "save", "toggle", "remove"}
                 )
@@ -2846,7 +2856,10 @@ def serve(
             try:
                 if watch:
                     result = assistance.handle(
-                        args, None if demo else permissions, authorize=authorize
+                        args,
+                        None if demo else permissions,
+                        authorize=authorize,
+                        owner=self.local() or (self.remote and self.access().workspace),
                     )
                 else:
                     result = notifications.handle(
