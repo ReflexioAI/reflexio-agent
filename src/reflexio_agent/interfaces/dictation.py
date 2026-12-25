@@ -199,7 +199,7 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
             hotwords = words
             if live and not preview and language != "zh":
                 commands = ("End voice", "Stop voice", "Exit Companion")
-                hotwords = list(dict.fromkeys([*words, *commands]))[:64]
+                hotwords = list(dict.fromkeys([*words, *commands]))
             text = model.generate(
                 audio, language=None if language == "auto" else language, hotwords=hotwords or None
             ).text.strip()

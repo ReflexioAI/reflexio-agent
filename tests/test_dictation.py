@@ -140,7 +140,11 @@ def test_local_options_and_cache(isolated, monkeypatch):
     model.generate.return_value = SimpleNamespace(text="Text and voice.")
     assert d.transcribe(b"xx", live=True, hints=["End voice"]) == "Text and voice."
     assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs", *commands]
-    d.configure({"language": "zh"})
+    full = [f"Term {i}" for i in range(64)]
+    d.configure({"words": full})
+    d.transcribe(b"xx", live=True, hints=["Extra"])
+    assert model.generate.call_args.kwargs["hotwords"] == [*full, *commands]
+    d.configure({"language": "zh", "words": ["ElevenLabs"]})
     d.transcribe(b"xx", live=True)
     assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs"]
 
