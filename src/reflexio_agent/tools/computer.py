@@ -185,6 +185,8 @@ class Computer:
         elif op in visual.ACTIONS:
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
+            if "point_1000" in args:
+                args = frame.resolve_click(args)
             if op == "drag_between" and (
                 self.live or not destination or destination.frame.token != args.get("to_frame")
             ):

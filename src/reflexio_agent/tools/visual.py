@@ -277,6 +277,24 @@ class Frame:
         _, b = self.identity
         return {"frame": self.token, "width": b["Width"], "height": b["Height"]}
 
+    def resolve_click(self, args):
+        """Resolve an explicitly scaled point to window pixels before action review."""
+        args = args.copy()
+        point = args.pop("point_1000")
+        if (
+            args["op"] != "click"
+            or "x" in args
+            or "y" in args
+            or not isinstance(point, list)
+            or len(point) != 2
+            or not all(type(n) is int and 0 <= n <= 1000 for n in point)
+        ):
+            raise ValueError("For click use point_1000: [x, y] from 0 to 1000 or pixel x,y.")
+        bounds = self.identity[1]
+        for key, size, n in zip(("x", "y"), ("Width", "Height"), point, strict=True):
+            args[key] = min(int(bounds[size]) - 1, int(n * bounds[size] / 1000))
+        return args
+
     def point(self, args, prefix=""):
         _, b = self.identity
         x, y = args.get(prefix + "x"), args.get(prefix + "y")

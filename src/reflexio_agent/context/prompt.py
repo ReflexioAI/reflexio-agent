@@ -77,7 +77,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "and avoid open_app, shortcuts and focus:true. "
             "For a truncated app view or unsupported control, use the same window visually. "
             'Use {"op":"screenshot","window":"...","focus":true} then one action per fresh '
-            'frame: {"op":"click","frame":"...","x":120,"y":90}, {"op":"type","frame":"...",'
+            'frame: {"op":"click","frame":"...","point_1000":[500,500]} with [x,y] from '
+            '0 to 1000 across the whole image starting at top left, {"op":"type","frame":"...",'
             '"text":"one line"} or {"op":"key","frame":"...","key":"return"}. '
             "Check the selected workspace and focused field before writing. A new document "
             "may change the window title. If a click opens a menu or changes documents, "
@@ -96,7 +97,10 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
                 "\nFor questions about this document, selected text or edits here, "
                 'start with {"tool":"computer","args":{"op":"inspect"}} to check the window '
                 "focused when speech began. Verify the target. Only edit if asked. "
-                "Answer unrelated questions directly without inspecting the window."
+                "Answer unrelated questions directly without inspecting the window. "
+                "Preserve native formatting. To append a list item, verify the caret at the "
+                "end of the last item and press Return once. Check the new row, then type "
+                "only the text. Clicking blank space below a list can start a plain paragraph."
                 if capabilities.voice_focus and not capabilities.locked_voice
                 else " For “here” without a named target, ask which app to use."
             )

@@ -222,6 +222,41 @@ def test_scroll_comparison_is_transient_and_read_only(pad, change):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "point,pixels", [([508, 607], (670, 515)), ([1000, 1000], (1319, 848)), ([0, 0], (0, 0))]
+)
+def test_scaled_click_reviews_and_delivers_the_same_window_pixels(pad, point, pixels):
+    _, _, mac, _, approve = pad
+    mac.identify.return_value = (1, dict(X=20, Y=10, Width=1320, Height=849))
+    tool = Computer()
+    (window,) = tool.execute({"op": "windows", "app": "TextEdit"}, approve, Mock())["windows"]
+    frame = tool.execute({"op": "screenshot", "window": window}, approve, Mock())["frame"]
+    review = Mock()
+    args = {"op": "click", "frame": frame, "point_1000": point}
+    result = tool.execute(args, approve, Mock(), review=review)
+    x, y = pixels
+    assert result["delivered"]
+    assert review.call_args.args[1] == {"op": "click", "frame": frame, "x": x, "y": y}
+    assert mac.quartz.CGEventCreateMouseEvent.call_args.args[2] == (x + 20, y + 10)
+    with pytest.raises(ValueError, match="Window changed"):
+        tool.execute(args, approve, Mock(), review=review)
+    review.assert_called_once()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "point,extra",
+    [([1, 2], {"x": 3}), ([4, 5], {"y": 0}), ([False, 0], {}), ([1001, 0], {}), ([1], {})],
+)
+def test_invalid_or_mixed_click_units_never_send_input(pad, point, extra):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    with pytest.raises(ValueError, match="point_1000"):
+        run("click", frame=frame, point_1000=point, **extra)
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
 def test_visual_pointer_follows_window_and_checks_each_result(pad):
     run, window, mac, _, _ = pad
     q = mac.quartz
