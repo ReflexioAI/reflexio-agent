@@ -284,7 +284,9 @@ Distinguish a brief app switch from an explicit disconnect. Hide private
 content immediately, discard pending input and stop background polling.
 Show the remaining pause time alongside the route back from chat and a
 separate way to end control. Prefer pinch on touch screens and keep zoom
-available to keyboard and screen reader users.
+available to keyboard and screen reader users. This leaves touch-only
+users who cannot pinch without a zoom shortcut. Reserve one-finger taps
+and drags for the remote desktop so they never trigger a local zoom.
 Continue only within the original authorization and timeout. A pause
 preference can shorten the remaining time. Keep remote typing masked
 unless the user chooses to see upcoming input. Keep the preview through

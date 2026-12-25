@@ -314,6 +314,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     intro.hidden = false;
     notice.textContent = localize("Reconnecting…");
     if (park) {
+      // Include transit time rather than promising time beyond the host deadline.
+      const requested = Date.now();
       hold.result = request("pause", {lease:live.lease, seconds}).catch(() => null);
       hold.result.then(result => {
         if (pause !== hold) return;
@@ -322,7 +324,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           reset(live?.sending ? errors.interrupted : reason);
           return;
         }
-        hold.until = Math.min(hold.until, Date.now() + result.remaining * 1000);
+        hold.until = Math.min(hold.until, requested + result.remaining * 1000);
         if (!dock.hidden) showRemaining();
         clearTimeout(hold.timer);
         hold.timer = setTimeout(expirePause, Math.max(0, hold.until - Date.now()));
