@@ -108,7 +108,15 @@ struct PhonePermissions: View {
                             Button(status.enabled ? "Turn off alerts and briefs" : "Enable alerts and briefs") {
                                 run {
                                     let token = status.enabled ? "" : try await push.register()
-                                    assistance = try await connection.assistanceStatus(status, token: token)
+                                    do {
+                                        assistance = try await connection.assistanceStatus(status, token: token)
+                                    } catch {
+                                        // A lost response can mean the host already saved the change.
+                                        assistance = nil
+                                        retryAssistance = true
+                                        try? await loadAssistance()
+                                        throw error
+                                    }
                                 }
                             }
                         } else {

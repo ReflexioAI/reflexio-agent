@@ -218,6 +218,13 @@ class DevicePresence:
                     self.assistance_tokens[key] = (secrets.token_hex(16), token)
             return key in self.assistance_tokens
 
+    def expire_assistance(self, registration):
+        with self.lock:
+            for key, (active, _) in self.assistance_tokens.items():
+                if active == registration:
+                    del self.assistance_tokens[key]
+                    return
+
     def destinations(self):
         with self.lock:
             return dict(self.assistance_tokens.values())

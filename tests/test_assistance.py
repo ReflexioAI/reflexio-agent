@@ -784,8 +784,9 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
         return dict(
             events=[
                 event,
-                dict(event, status="cancelled"),
-                dict(event, attendees=[dict(self=True, responseStatus="declined")]),
+                dict(event, id="another"),
+                dict(event, id="cancelled", status="cancelled"),
+                dict(event, id="declined", attendees=[dict(self=True, responseStatus="declined")]),
             ]
         )
 
@@ -813,7 +814,10 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     assert not reads
     result = owner("review")
     assert not result["errors"]
-    assert [(i["source"], i["title"]) for i in result["items"]] == [("Google Calendar", "Flight")]
+    suggestions = result["items"]
+    assert [(i["source"], i["title"]) for i in suggestions] == [("Google Calendar", "Flight")] * 2
+    assert suggestions[0]["id"] != suggestions[1]["id"]
+    assert "another" not in json.dumps(suggestions)
     assert reads[0][:5] == ("--account=" + ACCOUNT, "calendar", "events", "primary", "--all-pages")
     assert reads[0][5].startswith("--from=2026-12-23T00:00:00")
     assert reads[0][6].startswith("--to=2026-12-25T00:00:00")
@@ -843,7 +847,7 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     with notifications.store() as store:
         assert "Flight" not in json.dumps(store) and ACCOUNT not in json.dumps(store)
 
-    signed_in[0]["services"].append("gmail")
+    signed_in[0]["services"] = ["calendar", "gmail"]
     rules.approve_gmail("test", ACCOUNT, all_sessions=True)
     owner("allow", changes=dict(config, account=ACCOUNT, topics="insurance"))
     owner("stop")
@@ -995,3 +999,29 @@ def test_calendar_choices_and_missing_account(chat_page, committed):
         assert late.value.status >= 400
     expect(panel.locator("[data-mode]")).to_have_text("Off")
     expect(select).to_have_value("")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("renew", [False, True])
+def test_expired_apple_registration_cannot_clear_new_opt_in(watch, monkeypatch, renew):
+    devices = DevicePresence()
+    bearer, key = devices.owner_session()
+    device = "ab" * 32
+    devices.assistance_push(key, bearer, device)
+    old = list(devices.destinations())
+    calls = []
+
+    def expired(self, url, **kwargs):
+        calls.append(url)
+        if renew:
+            devices.assistance_push(key, bearer, device)
+        return httpx.Response(410)
+
+    monkeypatch.setattr(apple_push, "configured", lambda: True)
+    monkeypatch.setattr(apple_push, "_provider_token", lambda period: "test")
+    monkeypatch.setattr(assistance, "phone_current", lambda attempt, now: True)
+    monkeypatch.setattr(httpx.Client, "post", expired)
+    apple_push.deliver(devices, dict(destinations=old, kinds=["urgent", "briefing"]))
+    assert len(calls) == 1
+    assert old[0] not in devices.destinations()
+    assert devices.assistance_push(key, bearer) is renew

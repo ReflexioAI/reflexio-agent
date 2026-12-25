@@ -34,7 +34,7 @@ def deliver(registry, attempt):
         device = registry.destinations().get(registration)
         if device:
             for kind in attempt["kinds"]:
-                send(
+                status = send(
                     device,
                     kind=kind,
                     current=lambda key=registration, token=device: (
@@ -42,6 +42,9 @@ def deliver(registry, attempt):
                         and registry.destinations().get(key) == token
                     ),
                 )
+                if status == 410:
+                    registry.expire_assistance(registration)
+                    break
 
 
 def send(device: str, *, unlock=False, attention=False, kind="", current=lambda: False):
@@ -88,5 +91,6 @@ def send(device: str, *, unlock=False, attention=False, kind="", current=lambda:
             )
         if not response.is_success:
             logging.warning("Apple push rejected (HTTP %s)", response.status_code)
+        return response.status_code
     except (OSError, ValueError, TypeError, jwt.PyJWTError, httpx.HTTPError):
         logging.warning("Apple push unavailable. Check provider settings and network.")
