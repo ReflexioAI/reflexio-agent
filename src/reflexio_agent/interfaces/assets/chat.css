@@ -1493,27 +1493,40 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 .local-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
 
 #assistance { width: 32rem; max-height: min(92dvh, calc(100dvh - 32px)); padding: 0 20px 20px; overflow: auto; overflow-wrap: anywhere; font-size: .9rem; }
-#assistance header, #assistance .watchBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#assistance header { justify-content: space-between; position: sticky; top: 0; padding-block: 14px; background: var(--surface-elevated); }
-#assistance h2 { font-size: 1.15rem; margin: 0; }
-#assistance h3 { margin: 20px 0 4px; font-size: .97rem; }
-#assistance [data-mode] { flex: 1; }
-#assistance [data-setup] h3 { border-top: 1px solid var(--divider); padding-top: 12px; margin-top: 12px; }
-#assistance #calendarSources { margin: -5px 0 6px 24px; }
-#assistance [data-setup] :is(select, input:not([type=checkbox])) { min-height: 44px; font-size: 1rem; }
-#assistance [data-setup] input[type=checkbox] { width: 16px; height: 16px; }
-#assistance [data-setup] summary { min-height: 44px; padding-block: 11px; }
-#assistance [data-consent] { font-size: .84rem; margin-bottom: 12px; }
-#assistance .watchBar { margin-block: 6px 10px; }
+#assistance header, #assistance .watchBar, #assistance .watchRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#assistance header, #assistance .watchBar { position: sticky; z-index: 1; background: var(--surface-elevated); }
+#assistance header { top: 0; padding-block: 10px; }
+#assistance header form, #assistance [data-stop] { margin-left: auto; }
+#assistance h2 { font-size: 1.1rem; margin: 0; }
+#assistance h3 { margin: 14px 0 4px; font-size: .97rem; }
+#assistance [data-mode] { color: var(--subtle); font-size: .8rem; font-weight: 500; }
+#assistance fieldset { border: 0; min-width: 0; padding: 0; margin: 4px 0 12px; }
+#assistance legend { padding: 0; font-weight: 600; color: var(--subtle); font-size: .8rem; }
+#assistance .watchRow { min-height: 48px; justify-content: space-between; cursor: pointer; border-bottom: 1px solid var(--divider); padding: 2px 0; width: 100%; }
+#assistance .watchRow > span { min-width: 0; flex: 1; }
+#assistance .watchRow select { max-width: 55%; }
+#assistance .watchRow input.settings-switch { margin: 0; }
+#assistance [data-stop], #assistance [data-edit] { border-color: transparent; background-color: transparent; }
+#assistance .watchBar { bottom: -20px; padding: 12px 0 16px; margin-bottom: -16px; }
+#assistance [data-setup] .primary { flex: 1; }
+@media (max-width: 360px) {
+  #assistance { padding-inline: 12px; }
+  #assistance h2 { font-size: 1rem; }
+  #assistance header, #assistance .watchBar { gap: 4px; }
+  #assistance .watchBar button { padding-inline: 8px; min-width: 44px; }
+}
 #assistance :is(p, small, summary, [role=status]) { color: var(--subtle); }
 #assistance p { margin: 6px 0; }
-#assistance small { display: block; margin-top: 4px; font-size: .81rem; }
-#assistance label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 9px; }
-#assistance label:has(input[type=checkbox]) { display: block; }
-#assistance input[type=checkbox] { vertical-align: middle; margin: 0 5px 0 0; }
-#assistance :is(select, input:not([type=checkbox])) { background-color: var(--surface-inset); max-width: 100%; min-width: 0; }
+#assistance small { display: block; margin: 3px 0 5px; font-size: .81rem; font-weight: normal; }
+#assistance [data-zone] { display: inline; }
+#assistance [data-setup] :is(summary, select, input:not([type=checkbox])) { min-height: 44px; }
+#assistance [data-setup] summary { padding-block: 10px; }
+#assistance [data-mail] label { display: grid; gap: 4px; margin-bottom: 8px; }
+#assistance [data-review] label { display: block; padding-block: 9px; }
+#assistance [data-review] input[type=checkbox] { vertical-align: middle; margin: 0 5px 0 0; }
+#assistance :is(select, input:not([type=checkbox])) { background-color: var(--surface-inset); max-width: 100%; min-width: 0; font-size: 1rem; }
 #assistance input:not([type=checkbox]) { padding: 7px; }
-#assistance label :is(select,input:not([type=checkbox])) { margin-left: auto; flex: 0 1 14rem; }
+#assistance [data-consent] { font-size: .84rem; }
 #assistance button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 #assistance section { padding-block: 12px; border-top: 1px solid var(--divider); }
 #assistance summary { cursor: pointer; padding-block: 7px; }

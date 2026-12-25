@@ -327,6 +327,11 @@ system dialog may require someone at the Mac. Never put passwords in chat.
 
 ### Connected accounts
 
+For [proactive assistance](chat.md#proactive-assistance) alone, an owner
+can preview a signed-in Google primary calendar for today and tomorrow.
+This stores the selected address with the watch and creates no calendar
+mirror. Use Tasks for calendar selection, availability limits or planning.
+
 On the host, open **Settings → Tasks → Connected calendars**. For another
 account, expand **Add account**. Pick a source if several are available,
 choose access and select **Connect**. Complete sign-in on the host.

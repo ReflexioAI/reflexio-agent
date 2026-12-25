@@ -5,7 +5,14 @@ import pytest
 from playwright.sync_api import expect
 
 from reflexio_agent.configuration.permissions import PermissionRules
-from reflexio_agent.tools import assistance, gmail, notifications, tasks
+from reflexio_agent.tools import (
+    assistance,
+    calendar_accounts,
+    calendar_api,
+    gmail,
+    notifications,
+    tasks,
+)
 
 NOW = datetime(2026, 12, 23, 19)
 ACCOUNT = "owner@example.org"
@@ -730,22 +737,181 @@ def test_select_gmail_and_review_sources(chat_page):
     )
     expect(panel).to_contain_text("Outlook · Not connected")
     select = panel.locator("[name=account]")
-    expect(select).to_have_value("")
-    select.select_option(ACCOUNT)
+    expect(select).not_to_be_checked()
+    select.check()
     expect(panel.locator("[data-consent]")).to_be_visible()
     panel.locator("[name=calendar]").uncheck()
+    panel.get_by_text("More options", exact=True).click()
     panel.locator("[name=subject]").fill("policy")
     assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
     panel.get_by_text("Allow and preview", exact=True).click()
     expect(panel.get_by_text("Insurance policy", exact=True)).to_be_visible()
     panel.get_by_text("Enable assistance").click()
     panel.get_by_text("Edit", exact=True).click()
-    expect(select).to_have_value(ACCOUNT)
-    select.select_option("")
+    expect(select).to_be_checked()
+    select.uncheck()
     expect(panel.locator("[data-consent]")).to_be_hidden()
     panel.get_by_text("Pause and preview").click()
     expect(panel).to_contain_text("Nothing needs your attention")
     panel.get_by_text("Stop", exact=True).click()
-    expect(select).to_have_value("")
+    expect(select).not_to_be_checked()
+    panel.get_by_text("More options", exact=True).click()
     panel.get_by_text("Manage calendars").click()
     expect(page.locator("#calendarCard")).to_be_visible()
+
+
+@pytest.mark.integration
+def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
+    rules = PermissionRules(tmp_path)
+    config = assistance.DEFAULTS | dict(google=ACCOUNT, tasks=False, calendar=False)
+    signed_in = [dict(email=ACCOUNT, services=["calendar"])]
+    reads, linked = [], {}
+    interrupt = False
+
+    def gog(*args):
+        if args == ("auth", "list"):
+            return dict(accounts=signed_in)
+        reads.append(args)
+        if interrupt:
+            owner("stop")
+        tomorrow = (NOW.date() + timedelta(days=1)).isoformat()
+        event = dict(
+            id="a", summary="Flight", start=dict(date=tomorrow), end=dict(date="2026-12-25")
+        )
+        return dict(
+            events=[
+                event,
+                dict(event, id="another"),
+                dict(event, id="cancelled", status="cancelled"),
+                dict(event, id="declined", attendees=[dict(self=True, responseStatus="declined")]),
+            ]
+        )
+
+    def owner(action, **kwargs):
+        args = dict(action=action, **kwargs)
+        if action != "read":
+            args.setdefault("revision", owner("read")["revision"])
+        return assistance.handle(args, rules, lambda: NOW, owner=True)
+
+    monkeypatch.setattr(calendar_accounts, "accounts", lambda: linked)
+    monkeypatch.setattr(gmail, "_run", gog)
+    monkeypatch.setattr(calendar_api, "gog", gog)
+    old = config | dict(tasks=True)
+    del old["google"]
+    assert owner("preview", changes=old)["config"]["google"] == ""
+    assert owner("sources")["sources"]["google"] == [ACCOUNT]
+    assert not watch("sources")["sources"]["google"]
+    with pytest.raises(ValueError, match="Allow Google Calendar"):
+        owner("preview", changes=config)
+    with pytest.raises(ValueError, match="Calendar access changed"):
+        owner("allow", changes=dict(config, google="another@example.org"))
+    owner("allow", changes=config)
+    with pytest.raises(PermissionError):
+        watch("read")
+    assert not reads
+    result = owner("review")
+    assert not result["errors"]
+    suggestions = result["items"]
+    assert [(i["source"], i["title"]) for i in suggestions] == [("Google Calendar", "Flight")] * 2
+    assert suggestions[0]["id"] != suggestions[1]["id"]
+    assert "another" not in json.dumps(suggestions)
+    assert reads[0][:5] == ("--account=" + ACCOUNT, "calendar", "events", "primary", "--all-pages")
+    assert reads[0][5].startswith("--from=2026-12-23T00:00:00")
+    assert reads[0][6].startswith("--to=2026-12-25T00:00:00")
+    owner("enable")
+    linked["busy"] = dict(
+        provider="google",
+        mode="busy",
+        primary=ACCOUNT.upper(),
+        label="work",
+        calendars={},
+        error=True,
+    )
+    assert not owner("sources")["sources"]["google"]
+    assert owner("review")["errors"] and len(reads) == 1
+    linked["busy"].update(primary="work", calendars={ACCOUNT: dict(selected=False)})
+    assert not owner("sources")["sources"]["google"]
+    assert owner("review")["errors"] and len(reads) == 1
+    linked.clear()
+    signed_in[0]["email"] = "another@example.org"
+    assert owner("review")["errors"] and len(reads) == 1
+    signed_in[0]["email"] = ACCOUNT
+    interrupt = True
+    with pytest.raises(ValueError, match="Refresh"):
+        owner("review")
+    assert not watch()["config"]["google"] and watch()["mode"] == "off"
+    assert not calendar_accounts.path().exists()
+    with notifications.store() as store:
+        assert "Flight" not in json.dumps(store) and ACCOUNT not in json.dumps(store)
+
+    signed_in[0]["services"] = ["calendar", "gmail"]
+    rules.approve_gmail("test", ACCOUNT, all_sessions=True)
+    owner("allow", changes=dict(config, account=ACCOUNT, topics="insurance"))
+    owner("stop")
+    assert watch()["config"]["account"] == ACCOUNT
+    assert watch()["config"]["topics"] == "insurance"
+    assert not watch()["config"]["google"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
+@pytest.mark.parametrize("committed", [False, True])
+def test_calendar_choices_and_missing_account(chat_page, committed):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 600})
+    page.locator("#sidebarToggle").click()
+    page.locator("#sidebarSettings").click()
+    page.locator("#alertsNav").click()
+    page.locator("#settingsAssistance").click()
+    panel = page.locator("#assistance")
+    select = panel.locator("[name=google]")
+    expect(select).to_have_value("")
+    select.select_option(index=1)
+    expect(panel.locator("[data-consent]")).to_be_visible()
+    assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+    panel.locator("[name=calendar]").uncheck()
+    panel.get_by_text("Allow and preview", exact=True).click()
+    expect(panel).to_contain_text("Google Calendar unavailable")
+    expect(panel.locator("[data-enable]")).to_be_hidden()
+    panel.locator("[data-edit]").click()
+    select.select_option("other@example.org")
+    panel.get_by_text("Allow and preview", exact=True).click()
+    panel.locator("[data-enable]").click()
+    expect(panel.locator("[data-mode]")).to_have_text("Enabled")
+    panel.locator("[data-edit]").click()
+    expect(select).to_have_value("other@example.org")
+    expect(panel.locator("[data-stop]")).to_be_visible()
+    page.evaluate(
+        """committed=>{
+        const fetch = window.fetch;
+        window.fetch = async (url, opts)=>{
+            if (url !== "/assistance" || JSON.parse(opts.body).action !== "allow")
+                return fetch(url,opts);
+            const reply = committed && await fetch(url,opts);
+            await new Promise(resolve=>window.resumeApproval=resolve);
+            return reply || fetch(url, opts);
+        };
+    }""",
+        committed,
+    )
+    panel.get_by_text("Pause, allow and preview", exact=True).click()
+    page.wait_for_function("!!window.resumeApproval")
+    with page.expect_response(
+        lambda r: r.url.endswith("/assistance") and r.request.post_data_json["action"] == "stop"
+    ) as first:
+        panel.locator("[data-stop]").click()
+    if committed:
+        assert first.value.status == 400
+        page.evaluate("resumeApproval()")
+    else:
+        assert first.value.status == 200
+        with page.expect_response(
+            lambda r: (
+                r.url.endswith("/assistance") and r.request.post_data_json["action"] == "allow"
+            )
+        ) as late:
+            page.evaluate("resumeApproval()")
+        assert late.value.status >= 400
+    expect(panel.locator("[data-mode]")).to_have_text("Off")
+    expect(select).to_have_value("")

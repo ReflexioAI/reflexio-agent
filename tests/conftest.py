@@ -317,13 +317,16 @@ Requests.ask = scripted
 from reflexio_agent.tools import gmail, calendar_accounts, calendar_api
 def run(*args, **kwargs):
     if args == ("auth", "list"):
-        return dict(accounts=[dict(email="owner@example.org", services=["gmail"])])
+        return dict(accounts=[dict(email="owner@example.org", services=["gmail"]),
+             dict(email="a-very-long-personal-calendar-address@example.org",services=["calendar"]),
+             dict(email="other@example.org",services=["calendar"])])
     assert args[-1].endswith('subject:"policy"')
     return dict(messages=[dict(id="1", subject="Insurance policy", **{"from":"me"})])
 gmail._run = run
-calendar_api.local_accounts = lambda: []
+calendar_api.local_accounts = lambda: ["other@example.org"]
+calendar_api.gog = lambda *args: dict(events=[])
 calendar_accounts.accounts = lambda: dict(test=dict(provider="google", error=True,
-    mode="busy", calendars={"secret":dict(selected=True)}))
+    primary="linked", label="linked", mode="busy", calendars={"secret":dict(selected=True)}))
 """
     if getattr(request, "param", None) == "launcher":
         # Native lookups and launches only use synthetic results on CI.
