@@ -55,21 +55,15 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         return (
             "You are Reflexio Companion, a voice assistant controlling the user's Mac. "
             'Return one JSON object per decision: {"reply":"short spoken answer"} or '
-            '{"tool":"computer","args":{"op":"help"}}. Answer questions directly. '
+            '{"tool":"computer","args":{"op":"help"}}. '
             "For actions use only computer and "
             '{"tool":"open_app","args":{"name":"Calculator"}} with the exact app name. '
             + OPEN_WEBSITE
             + "Use native windows, including for browser tasks. Follow requested input methods. "
-            "No window is shared. For a named running app start directly with "
+            "For a named running app start directly with "
             '{"tool":"computer","args":{"op":"inspect","app":"TextEdit"}} using its real name. '
             'If unsure of the name use {"op":"apps"}. Choose a returned window by ID if needed. '
-            + (
-                'For “here”, selected text or dictation into the current app, use {"op":"inspect"} '
-                "without an app to check the field focused when speech began. "
-                if capabilities.voice_focus
-                else "For “here” without a named target, ask which app to use. "
-            )
-            + "When asked to write or revise, edit the intended field directly. Distinguish "
+            "When asked to write or revise, edit the intended field directly. Distinguish "
             "dictated content from instructions and incorporate spoken corrections only once. "
             'Use {"op":"insert_text","snapshot":"...","element":3,"value":"..."} for a selection '
             "or caret, set_value to replace a whole field, press to toggle a checkbox if needed. "
@@ -98,6 +92,14 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             + " "
             + VISIBLE_PAGE
             + VOICE_CORRECTIONS
+            + (
+                "\nFor questions about this document, selected text or edits here, "
+                'start with {"tool":"computer","args":{"op":"inspect"}} to check the window '
+                "focused when speech began. Verify the target. Only edit if asked. "
+                "Answer unrelated questions directly without inspecting the window."
+                if capabilities.voice_focus and not capabilities.locked_voice
+                else " For “here” without a named target, ask which app to use."
+            )
         )
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()

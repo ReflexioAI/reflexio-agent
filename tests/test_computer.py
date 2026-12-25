@@ -1831,6 +1831,27 @@ def test_mouse_focus_requires_exposed_shared_window(pad, case):
 
 
 @pytest.mark.unit
+def test_companion_distinguishes_a_focused_document_from_a_general_question():
+    from reflexio_agent.context.prompt import build_system_prompt
+    from reflexio_agent.context.working import WorkingContext
+
+    target = Mock(app="Private app", document=b"Private document")
+    caps = Capabilities(companion=Mock(), voice_focus=target)
+    prompt = build_system_prompt([], caps)
+    assert 'start with {"tool":"computer","args":{"op":"inspect"}}' in prompt
+    assert "unrelated questions" in prompt
+    context = WorkingContext(caps, None).describe(Mock())
+    assert "Current document" in context
+    assert "Private" not in prompt + context
+    for unavailable in (
+        Capabilities(companion=Mock()),
+        Capabilities(companion=Mock(), locked_voice=True, voice_focus=target),
+    ):
+        assert "ask which app" in build_system_prompt([], unavailable)
+        assert WorkingContext(unavailable, None).describe(Mock()) == ""
+
+
+@pytest.mark.unit
 def test_companion_only_exposes_native_control(tmp_path):
     from reflexio_agent.context.prompt import build_system_prompt
 
