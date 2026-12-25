@@ -201,12 +201,6 @@ window.chatPhotos = function(viewer, imageDimensions) {
           items.push(item);
         } else {
           if (!item || part.matches?.("ul, ol, p") || part.querySelector?.("[data-photo]")) return;
-          // A bare continuation can depend on the image label as its subject.
-          // Require markup or an explicit caption separator, in any language.
-          if (part.nodeType === Node.TEXT_NODE && !/^\s*(?:$|[·—–|])/.test(part.textContent)) {
-            if (!/[·—–|]\s*$/.test(part.textContent) || !part.nextSibling?.matches?.("a")) return;
-            item.keepLabel = true;
-          }
           item.caption.append(part.cloneNode(true));
         }
       }
@@ -214,6 +208,15 @@ window.chatPhotos = function(viewer, imageDimensions) {
     if (!items.length) return;
     for (const item of items) {
       const caption = item.caption.textContent.trim();
+      // A bare continuation can depend on the image label as its subject.
+      // Classify the caption once, so later formatting doesn't split it.
+      const first = Array.from(item.caption.childNodes).find(
+        node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+      );
+      if (first && !/^\s*[·—–|]/.test(first.textContent)) {
+        if (!/[·—–|]\s*$/.test(first.textContent) || !first.nextSibling?.matches?.("a")) return;
+        item.keepLabel = true;
+      }
       item.description = caption && caption !== item.label ? item.label + " · " + caption : item.label;
     }
     return items;
