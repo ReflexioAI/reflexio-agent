@@ -888,6 +888,44 @@ def switch_app(phone, hidden):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_idle_desktop_accepts_key_after_slow_read(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        phone.evaluate("""() => {
+            const fetch = window.fetch;
+            let reads = 0;
+            window.fetch = async (...args) => {
+                const response = await fetch(...args);
+                if (args[0] === "/private-desktop" &&
+                    JSON.parse(args[1].body).action === "frame" && ++reads >= 6) {
+                    await new Promise(done => setTimeout(done, 1500));
+                    window.slowReadComplete = true;
+                }
+                return response;
+            };
+        }""")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        phone.wait_for_function("window.slowReadComplete", timeout=10000)
+        # A key shortly after the idle frame should precede the next long read.
+        phone.wait_for_timeout(250)
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("action") == "input"
+            ),
+            timeout=3000,
+        ) as reply:
+            phone.locator("#desktopInput").press("a")
+        assert reply.value.json()["state"] == "connected"
+        assert (tmp_path / "input").read_text() == "text\n"
+        expect(phone.locator("#desktopDropped")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_owner_desktop_return(tmp_path, endpoint):
     with desktop_clients(tmp_path, endpoint) as (h, p, _):
         actions = []

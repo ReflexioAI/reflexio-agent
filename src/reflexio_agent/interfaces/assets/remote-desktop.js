@@ -578,7 +578,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         const period = document.activeElement === keyboard ? 400 : 1000;
         interval = elapsed >= 1000 ? 1000 : Math.max(35, period - elapsed);
       }
-      if (!input) interval = Math.min(interval, Math.max(35, budget - elapsed - 500));
+      if (!input) interval = Math.min(interval, Math.max(35, budget - 500));
       session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
       if (live === session) reset(errors.interrupted);
