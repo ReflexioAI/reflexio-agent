@@ -154,12 +154,11 @@ or request cancellation. Confirm the change on the original device. If the
 phone is offline, existing alarms can still ring. Reconnect to sync the
 status. A scheduled time passing does not prove that you heard the alarm.
 
-## Optional chat updates
+## Optional iPhone updates
 
 Local alerts work without Apple Push Notification service (APNs).
-To receive a generic update when a chat sent from this iPhone finishes,
-add the Push Notifications capability to the signed app in Xcode and
-configure the server environment with `REFLEXIO_APNS_TEAM_ID`,
+For remote alerts, enable Push Notifications for the signed app ID,
+use a provisioning profile with the APNs entitlement and configure the server environment with `REFLEXIO_APNS_TEAM_ID`,
 `REFLEXIO_APNS_KEY_ID` and `REFLEXIO_APNS_KEY_FILE` (path to the private
 .p8 key outside the repository). The default topic is ai.reflexio.iphone.
 Override with `REFLEXIO_APNS_TOPIC` if needed. Use the default sandbox
@@ -170,6 +169,15 @@ Enable chat updates**. The server keeps the push token in memory for
 this connection. Revoking access clears it. The server respects task
 notification preferences and skips updates during quiet hours.
 Chat text is excluded. This does not relay every desktop notification.
+
+In the passkey app, choose **Proactive assistance → iPhone alerts** or
+**Permissions → Enable alerts and briefs**. This opts this connection into
+generic urgent and daily brief alerts, independently of chat updates.
+Checks run on Reflexio Desktop. The desktop confirms eligible alerts
+before the host attempts one push per kind per phone. Pushes expire
+immediately if the device is offline. Tap to open the current review.
+Stop the watch to stop checks, or turn off alerts and briefs in Permissions
+to stop delivery to this phone. Opt in again after disconnect or host restart.
 
 ## Scope
 

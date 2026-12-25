@@ -102,6 +102,11 @@ For multi-step setup, take the person to the existing preview or settings
 control. Keep settings discoverable on restricted devices and explain
 where to grant access. Label times with the clock that drives the schedule.
 
+When setup leads to an ongoing service, show the choices before activation
+and the result first once configured. Keep one next action in view. Show
+account scope when selected, recovery when blocked and optional filters
+on demand. Keep Stop available during a slow check.
+
 ## Launcher and search
 
 - Start with a focused field. Grow downward from a stable top edge. Show

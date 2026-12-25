@@ -133,6 +133,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
   };
   function delivery(enabled) {
     phone.hidden = !phone.dataset.native || typeof enabled !== "boolean";
+    phone.disabled = !enabled && !state.pushConfigured;
     phone.querySelector("span").textContent = localize(enabled ? "On" : state.pushConfigured ? "Off" : "Host setup needed");
   }
   phone.addEventListener("push-status", () => {
@@ -172,7 +173,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     controls.hidden = false;
     enable.hidden = live || !!state.errors.length || !state.enabled;
     check.hidden = !enable.hidden;
-    check.classList.toggle("primary", !live);
+    check.classList.toggle("primary", state.enabled || !!state.errors.length);
     review.replaceChildren();
     for (const error of state.errors) review.append(node("p", localize(error)));
     if (!state.enabled) review.append(node("p", localize("Checks paused. Turn on notifications and reminders to resume.")));

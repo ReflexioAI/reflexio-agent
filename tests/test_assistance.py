@@ -1,11 +1,21 @@
 import json
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 from playwright.sync_api import expect
 
 from reflexio_agent.configuration.permissions import PermissionRules
-from reflexio_agent.tools import assistance, gmail, notifications, tasks
+from reflexio_agent.interfaces import apple_push
+from reflexio_agent.interfaces.devices import DevicePresence
+from reflexio_agent.tools import (
+    assistance,
+    calendar_accounts,
+    calendar_api,
+    gmail,
+    notifications,
+    tasks,
+)
 
 NOW = datetime(2026, 12, 23, 19)
 ACCOUNT = "owner@example.org"
@@ -751,3 +761,190 @@ def test_select_gmail_and_review_sources(chat_page):
     panel.get_by_text("More options", exact=True).click()
     panel.get_by_text("Manage calendars").click()
     expect(page.locator("#calendarCard")).to_be_visible()
+
+
+@pytest.mark.integration
+def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
+    rules = PermissionRules(tmp_path)
+    config = assistance.DEFAULTS | dict(google=ACCOUNT, tasks=False, calendar=False)
+    signed_in = [dict(email=ACCOUNT, services=["calendar"])]
+    reads, linked = [], {}
+    interrupt = False
+
+    def gog(*args):
+        if args == ("auth", "list"):
+            return dict(accounts=signed_in)
+        reads.append(args)
+        if interrupt:
+            owner("stop")
+        tomorrow = (NOW.date() + timedelta(days=1)).isoformat()
+        event = dict(
+            id="a", summary="Flight", start=dict(date=tomorrow), end=dict(date="2026-12-25")
+        )
+        return dict(
+            events=[
+                event,
+                dict(event, status="cancelled"),
+                dict(event, attendees=[dict(self=True, responseStatus="declined")]),
+            ]
+        )
+
+    def owner(action, **kwargs):
+        args = dict(action=action, **kwargs)
+        if action != "read":
+            args.setdefault("revision", owner("read")["revision"])
+        return assistance.handle(args, rules, lambda: NOW, owner=True)
+
+    monkeypatch.setattr(calendar_accounts, "accounts", lambda: linked)
+    monkeypatch.setattr(gmail, "_run", gog)
+    monkeypatch.setattr(calendar_api, "gog", gog)
+    old = config | dict(tasks=True)
+    del old["google"]
+    assert owner("preview", changes=old)["config"]["google"] == ""
+    assert owner("sources")["sources"]["google"] == [ACCOUNT]
+    assert not watch("sources")["sources"]["google"]
+    with pytest.raises(ValueError, match="Allow Google Calendar"):
+        owner("preview", changes=config)
+    with pytest.raises(ValueError, match="Calendar access changed"):
+        owner("allow", changes=dict(config, google="another@example.org"))
+    owner("allow", changes=config)
+    with pytest.raises(PermissionError):
+        watch("read")
+    assert not reads
+    result = owner("review")
+    assert not result["errors"]
+    assert [(i["source"], i["title"]) for i in result["items"]] == [("Google Calendar", "Flight")]
+    assert reads[0][:5] == ("--account=" + ACCOUNT, "calendar", "events", "primary", "--all-pages")
+    assert reads[0][5].startswith("--from=2026-12-23T00:00:00")
+    assert reads[0][6].startswith("--to=2026-12-25T00:00:00")
+    owner("enable")
+    linked["busy"] = dict(
+        provider="google",
+        mode="busy",
+        primary=ACCOUNT.upper(),
+        label="work",
+        calendars={},
+        error=True,
+    )
+    assert not owner("sources")["sources"]["google"]
+    assert owner("review")["errors"] and len(reads) == 1
+    linked.clear()
+    signed_in[0]["email"] = "another@example.org"
+    assert owner("review")["errors"] and len(reads) == 1
+    signed_in[0]["email"] = ACCOUNT
+    interrupt = True
+    with pytest.raises(ValueError, match="Refresh"):
+        owner("review")
+    assert not watch()["config"]["google"] and watch()["mode"] == "off"
+    assert not calendar_accounts.path().exists()
+    with notifications.store() as store:
+        assert "Flight" not in json.dumps(store) and ACCOUNT not in json.dumps(store)
+
+
+@pytest.mark.integration
+def test_assistance_push_is_separate_and_rechecked(watch, inbox, tmp_path, monkeypatch):
+    devices = DevicePresence()
+    bearer, key = devices.owner_session()
+    code = devices.grants["https", key][0]
+    token = "ab" * 32
+    with pytest.raises(PermissionError):
+        devices.assistance_push(key, "wrong", token)
+    with pytest.raises(ValueError):
+        devices.assistance_push(key, bearer, "invalid")
+    assert devices.assistance_push(key, bearer, token)
+    assert not devices.phone_push(key)
+    watch("review")
+    watch("enable")
+    with notifications.store() as store:
+        store["prefs"].update(previews=True, tasks=False, sound=False)
+    rules = PermissionRules(tmp_path)
+
+    def confirm():
+        result = assistance.handle(dict(action="poll"), rules, lambda: NOW)
+        receipt = assistance.handle(
+            dict(action="confirm", id=result["id"]),
+            rules,
+            lambda: NOW,
+            phones=devices.destinations(),
+        )
+        assert token not in json.dumps(receipt) and receipt["phone"] == result["id"]
+        return receipt["phone"]
+
+    first = confirm()
+    watch("release", id=first)
+    assert not assistance.claim_phone(first)
+    second = confirm()
+    attempt = assistance.claim_phone(second)
+    assert attempt and not assistance.claim_phone(second)
+    assert assistance.phone_current(attempt, NOW)
+    assert not assistance.phone_current(attempt, NOW + timedelta(seconds=21))
+    assert token not in json.dumps(attempt)
+    sent = []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+
+    def capture(self, url, headers, json):
+        assert url.endswith("/" + token)
+        assert headers["apns-expiration"] == "0"
+        assert json["aps"]["category"] == "REFLEXIO_ASSISTANCE"
+        assert set(json["aps"]) == {"category", "alert"}
+        sent.append(json["aps"]["alert"])
+        return httpx.Response(200)
+
+    monkeypatch.setattr(apple_push, "datetime", Clock)
+    monkeypatch.setattr(apple_push, "configured", lambda: True)
+    monkeypatch.setattr(apple_push, "_provider_token", lambda period: "synthetic")
+    monkeypatch.setattr(httpx.Client, "post", capture)
+    apple_push.deliver(devices, attempt)
+    assert sent == ["An urgent item needs your attention.", "Your daily brief is ready."]
+    assert not watch("poll")["alerts"]
+    with notifications.store() as store:
+        store["prefs"]["reminders"] = False
+    apple_push.deliver(devices, attempt)
+    with notifications.store() as store:
+        store["prefs"]["reminders"] = True
+    devices.set_alert_settings(code, False)
+    assert not devices.destinations()
+    devices.set_alert_settings(code, True)
+    assert devices.assistance_push(key, bearer, token)
+    apple_push.deliver(devices, attempt)
+    assert len(sent) == 2
+    watch("release", id=second)
+    third = assistance.claim_phone(confirm())
+    watch("stop")
+    assert third and not assistance.phone_current(third, NOW)
+    apple_push.deliver(devices, third)
+    assert len(sent) == 2
+    devices.forget_owner(bearer)
+    assert not devices.destinations()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
+def test_calendar_choices_and_missing_account(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 600})
+    page.locator("#sidebarToggle").click()
+    page.locator("#sidebarSettings").click()
+    page.locator("#alertsNav").click()
+    page.locator("#settingsAssistance").click()
+    panel = page.locator("#assistance")
+    select = panel.locator("[name=google]")
+    expect(select).to_have_value("")
+    select.select_option(index=1)
+    expect(panel.locator("[data-consent]")).to_be_visible()
+    assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+    panel.locator("[name=calendar]").uncheck()
+    panel.get_by_text("Allow and preview", exact=True).click()
+    expect(panel).to_contain_text("Google Calendar unavailable")
+    expect(panel.locator("[data-enable]")).to_be_hidden()
+    panel.locator("[data-edit]").click()
+    select.select_option("other@example.org")
+    panel.get_by_text("Allow and preview", exact=True).click()
+    expect(panel.locator("[data-enable]")).to_be_visible()
+    panel.locator("[data-stop]").click()
+    expect(select).to_have_value("")

@@ -1507,6 +1507,8 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 #assistance .watchRow select { max-width: 55%; }
 #assistance .watchRow input.settings-switch { margin: 0; }
 #assistance #assistancePhone { border-width: 0 0 1px; border-radius: 0; font-weight: normal; color: inherit; }
+#assistance #assistancePhone:enabled::after { content: "›"; font-size: 1.2em; }
+#assistance #assistancePhone:disabled { opacity: 1; cursor: default; }
 #assistance #assistancePhone span { text-align: right; color: var(--subtle); }
 #assistance [data-controls] [data-stop], #assistance [data-edit] { border-color: transparent; background-color: transparent; }
 #assistance .watchBar { bottom: -20px; padding: 12px 0 16px; margin-bottom: -16px; }

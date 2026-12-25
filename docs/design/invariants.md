@@ -75,11 +75,17 @@ data sources' local-chat permissions. A paired workspace needs a separate
 HTTPS grant to manage notifications and see assistance previews. Check it
 again on source refresh and before saving. A device managing notification
 settings cannot claim a desktop delivery. Only the host or a passkey owner
-can authorize Gmail just for a watch. Bind the decision to the displayed
-account and watch revision. It grants no chat or paired-device read access
-and expires when that source is removed or the watch is stopped.
-A suggested setting in a reply
-confers no authority. Use trusted controls for the person's decision.
+can authorize Gmail or a primary Google calendar just for a watch.
+Preserve the selection and busy-only limits of calendars linked in Tasks.
+Bind the decision to the displayed account and watch revision. It grants
+no chat or paired-device read access and expires when that source is
+removed or the watch is stopped.
+Authorize iPhone delivery separately for each owner connection. Recheck
+the subscription and watch before sending a generic alert. Keep the
+details behind the current review's access check.
+
+A suggested setting in a reply confers no authority. Use trusted controls
+for the person's decision.
 
 Ordinary updates preserve trust. Resetting remote access invalidates remote
 credentials and sessions, leaving personal data and tool restrictions intact.

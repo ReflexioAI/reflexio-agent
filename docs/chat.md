@@ -99,31 +99,32 @@ assistance** under `/notifications` or **Settings → Notifications**. Select
 sources and a brief time in the host computer's time zone. Choose
 **Preview** or **Allow and preview**. Review the reasons and suggested next steps,
 including the collapsed list of ignored items. **Enable assistance** starts
-regular checks while Reflexio Desktop is running and connected. Web chat can
-configure, inspect, refresh or stop the watch. Enabling this from your
-phone leaves automatic checks and proactive alerts on Reflexio Desktop.
-It does not schedule an iPhone alarm or enable iOS push delivery.
+regular checks while Reflexio Desktop is running. After that, the review
+opens first. **Edit** changes sources or delivery. Applying changes pauses
+checks until you enable them again. **More options** holds Gmail filters,
+quiet-hour exceptions and calendar management.
 
 | Source | What gets checked |
 | --- | --- |
-| Tasks | Open personal work due for review, overdue, flagged or high priority without a deadline, and the first actionable prerequisite in a chain blocking work due today or tomorrow. |
-| Calendar | Today and tomorrow on selected Google Calendar and Outlook calendars and local iCalendar files. Availability alone provides no meeting details. Travel preparation includes check-in and time to leave. |
-| [Gmail](#gmail) | Inbox senders and subjects from the last two days. Optionally filter by subject or match authors or topics separated by commas. Use an alarm name in place of its status so recovery messages match too. |
+| Tasks | Overdue, flagged, high priority or due for review, including prerequisites blocking work due today or tomorrow. |
+| Google Calendar | The primary calendar of a Google account already signed in with `gog` on the host. Read-only, today and tomorrow on the host clock. No Tasks sync. |
+| Connected calendars | Today and tomorrow on calendars selected in [Settings → Tasks](configuration.md#calendar-availability), including Google, Outlook and local iCalendar files. Availability alone provides no meeting details. |
+| [Gmail](#gmail) | Inbox senders and subjects from the last two days. Filter by subject or match authors or topics separated by commas. Filter alarms by name so recoveries match too. |
 
-**Ready to connect** means Google is signed in on the host. Use **Manage
-calendars** or follow **Calendar setup** on your phone to [select calendars
-in Settings → Tasks](configuration.md#calendar-availability). Choose **Read
-only** for event titles. Return to setup and check the selected count before
-turning on **Calendar today and tomorrow**.
+On the host or a passkey device, turn on **Google Calendar** or **Gmail**.
+Check the displayed address. **Allow and preview** grants read access for
+previews and enabled checks. Chat permissions stay unchanged. **Stop**
+removes assistance-only access. To remove one source, switch it off and
+preview again. Existing all-chat Gmail access has its own
+[revocation control](#privacy-and-delivery). Accounts linked in Tasks
+use **Connected calendars** and keep their selection and privacy settings.
 
-On the host or a device signed in with your passkey, choose the connected
-Gmail address. **Allow and preview** authorizes that account for this
-assistance setup, including future previews and any regular checks you
-enable. It leaves chat permissions unchanged. Only the host and passkey
-devices can manage or review this setup. **Stop** removes this access.
-Choosing **Off** and previewing again removes Gmail while keeping the
-other selected sources. A pre-existing all-chat grant still works with
-**Preview** and has its own [revocation control](#privacy-and-delivery).
+For urgent alerts and briefs on this iPhone, open **iPhone alerts** and
+choose **Enable alerts and briefs** in Permissions. This requires a passkey
+connection and [Apple push setup](../ios/README.md#optional-iphone-updates).
+The notification contains only the kind of update. Tap to review current
+items in Reflexio. Chat updates and iPhone alarms have separate controls.
+Reconnect after a host restart and opt in again.
 
 Checks use local rules. No message bodies or model calls are needed.
 Insurance updates, invitations and topic matches usually go into a single
@@ -232,7 +233,7 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
-| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and Gmail authorized for all chats. Watches with assistance-only Gmail access require a passkey or the host. |
+| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and Gmail authorized for all chats. Watches with assistance-only Google Calendar or Gmail access require a passkey or the host. |
 | Owner passkey | Includes workspace and notification access. Can change local-chat permissions for the current personal data sources. |
 | Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
 
