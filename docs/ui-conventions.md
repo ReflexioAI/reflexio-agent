@@ -159,6 +159,10 @@ screen to their outcome. Count selections, confirmations and dismissals.
 For each extra step, write down what new information it shows or what
 decision it changes. Remove steps that only repeat a choice.
 
+- When the user has [already made the choice](design/guidance.md#respect-existing-choices),
+  explain any material risk where it matters. Let them continue without
+  acknowledging the warning again. If a proposed alternative changes a
+  setting, show its scope and leave it unchanged unless they choose it.
 - With no valid targets, show the reason or the next setup step. With one
   unambiguous target, open it directly. With several, let the user choose.
   Recheck the target, access and current view after a wait.
