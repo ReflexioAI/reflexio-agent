@@ -1506,9 +1506,15 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 #assistance .watchRow > span { min-width: 0; flex: 1; }
 #assistance .watchRow select { max-width: 55%; }
 #assistance .watchRow input.settings-switch { margin: 0; }
-#assistance [data-controls] [data-stop], #assistance [data-edit] { border-color: transparent; background-color: transparent; }
+#assistance [data-stop], #assistance [data-edit] { border-color: transparent; background-color: transparent; }
 #assistance .watchBar { bottom: -20px; padding: 12px 0 16px; margin-bottom: -16px; }
 #assistance [data-setup] .primary { flex: 1; }
+@media (max-width: 360px) {
+  #assistance { padding-inline: 12px; }
+  #assistance h2 { font-size: 1rem; }
+  #assistance header, #assistance .watchBar { gap: 4px; }
+  #assistance .watchBar button { padding-inline: 8px; min-width: 44px; }
+}
 #assistance :is(p, small, summary, [role=status]) { color: var(--subtle); }
 #assistance p { margin: 6px 0; }
 #assistance small { display: block; margin: 3px 0 5px; font-size: .81rem; font-weight: normal; }
