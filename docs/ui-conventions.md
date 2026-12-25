@@ -282,7 +282,8 @@ passkey verification directly. Show setup while waiting for a device grant.
 Offer a manual retry if verification is canceled. Keep **Disconnect** separate from **Resume**.
 Distinguish a brief app switch from an explicit disconnect. Hide private
 content immediately, discard pending input and stop background polling.
-Show the remaining pause time alongside the route back from chat and a
+Show time left in the active session near the display name. Show the
+remaining pause time alongside the route back from chat and a
 separate way to end control. Prefer pinch on touch screens and keep zoom
 available to keyboard and screen reader users. This leaves touch-only
 users who cannot pinch without a zoom shortcut. Reserve one-finger taps

@@ -144,7 +144,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       const blob = await response.blob();
       const sequence = Number(response.headers.get("X-Reflexio-Sequence"));
       if (!Number.isSafeInteger(sequence) || sequence <= fields.sequence) throw Error("rejected");
-      return {state:"connected", sequence, image:blob.size ? blob : null, ready:response.headers.get("X-Reflexio-Ready") === "1"};
+      const age = Number(response.headers.get("X-Reflexio-Frame-Age-Ms"));
+      if (!Number.isSafeInteger(age) || age < 0) throw Error("rejected");
+      const remaining = response.headers.get("X-Reflexio-Remaining");
+      return {state:"connected", sequence, age, remaining, image:blob.size ? blob : null, ready:response.headers.get("X-Reflexio-Ready") === "1"};
     }
     return response.json();
   }
@@ -166,9 +169,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   const remaining = el("#desktopRemaining");
   let pause, view = 0;
+  const sessionTime = el("#desktopTime");
+  function clock(ms) {
+    const seconds = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
   function showRemaining() {
-    const seconds = Math.max(0, Math.ceil((pause.until - Date.now()) / 1000));
-    remaining.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    remaining.textContent = clock(pause.until - Date.now());
   }
   function clearPause() {
     recovery.disabled = back.disabled = releasing;
@@ -193,6 +200,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   function reset(message, {notify = false, expired = false} = {}) {
     if (!dock.hidden && message !== initial && !expired) void showMessagePopup(localize(message));
     dock.hidden = chat.hidden = true;
+    sessionTime.textContent = "";
     resetZoom();
     clearPause();
     generation++;
@@ -518,16 +526,23 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         return pump(session);
       }
+      // A shared picture can predate even a fast, empty poll. Leave room
+      // for input delivery and never give a cached picture a new lifetime.
+      const capturedAt = input ? 0 : packet.requestedAt - (packet.age || 0);
+      const budget = 3000 - (performance.now() - capturedAt);
       // A successful download can already be too old for any input. Consume
       // its sequence, hide the controls and fetch fresh pixels on this lease.
-      if (!input && performance.now() - packet.requestedAt >= 3000) {
+      if (!input && budget <= 250) {
         discardInput(session);
         // The Mac is responding. Let its existing lease bound recovery.
-        session.compactZoom = session.slow = true;
+        if (performance.now() - packet.requestedAt >= 1000) session.compactZoom = session.slow = true;
         intro.hidden = false;
         notice.textContent = localize("Reconnecting…");
         session.busy = false;
         return pump(session);
+      }
+      if (!input && packet.remaining != null && Number.isFinite(Number(packet.remaining))) {
+        sessionTime.textContent = clock(Number(packet.remaining) * 1000 - (performance.now() - packet.requestedAt));
       }
       if (packet.image) {
         intro.hidden = true;
@@ -543,7 +558,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (packet.image && elapsed > 350) session.slow = true;
         // An empty poll can be much quicker than the next picture after typing.
         if (packet.image) session.imageTime = elapsed;
-        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt,
+        session.frame = {sequence:packet.sequence, requestedAt:capturedAt,
           readTime:Math.max(elapsed, session.imageTime)};
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
@@ -563,6 +578,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         const period = document.activeElement === keyboard ? 400 : 1000;
         interval = elapsed >= 1000 ? 1000 : Math.max(35, period - elapsed);
       }
+      if (!input) interval = Math.min(interval, Math.max(35, budget - elapsed - 500));
       session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
       if (live === session) reset(errors.interrupted);

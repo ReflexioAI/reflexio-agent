@@ -378,3 +378,19 @@ def test_bounded_input(display):
             screen.perform(invalid)
     screen.perform({"kind": "tap", "x": 0, "y": 0})
     assert receive(peer, 18) == (b"\x05" + bytes(5) + b"\x05\x01" + bytes(4) + b"\x05" + bytes(5))
+
+
+def test_idle_refresh_can_wait_for_first_byte(display):
+    screen, peer = display
+    initialize(peer)
+    peer.sendall(update_header() + bytes(32))
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert receive(peer, 10)[:2] == bytes([3, 0])
+    # Silence before the next picture is not a partially received picture.
+    assert not screen._closed.wait(3.2)
+    assert screen.snapshot() is None
+    with pytest.raises(InterruptedError):
+        screen.perform({"kind": "return"})
+    peer.sendall(update_header() + b"C" * 32)
+    assert receive(peer, 10)[:2] == bytes([3, 1])
+    assert screen.snapshot()[1] == b"C" * 32

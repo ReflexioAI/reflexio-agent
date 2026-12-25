@@ -904,6 +904,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
         box.press("Enter")
         frame = p.locator("#desktopFrame")
         expect(frame).to_be_visible(timeout=10000)
+        expect(p.locator("#desktopTime")).to_have_text(re.compile(r"^(5:00|4:[0-5]\d)$"))
         zoom = p.locator("#desktopZoom")
         assert zoom.evaluate("button => button.offsetWidth < 5")
         zoom.press("Enter")
@@ -1761,7 +1762,7 @@ def held_during_refresh(phone, viewer, button, slow=None):
     )
     if slow:
         slow.unlink()
-    phone.wait_for_timeout(200 if slow else 3100)
+    phone.wait_for_timeout(1700 if slow else 3100)
     phone.evaluate("deliverKey()")
     dropped = phone.locator("#desktopDropped")
     expect(dropped).to_be_visible()
@@ -2020,7 +2021,10 @@ class Login:
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
     def close(self): pass
 def render(self, session):
-    age = 2.9 if (root/'slow-picture').exists() else 0
+    age = 1.5 if (root/'slow-picture').exists() else 0
+    if (root/'expired-start').exists():
+        (root/'expired-start').unlink()
+        age = 2.9
     return time.monotonic()-age, session.snapshot()
 Display.render_shared=render
 desk.screen_sharing.SignIn=Login
@@ -2244,7 +2248,15 @@ desk.screen_sharing.SignIn=Login
         phone.locator("#chat textarea").press("Enter")
         slow = tmp_path / "slow-picture"
         slow.touch()
-        submit()
+        (tmp_path / "expired-start").touch()
+        with phone.expect_request(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and bool((r.post_data_json or {}).get("refresh"))
+                and not (tmp_path / "expired-start").exists()
+            )
+        ):
+            submit()
         expect(viewer).to_be_visible()
         assert locked.exists()
         expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")

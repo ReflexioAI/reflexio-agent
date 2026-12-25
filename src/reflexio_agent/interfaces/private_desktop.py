@@ -495,6 +495,7 @@ class PrivateDesktop:
                         self.sequence += 1
                         self.last_poll = False
                         return {"state": "connected", "sequence": self.sequence}
+                sampled = time.monotonic()
                 screen.compact = args.get("compact") is True
                 screen.zoomed = args.get("zoomed") is True
                 if self.shared:
@@ -536,6 +537,10 @@ class PrivateDesktop:
                     "state": "connected",
                     "sequence": self.sequence,
                     "image": frame,
+                    # The viewer already counts the entire request, including JPEG encoding.
+                    # Include only time the shared picture predates this read.
+                    "ageMs": max(0, int((sampled - captured) * 1000)),
+                    "remaining": max(0, self.deadline - sampled),
                     "ready": bool(self.intervention and self.intervention.ready),
                 }
             except ControlStopped as stopped:

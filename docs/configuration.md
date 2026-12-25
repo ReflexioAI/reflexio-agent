@@ -248,7 +248,8 @@ before repeating the action.
 Switching apps hides the picture and sign-in form and cancels queued input.
 After the first picture, **Pause limit** sets how long you can switch apps
 or return to chat on this device. Choose 10 seconds or 1, 3 (default) or
-5 minutes. The pause cannot extend the original five-minute session.
+5 minutes. The timer under the display name shows the time left in the five-minute
+session. Pausing cannot extend it.
 During sign-in or a task handoff the app switch limit stays at 10 seconds.
 Control waits for a fresh picture. An interrupted system prompt may need
 another attempt. Leaving for longer, closing the page or choosing
