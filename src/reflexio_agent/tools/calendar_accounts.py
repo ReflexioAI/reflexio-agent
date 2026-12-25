@@ -165,6 +165,54 @@ def needs_refresh(a, start, days):
     )
 
 
+def google_choices(logins, store):
+    # Tasks owns calendar selection and busy-only restrictions for linked accounts.
+    if not logins:
+        return []
+    linked = {
+        value.casefold()
+        for a in store.values()
+        if a["provider"] in ("google", "gog")
+        for value in (a["primary"], a["label"])
+    }
+    return [name for name in logins if name.casefold() not in linked]
+
+
+def primary_events(login, start, check):
+    """Read only the selected primary calendar, without enrolling it in Tasks sync."""
+    if login not in google_choices(api.local_accounts(), accounts()):
+        raise ValueError("Google Calendar access changed.")
+    window = [
+        datetime.combine(start + timedelta(days=day), datetime.min.time()).astimezone().isoformat()
+        for day in (0, 2)
+    ]
+    check()
+    rows, _ = api.Client("gog", login).changes("primary", window[0], window[1], "")
+    check()
+    if not google_choices([login], accounts()):
+        raise ValueError("Google Calendar selection changed.")
+    return [
+        segment
+        for row in rows
+        if (event := api.normalize(row, "read"))
+        for segment in event_segments(event, start, 2)
+    ]
+
+
+def event_segments(event, start, days, **details):
+    left, right = (datetime.fromisoformat(event[k]) for k in ("start", "end"))
+    if left.tzinfo:
+        left, right = task_calendar._bounds(left, right - left)
+    if details:
+        details.update(
+            eventStart=left.isoformat(timespec="minutes"),
+            eventEnd=right.isoformat(timespec="minutes"),
+        )
+    return task_calendar.segments(
+        left, right, start, days, event["all_day"], title=event["title"], **details
+    )
+
+
 def availability(start, days, tolerant):
     result = []
     for a in accounts().values():
@@ -176,20 +224,13 @@ def availability(start, days, tolerant):
             if not c["selected"]:
                 continue
             for event in c.get("events", {}).values():
-                left, right = (datetime.fromisoformat(event[k]) for k in ("start", "end"))
-                if left.tzinfo:
-                    left, right = task_calendar._bounds(left, right - left)
-                details = dict(title=event["title"])
+                details = {}
                 if c["writable"] and event["etag"]:
                     details.update(
                         reference=reference(a, cid, event),
-                        eventStart=left.isoformat(timespec="minutes"),
-                        eventEnd=right.isoformat(timespec="minutes"),
                         target=target_id(a, cid),
                     )
-                result.extend(
-                    task_calendar.segments(left, right, start, days, event["all_day"], **details)
-                )
+                result.extend(event_segments(event, start, days, **details))
     return sorted(result, key=lambda e: (e["day"], e["start"], e["end"], e["title"]))
 
 
