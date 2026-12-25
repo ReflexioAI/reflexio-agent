@@ -98,9 +98,9 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
                 'start with {"tool":"computer","args":{"op":"inspect"}} to check the window '
                 "focused when speech began. Verify the target. Only edit if asked. "
                 "Answer unrelated questions directly without inspecting the window. "
-                "Preserve native formatting. To append a list item, verify the caret at the "
-                "end of the last item and press Return once. Check the new row, then type "
-                "only the text. Clicking blank space below a list can start a plain paragraph."
+                "To extend a formatted list, use the caret at the end of the final item. "
+                "Press Return once. When the new empty bullet appears, use type on that "
+                "frame immediately, without another click or a literal bullet."
                 if capabilities.voice_focus and not capabilities.locked_voice
                 else " For “here” without a named target, ask which app to use."
             )
