@@ -48,7 +48,7 @@ def history(kind, name):
     return rows
 
 
-def observe(kind, name, body, *, origin="external", sources=(), since=None):
+def observe(kind, name, body, *, origin="external", sources=(), journals=(), since=None):
     """Record a transition once. Restoring identical bytes creates a fresh generation."""
     rows = history(kind, name)
     latest = rows[-1] if rows else {}
@@ -68,6 +68,10 @@ def observe(kind, name, body, *, origin="external", sources=(), since=None):
         sources=list(sources),
         since=since if since is not None and not rows else time.time(),
     )
+    if origin == "undo" and len(rows) >= 2 and rows[-2]["digest"] == fingerprint:
+        journals = rows[-2].get("journals", ())
+    if journals:
+        row["journals"] = sorted(set(journals))
     _replace_text(directory() / kind / (name + ".json"), json.dumps([*rows, row]))
     return row
 
@@ -76,7 +80,7 @@ def published(kind, name, body, **options):
     # The working file is already committed. Preserve the undo receipt even if
     # indexing fails. A later catalog scan reconciles the observed working copy.
     try:
-        observe(kind, name, body, **options)
+        return observe(kind, name, body, **options)
     except (OSError, ValueError):
         logging.getLogger(__name__).warning("Could not index a committed %s revision", kind)
 

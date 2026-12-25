@@ -318,6 +318,16 @@ Prefill the Mac account and mark the isolated sign-in fields for Password
 AutoFill. Keep submission explicit. Never forward the Screen Sharing
 password to the remote keyboard or guess which screen has focus.
 
+### Presenting learned information
+
+Show the user's own information first. Omit empty sections and let new
+topics appear as the underlying records change. Use the same column for
+reading and inline editing. Offer a plain way to add a fact even when
+learning is off. Keep sources and less frequent actions beside each fact.
+Label hiding and forgetting separately. Explain what survives removal,
+offer Undo and preserve a draft if a newer revision prevents saving.
+Render personal text as text and build controls with the app's components.
+
 ### Desktop engineering guidance
 
 Use one product identity for the OS permission experience. Request a device

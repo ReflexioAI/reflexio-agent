@@ -882,7 +882,7 @@ def test_profile_shows_only_the_latest_load_and_ignores_repeat_opens(chat_page: 
         else:
             route.fallback()
 
-    page.route("**/profile", hold)
+    page.route(re.compile(r"/profile(?:\?badge=1)?$"), hold)
     page.reload()
     page.wait_for_function("() => true")
     assert len(held) == 1
@@ -940,7 +940,7 @@ def test_changing_language_before_the_profile_loads_keeps_the_greeting(chat_page
     page = chat_page
     held = []
     page.route(
-        "**/profile",
+        "**/profile?badge=1",
         lambda route: held.append(route) if route.request.method == "GET" else route.fallback(),
     )
     page.reload()

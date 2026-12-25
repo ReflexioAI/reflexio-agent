@@ -242,7 +242,7 @@ function setupProfileRegion(el, api, menu, available) {
   });
 }
 
-function setupProfile(el, api, post, showProfile, available) {
+function setupProfile(el, api, post, showProfile, available, renderMemories) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");
   const status = el("#profileStatus");
@@ -272,6 +272,10 @@ function setupProfile(el, api, post, showProfile, available) {
 
   function paintAvatar(badge, name, photo) {
     badge.replaceChildren();
+    // Stable across devices. The host supplies an opaque color seed.
+    const hue = parseInt(saved.seed || "54", 16) % 360;
+    badge.style.background = `linear-gradient(135deg, hsl(${hue} 42% 90%), hsl(${hue + 45} 52% 73%))`;
+    badge.style.color = `hsl(${hue} 28% 19%)`;
     if (photo) {
       const img = document.createElement("img");
       img.alt = "";
@@ -290,47 +294,51 @@ function setupProfile(el, api, post, showProfile, available) {
     el(".sidebar-account .account-name").textContent = name;
     el("#greeting").textContent = firstName ? localize("Hey {name}, what’s on your mind?").replace("{name}", () => firstName) : localize("What’s on your mind?");
     el("#editProfile strong").textContent = name;
-    el("#editProfile small").textContent = saved.email || localize("Edit profile");
+    el("#editProfile small").textContent = localize("Edit profile");
   }
   document.addEventListener("interface-language-change", () => { if (saved) drawLabels(); });
-  function draw() {
+  function draw(badge = false) {
     drawLabels();
-    for (const badge of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
-      paintAvatar(badge, saved.name, saved.avatar);
+    for (const image of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
+      paintAvatar(image, saved.name, saved.avatar);
     }
-    if (!fields) return;
+    if (!fields || badge) return;
     el("#profileName").value = saved.name;
-    el("#profileEmail").value = saved.email;
-    el("#profileHomeAddress").value = saved.home_address ?? "";
-    el("#profileWorkAddress").value = saved.work_address ?? "";
-    el("#profileAbout").value = saved.about;
     avatar = saved.avatar;
     preview();
+    el("#profileReload").hidden = true;
+    const undo = el("#profileUndo");
+    undo.hidden = !saved.undo;
+    undo.onclick = () => commit({ action: "undo", ...saved.undo });
+    renderMemories?.(saved, commit);
   }
   function preview() {
-    paintAvatar(el(".avatar-editor .avatar"), el("#profileName").value, avatar);
+    const name = el("#profileName").value;
+    paintAvatar(el(".avatar-editor .avatar"), name, avatar);
     el("#removeAvatar").hidden = !avatar;
-    save.hidden = !Object.keys(profileChanges()).length;
+    const clean = name.trim() === saved.name && avatar === saved.avatar;
+    save.hidden = el("#profileCancel").hidden = clean;
+    el("#profileMemories").inert = !clean;
+    el("#profileUndo").hidden = !clean || !saved.undo;
   }
-  function profileChanges() {
-    const values = {
-      name: el("#profileName").value, email: el("#profileEmail").value,
-      home_address: el("#profileHomeAddress").value, work_address: el("#profileWorkAddress").value,
-      about: el("#profileAbout").value, avatar,
-    };
-    return Object.fromEntries(Object.entries(values).filter(([key, value]) => (saved?.[key] ?? "") !== value));
-  }
-  async function load() {
+  async function load(badge = false) {
     const request = ++loading;
-    if (fields) fields.disabled = save.hidden = true;
+    if (fields) fields.disabled = true;
     try {
-      const response = await api("/profile");
+      const response = await api(badge ? "/profile?badge=1" : "/profile");
+      if (fields && request === loading && response.status === 403) {
+        status.textContent = localize("Full workspace access required.");
+        return;
+      }
       if (!response.ok) throw Error("Could not load profile.");
       const profile = await response.json();
       if (request !== loading) return;
       saved = profile;
-      draw();
-      if (fields) fields.disabled = false;
+      draw(badge);
+      if (fields && !badge) {
+        fields.disabled = false;
+        status.textContent = "";
+      }
     } catch {
       if (fields && request === loading) status.textContent = localize("Could not load profile. Reopen it to retry.");
     }
@@ -338,15 +346,34 @@ function setupProfile(el, api, post, showProfile, available) {
   function open() {
     if (!el("#profilePage").hidden) return;
     showProfile();
-    if (!busy) {
+    if (!busy && save.hidden && !el("#profileEditor")) {
       status.textContent = "";
       void load();
+    }
+  }
+  async function commit(changes) {
+    if (fields.disabled) return;
+    busy = fields.disabled = true;
+    status.textContent = localize("Saving…");
+    try {
+      saved = await post("/profile", changes);
+      draw();
+      status.textContent = localize("Profile saved.");
+    } catch (err) {
+      el("#profileReload").hidden = err.status !== 409;
+      status.textContent = localize(err.status === 409 ?
+        "Memory changed. Reload to see the latest version." : "Could not save profile. Please try again.");
+      status.scrollIntoView?.({block:"nearest"});
+    } finally {
+      busy = fields.disabled = false;
     }
   }
   if (fields) bindEditor();
   function bindEditor() {
     el("#editProfile").onclick = el("#profileNav").onclick = open;
-    fields.oninput = () => { status.textContent = ""; preview(); };
+    el("#profileName").oninput = () => { status.textContent = ""; preview(); };
+    el("#profileCancel").onclick = () => { status.textContent = ""; draw(); };
+    el("#profileReload").onclick = () => { status.textContent = ""; void load(); };
     el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
     el("#avatarFile").onchange = async event => {
       const file = event.target.files[0];
@@ -378,18 +405,10 @@ function setupProfile(el, api, post, showProfile, available) {
     el("#profileForm").onsubmit = async event => {
       event.preventDefault();
       if (fields.disabled) return;
-      const changes = profileChanges();
-      if (!Object.keys(changes).length) return;
-      busy = fields.disabled = true;
-      try {
-        saved = await post("/profile", changes);
-        draw();
-        status.textContent = localize("Profile saved.");
-      } catch {
-        status.textContent = localize("Could not save profile. Please try again.");
-      } finally {
-        busy = fields.disabled = false;
-      }
+      if (save.hidden) return;
+      const name = el("#profileName").value.trim();
+      await commit({action:"identity", revision:saved.revision,
+        ...(name !== saved.name && {name}), ...(avatar !== saved.avatar && {avatar, photoRevision:saved.photoRevision})});
     };
   }
   const themes = Array.from(menu.querySelectorAll("[data-theme]"));
@@ -413,5 +432,5 @@ function setupProfile(el, api, post, showProfile, available) {
     };
   }
   markTheme();
-  void load();
+  void load(true);
 }

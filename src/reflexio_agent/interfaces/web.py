@@ -33,7 +33,6 @@ from reflexio_agent.configuration.permissions import (
     PermissionRules,
     installed_apps,
 )
-from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import (
     configure,
     context_diagnostics,
@@ -71,6 +70,7 @@ from reflexio_agent.interfaces import (
     pages,
     places,
     private_desktop,
+    profile,
     workspace_files,
 )
 from reflexio_agent.interfaces.browser_requests import BrowserRequests, OriginDecision
@@ -976,7 +976,11 @@ def serve(
                     return self.reply(200, places.compressed_index(), encoding="gzip")
                 return self.reply(200, places.city_index())
             if path == "/profile":
-                return self.reply(200, read_profile())
+                if not access.workspace:
+                    return self.reply(403, {})
+                return self.reply(
+                    200, profile.read(badge="badge" in parse_qs(urlsplit(self.path).query))
+                )
             if path == "/vault":
                 if not access.workspace:
                     return self.reply(403, {})
@@ -3176,7 +3180,14 @@ def serve(
                         )
                     return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/profile":
-                    return self.reply(200, update_profile(args))
+                    if not self.access().workspace:
+                        return self.reply(403, {})
+                    try:
+                        return self.reply(200, profile.update(args))
+                    except profile.Conflict:
+                        return self.reply(
+                            409, {"error": "Memory changed. Reload to see the latest version."}
+                        )
                 if self.path == "/session-action":
                     try:
                         change_session(args["id"], args["action"], args.get("title"))

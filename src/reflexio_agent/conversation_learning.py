@@ -128,6 +128,9 @@ def _apply(
     ):
         raise ValueError("Invalid change shape or evidence")
     if isinstance(item["body"], str):
+        # Some providers also give the display name a section heading.
+        if kind == "memory" and name == "display-name":
+            _, item["body"] = memory.parts(item["body"])
         # The tuning cursor must also see the canonical text stored on disk.
         item["body"] = item["body"].replace("\r\n", "\n").replace("\r", "\n")
     if kind in operations.KINDS:

@@ -12,6 +12,7 @@ from reflexio_agent.components import FILES, digest, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context.lexical import fuse, unicode_matches
+from reflexio_agent.memory import parts as memory_parts
 from reflexio_agent.skills import instructions, is_rule, metadata
 from reflexio_agent.subagents import library
 
@@ -45,7 +46,9 @@ _FILLER = frozenset(
 
 def _memory_excerpt(body: str) -> str:
     """Keep discovery proportional to the number of relevant notes."""
-    return next((part.strip()[:400] for part in body.split("\n\n") if part.strip()), "")
+    return next(
+        (part.strip()[:400] for part in memory_parts(body)[1].split("\n\n") if part.strip()), ""
+    )
 
 
 def _fts_excerpt(marked: str) -> str:
@@ -126,7 +129,10 @@ class Catalog:
     def facts(self, matches):
         """Keep each fact with its identifier when the prompt is fitted line by line."""
         return self.excerpts(
-            (k, n, " ".join(text.split())) for k, n, text in matches if k == "memory"
+            # Headings aid discovery but aren't part of the statement itself.
+            (k, n, " ".join(memory_parts(text)[1].split()))
+            for k, n, text in matches
+            if k == "memory"
         )
 
     @staticmethod

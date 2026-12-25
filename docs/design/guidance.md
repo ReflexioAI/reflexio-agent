@@ -224,6 +224,11 @@ Keep history searchable until the user deletes it. Most conversations need
 no note. Consider what would be lost, how long the information matters and
 whether organizing it would help reuse it.
 
+- Give each fact one owner. Memory owns durable personal facts. Profile
+  groups current revisions for the person to inspect and correct. Keep only
+  presentation choices such as visibility and a photo in the view. Use the
+  existing learning pass for summarization and the existing revision check
+  for corrections. Opening a page should never start another learning pass.
 - Find related passages across authorized chats. Review ambiguous matches.
   Preserve source links and distinguish decisions, hypotheses and open questions.
 - Open linked documents in the shared [Notes editor](../workspace.md#notes).

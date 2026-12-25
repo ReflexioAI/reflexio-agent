@@ -77,6 +77,14 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 403
     assert client.get(lan + "/vault", headers=trusted).status_code == 403
     trusted["Authorization"] = "Bearer " + page.evaluate("sessionStorage.access")
+    assert client.get(lan + "/profile", headers=headers).status_code == 403
+    assert (
+        client.post(
+            lan + "/profile", headers=headers, json={"action": "add", "text": "No"}
+        ).status_code
+        == 403
+    )
+    assert client.get(lan + "/profile", headers=trusted).status_code == 200
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403

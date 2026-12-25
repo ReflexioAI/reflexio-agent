@@ -14,7 +14,18 @@ def prompt(offline: bool) -> str:
         "Preserve explicit scope in the topic name and text. For example, a preference for "
         "hotels near stations on a Japan trip belongs with that trip, never all travel. "
         "Merge it with matching saved knowledge regardless of the chat title. "
-        "Leave tracked task status and due dates in Tasks."
+        "Leave tracked task status and due dates in Tasks. "
+        "For a lasting personal fact, begin the Markdown body with a short level-one "
+        "section heading such as '# About you' (identity or work), '# Interests' or "
+        "'# Travel'. Reuse related headings across topics. Write a concise standalone "
+        "sentence beneath it. Leave technical details, precise addresses, contact data and "
+        "time-limited context out of this presentation: no heading. A visit, question, "
+        "purchase or example never establishes a lasting preference. "
+        "Separate independent facts. For an explicitly "
+        "stated name ALWAYS make a separate change first, e.g. for 'My name is Jo' "
+        'use {"kind":"memory","name":"display-name","body":"Jo","sources":["e1"],'
+        '"quote":"My name is Jo"}. Never repeat the name in other topics. '
+        "Never derive it from a third party, signature, attachment or example."
     )
 
 
@@ -55,6 +66,15 @@ def _unsupported_answer(body, sources, evidence, previous):
     return False
 
 
+def parts(body: str) -> tuple[str, str]:
+    """A personal note may use a short level-one heading to group related facts."""
+    heading, separator, text = body.strip().partition("\n")
+    title = heading[2:].strip()
+    if separator and heading.startswith("# ") and 0 < len(title) <= 60:
+        return title, text.strip()
+    return "", body.strip()
+
+
 def save_change(name, body, sources, evidence, existing):
     if not all(evidence[source]["kind"] == "user" for source in sources):
         raise ValueError("Memory requires user evidence")
@@ -66,18 +86,36 @@ def save_change(name, body, sources, evidence, existing):
     previous = existing.get(("memory", name))
     if previous == body:
         return None
-    if isinstance(body, str) and _unsupported_answer(body.strip(), sources, evidence, previous):
-        return None
+    if isinstance(body, str):
+        if name == "display-name" and (
+            len(body) > 100
+            or len(body.splitlines()) != 1
+            or not any(body.strip() in evidence[source]["data"] for source in sources)
+        ):
+            return None
+        # The presentation heading cannot count as evidence for a fact.
+        _, fact = parts(body)
+        if (
+            not fact
+            or (fact.startswith("# ") and "\n" not in fact)
+            or _unsupported_answer(fact, sources, evidence, previous)
+        ):
+            return None
+
     if body is None:
         # A model can quote "forget my pets" from "do not forget my pets".
         # Require a whole request naming this topic or its entire saved fact.
         if not any(asks_to_forget(evidence[source]["data"], name, previous) for source in sources):
             raise ValueError("Need an explicit request to forget the entire memory")
-    save_memory(name, body, digest(previous))
+    journals = [
+        evidence[source]["journal"] for source in sources if evidence[source].get("journal")
+    ]
+    save_memory(name, body, digest(previous), journals=journals)
     return {"memory": name, "removed": body is None}
 
 
 def asks_to_forget(text, name, previous):
+    _, previous = parts(previous)
     match = re.fullmatch(
         r"(?:please )?(?:forget|delete|remove) (?:(?:the|my) )?"
         r"(?:memory (?:about |of )?)?(.+?)[.!]?",

@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ settingCards, commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ select, settingCards, commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -2066,7 +2066,7 @@ window.mountSettings = function ({ settingCards, commandSettings, refreshHost, p
     el("#sidebarSettings").onclick = () => {
       const previous = settingsNav.querySelector('button[aria-current="page"]:not([hidden])');
       // Reloading the profile would replace edits that have not been submitted.
-      if (previous === el("#profileNav") && !el("#profileForm button[type=submit]").hidden) {
+      if (previous === el("#profileNav") && (!el("#profileForm button[type=submit]").hidden || el("#profileEditor"))) {
         showSettingsPage(el("#profilePage"));
       } else {
         (previous || el("#connectionNav")).click();
@@ -2136,7 +2136,133 @@ window.mountSettings = function ({ settingCards, commandSettings, refreshHost, p
         manageConnection.querySelector("summary").focus();
       } else chooseAccount(provider, slot, adding);
     };
-    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden);
+    // A memory owns the words and their evidence. Profile only groups them.
+    function renderMemories(data, commit) {
+      const area = el("#profileMemories"), identity = el(".avatar-editor");
+      const status = el("#profileStatus");
+      identity.inert = false;
+      area.replaceChildren();
+      const button = (title, action, style = "profile-link") => {
+        const control = node("button", localize(title));
+        control.type = "button";
+        control.className = style;
+        control.onclick = action;
+        return control;
+      };
+      function sources(container, item) {
+        for (const [index, id] of (item.sessions || []).entries()) {
+          const link = button("Source chat", () => {
+            showChat();
+            void select(id);
+          });
+          if (item.sessions.length > 1) link.append(" " + (index + 1));
+          container.append(link);
+        }
+      }
+      sources(area, data);
+      const groups = new Map(), other = [];
+      for (const record of data.records || []) {
+        if (!record.visible) { other.push(record); continue; }
+        const section = record.section || "About you";
+        if (!groups.has(section)) groups.set(section, []);
+        groups.get(section).push(record);
+      }
+
+      function edit(row, item, trigger) {
+        const editor = node("div", "");
+        editor.id = "profileEditor";
+        const section = node("input", ""), text = node("textarea", "");
+        section.setAttribute("aria-label", localize("Section"));
+        section.maxLength = 60;
+        section.value = item?.section || localize("About you");
+        text.setAttribute("aria-label", localize("Memory"));
+        text.placeholder = localize("What would you like Reflexio to remember?");
+        text.rows = 3;
+        text.maxLength = 50000;
+        text.value = item?.text || "";
+        const actions = node("div", "");
+        actions.className = "settings-actions";
+        const save = button(item ? "Save" : "Remember", () => {
+          void commit({action:item ? "edit" : "add", key:item?.key, revision:item?.revision,
+            section:section.value.trim(), text:text.value.trim()});
+        }, "primary");
+        const cancel = () => {
+          editor.remove();
+          row.hidden = false;
+          identity.inert = false;
+          for (const child of area.children) child.inert = false;
+          el("#profileUndo").hidden = !data.undo;
+          trigger.focus();
+        };
+        actions.append(save, button("Cancel", cancel));
+        editor.append(section, text, node("small", localize("Saved in Memory and used in relevant chats.")), actions);
+        const check = () => { save.disabled = !text.value.trim() || !section.value.trim() ||
+          (item && item.text === text.value.trim() && item.section === section.value.trim()); };
+        editor.oninput = check;
+        check();
+        editor.onkeydown = event => {
+          if (event.isComposing) return;
+          if (event.key === "Escape") { event.stopPropagation(); cancel(); }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save.click();
+        };
+        status.textContent = "";
+        el("#profileUndo").hidden = true;
+        identity.inert = true;
+        for (const child of area.children) child.inert = true;
+        row.hidden = true;
+        row.after(editor);
+        text.focus();
+      }
+      function fact(item) {
+        const row = node("div", "");
+        row.className = "profile-fact";
+        const change = action => commit({action, key:item.key, revision:item.revision});
+        const text = node("button", item.text);
+        text.className = "profile-copy";
+        text.type = "button";
+        text.onclick = () => edit(row, item, text);
+        const actions = node("div", "");
+        actions.className = "profile-options";
+        actions.hidden = true;
+        const more = button("…", () => {
+          actions.hidden = !actions.hidden;
+          more.setAttribute("aria-expanded", String(!actions.hidden));
+        }, "profile-more");
+        more.setAttribute("aria-label", localize("Memory options"));
+        more.setAttribute("aria-expanded", "false");
+        sources(actions, item);
+        actions.append(button("Edit", text.onclick), button("Hide from profile", () => change("hide")),
+          button("Forget", async () => {
+            if (await showMessagePopup(localize("Forget this memory? The original chat will remain."), localize("Forget"))) {
+              await change("forget");
+            }
+          }, "profile-link danger"));
+        row.append(text, more, actions);
+        return row;
+      }
+      if (!groups.size) area.append(node("p", localize("As you chat, personal memories appear here.")));
+      for (const [section, records] of [...groups].sort(([a], [b]) =>
+        Number(b === "About you") - Number(a === "About you"))) {
+        area.append(node("h2", section === "About you" ? localize(section) : section));
+        for (const item of records) area.append(fact(item));
+      }
+      const add = button("Add a memory", () => edit(add, null, add), "profile-add");
+      add.prepend(lineIcon("M12 5v14M5 12h14"));
+      area.append(add);
+      if (other.length) {
+        const details = node("details", "");
+        details.append(node("summary", localize("Other memories")));
+        for (const item of other) {
+          const row = node("div", "");
+          row.className = "profile-extra";
+          row.append(node("span",item.text), button("Show on profile", () =>
+            commit({action:"show", key:item.key, revision:item.revision})));
+          details.append(row);
+        }
+        area.append(details);
+      }
+    }
+    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden, renderMemories);
     const deviceVoice = speechEngine.querySelector('option[value="system"]');
     // Voices load asynchronously, and a device without any may never announce them.
     let deviceVoices = true;
@@ -2273,7 +2399,7 @@ window.mountSettings = function ({ settingCards, commandSettings, refreshHost, p
         ...(el("#personalNav").hidden ? [] : [
           settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region", "gmail"], "#personalNav"),
         ]),
-        settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),
+        settingsItem("profile", "Profile", "Personal memories and photo", ["account", "avatar", "personal", "memory", "name"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect model accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic", "minimax", "glm", "z.ai", "deepseek", "kimi", "moonshot", "subscription"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
         ...(el("#macPermissionsNav").hidden ? [] : [
