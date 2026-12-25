@@ -386,7 +386,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   async function readFrame(session) {
     const {lease, sequence} = session;
     const initialView = view;
-    const fields = {lease, sequence, binary:true, zoomed:scale > 1, compact:scale === 1 && session.slow};
+    const fields = {lease, sequence, binary:true, zoomed:scale > 1,
+      compact:scale > 1 ? !!session.compactZoom : session.slow};
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
     let captureDeadline;
@@ -422,10 +423,16 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           delay = 250;
           continue;
         }
+        // Zoom normally requests native pixels. A slow full-size read must
+        // not keep every subsequent key waiting behind another large JPEG.
+        if (fields.zoomed && packet.image && performance.now() - requestedAt >= 1000) {
+          session.compactZoom = true;
+        }
         return {...packet, requestedAt};
       } catch (error) {
         if (session !== live || error.message === "denied" || error.message === "rejected") throw error;
         if (initialView !== view) return null;
+        if (fields.zoomed) fields.compact = session.compactZoom = true;
         // Only a read failed. Cancel unsent keys, never retry an input request.
         discardInput(session);
         if (!delay && initialView === view) session.recovery++;
@@ -511,6 +518,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         return pump(session);
       }
+      // A successful download can already be too old for any input. Consume
+      // its sequence, hide the controls and fetch fresh pixels on this lease.
+      if (!input && performance.now() - packet.requestedAt >= 3000) {
+        discardInput(session);
+        // The Mac is responding. Let its existing lease bound recovery.
+        session.compactZoom = session.slow = true;
+        intro.hidden = false;
+        notice.textContent = localize("Reconnecting…");
+        session.busy = false;
+        return pump(session);
+      }
       if (packet.image) {
         intro.hidden = true;
         controls.hidden = !!session.finishing;
@@ -521,7 +539,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (!input) {
         const elapsed = performance.now() - packet.requestedAt;
         // Keep the lower resolution for this connection. Switching back on a fast
-        // compact frame changes the digest even on a still desktop. Zoom stays native.
+        // compact frame changes the digest even on a still desktop.
         if (packet.image && elapsed > 350) session.slow = true;
         // An empty poll can be much quicker than the next picture after typing.
         if (packet.image) session.imageTime = elapsed;

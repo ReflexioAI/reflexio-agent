@@ -947,6 +947,34 @@ def test_owner_desktop_return(tmp_path, endpoint):
         p.wait_for_timeout(300)
         panned = frame.bounding_box()
         assert panned and panned["x"] < zoomed["x"] and "input" not in actions
+        # A zoomed download can succeed after the entire input window.
+        # Request a compact replacement without changing the user's zoom.
+        p.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return send(...args);
+                const req = JSON.parse(args[1].body);
+                if (req.action !== "frame" || !req.zoomed || req.compact) return send(...args);
+                window.fetch = send;
+                const response = await send(args[0], {...args[1],
+                    body:JSON.stringify({...req, refresh:true})});
+                await new Promise(resolve => setTimeout(resolve, 3100));
+                return response;
+            };
+        }""")
+        p.wait_for_event(
+            "request",
+            predicate=lambda r: bool(
+                r.url.endswith("/private-desktop")
+                and (r.post_data_json or {}).get("zoomed")
+                and (r.post_data_json or {}).get("compact")
+            ),
+            timeout=7500,
+        )
+        expect(frame).to_be_visible()
+        expect(zoom).to_have_attribute("aria-pressed", "true")
+        expect(p.locator("#desktopDropped")).to_be_hidden()
+        assert actions.count("challenge") == 1 and "input" not in actions
         limit = p.locator("#desktopTimeout select")
         expect(limit).to_have_value("180")
         limit.select_option("60")
