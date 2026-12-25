@@ -238,7 +238,8 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    can still see the display. Avoid capturing sensitive content in chat.
 
 Brief connection failures pause input while the phone requests a fresh
-image. If the Mac rejects input because the picture expired, the phone
+image. On slow connections the viewer can switch to smaller images for
+the rest of the session. Your zoom stays the same, but fine detail may soften. If the Mac rejects input because the picture expired, the phone
 discards that action and any queued input, then refreshes the picture.
 Check the focused field and its contents before continuing.
 A lost reply to a tap or keystroke stops control. Check the result
