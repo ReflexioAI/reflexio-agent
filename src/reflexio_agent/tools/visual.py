@@ -181,6 +181,20 @@ def pixel_arrays(mac, bounds, images):
     return frames
 
 
+def caret_change(mac, bounds, before, after):
+    """A narrow vertical change can warrant waiting, never sending input."""
+    import numpy as np
+
+    frames = pixel_arrays(mac, bounds, (before, after))
+    if not frames:
+        return False
+    changed = frames[0] != frames[1]
+    if not 8 <= changed.sum() <= 3 * 64:
+        return False
+    rows, cols = np.nonzero(changed)
+    return bool(np.ptp(cols) < 3 and 8 <= np.ptp(rows) + 1 <= 64)
+
+
 def distant_animation(mac, bounds, point, images):
     """Three distinct frames must differ only in one small area far from the click."""
     import numpy as np
@@ -414,8 +428,10 @@ class Frame:
             and not args.get("hold_ms")
             and not live
         )
-        deadline = time.monotonic() + (2 if plain_click else 0.75)
+        start = time.monotonic()
+        deadline = start + (2 if plain_click else 0.75)
         different = None
+        caret = None
         while True:
             check()
             if inputs(mac) != self.user_input:
@@ -427,6 +443,7 @@ class Frame:
                 if live.share.sample()[1] != expected:
                     raise ChangedPixels(STALE)
                 break
+            current = None
             if live:
                 if live.unchanged():
                     break
@@ -434,14 +451,26 @@ class Frame:
                 current = mac.pixels(self.identity[0])
                 if current == self.image:
                     break
+                if caret is not None and current != caret:
+                    raise ChangedPixels(STALE)
                 if plain_click and current != different:
                     if different is not None and distant_animation(
                         mac, self.identity[1], self.point(args), (self.image, different, current)
                     ):
                         break
                     different = current
-            if time.monotonic() >= deadline:
-                raise ChangedPixels(STALE)
+            now = time.monotonic()
+            if now >= deadline:
+                # Wait through a longer blink only for the exact original frame.
+                if (
+                    current is None
+                    or op not in {"key", "type"}
+                    or now >= start + 2
+                    or not caret_change(mac, self.identity[1], self.image, current)
+                ):
+                    raise ChangedPixels(STALE)
+                caret = current
+                deadline = start + 2
             time.sleep(0.08)
         if op == "drag_between":
             if live or not destination or destination.window == window:

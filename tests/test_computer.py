@@ -585,6 +585,54 @@ def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("case", ["key", "type", "persistent", "redraw", "wide", "moved", "user"])
+def test_keyboard_waits_for_caret_but_requires_exact_frame(pad, monkeypatch, case):
+    import numpy as np
+
+    from reflexio_agent.tools import visual
+
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    before = np.zeros((600, 800), dtype=np.uint32)
+    after = before.copy()
+    after[478:499, 454] = 1
+    if case == "wide":
+        after[478, 472] = 1
+    monkeypatch.setattr(visual, "pixel_arrays", lambda *_: (before, after))
+    now = 0.0
+
+    def wait(seconds):
+        nonlocal now
+        now += seconds
+        if case == "user" and now >= 1:
+            mac.quartz.CGEventSourceCounterForEventType.return_value = 12
+
+    def pixels(_):
+        if now < 1.15 or case == "persistent":
+            return b"blink"
+        if case == "redraw" and now < 1.4:
+            return b"other"
+        return b"image"
+
+    mac.pixels.side_effect = pixels
+    monkeypatch.setattr(visual, "time", SimpleNamespace(sleep=wait, monotonic=lambda: now))
+    if case == "moved":
+        mac.identify.side_effect = lambda *_: mac.identify.return_value if now < 1 else (2, {})
+        with pytest.raises(ValueError):
+            run("type", frame=frame, text="x")
+    elif case == "user":
+        with pytest.raises(InterruptedError):
+            run("key", frame=frame, key="right")
+    elif case == "key":
+        assert run("key", frame=frame, key="right")["delivered"]
+    else:
+        result = run("type", frame=frame, text="x")
+        assert result["delivered"] == (case == "type")
+    assert mac.quartz.CGEventPostToPid.call_count == (2 if case in {"key", "type"} else 0)
+    assert now < 2.5
+
+
+@pytest.mark.unit
 def test_stale_pixels_refresh_without_delivery(pad, monkeypatch):
     from reflexio_agent.tools import visual
 
