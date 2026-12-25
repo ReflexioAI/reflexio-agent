@@ -46,7 +46,19 @@ def _run(*args, body=None):
 
 
 def logins():
-    return _run("auth", "list").get("accounts") or []
+    data = _run("auth", "list")
+    if not isinstance(data, dict):
+        raise ValueError("Check your Gmail connection in gog and try again.")
+    rows = data.get("accounts") or []
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict)
+        or not isinstance(row.get("services"), list)
+        or not isinstance(row.get("email"), str)
+        or not row["email"].strip()
+        for row in rows
+    ):
+        raise ValueError("Check your Gmail connection in gog and try again.")
+    return rows
 
 
 def account():

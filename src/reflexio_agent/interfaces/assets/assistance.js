@@ -71,6 +71,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       multiple:"Use one Gmail-enabled account in gog on the host.",
       unavailable:"Check the gog sign-in on the host, then reopen setup.",
       missing:"Connect Gmail with gog on the host, then reopen setup.",
+      demo:"Gmail is unavailable in demo mode.",
       delegated:"Choose Gmail on the host or sign in with your passkey.",
     }[status] || "");
     part("[data-cancel]").hidden = state.mode === "off";

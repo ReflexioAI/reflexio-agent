@@ -262,6 +262,7 @@ def test_assistance_controls(assistance_page):
     panel.locator('[name="tasks"]').uncheck()
     expect(panel.locator('[name="calendar"]')).to_be_hidden()
     expect(panel.locator('[name="account"]')).to_be_hidden()
+    expect(panel).to_contain_text("Gmail is unavailable in demo mode.")
     click("Preview")
     expect(panel).to_contain_text("Choose at least one source")
     click("Refresh")
@@ -650,6 +651,11 @@ def test_owner_preview_is_bound_to_the_watch(tmp_path, monkeypatch, watch):
     active = True
     assert owner("read")["mode"] == "off"
     owner("allow", changes=config)
+    with pytest.raises(ValueError, match="Gmail access changed"):
+        assistance.handle(
+            dict(action="review", revision=owner("read")["revision"]), None, owner=True
+        )
+    assert all(args == ("auth", "list") for args in calls)
     with pytest.raises(PermissionError):
         watch("read")
     assert owner("review")["items"][0]["title"].startswith("Insurance")
@@ -676,6 +682,9 @@ def test_source_discovery_does_not_read_or_expose_records(tmp_path, monkeypatch,
     def discover():
         return assistance.sources(permissions, True, NOW.date())
 
+    for response in [None, [], {"accounts": [None]}, {"accounts": [{"services": "gmail"}]}]:
+        monkeypatch.setattr(gmail, "_run", lambda *args, data=response: data)
+        assert discover()["status"] == "unavailable"
     monkeypatch.setattr(gmail, "logins", lambda: [])
     assert discover()["status"] == "missing"
     monkeypatch.setattr(gmail, "logins", lambda: [dict(email=ACCOUNT, services=["gmail"])] * 2)

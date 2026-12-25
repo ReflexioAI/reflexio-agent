@@ -232,7 +232,7 @@ def accounts(permissions):
 def sources(permissions, owner, today):
     """List choices for setup without fetching any events or mail."""
     mail = accounts(permissions)
-    status = "delegated"
+    status = "delegated" if permissions else "demo"
     google = False
     if owner and permissions:
         try:
@@ -257,7 +257,7 @@ def sources(permissions, owner, today):
             )
         folder = home() / "calendars"
         files = 0 if folder.is_symlink() else sum(1 for _ in folder.glob("*.ics"))
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         files = None
     return dict(mail=mail, status=status, calendars=calendars, files=files, google=google)
 
@@ -269,8 +269,9 @@ def validate(config, permissions, mail_access=""):
         raise ValueError("Check the assistance settings.")
     if not (config["tasks"] or config["calendar"] or config["account"]):
         raise ValueError("Choose at least one source.")
-    if config["account"] not in ("", mail_access) and config["account"] not in accounts(
-        permissions
+    account = config["account"]
+    if account and (
+        not permissions or (account != mail_access and account not in accounts(permissions))
     ):
         raise ValueError("Gmail access changed. Select an authorized account.")
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", config["brief"]):
