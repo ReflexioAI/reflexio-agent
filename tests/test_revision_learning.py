@@ -314,7 +314,8 @@ def test_partial_review_never_consumes_unavailable_target():
         review(session, req)
 
 
-def test_request_boundaries_and_finish_signals(monkeypatch):
+@pytest.mark.parametrize("model", ["qwen3:4b", "qwen3.5:4b"])
+def test_request_boundaries_and_finish_signals(monkeypatch, model):
     stream = Mock()
     monkeypatch.setattr(httpx, "stream", stream)
     event = Mock()
@@ -322,7 +323,7 @@ def test_request_boundaries_and_finish_signals(monkeypatch):
         context_window=4096,
         calls=8,
         base_url="http://127.0.0.1:11434/v1",
-        model="qwen3:4b",
+        model=model,
         otlp_endpoint="",
         provider="openai",
     )
