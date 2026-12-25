@@ -1334,7 +1334,9 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 #desktopHandoff button { flex: none; }
 #privateDesktop:has(#desktopControls:not([hidden])) { height: 100dvh; }
 #desktopViewport:not([hidden]) { display: flex; align-items: safe center; }
-#privateTitle { min-width: 0; font-size: 15px; }
+.desktop-source { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+#privateTitle { font-size: 15px; }
+#desktopTime { display: block; font-size: 13px; }
 #desktopKeys, #pausedDesktop, #desktopTimeout { display: flex; gap: 6px; align-items: center; }
 #pausedDesktop { justify-content: space-between; padding-block: 4px; }
 #pausedDesktop button { min-height: 44px; }
@@ -1351,7 +1353,7 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
     min-width: 0; padding: 0; overflow: hidden; white-space: nowrap;
   }
 }
-#desktopRemaining { font-variant-numeric: tabular-nums; color: var(--muted); }
+#desktopTime, #desktopRemaining { font-variant-numeric: tabular-nums; color: var(--muted); }
 #desktopControls [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
 #desktopTyping { position: relative; flex: 1; min-width: 60px; }
 #desktopInput { width: 100%; box-sizing: border-box; -webkit-text-security: disc; }

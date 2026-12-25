@@ -655,6 +655,8 @@ def serve(
             if reply_version:
                 self.send_header("X-Reply-Version", reply_version)
             if desktop_frame:
+                self.send_header("X-Reflexio-Remaining", str(desktop_frame["remaining"]))
+                self.send_header("X-Reflexio-Frame-Age-Ms", str(desktop_frame["ageMs"]))
                 self.send_header("X-Reflexio-Sequence", str(desktop_frame["sequence"]))
                 self.send_header("X-Reflexio-Ready", "1" if desktop_frame["ready"] else "0")
             if waiting:

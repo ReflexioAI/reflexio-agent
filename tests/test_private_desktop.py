@@ -487,7 +487,10 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     if ending in ("stale", "expired_key"):
         now = captured + 2.9
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
-    assert update("frame", 3)["image"]
+    picture = update("frame", 3)
+    assert picture["image"]
+    if ending in ("stale", "expired_key"):
+        assert 2899 <= picture["ageMs"] <= 2900
     assert control.frame_times[4] == captured
     if ending == "expiry":
         control.expires = 0

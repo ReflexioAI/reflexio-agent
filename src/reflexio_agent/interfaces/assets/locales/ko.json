@@ -177,6 +177,7 @@
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "원격 접속을 사용할 수 없습니다. 릴레이 설정을 확인하고 Reflexio를 다시 시작하세요.",
     "Passkey ready": "패스키 준비됨",
     "If verification fails, retry and choose your device passcode if offered. Your device may require biometrics.": "인증이 실패하면 다시 시도하고 기기 암호 옵션이 표시되면 선택하세요. 기기에 따라 생체 인증이 필요할 수 있습니다.",
+    "Session time left": "남은 세션 시간",
     "Pause limit": "일시 정지 한도",
     "Return to desktop": "데스크톱으로 돌아가기",
     "Show typing": "입력 내용 표시",

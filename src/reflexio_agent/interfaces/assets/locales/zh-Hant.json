@@ -177,6 +177,7 @@
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "無法遠端存取。請檢查中繼設定並重新啟動 Reflexio。",
     "Passkey ready": "通行密鑰已就緒",
     "If verification fails, retry and choose your device passcode if offered. Your device may require biometrics.": "驗證失敗時請重試。如果系統提供裝置密碼選項，可選擇該選項。裝置可能要求生物辨識驗證。",
+    "Session time left": "連線剩餘時間",
     "Pause limit": "暫停時限",
     "Return to desktop": "返回桌面",
     "Show typing": "顯示輸入",

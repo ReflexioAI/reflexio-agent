@@ -177,6 +177,7 @@
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "Acceso remoto no disponible. Revisa la configuración del relé y reinicia Reflexio.",
     "Passkey ready": "Clave de acceso lista",
     "If verification fails, retry and choose your device passcode if offered. Your device may require biometrics.": "Si falla la verificación, vuelve a intentarlo y elige el código del dispositivo si se ofrece. El dispositivo puede exigir datos biométricos.",
+    "Session time left": "Tiempo restante de la sesión",
     "Pause limit": "Pausa máxima",
     "Return to desktop": "Volver al escritorio",
     "Show typing": "Mostrar escritura",

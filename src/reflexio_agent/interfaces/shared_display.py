@@ -268,8 +268,12 @@ class SharedDisplay:
             # Bell and clipboard messages before the first pixels have their
             # own budgets. A split picture keeps its original deadline.
             if not self.partial:
-                if self._frame is None and covered is not None:
-                    select.select([self.socket], [], [])
+                # The owner bounds the wait for a new picture. Start the
+                # assembly deadline on the first byte, including idle redraws.
+                if covered is not None:
+                    while not select.select([self.socket], [], [], 0.25)[0]:
+                        if self._refresh.is_set():
+                            return False
                 self._started = time.monotonic()
             kind = self._read(1)[0]
             if kind == 0:
