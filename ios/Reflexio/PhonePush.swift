@@ -109,7 +109,10 @@ extension Connection {
 
     static let reviewAssistance = """
         const panel = document.querySelector('#assistance');
-        if (panel && !panel.open) document.querySelector('#chatAssistance')?.click();
+        const reviewing = panel?.querySelector('[data-review]:not([hidden])');
+        if (panel && (!panel.open || (reviewing && !reviewing.querySelector('section details[open]')))) {
+            document.querySelector('#chatAssistance')?.click();
+        }
         return !!panel?.open;
         """
 

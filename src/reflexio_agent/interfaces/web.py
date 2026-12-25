@@ -2883,6 +2883,8 @@ def serve(
                         if owner and action == "confirm"
                         else (),
                     )
+                    if owner and (self.local() or self.remote) and action == "review":
+                        result["hasPhones"] = bool(owner.devices.destinations())
                     if self.remote:
                         result["phoneEnabled"] = self.registry.assistance_push(key, self.bearer())
                         result["pushConfigured"] = apple_push.configured()

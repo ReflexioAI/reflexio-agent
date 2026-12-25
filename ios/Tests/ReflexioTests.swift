@@ -60,7 +60,7 @@ final class ReflexioTests: XCTestCase {
     @MainActor func testAssistanceTapOpensReviewOnceAndPreservesEdits() async throws {
         let browser = WKWebView()
         _ = try await browser.evaluateJavaScript("""
-            document.body.innerHTML = '<button id="chatAssistance" hidden></button><dialog id="assistance"><input></dialog>';
+            document.body.innerHTML = '<button id="chatAssistance" hidden></button><dialog id="assistance"><input><div data-review hidden></div></dialog>';
             document.querySelector('#chatAssistance').onclick = () => {
                 document.querySelector('input').value = '';
                 document.querySelector('#assistance').showModal();
@@ -74,6 +74,11 @@ final class ReflexioTests: XCTestCase {
             let value = try await browser.evaluateJavaScript("document.querySelector('input').value += 'x'")
             XCTAssertEqual(value as? String, index == 0 ? "x" : "xx")
         }
+        _ = try await browser.evaluateJavaScript("document.querySelector('[data-review]').hidden = false")
+        _ = try await browser.callAsyncJavaScript(Connection.reviewAssistance,
+            arguments: [:], in: nil, contentWorld: .defaultClient)
+        let refreshed = try await browser.evaluateJavaScript("document.querySelector('input').value")
+        XCTAssertEqual(refreshed as? String, "")
         let connection = Connection(.owner)
         XCTAssertFalse(connection.ownerChatReady)
         do {

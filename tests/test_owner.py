@@ -309,12 +309,23 @@ def check_phone_settings(page, host):
     page.locator("#alert-sound").uncheck()
     expect(page.locator("#alert-sound")).to_be_enabled()
     assert not host.evaluate('async()=> (await post("/notifications",{action:"read"})).prefs.sound')
+    page.locator("#assistancePhone").evaluate("button=>button.dataset.native='true'")
     page.locator("#settingsAssistance").click()
     panel = page.locator("#assistance")
     expect(panel.locator("[data-google]")).to_contain_text("Connect on the host")
     assert not page.evaluate('async()=> (await post("/assistance-push",{})).enabled')
-    assert host.evaluate("""async()=> (await api("/assistance-push",{
-        method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).status""") == 403
+    assert (
+        host.evaluate("""async()=> (await api("/assistance-push",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).status""")
+        == 403
+    )
+    expect(panel.locator("#assistancePhone span")).to_have_text("Off")
+    assert page.evaluate('async token=>(await post("/assistance-push",{token})).enabled', "ab" * 32)
+    page.locator("#assistancePhone").evaluate("""button=>{
+        button.dataset.enabled="true";
+        button.dispatchEvent(new Event("push-status"));
+    }""")
+    expect(panel.locator("#assistancePhone span")).to_have_text("On")
     expect(panel.locator("[name=calendar]")).to_be_hidden()
     panel.get_by_text("More options", exact=True).click()
     expect(panel.get_by_text("Remote desktop", exact=True)).to_be_visible()
@@ -322,7 +333,15 @@ def check_phone_settings(page, host):
     panel.get_by_text("Enable assistance").click()
     expect(panel.locator("[data-mode]")).to_have_text("Enabled")
     assert host.evaluate('async()=> (await post("/assistance",{action:"read"})).mode') == "live"
+    expect(panel).to_contain_text("Desktop + iPhone")
     assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth")
+    review = """async()=>{
+        const {revision}=await post("/assistance",{action:"read"});
+        return (await post("/assistance",{action:"review",revision})).hasPhones;
+    }"""
+    assert host.evaluate(review)
+    assert not page.evaluate('async ()=>(await post("/assistance-push",{token:""})).enabled')
+    assert not host.evaluate(review)
     panel.locator("[data-stop]").click()
     expect(panel.locator("[data-mode]")).to_have_text("Off")
     page.keyboard.press("Escape")
@@ -384,7 +403,10 @@ def test_owner_access(tmp_path, endpoint, route):
             user_agent="Mobile Safari (iPhone)",
         )
         page = client.new_page()
-        with service(tmp_path, origin, "--host-commands") as link:
+        push = (
+            "from reflexio_agent.interfaces import apple_push; apple_push.configured=lambda: True"
+        )
+        with service(tmp_path, origin, "--host-commands", setup=push) as link:
             host = browser.new_page(ignore_https_errors=True)
             host.goto(link)
             host.locator("#sidebarSettings").click()

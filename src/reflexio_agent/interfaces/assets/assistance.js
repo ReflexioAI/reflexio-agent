@@ -206,7 +206,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       };
       review.append(hidden);
     }
-    const target = state.phoneEnabled ? "Desktop + iPhone" : "Desktop";
+    const target = state.hasPhones ? "Desktop + iPhone" : "Desktop";
     review.append(node("small", localize(live ? target : "Keep Reflexio Desktop open for checks.") +
       (live && state.zone ? " · " + state.zone : "")));
     review.hidden = false;
