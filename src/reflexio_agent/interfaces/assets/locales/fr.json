@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "Connexion établie, mais le partage d’écran n’a envoyé aucune image. Reconnectez-vous pour réessayer.",
     "Mac · Screen Sharing": "Mac · Partage d’écran",
     "Opening the shared display…": "Ouverture de l’écran partagé…",
-    "Use Password AutoFill or enter your Mac login. The lock screen may ask again. Disconnecting can leave the Mac unlocked.": "Utilisez le remplissage automatique ou saisissez vos identifiants Mac. L’écran verrouillé peut les redemander. Le Mac peut rester déverrouillé après la déconnexion.",
+    "Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked.": "Utilisez le remplissage automatique ou saisissez vos identifiants Mac. L’écran verrouillé peut les redemander. À la déconnexion, macOS peut verrouiller le Mac ou le laisser déverrouillé.",
     "Couldn’t confirm disconnect. The connection will expire automatically.": "Déconnexion non confirmée. La connexion expirera automatiquement.",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen. Disconnecting ends control. macOS decides when to lock the screen.": "Après vérification de la clé d’accès et connexion au Mac, ce téléphone peut voir et contrôler l’écran partagé par Apple quand le Mac est verrouillé. Les personnes à proximité peuvent voir l’écran. La déconnexion met fin au contrôle. macOS décide quand verrouiller l’écran.",
     "Connecting to Screen Sharing…": "Connexion au partage d’écran…",

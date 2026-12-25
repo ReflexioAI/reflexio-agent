@@ -1299,6 +1299,14 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 #desktopControls #desktopKeys button { flex: none; }
 #desktopControls { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 #desktopControls button { padding: 6px 10px; min-width: 44px; flex: 1 0 auto; }
+/* Pinch is primary on touch screens. Keep a keyboard and VoiceOver alternative. */
+@media (pointer: coarse) {
+  #desktopControls #desktopZoom:not(:focus-visible) {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px;
+    min-width: 0; padding: 0; overflow: hidden; white-space: nowrap;
+  }
+}
+#desktopRemaining { font-variant-numeric: tabular-nums; color: var(--muted); }
 #desktopControls [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
 #desktopTyping { position: relative; flex: 1; min-width: 60px; }
 #desktopInput { width: 100%; box-sizing: border-box; -webkit-text-security: disc; }
