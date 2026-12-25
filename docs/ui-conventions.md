@@ -319,14 +319,27 @@ Services entry agree. Give each process only the entitlements it needs.
 Keep profile display choices separate from authorization for chat tools.
 Check the signed build on a real device, including denial and recovery.
 
+## Chat answers
+
+Put the result and the qualification that could change a decision together.
+Keep the answer usable when a preview fails or a listener cannot see the screen.
+Show a tool's result once. Make optional detail, sources and editing available
+where they help. Keep [host-only results](#permissions) behind their disclosure.
+
+For comparisons, align values and units. Prefer short rows on phones.
+Keep the verdict above the table, pan wide tables independently of the reply
+and keep row names legible while panning. Read cells with audible separation.
+Test with the [presentation cases](development.md#evaluate-chat-answers).
+
 ## Photo replies
 
 Group consecutive photos in the reading column with equal-size previews.
 Keep the first row in view and let vertical gestures scroll the conversation.
 Reserve space before loading. Show the whole image when opened, with a short
 description, position, source and swipe, button or arrow-key navigation.
-Keep captions and attribution in reading order. A failed preview should
-leave a usable link.
+Keep captions and attribution beside the image they describe, including
+credits beyond the preview limit. Leave images embedded in prose in context.
+A failed preview should leave a usable link.
 
 ## Personal interfaces
 

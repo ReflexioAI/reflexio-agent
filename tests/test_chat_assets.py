@@ -90,6 +90,79 @@ def test_photo_gallery_reopens_a_saved_reply_and_preserves_sources(
     expect(grid.get_by_role("button", name="实拍照一")).to_be_focused()
 
 
+def test_captioned_photos_keep_credits_and_fallbacks(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 720})
+    requests = []
+
+    def serve(route):
+        requests.append(route.request.url)
+        if route.request.url.endswith("1.jpg"):
+            route.abort()
+        else:
+            photo_response(route)
+
+    page.route(re.compile("^https://"), serve)
+    credit = "[来源](https://example.org/credit)"
+    body = (
+        f"![Ram]({PHOTO_BASE}0.jpg) **四角羊** · {credit}\n\n"
+        f"![Ewe]({PHOTO_BASE}1.jpg) {credit}\n\n"
+        + "\n\n".join(f"- **![Sheep {i}]({PHOTO_BASE}{i}.jpg)** View {i}" for i in range(2, 5))
+    )
+    open_session(page, tmp_path, monkeypatch, ("assistant", body))
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_have_count(3)
+    expect(grid.locator("figure").first.locator("strong")).to_have_text("四角羊")
+    expect(grid.get_by_role("link", name="来源")).to_have_count(2)
+    expect(grid.get_by_role("link", name="Ewe")).to_have_attribute("href", PHOTO_BASE + "1.jpg")
+    expect(grid.get_by_text("View 4")).to_be_visible()
+    assert sorted(requests) == [PHOTO_BASE + f"{i}.jpg" for i in range(4)]
+    first = grid.get_by_role("button", name="Ram")
+    first.press("Enter")
+    expect(page.locator("#imageViewer .photo-navigation span")).to_contain_text("四角羊")
+    page.keyboard.press("Escape")
+    expect(first).to_be_focused()
+    page.route("**/speech", lambda route: route.abort())
+    with page.expect_request("**/speech") as speech:
+        page.get_by_role("button", name="Read aloud", exact=True).click()
+    spoken = speech.value.post_data_json["text"]
+    assert spoken.count("四角羊") == spoken.count("View 4") == 1
+
+
+def test_wide_comparison_pans_locally_and_reads_cells(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 700})
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        (
+            "assistant",
+            "**B is cheapest at $336.**\n\n"
+            "| Membership | Enrollment | Monthly | Transport | Equipment | Annual total |\n"
+            "|---|---|---|---|---|---|\n| Standard | $60 | $25 | $0 | $0 | $360 |\n"
+            "| B | $0 | $28 | $0 | $0 | $336 |\n"
+            + "| Other | $50 | $40 | $0 | $0 | $530 |\n" * 20
+            + "\nIncludes signup fees.",
+        ),
+    )
+    result = page.get_by_text("B is cheapest at $336.", exact=True)
+    expect(result).to_be_in_viewport()
+    frame = page.get_by_role("table").locator("..")
+    assert frame.evaluate("el => { el.scrollLeft = 500; return el.scrollLeft > 0 }")
+    label = page.get_by_role("cell", name="Standard")
+    expect(label).to_be_in_viewport()
+    assert label.evaluate("el => el.offsetHeight < 3 * parseFloat(getComputedStyle(el).lineHeight)")
+    expect(page.get_by_role("cell", name="$360")).to_be_in_viewport()
+    expect(result).to_be_in_viewport()
+    page.locator("#jumpToLatest").click()
+    expect(page.get_by_text("Includes signup fees.", exact=True)).to_be_in_viewport()
+    page.route("**/speech", lambda route: route.abort())
+    with page.expect_request("**/speech") as speech:
+        page.get_by_role("button", name="Read aloud", exact=True).click()
+    assert "Standard, $60, $25, $0, $0, $360" in speech.value.post_data_json["text"]
+
+
 def test_photo_grid_limits_visible_tiles_and_swipes_through_all(chat_page, tmp_path, monkeypatch):
     page = chat_page
     requests = []

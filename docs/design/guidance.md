@@ -54,6 +54,19 @@ parts that change independently. Switching task views should preserve the
 same records. If only the colors vary, a shared theme may give people
 the same choice with less upkeep.
 
+### Present the outcome first
+
+*From [Minimalism] and [User sovereignty].* Choose the simplest form that
+lets the person understand, decide or act on their current device. A fare
+comparison can lead with the cheaper option and show the totals together.
+If the person wants to try different trip counts, an inline control can
+save repeated questions. One fixed calculation usually needs only a sentence.
+
+Respect the requested format. Keep uncertainty and decisive evidence visible.
+Leave presentation preferences with the person's [local rules](../learning.md).
+Keep deliberate steps that protect a private result or authorize an action.
+See [chat answers](../ui-conventions.md#chat-answers).
+
 ### On-demand capabilities
 
 *From [Minimalism] and [Evidence].* Create or acquire a capability when a

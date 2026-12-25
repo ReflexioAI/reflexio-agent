@@ -434,10 +434,16 @@ Choose **Settings → Voice** to change playback on this device. **Device voice*
 
 ## Visual answers
 
+Ask for the outcome you need. For example, try “Which pass costs less at
+12 rides?” or “Let me vary the ride count and see where the pass breaks
+even.” You can request a specific format in the same message. To reuse
+one, give a [standing preference](learning.md#give-feedback) such as
+“On my phone, always compare fares in short rows.”
+
 Ask for photos directly in chat to compare them side by side. Tap a photo to
 see it uncropped, then swipe or use the arrows to browse the set. A gallery
 shows up to four previews and a count of any additional photos. **Source**
-opens the original link.
+opens the original link. Captions and credit links can appear below each photo.
 
 When a gallery comes into view, your device requests public JPEG, PNG or
 WebP images directly from Wikimedia Commons, Pexels or Unsplash. The image
