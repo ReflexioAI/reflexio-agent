@@ -781,8 +781,9 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
         return dict(
             events=[
                 event,
-                dict(event, status="cancelled"),
-                dict(event, attendees=[dict(self=True, responseStatus="declined")]),
+                dict(event, id="another"),
+                dict(event, id="cancelled", status="cancelled"),
+                dict(event, id="declined", attendees=[dict(self=True, responseStatus="declined")]),
             ]
         )
 
@@ -810,7 +811,10 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     assert not reads
     result = owner("review")
     assert not result["errors"]
-    assert [(i["source"], i["title"]) for i in result["items"]] == [("Google Calendar", "Flight")]
+    suggestions = result["items"]
+    assert [(i["source"], i["title"]) for i in suggestions] == [("Google Calendar", "Flight")] * 2
+    assert suggestions[0]["id"] != suggestions[1]["id"]
+    assert "another" not in json.dumps(suggestions)
     assert reads[0][:5] == ("--account=" + ACCOUNT, "calendar", "events", "primary", "--all-pages")
     assert reads[0][5].startswith("--from=2026-12-23T00:00:00")
     assert reads[0][6].startswith("--to=2026-12-25T00:00:00")
@@ -840,7 +844,7 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     with notifications.store() as store:
         assert "Flight" not in json.dumps(store) and ACCOUNT not in json.dumps(store)
 
-    signed_in[0]["services"].append("gmail")
+    signed_in[0]["services"] = ["calendar", "gmail"]
     rules.approve_gmail("test", ACCOUNT, all_sessions=True)
     owner("allow", changes=dict(config, account=ACCOUNT, topics="insurance"))
     owner("stop")

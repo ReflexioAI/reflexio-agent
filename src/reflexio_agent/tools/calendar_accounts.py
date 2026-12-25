@@ -192,7 +192,7 @@ def primary_events(login, start, check):
     if not google_choices([login], accounts()):
         raise ValueError("Google Calendar selection changed.")
     return [
-        segment
+        dict(segment, occurrence=event["id"])
         for row in rows
         if (event := api.normalize(row, "read"))
         for segment in event_segments(event, start, 2)
