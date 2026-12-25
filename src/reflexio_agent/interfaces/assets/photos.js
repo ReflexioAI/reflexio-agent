@@ -164,6 +164,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
           thumb.src = URL.createObjectURL(blob);
           try {
             await thumb.decode();
+            if (item.keepLabel) item.caption.prepend(item.label);
             tile.append(thumb);
             return;
           } catch {
@@ -200,6 +201,12 @@ window.chatPhotos = function(viewer, imageDimensions) {
           items.push(item);
         } else {
           if (!item || part.matches?.("ul, ol, p") || part.querySelector?.("[data-photo]")) return;
+          // A bare continuation can depend on the image label as its subject.
+          // Require markup or an explicit caption separator, in any language.
+          if (part.nodeType === Node.TEXT_NODE && !/^\s*(?:$|[·—–|])/.test(part.textContent)) {
+            if (!/[·—–|]\s*$/.test(part.textContent) || !part.nextSibling?.matches?.("a")) return;
+            item.keepLabel = true;
+          }
           item.caption.append(part.cloneNode(true));
         }
       }

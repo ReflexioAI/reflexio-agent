@@ -107,13 +107,15 @@ def test_captioned_photos_keep_credits_and_fallbacks(chat_page, tmp_path, monkey
     body = (
         f"![Ram]({PHOTO_BASE}0.jpg) **四角羊** · {credit}\n\n"
         f"![Ewe]({PHOTO_BASE}1.jpg) {credit}\n\n"
-        + "\n\n".join(f"- **![Sheep {i}]({PHOTO_BASE}{i}.jpg)** View {i}" for i in range(2, 5))
+        f"- ![Sheep 2]({PHOTO_BASE}2.jpg) in profile · {credit}\n\n"
+        + "\n\n".join(f"- **![Sheep {i}]({PHOTO_BASE}{i}.jpg)** *View {i}*" for i in range(3, 5))
     )
     open_session(page, tmp_path, monkeypatch, ("assistant", body))
     grid = page.locator(".photo-grid")
     expect(grid.locator("img")).to_have_count(3)
     expect(grid.locator("figure").first.locator("strong")).to_have_text("四角羊")
-    expect(grid.get_by_role("link", name="来源")).to_have_count(2)
+    expect(grid.locator("figcaption").nth(2)).to_have_text("Sheep 2 in profile · 来源")
+    expect(grid.get_by_role("link", name="来源")).to_have_count(3)
     expect(grid.get_by_role("link", name="Ewe")).to_have_attribute("href", PHOTO_BASE + "1.jpg")
     expect(grid.get_by_text("View 4")).to_be_visible()
     assert sorted(requests) == [PHOTO_BASE + f"{i}.jpg" for i in range(4)]
@@ -134,11 +136,22 @@ def test_photos_in_a_comparison_sentence_stay_links(chat_page, tmp_path, monkeyp
         chat_page,
         tmp_path,
         monkeypatch,
-        ("assistant", f"![A]({PHOTO_BASE}a.jpg) saves $60 over ![B]({PHOTO_BASE}b.jpg) each year."),
+        (
+            "assistant",
+            f"![A]({PHOTO_BASE}a.jpg) saves $60 over ![B]({PHOTO_BASE}b.jpg) each year.\n\n"
+            f"![Plan A]({PHOTO_BASE}a.jpg) saves **$60** over Plan B each year.\n\n"
+            f"- ![计划甲]({PHOTO_BASE}a.jpg)每年节省60美元。",
+        ),
     )
-    sentence = chat_page.locator("article .markdown p")
-    expect(sentence).to_have_text("A saves $60 over B each year.")
-    expect(sentence.get_by_role("link")).to_have_count(2)
+    reply = chat_page.locator("article .markdown")
+    expect(reply.locator("p, li")).to_have_text(
+        [
+            "A saves $60 over B each year.",
+            "Plan A saves $60 over Plan B each year.",
+            "计划甲每年节省60美元。",
+        ]
+    )
+    expect(reply.get_by_role("link")).to_have_count(4)
 
 
 def test_wide_comparison_pans_locally_and_reads_cells(chat_page, tmp_path, monkeypatch):
