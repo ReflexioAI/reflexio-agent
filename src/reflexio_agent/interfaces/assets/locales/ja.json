@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "サインインしましたが、画面共有から画像が届きませんでした。再接続してください。",
     "Mac · Screen Sharing": "Mac · 画面共有",
     "Opening the shared display…": "共有画面を開いています…",
-    "Use Password AutoFill or enter your Mac login. The lock screen may ask again. Disconnecting can leave the Mac unlocked.": "パスワードの自動入力を使うか、Mac のログイン情報を入力してください。ロック画面で再入力が必要な場合があります。切断後も Mac がロックされないことがあります。",
+    "Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked.": "パスワードの自動入力を使うか、Mac のログイン情報を入力してください。ロック画面で再入力が必要な場合があります。切断時に macOS が Mac をロックする場合と、しない場合があります。",
     "Couldn’t confirm disconnect. The connection will expire automatically.": "切断を確認できませんでした。接続は自動的に終了します。",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen. Disconnecting ends control. macOS decides when to lock the screen.": "パスキーで認証し Mac にサインインすると、Mac のロック中もこの電話から Apple の共有画面を表示・操作できます。周囲の人にも画面が見える場合があります。 切断すると操作が終了します。画面のロックは macOS の設定に従います。",
     "Connecting to Screen Sharing…": "画面共有に接続しています…",

@@ -223,12 +223,13 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    in chat. Verify your passkey. If you left setup open while granting
    access, choose **Start remote desktop** to begin verification.
    Tap to click, swipe vertically to scroll, or select **Double-click**
-   before tapping. Pinch to zoom up to 12× or tap **Zoom** for 4×. Drag to pan.
+   before tapping. Pinch in or out from 1× to 12×. Keyboard and screen reader users can toggle **Zoom** between fit and 4×. Drag to pan.
    Check the focused field before typing. The eye shows only what you type
    next. The preview stays visible through pauses. Backspace updates it.
    Return, navigation, leaving the field or losing control clears it and
    restores masking. Check the Mac for the actual result.
-4. Choose **Chat** to pause, then **Return to desktop** to continue.
+4. Choose **Chat** to pause, then **Return to desktop** before the countdown
+   ends to continue without signing in again. The Mac can end control earlier.
    Choose **Disconnect** to end control. Moving the pointer, clicking,
    scrolling or typing on the Mac ends remote control immediately. Changing
    displays also stops it. Chat stays signed in. Choose **Reconnect** and

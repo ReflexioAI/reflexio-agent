@@ -5,7 +5,7 @@
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "已登录，但屏幕共享未传回画面。请重新连接再试。",
     "Mac · Screen Sharing": "Mac · 屏幕共享",
     "Opening the shared display…": "正在打开共享屏幕…",
-    "Use Password AutoFill or enter your Mac login. The lock screen may ask again. Disconnecting can leave the Mac unlocked.": "使用密码自动填充或输入 Mac 登录信息。锁定屏幕可能会再次要求输入密码。断开连接后，Mac 可能仍处于解锁状态。",
+    "Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked.": "使用密码自动填充或输入 Mac 登录信息。锁定屏幕可能再次要求输入密码。断开连接时，macOS 可能锁定 Mac，也可能保持解锁。",
     "Couldn’t confirm disconnect. The connection will expire automatically.": "无法确认是否已断开。连接将自动过期。",
     "After passkey and Mac sign-in, this phone can view and control Apple’s shared display while the Mac is locked. People nearby may see the screen. Disconnecting ends control. macOS decides when to lock the screen.": "通过通行密钥验证并登录 Mac 后，即使 Mac 已锁定，此手机也能查看和控制 Apple 共享的屏幕。附近的人可能看到屏幕。 断开连接即结束控制。屏幕何时锁定由 macOS 设置决定。",
     "Connecting to Screen Sharing…": "正在连接屏幕共享…",
