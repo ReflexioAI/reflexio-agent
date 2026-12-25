@@ -71,8 +71,13 @@ extension Connection {
         let configured: Bool
     }
 
+    var ownerChatReady: Bool {
+        guard server == .owner, ready, let url = browser.url else { return false }
+        return server.permits(url) && url.path != "/owner"
+    }
+
     func assistanceStatus(_ previous: AssistanceStatus? = nil, token: String? = nil) async throws -> AssistanceStatus {
-        guard server == .owner, ready, let url = browser.url, server.permits(url), url.path == "/" else {
+        guard ownerChatReady else {
             throw URLError(.notConnectedToInternet)
         }
         let response = try await browser.callAsyncJavaScript("""
@@ -102,11 +107,17 @@ extension Connection {
         return AssistanceStatus(key: key, enabled: enabled, configured: configured)
     }
 
-    func openAssistance() async {
-        guard server == .owner, ready, let url = browser.url, server.permits(url), url.path == "/" else { return }
-        _ = try? await browser.callAsyncJavaScript("""
-            if (!document.querySelector('dialog[open]')) document.querySelector('#chatAssistance')?.click();
-            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+    static let reviewAssistance = """
+        const panel = document.querySelector('#assistance');
+        if (panel && !panel.open) document.querySelector('#chatAssistance')?.click();
+        return !!panel?.open;
+        """
+
+    func openAssistance() async -> Bool {
+        guard ownerChatReady else { return false }
+        let result = try? await browser.callAsyncJavaScript(Self.reviewAssistance,
+            arguments: [:], in: nil, contentWorld: .defaultClient)
+        return result as? Bool == true
     }
 
     func setPush(token: String) async throws {

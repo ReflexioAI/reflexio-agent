@@ -164,10 +164,9 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
-        .task(id: push.reviewRequested && connection.ready && phase == .active) {
-            guard push.reviewRequested, phase == .active, connection.ready, connection.server == .owner else { return }
-            push.reviewRequested = false
-            await connection.openAssistance()
+        .task(id: push.reviewRequested && connection.ownerChatReady && phase == .active) {
+            guard push.reviewRequested, phase == .active, connection.ownerChatReady else { return }
+            if await connection.openAssistance() { push.reviewRequested = false }
         }
         .sheet(isPresented: $connection.permissions) {
             PhonePermissions(secure: connection.server.secure, connection: connection)

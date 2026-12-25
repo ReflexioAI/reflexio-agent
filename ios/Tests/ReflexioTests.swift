@@ -57,6 +57,33 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testAssistanceTapOpensReviewOnceAndPreservesEdits() async throws {
+        let browser = WKWebView()
+        _ = try await browser.evaluateJavaScript("""
+            document.body.innerHTML = '<button id="chatAssistance" hidden></button><dialog id="assistance"><input></dialog>';
+            document.querySelector('#chatAssistance').onclick = () => {
+                document.querySelector('input').value = '';
+                document.querySelector('#assistance').showModal();
+            };
+            true;
+            """)
+        for index in 0..<2 {
+            let opened = try await browser.callAsyncJavaScript(Connection.reviewAssistance,
+                arguments: [:], in: nil, contentWorld: .defaultClient)
+            XCTAssertEqual(opened as? Bool, true)
+            let value = try await browser.evaluateJavaScript("document.querySelector('input').value += 'x'")
+            XCTAssertEqual(value as? String, index == 0 ? "x" : "xx")
+        }
+        let connection = Connection(.owner)
+        XCTAssertFalse(connection.ownerChatReady)
+        do {
+            _ = try await connection.assistanceStatus()
+            XCTFail("An unsigned session cannot enroll for alerts")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+    }
+
     @MainActor func testSecureChatReservesOnlyNativeMicrophone() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
         let result = try await browser.callAsyncJavaScript("""
