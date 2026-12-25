@@ -15,7 +15,6 @@ from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.permissions import PermissionRules
-from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
 from reflexio_agent.context.budget import cost
@@ -654,7 +653,7 @@ def _invoke(env, task, context):
         context = Background.assignment(context, None)
     config = getattr(env.requests, "config", {})
     builder = Builder(config if isinstance(config, dict) else {}, context)
-    context = context.selected + ("" if env.capabilities.voice_task else context.profile)
+    context = context.selected + ("" if env.capabilities.voice_task else context.mail)
     # Standing rules reach every invocation, including delegated agents and workflow steps.
     if rules := standing_rules(env.catalog):
         context = "Standing rules from installed skills:\n" + rules + "\n\n" + context
@@ -1297,7 +1296,7 @@ def run(
                     # journal. A queued job must stop at this turn's completion.
                     journal = session.events()[:through]
                     current = [e for e in journal if e["run"] == identity]
-                    evidence = previous_roles + current
+                    evidence = [dict(e, journal=session.id) for e in previous_roles + current]
                     repeats = operation_learning.repeated(
                         history, evidence, clean(env.examples), env.temporary_tools
                     )
@@ -1454,7 +1453,7 @@ def run(
                 elif extract_only:
                     record_learning(
                         extract(
-                            history,
+                            [dict(e, journal=session.id) for e in history],
                             requests,
                             catalog,
                             offline=tune,
@@ -1569,8 +1568,7 @@ def run(
                             document="Earlier attached document:\n" + prior_document
                             if prior_document
                             else "",
-                            profile=chat_background()
-                            + (
+                            mail=(
                                 gmail.recent_context(history, recent, env.mail_sources)
                                 if capabilities.personal_access
                                 else ""

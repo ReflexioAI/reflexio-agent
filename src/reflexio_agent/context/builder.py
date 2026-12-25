@@ -21,7 +21,7 @@ class Background:
     resources: str
     selected: str
     document: str
-    profile: str
+    mail: str
     handoff: bool = False
 
     @classmethod

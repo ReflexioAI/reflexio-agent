@@ -1,7 +1,7 @@
 import pytest
 
 from reflexio_agent.configuration import settings
-from reflexio_agent.configuration.profile import read_profile, update_profile
+from reflexio_agent.interfaces import profile
 from reflexio_agent.models import choices, usage
 
 pytestmark = pytest.mark.integration
@@ -42,7 +42,7 @@ def test_usage_unavailable_when_database_cannot_be_opened(tmp_path, monkeypatch)
 @pytest.mark.parametrize(
     "changes",
     [
-        {"other": "x"},
+        {"name": ["x"]},
         {"name": "n" * 101},
         {"avatar": "data:image/jpeg;base64,YQ=="},
         {"avatar": "data:image/png;base64,YQ=="},
@@ -50,10 +50,10 @@ def test_usage_unavailable_when_database_cannot_be_opened(tmp_path, monkeypatch)
 )
 def test_invalid_profile_updates_preserve_saved_values(tmp_path, monkeypatch, changes):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    profile = update_profile({"name": "Alice"})
+    saved = profile.update({"action": "identity", "name": "Alice", "revision": "absent"})
     with pytest.raises(ValueError):
-        update_profile(changes)
-    assert read_profile() == profile
+        profile.update(dict(action="identity", revision=saved["revision"], **changes))
+    assert profile.read() == {k: v for k, v in saved.items() if k != "undo"}
 
 
 def test_unknown_model_rejected_without_changing_saved_model(tmp_path, monkeypatch):

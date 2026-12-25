@@ -74,14 +74,14 @@ def test_conflicts_and_links_preserve_both_copies(tmp_path):
     state = tmp_path / ".internal/state"
     state.mkdir(parents=True)
     (tmp_path / "appearance").write_text("dark")
-    (tmp_path / "profile.json").write_text("original")
-    (state / "profile.json").write_text("new")
+    (tmp_path / "profile-view.json").write_text("original")
+    (state / "profile-view.json").write_text("new")
     with pytest.raises(SystemExit, match="conflict"):
         prepare(tmp_path)
     assert (tmp_path / "appearance").exists()
-    assert (state / "profile.json").read_text() == "new"
-    assert (tmp_path / "profile.json").read_text() == "original"
-    (state / "profile.json").unlink()
+    assert (state / "profile-view.json").read_text() == "new"
+    assert (tmp_path / "profile-view.json").read_text() == "original"
+    (state / "profile-view.json").unlink()
     state.rmdir()
     state.symlink_to(tmp_path)
     with pytest.raises(SystemExit, match="local directory"):
@@ -89,7 +89,7 @@ def test_conflicts_and_links_preserve_both_copies(tmp_path):
 
 
 def test_interrupted_move_resumes(tmp_path, monkeypatch):
-    for name in ("profile.json", "permissions.json"):
+    for name in ("profile-view.json", "permissions.json"):
         (tmp_path / name).write_text(name)
     rename = type(tmp_path).rename
     moved = []
@@ -104,7 +104,7 @@ def test_interrupted_move_resumes(tmp_path, monkeypatch):
         patch.setattr(type(tmp_path), "rename", interrupt)
         with pytest.raises(OSError, match="interruption"):
             prepare(tmp_path)
-    for name in ("profile.json", "permissions.json"):
+    for name in ("profile-view.json", "permissions.json"):
         assert internal(tmp_path, name).read_text() == name
 
 

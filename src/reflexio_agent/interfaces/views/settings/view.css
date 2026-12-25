@@ -6,7 +6,7 @@
 .settings-disclosure summary { width: fit-content; color: var(--subtle); font-size: .875rem; }
 #vaultOptions .vault-actions { margin: 10px 0; }
 .settings-connected { margin-bottom: 4px; }
-#chromeHeading + .settings-hint, #profilePrivacy { margin-block-end: 12px; }
+#chromeHeading + .settings-hint { margin-block-end: 12px; }
 .settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .settings-connected .settings-actions { margin-top: 14px; }
 .settings-connected:not([hidden]) + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--divider); }
@@ -251,4 +251,36 @@
   #agentDetails summary, #showDeviceAlerts, #devicesPage button { min-height: 44px; }
   .owner-device .desktop-grant { min-height: 44px; }
   #passkeyLink button, .owner-device summary { height: 44px; width: 44px; }
+}
+
+/* Profile reads like a short document. Editing stays in the same column. */
+#profilePage .avatar-editor { gap: 14px; }
+#profilePage #profileName { min-width: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; border: 0; padding-inline: 0; background: transparent; }
+#profileName::placeholder { font-weight: 500; }
+#profileActions:not(:has(button:not([hidden]), .settings-status:not(:empty))) { display: none; }
+#profileMemories { margin-top: 18px; overflow-wrap: anywhere; }
+#profileMemories h2 { margin: 24px 0 6px; font-size: .9375rem; font-weight: 600; }
+#profileMemories p, #profileEditor small, #profileMemories details { color: var(--subtle); font-size: .875rem; line-height: 1.55; }
+#profileMemories details { margin-top: 20px; border-top: 1px solid var(--divider); padding-top: 12px; }
+#profileMemories summary { cursor: pointer; }
+.profile-fact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: start; }
+#profileMemories :is(.profile-copy, .profile-link, .profile-add, .profile-more) { border: 0; background: transparent; text-align: start; padding: 6px 0; min-height: 34px; }
+#profileMemories .profile-copy { white-space: pre-line; line-height: 1.55; font-size: .9375rem; font-weight: 400; overflow-wrap: anywhere; }
+#profileMemories .profile-more { text-align: center; width: 34px; color: var(--subtle); }
+#profileMemories .profile-more:hover, #profileMemories .profile-more[aria-expanded=true] { background: var(--surface-hover); }
+.profile-options, .profile-extra { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; }
+.profile-options { grid-column: 1/-1; }
+.profile-extra { justify-content: space-between; border-bottom: 1px solid var(--divider); padding: 8px 0; }
+.profile-extra span { flex: 1 1 220px; }
+#profileMemories .profile-link { color: var(--subtle); font-size: .8125rem; }
+#profileMemories .profile-link.danger { color: var(--danger); }
+#profileMemories .profile-add { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; margin-top: 12px; }
+#profileMemories .profile-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#profileMemories :is(.profile-link, .profile-add):hover { text-decoration: underline; }
+#profileEditor { margin-block: 12px; }
+#profileEditor textarea { display: block; margin: 8px 0; resize: vertical; line-height: 1.5; }
+#profileEditor .settings-actions { margin: 8px 0; }
+@media (pointer: coarse) {
+  #profileMemories button { min-height: 44px; }
+  #profileMemories .profile-more { width: 44px; }
 }

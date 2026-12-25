@@ -2,6 +2,21 @@
 
 Reflexio can remember a preference, save a procedure, reuse a command, coordinate checked steps or refine a specialist. Tell it what went wrong in the chat where you used the capability. Specific feedback gives it a correction it can check.
 
+## Personal memory across chats
+
+A lasting fact can surface in [Profile](configuration.md#profile). The model
+can give its Markdown note a short first-level heading such as `# Interests`.
+Related notes with the same heading appear together. A new correction should
+update the matching topic across sessions. Keep a trip-specific preference
+scoped to that trip. Leave technical notes, precise private details and
+temporary context outside the personal summary. Check **Other memories** if a
+model omitted the heading. The model may combine facts or miss a distinction.
+
+The optional `display-name` memory holds just the name. Automatic learning
+requires the name to appear in a cited user message. Source links identify
+the chats used for the current learned revision. Manual edits have no source
+chat. Deleting a chat removes its link and leaves the memory in place.
+
 ## What to expect
 
 | Example message | Possible result |
