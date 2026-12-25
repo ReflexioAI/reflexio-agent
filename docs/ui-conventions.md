@@ -315,6 +315,15 @@ Services entry agree. Give each process only the entitlements it needs.
 Keep profile display choices separate from authorization for chat tools.
 Check the signed build on a real device, including denial and recovery.
 
+## Photo replies
+
+Group consecutive photos in the reading column with equal-size previews.
+Keep the first row in view and let vertical gestures scroll the conversation.
+Reserve space before loading. Show the whole image when opened, with a short
+description, position, source and swipe, button or arrow-key navigation.
+Keep captions and attribution in reading order. A failed preview should
+leave a usable link.
+
 ## Personal interfaces
 
 Show a completed interactive document directly in the conversation. Wait

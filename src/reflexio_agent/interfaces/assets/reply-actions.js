@@ -295,6 +295,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
+        for (const grid of content.querySelectorAll(".photo-grid")) grid.replaceWith(grid.dataset.descriptions + "\n");
         for (const card of content.querySelectorAll(".code-card.previewing:has(.document-preview)")) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
