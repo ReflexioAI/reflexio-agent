@@ -471,6 +471,8 @@ def test_desktop_handoff_during_setup(assistance_page, stage, stop):
     }""",
         stage,
     )
+    # This handoff includes the daily brief regardless of the runner's local time.
+    panel.locator('[name="brief"]').fill("00:00")
     panel.get_by_role("button", name="Preview", exact=True).click()
     panel.get_by_role("button", name="Enable assistance").click()
     page.wait_for_function("!!window.resumeDelivery")
