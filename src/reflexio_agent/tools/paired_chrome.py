@@ -18,7 +18,7 @@ from keyring.errors import KeyringError
 from reflexio_agent.configuration.permissions import PermissionRules, website_origin
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.secrets import credential
-from reflexio_agent.tools import voice_mail
+from reflexio_agent.tools import voice_mail, web_media
 from reflexio_agent.tools.browser import UncertainAction, display_available
 from reflexio_agent.tools.chromium import compute_driver_executable
 
@@ -127,7 +127,9 @@ DOCUMENT_OPERATION = """async (page, input) => {
   }
   if (input.op === "inspect") {
     const tree = await page.ariaSnapshot({mode: "ai"});
-    return matches() ? {...state(), tree: tree.slice(0, 6000)} : moved();
+    if (!matches()) return moved();
+    const scan = input.media ? await page.evaluate(MEDIA_SCAN, input.media) : {};
+    return matches() ? {...state(), tree: tree.slice(0, 6000), scan} : moved();
   }
   const element = await page.locator(input.target).elementHandle({timeout: 5000});
   try {
@@ -141,7 +143,7 @@ DOCUMENT_OPERATION = """async (page, input) => {
   } finally {
     await element.dispose().catch(() => {});
   }
-}"""
+}""".replace("MEDIA_SCAN", web_media.SCAN)
 
 
 def main_page_snapshot(tree):
@@ -609,7 +611,10 @@ class Chrome:
                 if request.inspect:
                     # A link or redirect may already have navigated. Never repeat a click or
                     # type into a different page with references from the previous snapshot.
-                    args = {"op": "inspect"}
+                    observation = {"op": "inspect"}
+                    if kind := web_media.requested(args):
+                        observation.update(media=kind, query=args.get("query", ""))
+                    args = observation
 
     def authorize(self, session, site, granted, *, inspect=False):
         decision = self.rules.website_decision(site)
@@ -680,7 +685,7 @@ class Chrome:
                     if "dictation" in result:
                         tab.voice_draft = (voice, result["dictation"])
                     return result["reply"], None
-                tree = self._observe(session, tab, state, granted)
+                tree = self._observe(session, tab, state, granted, args)
                 if offer and state["url"] != "about:blank":
                     offer(ConnectedPage(self, session, tab, state, granted, pairing))
                 if op in {"click", "fill", "scroll"}:
@@ -719,6 +724,8 @@ class Chrome:
                         op,
                         frame,
                     )
+                if isinstance(tree, dict):
+                    return tree, None
                 return f"### Page\n- Page URL: {state['url']}\n{tree}", None
             except (queue.Empty, OSError):
                 self.tabs.pop(session).close()
@@ -726,10 +733,14 @@ class Chrome:
                     "Browser disconnected. Inspect the page before repeating an action."
                 ) from None
 
-    def _observe(self, session, tab, state, granted):
+    def _observe(self, session, tab, state, granted, args=None):
         url = state["url"]
         if url == "about:blank":
             return ""
         self.authorize(session, website_origin(url), granted, inspect=True)
+        if args and (kind := web_media.requested(args)):
+            result = tab.document("inspect", **state, media=kind)
+            self.authorize(session, website_origin(url), granted, inspect=True)
+            return web_media.observation(main_page_snapshot(result["tree"]), result["scan"], args)
         result = tab.document("inspect", **state)
         return main_page_snapshot(result["tree"])

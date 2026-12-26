@@ -192,6 +192,24 @@ preference for short bullets on phone plan comparisons. Run `/extract`,
 inspect the resulting skill and try a new comparison and an unrelated
 request. Verify the scope and remove the disposable profile.
 
+### Check web media results
+
+Run `uv run --locked python tests/benchmark_media.py` with Playwright WebKit
+and Chromium installed. This opt-in benchmark uses a temporary profile and
+contacts public websites. It checks caption ranking on real pages, direct
+catalog links and controlled video and private-link observations. It replays
+the selected results through the local chat service and checks image decoding,
+one-click playback clocks, links and width on phone and desktop layouts.
+Use `--capture DIRECTORY` to inspect the public samples. Review the actual
+subjects, captions and attribution. The WebKit layout uses the phone stylesheet.
+It cannot establish physical iPhone playback.
+
+Run separately with `--ollama MODEL` for the page-selection cases with a
+locally installed model on port 11434. Report these results separately.
+The prompts supply the article or product page, never the expected file.
+Include timeouts and source failures. This measures selection within a
+given source, not the ability to find an arbitrary site on the web.
+
 ### Measure local delivery
 
 With Docker running and a MiniMax subscription key exported as `MINIMAX_API_KEY`,

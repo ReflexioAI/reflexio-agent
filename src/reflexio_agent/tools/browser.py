@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from reflexio_agent.tools import web_media
 from reflexio_agent.tools.chromium import (
     BROWSER_AVAILABLE,
     BROWSER_INSTALL,
@@ -24,6 +25,7 @@ def origin(url):
 
 
 FETCH_TIMEOUT = 8
+MARKUP_TIMEOUT = 15
 
 
 def display_available():
@@ -38,7 +40,10 @@ def failure(exc):
 
 
 async def fetch_resource(method, url, headers, content, *, timeout: float = FETCH_TIMEOUT):
-    async with asyncio.timeout(timeout), httpx.AsyncClient(trust_env=False) as client:
+    async with (
+        asyncio.timeout(timeout),
+        httpx.AsyncClient(trust_env=False, timeout=timeout) as client,
+    ):
         async with client.stream(method, url, headers=headers, content=content) as response:
             if (
                 300 <= response.status_code < 400
@@ -160,6 +165,7 @@ class Browser:
         )
         self.target = None
         self.uncertain = False
+        self.markup_only = False
         self.last_click = None
         self.visible = bool(prompt and display_available())
         self.background = False
@@ -302,6 +308,11 @@ class Browser:
                 )
 
                 def route(request):
+                    if self.markup_only and (
+                        request.request.resource_type != "document"
+                        or request.request.frame != page.main_frame
+                    ):
+                        return request.abort()
                     destination = origin(request.request.url)
                     if destination not in self.allowed:
                         return request.abort()
@@ -316,11 +327,24 @@ class Browser:
                     headers = req.all_headers()
                     headers["accept-encoding"] = "identity"
                     try:
+                        options = {"timeout": MARKUP_TIMEOUT} if self.markup_only else {}
                         future = self.transport.submit(
                             asyncio.run,
-                            fetch_resource(req.method, req.url, headers, req.post_data_buffer),
+                            fetch_resource(
+                                req.method, req.url, headers, req.post_data_buffer, **options
+                            ),
                         )
-                        status, forwarded, body = future.result(timeout=FETCH_TIMEOUT + 1)
+                        status, forwarded, body = future.result(
+                            timeout=options.get("timeout", FETCH_TIMEOUT) + 1
+                        )
+                        if self.markup_only:
+                            # Also block media deferred until after DOMContentLoaded.
+                            csp = "content-security-policy"
+                            previous = forwarded.get(csp, "")
+                            forwarded[csp] = (previous + ", " if previous else "") + (
+                                "default-src 'none'; form-action 'none'"
+                            )
+                            forwarded.pop("link", None)
                         return request.fulfill(status=status, headers=forwarded, body=body)
                     except (httpx.HTTPError, TimeoutError, ValueError):
                         return request.abort()
@@ -348,7 +372,20 @@ class Browser:
         if self.background:
             guard_site(origin(args["url"] if op == "open" else page.url))
         if op == "open":
-            page.goto(args["url"], wait_until="domcontentloaded")
+            # Static discovery needs only markup. Don't queue every attachment
+            # and script behind the document in the serial transport.
+            self.markup_only = bool(web_media.requested(args))
+            try:
+                if self.markup_only:
+                    page.goto(
+                        args["url"],
+                        wait_until="domcontentloaded",
+                        timeout=(MARKUP_TIMEOUT + 2) * 1000,
+                    )
+                else:
+                    page.goto(args["url"], wait_until="domcontentloaded")
+            finally:
+                self.markup_only = False
         elif op == "click":
             page.locator("aria-ref=" + args["ref"] if "ref" in args else args["selector"]).click()
         elif op == "fill":
@@ -378,7 +415,19 @@ class Browser:
             with NamedTemporaryFile(mode="w", dir=self.state_file.parent, delete=False) as temp:
                 json.dump(state, temp)
             os.replace(temp.name, self.state_file)
-        return page.locator("body").aria_snapshot(mode="ai")[:6000], page.screenshot(timeout=8000)
+        text = page.locator("body").aria_snapshot(mode="ai")[:6000]
+        if kind := web_media.requested(args):
+            url = page.url
+            site = origin(url)
+            if site not in self.allowed:
+                raise ValueError("Inspect an approved page first.")
+            guard_site(site)
+            scan = page.evaluate(web_media.SCAN, kind)
+            guard_site(site)
+            if page.url != url:
+                raise ValueError("Page changed. Inspect the page again.")
+            return web_media.observation(text, scan, args), None
+        return text, page.screenshot(timeout=8000)
 
     def close(self):
         self.offer(None)

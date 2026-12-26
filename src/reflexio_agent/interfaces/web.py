@@ -102,6 +102,7 @@ from reflexio_agent.tools import (
     tasks,
     vault,
     voice_mail,
+    web_media,
 )
 from reflexio_agent.tools.chromium import BROWSER_AVAILABLE, BROWSER_INSTALL
 from reflexio_agent.tools.host import operating_system
@@ -1110,6 +1111,9 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                if len(parts) == 4 and parts[1] == "audio":
+                    audio = web_media.supplement(s.events(), parts[2], parts[3], permissions)
+                    return self.reply(200, audio, "audio/wav")
                 if parts[1:] == ["pending-city"]:
                     return self.reply(200, self.pending_city(s.id) or {})
                 render = len(parts) == 1 and self.headers.get("X-Reflexio-Render") == "markdown"
@@ -1198,6 +1202,8 @@ def serve(
                             "cache_read",
                         }:
                             row["data"] = None
+                    if render:
+                        web_media.previews(rows, s.id, permissions)
                     # Only reuse the exact public journal. Always regenerate drafts, approvals,
                     # frames and other viewer-specific rows, even with unchanged history.
                     reply_version = None

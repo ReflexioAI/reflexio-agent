@@ -471,7 +471,23 @@ Tap a recording's title or play icon to listen inside chat. Tap again to
 pause or resume. The arrow opens the original source. Short clips up to 4 MB
 from Wikimedia Commons and Freesound MP3 previews can play inline. Only
 pressing Play contacts the recording site, which sees your network address.
-Requests omit cookies and referrers. Other recordings remain links.
+Requests omit cookies and referrers.
+
+When a paper includes several recordings, ask for the sample by name or
+describe what you want to hear. For example, “Play Audio S1 from this paper
+and explain how it was processed.” Include the paper link. For supported
+PLOS WAV supplements, tapping Play asks the agent host to retrieve that
+file anonymously from the publisher and its public storage. The host checks
+website blocks again. A recording above 4 MB or an unavailable file may
+require opening the source. Other public audio examples from MDN use the
+same inline player.
+
+Selected product photos from Shopify's file CDN and NASA images can appear
+in the gallery. Tap Play on a supported video from MDN, NASA or Wikimedia
+to load it in chat (up to 12 MB). These previews use your device's network.
+Document links can include the file type, publisher and a short description
+before you open them. Private, unsupported or inaccessible files can remain
+ordinary links.
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 

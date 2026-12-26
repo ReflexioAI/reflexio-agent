@@ -57,6 +57,16 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testChatCanPlayInlineVideoOnBothConnections() throws {
+        let paired = try XCTUnwrap(Server("http://192.168.1.4:8765"))
+        for server in [Server.owner, paired] {
+            let config = Connection(server).browser.configuration
+            XCTAssertTrue(config.allowsInlineMediaPlayback)
+            XCTAssertEqual(config.mediaTypesRequiringUserActionForPlayback,
+                           WKWebViewConfiguration().mediaTypesRequiringUserActionForPlayback)
+        }
+    }
+
     @MainActor func testSecureChatReservesOnlyNativeMicrophone() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
         let result = try await browser.callAsyncJavaScript("""

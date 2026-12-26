@@ -1327,3 +1327,159 @@ def test_stop_during_credential_wait(chat_page: Page, newer):
     assert requests == [{"id": sid, "run": run}] * 2
     expect(draft).to_have_value("A different request" if newer else "Check this call")
     expect(page.locator("#attachmentPreview")).to_be_visible(visible=not newer)
+
+
+def test_replacing_gallery_revokes_its_open_viewer(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    site = "https://cdn.shopify.com"
+    photos = [f"{site}/s/files/1/123/files/view-{n}.jpg" for n in range(5)]
+    rows = [
+        {"kind": "image", "url": url, "label": "View", "ref": f"media:{i}"}
+        for i, url in enumerate(photos, 1)
+    ]
+    seen = []
+
+    def photo(route):
+        seen.append(route.request.url)
+        photo_response(route)
+
+    page.route(site + "/**", photo)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("tool_result", {"tool": "browser", "result": {"media": rows}}),
+        ("assistant", "\n".join(f"![View {n}]({url})" for n, url in enumerate(photos))),
+    )
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_have_count(4)
+    grid.locator("button").last.click()
+    viewer = page.locator("#imageViewer")
+    expect(viewer).to_be_visible()
+    page.evaluate("""() => {
+        window.advance = document.querySelector('.photo-navigation button:last-of-type').onclick;
+    }""")
+    expect(viewer.locator("small")).to_have_text("4 / 5")
+    assert sorted(seen) == photos[:4]
+    PermissionRules(tmp_path).set("sites", site, "block")
+    expect(grid).to_have_count(0)
+    expect(viewer).to_be_hidden()
+    page.evaluate("() => window.advance()")
+    expect(viewer).to_be_hidden()
+    assert sorted(seen) == photos[:4]
+
+
+def test_current_reply_reconciles_site_permissions_without_reload(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    site = "https://interactive-examples.mdn.mozilla.net"
+    sound = site + "/media/cc0-audio/sample.mp3"
+    rows = [{"kind": "audio", "url": sound, "label": "Songbird", "ref": "media:1"}]
+    page.route(
+        sound,
+        lambda route: route.fulfill(
+            content_type="audio/wav",
+            body=sample_recording(20),
+            headers={"Access-Control-Allow-Origin": "*"},
+        ),
+    )
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("tool_result", {"tool": "browser", "result": {"media": rows}}),
+        ("assistant", f"[Songbird]({sound})"),
+    )
+    play = page.get_by_role("button", name=re.compile("Play recording.*Songbird"))
+    page.evaluate("""() => {
+        window.AudioContext = class extends AudioContext {
+          constructor() { super(); window.playback = this; }
+        };
+    }""")
+    play.click()
+    expect(page.get_by_role("button", name=re.compile("Pause.*Songbird"))).to_be_visible()
+    rules = PermissionRules(tmp_path)
+    rules.set("sites", site, "block")
+    expect(page.get_by_role("link", name="Songbird", exact=True)).to_have_attribute("href", sound)
+    expect(page.locator(".audio-clip")).to_have_count(0)
+    page.wait_for_function("playback.state === 'closed'", timeout=3000)
+    rules.set("sites", site, "default")
+    expect(play).to_be_visible()
+    assert page.evaluate("playback.state") == "closed"
+
+
+def test_observed_page_assets_are_scoped_to_the_selected_reply(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 740})
+    picture = "https://cdn.shopify.com/s/files/1/123/files/product.jpg"
+    video = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/sample.mp4"
+    sound = "https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.0030386.sa001"
+    guide = "https://www.example.org/guide.pdf"
+    unsupported = PHOTO_BASE + "Footage.ogg"
+    private = "https://printer.local/sound.wav"
+    items = [
+        ("image", picture),
+        ("video", video),
+        ("audio", sound),
+        ("document", guide),
+        ("audio", private),
+        ("video", unsupported),
+    ]
+    rows = [
+        {"kind": kind, "url": url, "label": "Example asset", "ref": f"media:{n}"}
+        for n, (kind, url) in enumerate(items, 1)
+    ]
+    seen = []
+
+    def public(route):
+        seen.append(route.request.url)
+        if route.request.url == picture:
+            photo_response(route)
+        else:
+            route.fulfill(
+                content_type="text/html",
+                body="not a video",
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
+
+    page.route(re.compile("^https://"), public)
+    page.route(
+        "**/audio/*/media:3",
+        lambda route: route.fulfill(content_type="audio/wav", body=sample_recording()),
+    )
+    session = open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("tool_result", {"tool": "browser", "result": {"media": rows}}),
+        (
+            "assistant",
+            f"![Photo]({picture})\n\n[Video]({video})\n\n"
+            f"[Mouse]({sound})\n\n[Manual]({guide})\n\nSee [details]({guide}) here.\n\n"
+            f"[Other]({private})\n\n[Footage]({unsupported})",
+        ),
+    )
+    expect(page.locator(".photo-grid img")).to_be_visible()
+    for link in [".file-preview:not([data-inline])", ".file-preview[data-inline]"]:
+        expect(page.locator(link)).to_have_attribute("data-source", "PDF · www.example.org")
+    expect(page.locator(".file-preview[data-inline]")).to_have_text("details")
+    expect(page.locator(".file-preview small")).to_have_text("Example asset")
+    expect(page.get_by_role("link", name="Footage", exact=True)).to_have_attribute(
+        "href", unsupported
+    )
+    assert seen == [picture]
+    player = page.get_by_role("button", name=re.compile("Play recording.*Mouse"))
+    player.click()
+    expect(page.get_by_role("button", name=re.compile("Pause.*Mouse"))).to_be_visible()
+    page.get_by_role("button", name=re.compile("Play video.*Video")).click()
+    expect(page.get_by_text("Video playback failed")).to_be_visible()
+    expect(player).to_be_visible()
+    assert seen == [picture, video]
+    assert page.locator("article").evaluate("a=>a.scrollWidth<=a.clientWidth")
+    session.add(str(uuid4()), "assistant", f"[Other run]({sound})")
+    page.reload()
+    expect(page.get_by_role("link", name="Other run")).to_be_visible()
+    expect(page.locator(".audio-clip")).to_have_count(2)

@@ -55,6 +55,7 @@ from reflexio_agent.tools import (
     reusable,
     tasks,
     vault,
+    web_media,
 )
 from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
 from reflexio_agent.tools.shell import shell
@@ -152,6 +153,7 @@ class Environment:
             if temporary_tools is not None
             else ({} if depth else reusable.SessionTools(session.path))
         )
+        self.media = {}
         self.session, self.event, self.requests, self.browser, self.depth = (
             session,
             event,
@@ -220,6 +222,8 @@ class Environment:
             ):
                 self.outcomes[record["id"]] = verified_learning.fingerprint(value["output"])
         self.event("tool_result", detail)
+        if tool == "browser" and isinstance(value, dict) and "media" in value:
+            value = web_media.model_view(value)
         observation = {"result": value}
         if tool in {"shell", "host_command", "terminal"} or (
             tool == "run_tool" and isinstance(value, dict) and "returncode" in value
@@ -539,9 +543,19 @@ class Environment:
             if image and self.capabilities.show_frame:
                 self.capabilities.show_frame("Browser", args["op"], image)
             self.requests.image = image
-            if image is None:
-                return {"page": text}
-            return {"page": text, "artifact": self.session.artifact(image, ".png").name}
+            if isinstance(text, dict):
+                web_media.register(text, self.media)
+                return text
+            result = {}
+            if len(text) >= 6000:
+                result["hint"] = (
+                    "Snapshot truncated. For page files anywhere in the document inspect with "
+                    "media=image, audio, video, or document. Scrolling won't extend the snapshot."
+                )
+            result["page"] = text
+            if image is not None:
+                result["artifact"] = self.session.artifact(image, ".png").name
+            return result
         if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
             if self.working:
                 return related(self.session, args["query"], "linked", linked=self.working.linked)
@@ -878,7 +892,7 @@ def _invoke(env, task, context):
                     return (
                         f"Suggested location: {point[0]}% from the left, {point[1]}% from the top."
                     )
-            return reply
+            return web_media.expand(reply, env.media) if "media:" in reply else reply
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
