@@ -458,10 +458,20 @@ shows up to four previews and a count of any additional photos. **Source**
 opens the original link. Captions and credit links can appear below each photo.
 
 When a gallery comes into view, your device requests public JPEG, PNG or
-WebP images directly from Wikimedia Commons, Pexels or Unsplash. The image
-host sees your network address. Reflexio sends no cookies or referrer and
-doesn't follow redirects. Other sites and unavailable previews stay links.
-Ordinary links, notes, code examples and unfinished replies don't load photos.
+WebP images directly from Wikimedia Commons, Pexels or Unsplash. A standalone
+Commons file or category link can show the file or the category's representative
+image. Tap the caption for the original page or **Source** in the viewer for
+the image credit. A standalone photo link marked with an emoji can also preview
+the image. These hosts see your network address. Reflexio sends no cookies
+or referrer and doesn't follow redirects. Unsupported sources and unavailable
+previews stay links. Links in prose, notes, code examples and unfinished
+replies don't load photos.
+
+Tap a recording's title or play icon to listen inside chat. Tap again to
+pause or resume. The arrow opens the original source. Short clips up to 4 MB
+from Wikimedia Commons and Freesound MP3 previews can play inline. Only
+pressing Play contacts the recording site, which sees your network address.
+Requests omit cookies and referrers. Other recordings remain links.
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 

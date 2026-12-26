@@ -394,6 +394,11 @@
   <template id="messagePopup">
     <dialog class="popup message-popup" closedby="any"><p></p><form method="dialog"><button value="cancel">Cancel</button><button value="accept">Close</button></form></dialog>
   </template>
+  <template id="audioClip"><span class="audio-clip">
+    <button type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg><span></span></button>
+    <small role="status"></small>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg>
+  </span></template>
   <template id="replyActions"><div class="reply-actions" role="group" aria-label="Reply actions">
     <button type="button" data-copy title="Copy reply" aria-label="Copy reply"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
     <button type="button" data-speech><svg viewBox="0 0 24 24"><path class="read" d="M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="pause" d="M8 5v14m8-14v14"/><path class="resume" d="m7 4 13 8-13 8z"/></svg></button>
@@ -467,7 +472,7 @@
   <script src="/assets/language.js"></script>
   <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
-  <script src="/assets/photos.js"></script>
+  <script src="/assets/media.js"></script>
   <script src="/assets/popup.js"></script>
   <script src="/assets/mail.js"></script>
   <script src="/assets/weather.js"></script>

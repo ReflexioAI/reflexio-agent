@@ -367,7 +367,19 @@ Reserve space before loading. Show the whole image when opened, with a short
 description, position, source and swipe, button or arrow-key navigation.
 Keep captions and attribution beside the image they describe, including
 credits beyond the preview limit. Leave images embedded in prose in context.
-A failed preview should leave a usable link.
+A failed preview should leave a usable link. For visual identification,
+prefer a photo in the first answer. Resolve standalone supported file pages
+from published metadata. For a collection, show only a representative image
+selected by the source. Keep both the collection and the file credit available.
+
+## Audio replies
+
+When someone asks to hear a sound, make the title and play icon one tap
+target. Keep the source available separately. Group playback, progress and
+failure feedback with the recording. Start only on an explicit gesture.
+Stop the previous clip or reading before playing another. Preserve ordinary
+links when inline playback is unavailable. Keep controls out of copied text
+and Read aloud.
 
 ## Personal interfaces
 

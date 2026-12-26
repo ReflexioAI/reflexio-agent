@@ -435,23 +435,22 @@ article > section[data-kind=activity] { margin-block: 10px; }
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
   margin-block: .75em; border-radius: var(--radius-card); overflow: hidden;
 }
-.photo-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.photo-grid:has(> :nth-child(3):last-child):not(:has(.audio-clip)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .photo-grid figure { margin: 0; min-width: 0; }
 .photo-grid figcaption, .photo-grid > div { font-size: .9em; line-height: 1.4; padding: .35em .2em; }
-.photo-grid figcaption a { display: inline-block; max-width: 100%; }
-.photo-grid > div { grid-column: 1 / -1; }
+.photo-grid figcaption a:not(.audio-clip a) { display: inline-block; max-width: 100%; }
+.photo-grid > :is(div, :only-child, figure:has(.audio-clip)) { grid-column: 1 / -1; }
 .photo-grid figure > :is(button, a) {
   position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3;
   border: 0; padding: 0; border-radius: 0; background: var(--surface-hover);
 }
-.photo-grid > :only-child { grid-column: 1 / -1; }
-.photo-grid figure:only-child > :is(button, a) { aspect-ratio: 16 / 10; max-height: 48dvh; }
+.photo-grid figure:is(:only-child, :has(.audio-clip)) > :is(button, a) { aspect-ratio: 16 / 10; max-height: 48dvh; }
 .photo-grid figure > a:first-child { padding: 8px; word-break: break-word; }
-.photo-grid button { cursor: zoom-in; }
-.photo-grid:has(figcaption) button { overflow: hidden; border-radius: 8px; }
+.photo-grid figure > button { cursor: zoom-in; }
+.photo-grid:has(figcaption) figure > button { overflow: hidden; border-radius: 8px; }
 .photo-grid button:focus-visible { outline: 3px solid var(--ring); outline-offset: -4px; z-index: 1; }
 .photo-grid img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
-.photo-grid > :only-child img { object-fit: contain; }
+.photo-grid > :is(:only-child, figure:has(.audio-clip)) img { object-fit: contain; }
 .photo-grid [data-more]::after {
   content: attr(data-more); position: absolute; inset: 0; display: grid; place-items: center;
   background: #0006; color: white; font-size: 1.4rem; font-weight: 600;
@@ -1544,3 +1543,37 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 #assistance summary { cursor: pointer; padding-block: 7px; }
 #assistance details button { margin: 3px 6px 3px 0; }
 #assistance [data-review] > details { margin-top: 10px; }
+
+/* The title plays the recording. Only the source arrow leaves chat. */
+.audio-clip {
+  display: inline-grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto 44px;
+  width: min(100%, 22rem); vertical-align: middle; margin-block: .2rem;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); color: var(--ink);
+}
+.audio-clip button {
+  position: relative; display: flex; align-items: center; gap: 10px; min-width: 0;
+  min-height: 48px; padding: 7px 10px; border: 0; border-radius: inherit;
+  background: transparent; text-align: start; font: inherit; color: inherit;
+}
+.audio-clip button span { flex: 1; overflow-wrap: anywhere; padding-block: 3px; line-height: 1.45; }
+.audio-clip button::before {
+  content: ""; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--primary);
+}
+.audio-clip button svg { position: absolute; inset-inline-start: 17px; width: 18px; height: 18px; fill: var(--on-primary); }
+.audio-clip button:is([data-state=pause], [data-state=cancel]) svg { display: none; }
+.audio-clip button:is([data-state=pause], [data-state=cancel])::after {
+  content: ""; position: absolute; inset-inline-start: 21px; width: 4px; height: 12px;
+  border-inline: 3px solid var(--on-primary);
+}
+.audio-clip button[data-state=cancel]::after { width: 10px; height: 10px; border: 0; background: var(--on-primary); }
+.audio-clip button:is([data-state=pause], [data-state=resume]) span {
+  background: linear-gradient(var(--primary) 0 0) left bottom / 0 2px no-repeat,
+              linear-gradient(var(--line) 0 0) left bottom / 100% 2px no-repeat;
+  animation: clip-progress var(--duration) linear forwards;
+}
+.audio-clip button[data-state=resume] span { animation-play-state: paused; }
+@keyframes clip-progress { to { background-size: 100% 2px, 100% 2px; } }
+.audio-clip small { max-width: 7em; color: var(--subtle); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.audio-clip a { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; border-radius: inherit; }
+.audio-clip a svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; fill: none; }

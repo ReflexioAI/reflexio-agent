@@ -36,6 +36,145 @@ def open_session(page: Page, tmp_path, monkeypatch, *events):
     return session
 
 
+COMMONS_CLIP = "https://commons.wikimedia.org/wiki/File:Bird_call.ogg#file"
+MP3_CLIP = "https://cdn.freesound.org/previews/41/41528_108319-lq.mp3"
+
+
+def sample_recording(seconds: float = 4):
+    import io
+    import wave
+
+    with io.BytesIO() as data:
+        with wave.open(data, "wb") as recording:
+            recording.setparams((1, 2, 8000, 0, "NONE", ""))
+            recording.writeframes(b"\0\0" * int(seconds * 8000))
+        return data.getvalue()
+
+
+def test_recordings_play_on_request_and_share_read_aloud_controls(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 750})
+    direct = "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/bc/Bird_call.ogg/Bird_call.ogg.mp3"
+    headers = {"Access-Control-Allow-Origin": "*"}
+    seen = []
+
+    def stream(route):
+        request = route.request
+        assert not {"referer", "cookie", "authorization"}.intersection(request.all_headers())
+        seen.append(request.url)
+        if "/w/api.php" in request.url:
+            assert "titles=File%3ABird_call.ogg" in request.url
+            info = {"derivatives": [{"type": "audio/mpeg", "src": direct}]}
+            route.fulfill(headers=headers, json={"query": {"pages": [{"videoinfo": [info]}]}})
+        else:
+            assert request.url in (direct, MP3_CLIP)
+            route.fulfill(headers=headers, content_type="audio/wav", body=sample_recording())
+
+    page.context.add_cookies([{"name": "omit", "value": "1", "url": MP3_CLIP}])
+    page.route(re.compile(r"^https://"), stream)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", f"[Original]({MP3_CLIP})"),
+        (
+            "assistant",
+            f"🐓 [听一段真实的公鸡打鸣录音（维基共享资源）]({COMMONS_CLIP})。\n\n"
+            f"- [Piglet]({MP3_CLIP}?utm_source=example) · [Credit](https://example.org/sounds)",
+        ),
+    )
+    group = page.locator(".audio-clip")
+    expect(group).to_have_count(2)
+    expect(group.first.locator("button span")).to_have_text(
+        "🐓 听一段真实的公鸡打鸣录音（维基共享资源）。"
+    )
+    expect(page.get_by_role("link", name="Credit")).to_be_visible()
+    expect(group.first.get_by_role("link")).to_have_attribute("href", COMMONS_CLIP)
+    first, second = group.locator("button").all()
+    expect(first).to_have_accessible_name(re.compile("Play recording.*公鸡"))
+    assert seen == []
+    first.press("Enter")
+    expect(first).to_have_attribute("data-state", "pause")
+    assert seen[-1] == direct
+    first.click()
+    expect(first).to_have_attribute("data-state", "resume")
+    first.click()
+    expect(first).to_have_attribute("data-state", "pause")
+    second.click()
+    expect(first).to_have_attribute("data-state", "play")
+    expect(second).to_have_attribute("data-state", "pause")
+    expect(group.last.get_by_role("status")).to_have_text("0:04")
+    assert seen[-1] == MP3_CLIP and len(seen) == 3
+    assert page.locator("article").evaluate("a=>a.scrollWidth<=a.clientWidth")
+    page.route("**/speech", lambda route: route.abort())
+    with page.expect_request("**/speech") as speech:
+        page.get_by_role("button", name="Read aloud", exact=True).click()
+    expect(second).to_have_attribute("data-state", "play")
+    text = speech.value.post_data_json["text"]
+    assert "Piglet" in text and "公鸡" in text and "0:04" not in text
+
+
+def test_recording_rejects_unsafe_sources_and_recovers_after_failure(
+    chat_page, tmp_path, monkeypatch
+):
+    page = chat_page
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        (
+            "assistant",
+            f"[Broken]({COMMONS_CLIP})\n\n"
+            f"Listen here\n{PHOTO_BASE}clip.wav\n\n"
+            f"[HTTP]({MP3_CLIP.replace('https:', 'http:')})\n\n"
+            f"[Impostor]({MP3_CLIP.replace('.org/', '.org.example.org/')})\n\n"
+            f"[Userinfo]({MP3_CLIP.replace('https://', 'https://user@')})\n\n"
+            f"[Other](https://example.org/sample.wav)\n\n"
+            f"`[Code]({MP3_CLIP})`",
+        ),
+    )
+    players = page.locator(".audio-clip")
+    expect(players).to_have_count(2)
+    for label in ["HTTP", "Impostor", "Userinfo", "Other"]:
+        expect(page.get_by_role("link", name=label, exact=True)).to_be_visible()
+    headers = {"Access-Control-Allow-Origin": "*"}
+
+    def reject(route):
+        assert route.request.url.startswith("https://commons.wikimedia.org/w/api.php?")
+        info = {"url": "https://example.org/sample.wav"}
+        route.fulfill(headers=headers, json={"query": {"pages": [{"videoinfo": [info]}]}})
+
+    page.route(re.compile(r"^https://"), reject)
+    players.first.get_by_role("button").click()
+    expect(players.first.get_by_role("status")).to_have_text("Audio playback failed")
+    expect(players.first.get_by_role("link")).to_have_attribute("href", COMMONS_CLIP)
+    pending = []
+    page.route(PHOTO_BASE + "**", lambda route: pending.append(route))
+    play = players.last.get_by_role("button")
+    with page.expect_request(PHOTO_BASE + "**"):
+        play.click()
+    expect(play).to_have_attribute("data-state", "cancel")
+    play.click()
+    expect(play).to_have_attribute("data-state", "play")
+    pending[0].abort()
+    page.route(
+        PHOTO_BASE + "**",
+        lambda route: route.fulfill(headers=headers, content_type="audio/wav", body=b"invalid"),
+    )
+    play.click()
+    expect(players.last.get_by_role("status")).to_have_text("Audio playback failed")
+    page.route(
+        PHOTO_BASE + "**",
+        lambda route: route.fulfill(
+            headers=headers, content_type="audio/wav", body=sample_recording(0.8)
+        ),
+    )
+    play.click()
+    expect(play).to_have_attribute("data-state", "pause")
+    expect(play).to_have_attribute("data-state", "play")
+    expect(players.last.get_by_role("status")).to_be_empty()
+
+
 PHOTO_BASE = "https://upload.wikimedia.org/wikipedia/commons/6/68/"
 
 
@@ -50,6 +189,150 @@ def photo_response(route):
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfsAAAAASUVORK5CYII="
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("link", "wiki_title"),
+    [
+        (
+            "直接看图：\nhttps://commons.wikimedia.org/wiki/Category:Cuculus_canorus",
+            "Category:Cuculus_canorus",
+        ),
+        (
+            "🐦 [杜鹃](https://commons.wikimedia.org/wiki/Category:Cuculus_canorus)。",
+            "Category:Cuculus_canorus",
+        ),
+        (
+            "[杜鹃](https://commons.wikimedia.org/wiki/File:Cuckoo.jpg?tracking=remove#file)",
+            "File:Cuckoo.jpg",
+        ),
+        (
+            "![杜鹃](https://commons.wikimedia.org/wiki/Category:Cuculus_canorus)",
+            "Category:Cuculus_canorus",
+        ),
+    ],
+)
+def test_standalone_commons_media_uses_the_representative_image(
+    chat_page, tmp_path, monkeypatch, link, wiki_title
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 750})
+    requests = []
+
+    def serve(route):
+        request = route.request
+        requests.append(request.url)
+        assert not {"referer", "cookie", "authorization"}.intersection(request.all_headers())
+        if request.url.startswith("https://commons.wikimedia.org/w/api.php?"):
+            args = parse_qs(urlsplit(request.url).query)
+            assert args["titles"] == [wiki_title]
+            assert args["prop"] == ["pageimages"]
+            assert "tracking" not in args
+            result = {
+                "pageimage": "Cuckoo.jpg",
+                "thumbnail": {"source": PHOTO_BASE + "Cuckoo.jpg?utm_source=strip"},
+            }
+            route.fulfill(
+                headers={"Access-Control-Allow-Origin": "*"}, json={"query": {"pages": [result]}}
+            )
+        else:
+            assert request.url == PHOTO_BASE + "Cuckoo.jpg"
+            photo_response(route)
+
+    page.route(re.compile("^https://"), serve)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", "布谷鸟长什么样？"),
+        ("assistant", "大杜鹃\n\n" + link),
+    )
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_be_visible()
+    expect(grid.get_by_role("link")).to_have_attribute(
+        "href",
+        link.split("](")[1].split(")")[0] if "](" in link else link.splitlines()[-1],
+    )
+    grid.get_by_role("button").click()
+    viewer = page.get_by_role("dialog", name="Image gallery")
+    expect(viewer.get_by_role("link")).to_have_attribute(
+        "href", "https://commons.wikimedia.org/wiki/File:Cuckoo.jpg"
+    )
+    expect(viewer.get_by_role("img")).to_be_visible()
+    page.keyboard.press("Escape")
+    assert len(requests) == 2
+
+
+def test_commons_citations_stay_in_context_and_missing_or_unsafe_previews_fall_back(
+    chat_page, tmp_path, monkeypatch
+):
+    page = chat_page
+    base = "https://commons.wikimedia.org/wiki/Category:"
+    requests = []
+
+    def serve(route):
+        url = route.request.url
+        requests.append(url)
+        assert url.startswith("https://commons.wikimedia.org/w/api.php?")
+        result = (
+            {}
+            if "Missing" in url
+            else {"pageimage": "a.jpg", "thumbnail": {"source": "https://example.org/tracker.jpg"}}
+        )
+        route.fulfill(
+            headers={"Access-Control-Allow-Origin": "*"}, json={"query": {"pages": [result]}}
+        )
+
+    page.route(re.compile("^https://"), serve)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        (
+            "assistant",
+            f"From [Commons]({base}Citation).\n\n[More]({base}Other) details.\n\n"
+            f"[Missing]({base}Missing)\n\n[Unsafe]({base}Unsafe)\n\n"
+            f"`[Code]({base}Code)`\n\n[Combined]({base}A%7CB)\n\n"
+            "[Article](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030386#s5)",
+        ),
+    )
+    expect(page.locator(".photo-grid a")).to_have_count(3)
+    expect(page.locator("article .audio-clip, article img")).to_have_count(0)
+    expect(page.get_by_text("From Commons.")).to_be_visible()
+    expect(page.get_by_text("More details.")).to_be_visible()
+    expect(page.get_by_role("link", name="Article")).to_be_visible()
+    assert len(requests) == 2
+
+
+def test_gallery_preserves_playback_and_overflow_collection_links(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 750})
+    page.route(PHOTO_BASE + "**", photo_response)
+    page.route(
+        MP3_CLIP,
+        lambda route: route.fulfill(
+            headers={"Access-Control-Allow-Origin": "*"},
+            content_type="audio/wav",
+            body=sample_recording(),
+        ),
+    )
+    category = "https://commons.wikimedia.org/wiki/Category:Cuculus_canorus"
+    body = (
+        f"![Cuckoo]({PHOTO_BASE}0.jpg) · [Bird call]({MP3_CLIP})\n\n"
+        + "".join(f"![View {i}]({PHOTO_BASE}{i}.jpg)\n\n" for i in range(1, 4))
+        + f"[Collection]({category})"
+    )
+    open_session(page, tmp_path, monkeypatch, ("assistant", body))
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_have_count(4)
+    expect(grid.get_by_role("link", name="Collection")).to_have_attribute("href", category)
+    expect(grid.locator("figcaption")).to_have_text("Bird call")
+    assert grid.evaluate("g => g.querySelector('figure').clientWidth === g.clientWidth")
+    play = grid.locator(".audio-clip button")
+    play.click()
+    expect(play).to_have_attribute("data-state", "pause")
 
 
 def test_photo_gallery_reopens_a_saved_reply_and_preserves_sources(
