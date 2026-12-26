@@ -1329,6 +1329,48 @@ def test_stop_during_credential_wait(chat_page: Page, newer):
     expect(page.locator("#attachmentPreview")).to_be_visible(visible=not newer)
 
 
+def test_replacing_gallery_revokes_its_open_viewer(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    site = "https://cdn.shopify.com"
+    photos = [f"{site}/s/files/1/123/files/view-{n}.jpg" for n in range(5)]
+    rows = [
+        {"kind": "image", "url": url, "label": "View", "ref": f"media:{i}"}
+        for i, url in enumerate(photos, 1)
+    ]
+    seen = []
+
+    def photo(route):
+        seen.append(route.request.url)
+        photo_response(route)
+
+    page.route(site + "/**", photo)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("tool_result", {"tool": "browser", "result": {"media": rows}}),
+        ("assistant", "\n".join(f"![View {n}]({url})" for n, url in enumerate(photos))),
+    )
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_have_count(4)
+    grid.locator("button").last.click()
+    viewer = page.locator("#imageViewer")
+    expect(viewer).to_be_visible()
+    page.evaluate("""() => {
+        window.advance = document.querySelector('.photo-navigation button:last-of-type').onclick;
+    }""")
+    expect(viewer.locator("small")).to_have_text("4 / 5")
+    assert sorted(seen) == photos[:4]
+    PermissionRules(tmp_path).set("sites", site, "block")
+    expect(grid).to_have_count(0)
+    expect(viewer).to_be_hidden()
+    page.evaluate("() => window.advance()")
+    expect(viewer).to_be_hidden()
+    assert sorted(seen) == photos[:4]
+
+
 def test_current_reply_reconciles_site_permissions_without_reload(chat_page, tmp_path, monkeypatch):
     from reflexio_agent.configuration.permissions import PermissionRules
 

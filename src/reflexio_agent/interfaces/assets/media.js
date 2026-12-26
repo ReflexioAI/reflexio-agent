@@ -67,10 +67,13 @@ function chatPhotoURL(raw) {
 window.chatPhotos = function(viewer, imageDimensions) {
   const image = viewer.querySelector("img"), nav = viewer.querySelector(".photo-navigation");
   const [previous, next] = nav.querySelectorAll("button");
+  const downloads = new Map();
   let current = null, start;
 
   async function download(item) {
+    if (!item.grid.isConnected) return;
     const controller = new AbortController();
+    downloads.set(controller, item.grid);
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
       let url = item.url;
@@ -86,6 +89,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
     } catch {
       // A failed request or malformed file stays an ordinary source link.
     } finally {
+      downloads.delete(controller);
       clearTimeout(timer);
       controller.abort();
     }
@@ -108,6 +112,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
 
   async function show(items, index) {
     const item = items[index];
+    if (!item.grid.isConnected) return;
     current = item;
     clearImage();
     viewer.setAttribute("aria-label", localize("Image gallery"));
@@ -123,7 +128,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
     caption.textContent = localize("Loading…");
     if (!viewer.open) viewer.showModal();
     const blob = await (item.download ?? download(item));
-    if (current !== item) return;
+    if (current !== item || !item.grid.isConnected) return;
     if (blob && item.source) nav.querySelector("a").href = item.source;
     caption.textContent = blob ? item.description : localize("Image unavailable.");
     if (blob) {
@@ -163,6 +168,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
   function gallery(items) {
     const grid = document.createElement("div");
     grid.className = "photo-grid";
+    for (const item of items) item.grid = grid;
     // Read aloud must work before any download, including for offscreen items.
     grid.dataset.descriptions = items.map(item => item.description).join("\n");
     grid.setAttribute("role", "group");
@@ -290,6 +296,9 @@ window.chatPhotos = function(viewer, imageDimensions) {
   const prepared = new WeakSet();
   function enhance(article) {
     observer.disconnect();
+    // The modal lives outside the transcript. Its permissions belong to the source grid.
+    if (current && !current.grid.isConnected) viewer.close();
+    for (const [controller, grid] of downloads) if (!grid.isConnected) controller.abort();
     for (const reply of article.querySelectorAll(':scope > .markdown[data-kind="assistant"]:has(a[href])')) {
       if (prepared.has(reply)) continue;
       prepared.add(reply);
