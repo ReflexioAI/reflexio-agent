@@ -40,6 +40,10 @@ class NoteRenderer(RendererHTML):
             token.attrSet("data-document", token.attrGet("href"))
             token.attrSet("tabindex", "0")
             token.attrSet("role", "button")
+        if re.fullmatch(r"note-[a-f0-9]{32}\.[a-z0-9]+", token.attrGet("href")):
+            token.attrSet("data-file", token.attrGet("href"))
+            token.attrSet("tabindex", "0")
+            token.attrSet("role", "button")
         if not token.attrGet("href").lower().startswith(("https://", "http://")):
             token.attrs.pop("href", None)
         else:
@@ -269,6 +273,33 @@ def knowledge(args, scope, index, embed):
     return note_answers.select_sources(args, index, embed)
 
 
+def create_note(root, args):
+    """Use the title for presentation, and only a safe leaf of it for storage."""
+    title = " ".join(args["title"].split())
+    content = args["content"]
+    if not title and not content.strip():
+        raise ValueError("Write something first.")
+    if title:
+        content = f"# {title}\n\n{content}"
+    else:
+        first = content.lstrip().split("\n", 1)[0]
+        title = preview(first).removeprefix("[ ] ").removeprefix("[x] ")
+    stem = re.sub(r'[\x00-\x1f<>:"/\\|?*#\[\]]+', " ", title)
+    stem = re.sub(r"\.md$", "", " ".join(stem.split()), flags=re.I).strip(". ")
+    stem = stem.encode()[:180].decode(errors="ignore").rstrip(". ") or "Note"
+    folder = args.get("folder", "")
+    prefix = folder + "/" if folder else ""
+    # Exclusive creation also protects against another editor saving between attempts.
+    for index in range(1, 1001):
+        suffix = "" if index == 1 else f" ({index})"
+        path = f"{prefix}{stem}{suffix}.md"
+        try:
+            return vault.execute(root, {"op": "create", "path": path, "content": content})
+        except FileExistsError:
+            continue
+    raise ValueError("Choose another title.")
+
+
 def handle(args, *, secret=None, check=lambda: True) -> dict:
     root = vault.selected()
     op = args["op"]
@@ -297,7 +328,14 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
     path = args.get("path", "")
     if op == "document_preview":
         return topic_notes.document_preview(root, path, args["target"])
+    if op == "render":
+        body = args["content"]
+        if len(body.encode()) > vault.MAX_NOTE_BYTES:
+            raise ValueError("The note exceeds the 256 KB limit.")
+        return {"html": render_note(root, path, body)}
     if op == "create":
+        if "title" in args:
+            return create_note(root, args)
         return vault.execute(root, args)
     with FileLock(internal(home(), "config.lock")):
         if vault.selected() != root:

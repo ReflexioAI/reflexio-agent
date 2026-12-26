@@ -64,6 +64,9 @@
       </div>
     </div>
     <section id="noteEditor" aria-label="Notes" hidden>
+      <button id="noteSave" class="primary" aria-label="Save" title="Save" hidden disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
+      </button>
       <button id="noteMore" aria-label="More options" aria-controls="noteMenu" aria-haspopup="true">⋯</button>
       <div id="noteMenu" popover>
         <button id="noteEdit" hidden>Markdown</button>
@@ -77,14 +80,54 @@
       </div>
       <div class="notes-row" id="noteNaming" hidden>
         <input id="notePath" placeholder="Folder/Title.md" aria-label="Note path" autocomplete="off">
-        <button id="noteApply" class="primary">Create</button>
+        <button id="noteApply" class="primary">Save</button>
       </div>
+      <textarea id="noteTitle" rows="1" placeholder="New note" aria-label="Title" dir="auto" enterkeyhint="next" hidden></textarea>
       <div id="noteScroll" hidden>
         <div id="noteReader" class="markdown" contenteditable="false" tabindex="0" dir="auto"></div>
         <div id="noteConnections" hidden></div>
       </div>
       <textarea id="noteText" aria-label="Markdown" placeholder="Markdown" dir="auto"></textarea>
       <span role="status" id="noteState"></span>
+      <div id="noteTools" role="group" aria-label="Formatting" hidden>
+        <button data-tool="more" aria-label="Insert" title="Insert" aria-controls="noteInsert" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+        </button>
+        <button data-tool="photo" aria-label="Add photo" title="Add photo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 17 5-4 3 2 4-5 5 6"/></svg>
+        </button>
+        <button data-tool="check" aria-label="Checklist" title="Checklist">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 4-5m3 4h9M12 17h9"/><circle cx="6" cy="17" r="3"/></svg>
+        </button>
+        <button data-tool="bold" aria-label="Bold" title="Bold"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3" d="M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z"/></svg></button>
+        <button data-tool="italic" aria-label="Italic" title="Italic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h9M5 20h9M14.5 4l-5 16"/></svg></button>
+        <button data-tool="link" aria-label="Link" title="Link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+        </button>
+        <button data-tool="dismiss" aria-label="Hide keyboard" title="Hide keyboard">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M6 8h.1M10 8h.1M14 8h.1M18 8h.1M8 12h8m-7 7 3 2 3-2"/></svg>
+        </button>
+        <div id="noteInsert" hidden>
+          <button data-tool="camera">Take photo</button>
+          <button data-tool="file">Add file</button>
+          <button data-tool="heading">Heading</button>
+          <button data-tool="bullet">Bulleted list</button>
+          <button data-tool="number">Numbered list</button>
+          <button data-tool="quote">Quote</button>
+          <button data-tool="strike">Strikethrough</button>
+          <button data-tool="code">Code</button>
+        </div>
+      </div>
+      <input id="notePhoto" type="file" accept="image/*" hidden>
+      <input id="noteCamera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="noteFile" type="file" hidden>
+      <dialog id="noteLink" aria-label="Link">
+        <form>
+          <input aria-label="Link text" placeholder="Link text" dir="auto">
+          <input type="url" aria-label="URL" placeholder="https://" required pattern="https?://.+" autofocus>
+          <div class="notes-row"><button type="button">Cancel</button><button class="primary">Insert</button></div>
+        </form>
+      </dialog>
     </section>
   </section>
 </main>

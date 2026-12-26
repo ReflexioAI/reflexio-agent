@@ -70,13 +70,13 @@
 #notePath:read-only { background: transparent; border-color: transparent; font-weight: 600; }
 #noteText { max-height: none; flex: 1; min-height: 100px; resize: none; line-height: 1.65; background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 14px; border-radius: 10px; }
 #noteDelete { color: light-dark(#ae211b, #ff847a); }
-#noteEditor #noteMore { position: absolute; inset: 0 0 auto auto; width: 40px; height: 40px; padding: 0; border-radius: 50%; font: 600 24px/1 system-ui; background: var(--page); }
+#noteEditor #noteMore { position: absolute; inset: 0 0 auto auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; font: 600 24px/1 system-ui; background: var(--page); }
 #noteEditor #noteMore:hover { background: var(--accent); }
 #noteEditor #noteMenu { width: min(216px, 90vw); max-height: 72dvh; overflow: auto; color: var(--ink); }
 #noteMenu #noteDelete { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
 #noteNaming { margin-right: 46px; }
 #noteState:empty { display: none; }
-#noteState { overflow-wrap: anywhere; }
+#noteState { overflow-wrap: anywhere; scroll-margin: 64px; }
 #noteScroll { flex: 1; min-height: 0; overflow: auto; padding: 0 0 36px; }
 #notesPage #noteText { min-height: 55dvh; }
 #noteReader { padding-bottom: 20px; overflow: visible; }
@@ -199,3 +199,62 @@
 #noteConnections .note-reference-pair { display: inline-flex; align-items: center; max-width: 100%; }
 #noteConnections .note-reference { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
 #noteConnections .note-reference-pair button:last-child { font-size: 1.1rem; min-width: 44px; }
+
+/* One writing surface. Keep paths in Rename or move. */
+#noteEditor #noteTitle {
+  box-sizing: border-box; border: 0; border-radius: 0; padding: 2px 0; background: transparent; resize: none;
+  min-height: 44px; width: calc(100% - 98px);
+  font-size: 1.9rem; line-height: 1.26; font-weight: 700; letter-spacing: -.03em;
+}
+#noteEditor #noteTitle::placeholder { color: var(--subtle); opacity: .7; }
+#noteEditor #noteSave {
+  position: absolute; inset: 0 46px auto auto; width: 44px; height: 44px; padding: 9px;
+  background: var(--primary); color: var(--on-primary); border-radius: 50%; border: none;
+}
+#noteEditor #noteSave:disabled { background: var(--accent); color: var(--subtle); }
+#noteEditor #noteSave svg, #noteTools svg {
+  display:block; margin:auto; width:22px; height:22px; stroke:currentColor; stroke-width:1.8;
+  fill:none; stroke-linecap:round; stroke-linejoin:round;
+}
+#noteEditor:has(#noteTitle:not([hidden])) #noteReader > :first-child { margin-right:0; }
+#noteEditor:has(#noteTitle:not([hidden])) .note-tail:only-child { min-height:44dvh; }
+#noteReader .note-tail:only-child:empty::before { content:attr(data-placeholder); color:var(--subtle); pointer-events:none; }
+#noteReader .note-tail { min-height:4em; }
+#noteReader [data-file] { cursor:pointer; }
+#noteScroll { padding-bottom:var(--note-inset,36px); }
+#noteReader [contenteditable] { scroll-margin-bottom:78px; }
+#noteTools {
+  position:fixed; z-index:4; transform:translateX(-50%); width:364px; padding:3px;
+  display:flex; justify-content:space-between; border-radius:28px; border:1px solid var(--line);
+  box-sizing:border-box; background:var(--surface-elevated); box-shadow:var(--shadow-overlay);
+}
+#noteEditor #noteTools > button {
+  min-width:0; flex:1; height:44px; padding:0; border-radius:24px; color:var(--ink);
+}
+#noteTools > button:is([aria-expanded=true],[aria-pressed=true]) { background:var(--surface-selected); }
+#noteInsert {
+  position:absolute; left:0; bottom:calc(100% + 8px); width:198px; padding:5px; overflow:auto;
+  background:var(--surface-elevated); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow-overlay);
+}
+#noteInsert button { width:100%; text-align:start; min-height:40px; }
+#noteLink { width:min(360px,90vw); padding:16px; border:1px solid var(--line); border-radius:16px; color:var(--ink); background:var(--surface-elevated); }
+#noteLink form { display:grid; gap:12px; }
+#noteLink input { min-width:0; padding:10px; font-size:16px; }
+#noteLink .notes-row { justify-content:flex-end; }
+@media(max-width:700px) {
+  #noteInsert { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; box-sizing:border-box; }
+  #noteInsert button { min-height:44px; padding:6px 10px; white-space:normal; overflow-wrap:anywhere; }
+  #notesPage:has(#phoneNoteBack):not(.file-overview):has(#noteEditor:not([hidden]) #noteTitle:not([hidden])) #fileHeading { display:none; }
+  #notesPage:has(#phoneNoteBack):not(.file-overview) #noteEditor:has(#noteTitle:not([hidden])) :is(#noteSave,#noteMore) {
+    position:fixed; top:8px; right:var(--page-gutter); z-index:3;
+  }
+  #notesPage:has(#phoneNoteBack) #noteSave { margin-right:48px; }
+  #notesPage:has(#phoneNoteBack) #noteTitle { width:100%; }
+}
+#noteEditor :is(#noteTitle, #noteReader [contenteditable]):focus {
+  outline:none; background-image:none; caret-color:var(--primary);
+}
+@media(max-width:700px) {
+  body:has(#notesPage:not([hidden]):not(.file-overview) #noteEditor:not([hidden])) { --usage-height:0px; }
+  body:has(#notesPage:not([hidden]):not(.file-overview) #noteEditor:not([hidden])) #providerUsage { display:none; }
+}

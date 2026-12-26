@@ -89,10 +89,17 @@ Obsidian can open the same folder as a vault. Disconnecting leaves files intact.
 
 | Goal | Action |
 | --- | --- |
-| Write | Create `Projects/Launch.md`. Edit in place or choose **⋯ → Markdown** for source. Edits save automatically. |
+| Write | Choose **New note**, type or paste, then tap the checkmark to save. Later edits save automatically. |
+| Format | Select text for bold, italics or a link. Use **+** for lists, headings, quotes and code. **⋯ → Markdown** opens the source. |
+| Attach | With file access enabled, use the photo button or **+ → Take photo** or **Add file**. The file is copied into the note’s folder immediately, even if you discard the draft. |
 | Capture | Use **Save to Notes** on a reply or selection. Review suggested tags and links before saving. |
 | Link a chat | Run `/summarize`. Repeating it appends to the linked file in `Reflexio Sessions`. Keep it there to preserve navigation. |
 | Recover | Copy unsaved text before reopening an externally changed file. Look in the vault’s hidden `.trash` for deleted notes and earlier versions. |
+
+The title becomes the filename. Leave it blank to use the first line of the
+body. Reflexio removes unsupported filename characters and adds a number
+if the name is taken. Choose a folder before writing or use **⋯ → Rename or
+move** after saving. Keep relative attachments with the note if you move it.
 
 Link notes with `[[name]]` and images with `![[photo.png]]` or relative
 Markdown paths. The reader skips remote images. **Review** finds duplicates,
