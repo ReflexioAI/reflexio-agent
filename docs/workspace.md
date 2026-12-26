@@ -149,7 +149,10 @@ a reply yourself.
 With **Suggest and keep updated**, the reviewer may append clear,
 non-sensitive additions to an unchanged topic already accepted in this
 chat. Cross-chat matches, files and changed notes require review.
-**Note history** lists recent changes for this chat. Undo requires the
+The row below the message box shows **Review note** or the most recently
+linked note. Tap **+N** to choose from all linked notes, including the
+session summary. **Back to chat** returns to your conversation and draft.
+The clock icon opens **Note history**, which lists recent changes for this chat. Undo requires the
 saved revision. Earlier file versions are also in `.trash/`. Keep linked
 files at their original paths. Deleting a chat removes its source history
 and feedback while leaving saved notes and files in the vault.

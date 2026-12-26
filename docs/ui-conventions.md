@@ -406,6 +406,14 @@ history accessible without replacing the draft. Show suggestions quietly
 near the composer. Let people inspect the destination, files and editable
 text before saving, dismiss a suggestion, and undo a safe update.
 
+Keep linked notes below the composer on one line. Give a pending review
+priority, then the most recently linked topic, then the session summary.
+Truncate only the visible label. Keep the full name accessible and use
+**+N** for additional notes, with full titles in the chooser. Keep history
+within the same row. When a link opens a note from chat, offer **Back to
+chat** through the normal save checks. Restore the draft, reading position
+and link focus. Notes opened in Files keep their library navigation.
+
 In note previews, keep words intact and scroll wide tables locally. Drag a
 header divider or use its arrow keys to adjust column widths. Double-click
 or press Enter to restore automatic sizing. Keep these adjustments out of

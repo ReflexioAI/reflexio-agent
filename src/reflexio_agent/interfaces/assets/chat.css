@@ -365,7 +365,7 @@ article:empty { display: none; }
 :root { --overview-width: 1100px; --page-gutter: max(5%, (100% - var(--overview-width)) / 2); }
 #tasks:not(.focus-layout), #dashboardPage { --layout-width: var(--overview-width); }
 .settings-content, .dashboard-content, article > section, #chat form,
-#hostApproval, #previewDock, #pausedDesktop, #runActivity, #captureNotice, #terminalJobs {
+#hostApproval, #previewDock, #pausedDesktop, #runActivity, #captureNotice, #terminalJobs, #sessionLinks {
   width: min(var(--layout-width, 760px), calc(100% - 2 * var(--page-gutter)));
 }
 article > section, #chat form, #hostApproval { margin: 24px auto; }
@@ -481,15 +481,25 @@ article > section[data-kind=activity] { margin-block: 10px; }
 section small { font-size: .8rem; font-weight: 600; color: var(--subtle); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; margin: 4px 0 0; }
 article img { max-width: 100%; }
-#topicBar { display: contents; }
-#topicBar button { overflow-wrap: anywhere; max-width: 100%; }
+#topicBar:not(:empty) { display: flex; min-width: 0; max-width: 100%; align-items: center; }
+#topicBar:empty { display: none; }
+#topicBar button {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; min-height: 44px; max-width: 100%;
+}
+#topicBar svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#topicBar button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#topicBar button.topic-primary { justify-content: flex-start; }
+#topicBar button.topic-more { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 #topicFlow { box-sizing: border-box; width: min(580px, 95vw); padding: 18px; overflow-wrap: anywhere; }
 #topicFlow header, #topicBody > div { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-#topicFlow header button { font-size: 1.2rem; border: none; background: transparent; }
+#topicFlow header button { font-size: 1.2rem; border: none; background: transparent; width: 44px; min-height: 44px; }
 #topicBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+#topicBody:has(> button) { max-height: 65dvh; overflow-y: auto; }
+#topicBody > button { min-height: 44px; text-align: start; overflow-wrap: anywhere; }
 #topicBody textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; font: inherit; color: inherit; background: var(--surface-page); border: 1px solid var(--line); border-radius: 10px; }
 #topicError:not(:empty) { margin-top: 10px; }
-#sessionLinks:has(button:not([hidden])) { display: flex; flex-wrap: wrap; align-self: center; gap: 12px; margin: -8px 0 10px; }
+#sessionLinks:has(button:not([hidden])) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: -8px 0 10px; }
 #sessionLinks button { border: none; background: transparent; padding: 2px 4px; color: var(--subtle); font-size: .8125rem; }
 #sessionLinks button:hover { color: var(--ink); text-decoration: underline; }
 #sessionNoteBody { margin-block: 1.5rem; }
