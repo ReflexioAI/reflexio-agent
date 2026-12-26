@@ -1253,9 +1253,12 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   });
   const blocks = {heading:"## ",bullet:"- ",number:"1. ",check:"- [ ] ",quote:"> "};
   const marks = {bold:"**",italic:"*",strike:"~~",code:"\x60"};
+  function marked(value, command) {
+    return command === "code" ? inlineCode(value) : marks[command] + value + marks[command];
+  }
   function format(at,command) {
     const {control,body,start,end} = at;
-    const prefix = blocks[command], mark = marks[command];
+    const prefix = blocks[command];
     // With no selection, arm the format for the next text (including IME).
     if (start === end && (!prefix || !control.textContent)) {
       for (const button of tools.querySelectorAll("[aria-pressed]")) button.removeAttribute("aria-pressed");
@@ -1282,9 +1285,17 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     }
     const value = body.slice(start,end);
     const element = {bold:"strong",italic:"em",strike:"s",code:"code"}[command];
-    const toggle = control.closest(element) && body.slice(0,start).endsWith(mark) && body.slice(end).startsWith(mark);
-    if (toggle) insertMarkdown({...at,start:start-mark.length,end:end+mark.length},value,0,value.length);
-    else insertMarkdown(at,mark + value + mark,mark.length,value.length);
+    if (control.closest(element)) {
+      const left = body.slice(0,start), right = body.slice(end);
+      // Existing notes may use a longer delimiter than the minimum needed.
+      const open = command === "code" ? left.match(/\x60+ ?$/)?.[0] : marks[command];
+      if (open && left.endsWith(open) && right.startsWith([...open].reverse().join(""))) {
+        insertMarkdown({...at,start:start-open.length,end:end+open.length},value,0,value.length);
+        return;
+      }
+    }
+    const wrapped = marked(value,command);
+    insertMarkdown(at,wrapped,(wrapped.length-value.length)/2,value.length);
   }
   function applyPendingFormat(event) {
     const control = event.target, command = control.dataset.format;
@@ -1293,9 +1304,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     const at = selectedRange();
     if (!at || !at.body.slice(0,at.end).endsWith(event.data)) return;
     delete control.dataset.format;
-    const mark = marks[command] || "";
-    const value = (blocks[command] || mark) + event.data + mark;
-    insertMarkdown({...at,start:at.end-event.data.length},value,value.length-mark.length);
+    const prefix = blocks[command];
+    const value = prefix ? prefix + event.data : marked(event.data,command);
+    const caret = prefix ? value.length : (value.length+event.data.length)/2;
+    insertMarkdown({...at,start:at.end-event.data.length},value,caret);
   }
   // Chromium's last input still reports isComposing. Other engines also
   // send a final input, so consume the pending format only once.

@@ -1056,3 +1056,35 @@ def test_note_keyboard_format_after_preview(chat_page, tmp_path, monkeypatch):
     expect(q("#noteEditor")).to_be_hidden()
     (saved,) = folder.glob("*.md")
     assert saved.read_text() == "## **Word**\n\n" + r"**Pattern**: \*foo\* \[bar\] & \_baz\_"
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_code_toolbar_round_trip(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+
+    def toggle():
+        q("[data-tool=more]").click()
+        q("[data-tool=code]").click()
+
+    tail = q(".note-tail")
+    tail.fill("a`b")
+    tail.evaluate("el => getSelection().selectAllChildren(el)")
+    toggle()
+    expect(q("#noteReader code")).to_have_text("a`b")
+    expect(q("#noteText")).to_have_value("``a`b``")
+    toggle()
+    expect(q("#noteReader code")).to_have_count(0)
+    expect(q("#noteText")).to_have_value("a`b")
+    toggle()
+    expect(q("#noteReader code")).to_have_text("a`b")
+    q("#noteSave").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    (saved,) = folder.glob("*.md")
+    assert saved.read_text() == "``a`b``"
