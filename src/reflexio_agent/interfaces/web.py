@@ -566,7 +566,7 @@ def serve(
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
-        "/assets/photos.js": "text/javascript",
+        "/assets/media.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/voice.js": "text/javascript",
         "/assets/remote-desktop.js": "text/javascript",

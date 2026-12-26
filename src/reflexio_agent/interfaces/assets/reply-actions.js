@@ -98,8 +98,10 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
+  const recordings = window.chatRecordings(stop);
   let reading = null;
   function updateButtons(root = document) {
+    recordings.check();
     for (const button of root.querySelectorAll("button[data-speech]")) {
       const phrase = button.closest(".spoken-phrase");
       if (phrase) button.disabled = !!document.querySelector("#voiceStage:not([hidden])");
@@ -115,6 +117,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     }
   }
   function stop() {
+    recordings.stop();
     if (!reading) { updateButtons(); return; }
     const current = reading;
     reading = null;
@@ -271,6 +274,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     if (event.kind === "finished") {
       row.replaceChildren(again);
     } else {
+      recordings.enhance(section);
       const feedback = row.querySelector('[role="status"]');
       const quote = row.querySelector("[data-quote]");
       quote.onmousedown = mouse => { if (mouse.button === 0) mouse.preventDefault(); };
@@ -300,7 +304,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
         for (const controls of content.querySelectorAll(
-          ".reply-actions, .spoken-phrase small, .code-toolbar, .previewing > pre, template"
+          ".reply-actions, .spoken-phrase small, .recording small, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         for (const row of content.querySelectorAll("tr")) {

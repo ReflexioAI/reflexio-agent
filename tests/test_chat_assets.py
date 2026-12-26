@@ -36,6 +36,142 @@ def open_session(page: Page, tmp_path, monkeypatch, *events):
     return session
 
 
+COMMONS_CLIP = "https://commons.wikimedia.org/wiki/File:Bird_call.ogg#file"
+MP3_CLIP = "https://cdn.freesound.org/previews/41/41528_108319-lq.mp3"
+
+
+def sample_recording(seconds=4):
+    import io
+    import wave
+
+    with io.BytesIO() as data:
+        with wave.open(data, "wb") as recording:
+            recording.setparams((1, 2, 8000, 0, "NONE", ""))
+            recording.writeframes(b"\0\0" * int(seconds * 8000))
+        return data.getvalue()
+
+
+def test_recordings_play_on_request_and_share_read_aloud_controls(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 750})
+    direct = "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/bc/Bird_call.ogg/Bird_call.ogg.mp3"
+    headers = {"Access-Control-Allow-Origin": "*"}
+    seen = []
+
+    def stream(route):
+        request = route.request
+        assert not {"referer", "cookie", "authorization"}.intersection(request.all_headers())
+        seen.append(request.url)
+        if "/w/api.php" in request.url:
+            assert "titles=File%3ABird_call.ogg" in request.url
+            info = {"derivatives": [{"type": "audio/mpeg", "src": direct}]}
+            route.fulfill(headers=headers, json={"query": {"pages": [{"videoinfo": [info]}]}})
+        else:
+            assert request.url in (direct, MP3_CLIP)
+            route.fulfill(headers=headers, content_type="audio/wav", body=sample_recording())
+
+    page.context.add_cookies([{"name": "omit", "value": "1", "url": MP3_CLIP}])
+    page.route(re.compile(r"^https://"), stream)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", f"[Original]({MP3_CLIP})"),
+        (
+            "assistant",
+            f"🐓 [听一段真实的公鸡打鸣录音（维基共享资源）]({COMMONS_CLIP})\n\n"
+            f"- [Piglet]({MP3_CLIP}?utm_source=example) · [Credit](https://example.org/sounds)",
+        ),
+    )
+    group = page.locator(".recording")
+    expect(group).to_have_count(2)
+    expect(page.get_by_role("link", name="Credit")).to_be_visible()
+    expect(group.first.get_by_role("link")).to_have_attribute("href", COMMONS_CLIP)
+    first, second = group.locator("button").all()
+    expect(first).to_have_accessible_name(re.compile("Play recording.*公鸡"))
+    assert seen == []
+    first.press("Enter")
+    expect(first).to_have_attribute("data-state", "pause")
+    assert seen[-1] == direct
+    first.click()
+    expect(first).to_have_attribute("data-state", "resume")
+    first.click()
+    expect(first).to_have_attribute("data-state", "pause")
+    second.click()
+    expect(first).to_have_attribute("data-state", "play")
+    expect(second).to_have_attribute("data-state", "pause")
+    expect(group.last.get_by_role("status")).to_have_text("0:04")
+    assert seen[-1] == MP3_CLIP and len(seen) == 3
+    assert page.locator("article").evaluate("a=>a.scrollWidth<=a.clientWidth")
+    page.route("**/speech", lambda route: route.abort())
+    with page.expect_request("**/speech") as speech:
+        page.get_by_role("button", name="Read aloud", exact=True).click()
+    expect(second).to_have_attribute("data-state", "play")
+    text = speech.value.post_data_json["text"]
+    assert "Piglet" in text and "公鸡" in text and "0:04" not in text
+
+
+def test_recording_rejects_unsafe_sources_and_recovers_after_failure(
+    chat_page, tmp_path, monkeypatch
+):
+    page = chat_page
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        (
+            "assistant",
+            f"[Broken]({COMMONS_CLIP})\n\n"
+            f"[Valid]({PHOTO_BASE}clip.wav)\n\n"
+            f"[HTTP]({MP3_CLIP.replace('https:', 'http:')})\n\n"
+            f"[Impostor]({MP3_CLIP.replace('.org/', '.org.example.org/')})\n\n"
+            f"[Userinfo]({MP3_CLIP.replace('https://', 'https://user@')})\n\n"
+            f"[Other](https://example.org/sample.wav)\n\n"
+            f"`[Code]({MP3_CLIP})`",
+        ),
+    )
+    players = page.locator(".recording")
+    expect(players).to_have_count(2)
+    for label in ["HTTP", "Impostor", "Userinfo", "Other"]:
+        expect(page.get_by_role("link", name=label, exact=True)).to_be_visible()
+    headers = {"Access-Control-Allow-Origin": "*"}
+
+    def reject(route):
+        assert route.request.url.startswith("https://commons.wikimedia.org/w/api.php?")
+        info = {"url": "https://example.org/sample.wav"}
+        route.fulfill(headers=headers, json={"query": {"pages": [{"videoinfo": [info]}]}})
+
+    page.route(re.compile(r"^https://"), reject)
+    players.first.get_by_role("button").click()
+    expect(players.first.get_by_role("status")).to_have_text("Audio playback failed")
+    expect(players.first.get_by_role("link")).to_have_attribute("href", COMMONS_CLIP)
+    pending = []
+    page.route(PHOTO_BASE + "**", lambda route: pending.append(route))
+    play = players.last.get_by_role("button")
+    with page.expect_request(PHOTO_BASE + "**"):
+        play.click()
+    expect(play).to_have_attribute("data-state", "cancel")
+    play.click()
+    expect(play).to_have_attribute("data-state", "play")
+    pending[0].abort()
+    page.route(
+        PHOTO_BASE + "**",
+        lambda route: route.fulfill(headers=headers, content_type="audio/wav", body=b"invalid"),
+    )
+    play.click()
+    expect(players.last.get_by_role("status")).to_have_text("Audio playback failed")
+    page.route(
+        PHOTO_BASE + "**",
+        lambda route: route.fulfill(
+            headers=headers, content_type="audio/wav", body=sample_recording(0.8)
+        ),
+    )
+    play.click()
+    expect(play).to_have_attribute("data-state", "pause")
+    expect(play).to_have_attribute("data-state", "play")
+    expect(players.last.get_by_role("status")).to_be_empty()
+
+
 PHOTO_BASE = "https://upload.wikimedia.org/wikipedia/commons/6/68/"
 
 

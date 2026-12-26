@@ -1,3 +1,22 @@
+// Only call with a validated public media URL. Never use authenticated chat transport.
+async function publicMedia(url, types, signal, limit = 4000000) {
+  const response = await fetch(url, {
+    mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal,
+  });
+  const type = response.headers.get("Content-Type")?.split(";")[0];
+  if (!response.ok || !types.includes(type)) throw Error("Unexpected media response");
+  const reader = response.body.getReader(), chunks = [];
+  let size = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) throw Error("Media too large");
+    chunks.push(value);
+  }
+  return new Blob(chunks, {type});
+}
+
 // Only completed Markdown replies can opt into previews. Public raster paths
 // are deliberately narrower than the ordinary links a reader can open.
 window.chatPhotos = function(viewer, imageDimensions) {
@@ -29,22 +48,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(url, {
-        mode: "cors", credentials: "omit", referrerPolicy: "no-referrer",
-        redirect: "error", signal: controller.signal,
-      });
-      const type = response.headers.get("Content-Type")?.split(";")[0];
-      if (!response.ok || !["image/jpeg", "image/png", "image/webp"].includes(type)) return;
-      const reader = response.body.getReader(), chunks = [];
-      let size = 0;
-      for (;;) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > 4000000) return;
-        chunks.push(value);
-      }
-      const blob = new Blob(chunks, {type});
+      const blob = await publicMedia(url, ["image/jpeg", "image/png", "image/webp"], controller.signal);
       const [width, height] = imageDimensions(await blob.arrayBuffer());
       if (width && height && width * height <= 16000000) return blob;
     } catch {
@@ -256,4 +260,124 @@ window.chatPhotos = function(viewer, imageDimensions) {
     viewer.showModal();
   }
   return {enhance, attachment};
+};
+
+// Public clips stay ordinary links in saved Markdown, notes, code and partial replies.
+// A file page is a source, never a URL to feed to the decoder.
+window.chatRecordings = function(stopReading) {
+  let current;
+  const audioTypes = ["audio/mpeg", "audio/ogg", "application/ogg", "audio/wav", "audio/x-wav", "audio/flac", "audio/mp4"];
+  function upload(url) {
+    return url.origin === "https://upload.wikimedia.org" &&
+      /^\/wikipedia\/commons\/(?:[a-f0-9]\/[a-f0-9]{2}\/[^/]+\.(?:ogg|oga|wav|flac|mp3|m4a)|transcoded\/[a-f0-9]\/[a-f0-9]{2}\/[^/]+\/[^/]+\.mp3)$/i.test(url.pathname);
+  }
+
+  function recording(link) {
+    if (link.protocol !== "https:") return;
+    const url = new URL(link.href);
+    if (url.username || url.password || /%2f|%5c/i.test(url.pathname)) return;
+    url.search = url.hash = "";
+    if (upload(url) || (url.origin === "https://cdn.freesound.org" &&
+        /^\/previews\/\d+\/\d+_\d+-(?:hq|lq)\.mp3$/.test(url.pathname))) return {url};
+    if (url.origin !== "https://commons.wikimedia.org") return;
+    const match = /^\/wiki\/(?:File:|Special:(?:FilePath|Redirect\/file)\/)([^/]+\.(?:ogg|oga|wav|flac|mp3|m4a))$/i.exec(url.pathname);
+    if (match) return {file: match[1]};
+  }
+
+  async function resolve(file, signal) {
+    const api = new URL("https://commons.wikimedia.org/w/api.php");
+    api.search = new URLSearchParams({action: "query", format: "json", formatversion: "2", origin: "*",
+      prop: "videoinfo", viprop: "url|derivatives", titles: "File:" + decodeURIComponent(file)});
+    const data = await publicMedia(api, ["application/json"], signal, 64000);
+    const [info] = JSON.parse(await data.text()).query.pages[0].videoinfo;
+    // Prefer the site's MP3 rendition for browsers without an Ogg decoder.
+    const mp3 = info.derivatives?.find(item => item.type === "audio/mpeg");
+    const url = new URL(mp3?.src || info.url);
+    url.search = url.hash = "";
+    if (!upload(url) || url.username || url.password) throw Error("Unexpected clip source");
+    return url;
+  }
+
+  function stop(error = false) {
+    const clip = current;
+    if (!clip) return;
+    current = null;
+    clip.controller.abort();
+    void clip.context?.close();
+    clip.show("play", error ? localize("Audio playback failed") : "");
+  }
+
+  async function toggle(button, show, target) {
+    if (current?.button === button) {
+      if (!current.source) return stop();
+      const clip = current;
+      const resume = button.dataset.state === "resume";
+      show(resume ? "pause" : "resume");
+      try {
+        if (resume) await clip.context.resume();
+        else await clip.context.suspend();
+      } catch {
+        if (current === clip) stop(true);
+      }
+      return;
+    }
+    stopReading();
+    const controller = new AbortController();
+    const clip = current = {button, show, controller};
+    show("cancel", localize("Loading…"));
+    const timeout = setTimeout(() => { if (current === clip) stop(true); }, 15000);
+    try {
+      // Start audio inside the tap, before any network awaits (iPhone).
+      const context = clip.context = new AudioContext();
+      await context.resume();
+      const url = target.url || await resolve(target.file, controller.signal);
+      const blob = await publicMedia(url, audioTypes, controller.signal);
+      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+      if (current !== clip) return;
+      const source = clip.source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.onended = () => { if (current === clip) stop(); };
+      button.style.setProperty("--duration", buffer.duration + "s");
+      source.start();
+      const seconds = Math.ceil(buffer.duration);
+      show("pause", Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0"));
+    } catch {
+      if (current === clip) stop(true);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function enhance(section) {
+    for (const link of section.querySelectorAll(":scope > p a[href], :scope > :is(ul,ol) li a[href]")) {
+      if (link.querySelector("[data-photo]")) continue;
+      const target = recording(link);
+      if (!target) continue;
+      const player = document.querySelector("#recording").content.firstElementChild.cloneNode(true);
+      const button = player.querySelector("button"), status = player.querySelector("small");
+      // Keep a leading pictograph with its label on narrow screens.
+      const prefix = link.previousSibling;
+      const emoji = prefix?.nodeType === Node.TEXT_NODE && !prefix.previousSibling &&
+        /^\s*\p{Extended_Pictographic}\uFE0F?\s*$/u.test(prefix.textContent);
+      const title = (emoji ? prefix.textContent.trim() + " " : "") + (link.textContent.trim() || link.hostname);
+      if (emoji) prefix.remove();
+      function show(state, message) {
+        const action = {play: "Play recording", pause: "Pause", resume: "Resume", cancel: "Cancel"}[state];
+        button.dataset.state = state;
+        button.setAttribute("aria-label", localize(action) + " · " + title);
+        if (message !== undefined) status.textContent = message;
+        if (state === "play") button.style.removeProperty("--duration");
+      }
+      show("play");
+      button.querySelector("span").textContent = title;
+      button.onclick = () => toggle(button, show, target);
+      link.replaceWith(player);
+      link.setAttribute("aria-label", localize("Source") + " · " + title);
+      link.title = localize("Source") + " · " + link.hostname;
+      link.replaceChildren(player.lastElementChild);
+      player.append(link);
+    }
+  }
+  return {enhance, stop, check() { if (current && !current.button.isConnected) stop(); }};
 };

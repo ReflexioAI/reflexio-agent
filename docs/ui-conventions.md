@@ -369,6 +369,15 @@ Keep captions and attribution beside the image they describe, including
 credits beyond the preview limit. Leave images embedded in prose in context.
 A failed preview should leave a usable link.
 
+## Audio replies
+
+When someone asks to hear a sound, make the title and play icon one tap
+target. Keep the source available separately. Group playback, progress and
+failure feedback with the recording. Start only on an explicit gesture.
+Stop the previous clip or reading before playing another. Preserve ordinary
+links when inline playback is unavailable. Keep controls out of copied text
+and Read aloud.
+
 ## Personal interfaces
 
 Show a completed interactive document directly in the conversation. Wait
