@@ -108,11 +108,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M6 8h.1M10 8h.1M14 8h.1M18 8h.1M8 12h8m-7 7 3 2 3-2"/></svg>
         </button>
         <div id="noteInsert" hidden>
-          <button data-tool="camera">Take photo</button>
-          <button data-tool="file">Add file</button>
-          <button data-tool="heading">Heading</button>
+          <div class="note-media">
+            <button data-tool="camera">Take photo</button>
+            <button data-tool="photo">Gallery</button>
+            <button data-tool="file">Add file</button>
+          </div>
           <button data-tool="bullet">Bulleted list</button>
           <button data-tool="number">Numbered list</button>
+          <button data-tool="heading">Heading</button>
           <button data-tool="quote">Quote</button>
           <button data-tool="strike">Strikethrough</button>
           <button data-tool="code">Code</button>

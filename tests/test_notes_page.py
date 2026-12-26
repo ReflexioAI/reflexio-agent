@@ -718,7 +718,7 @@ def test_note_rich_paste_and_source(chat_page, tmp_path, monkeypatch):
     q("#newNote").click()
     expect(q("#notePath")).to_be_hidden()
     expect(q("#noteText")).to_be_hidden()
-    expect(q("[data-tool=photo]")).to_be_hidden()
+    expect(q("#noteTools > [data-tool=photo]")).to_be_hidden()
     q("#noteTitle").focus()
     paste_note(
         page,
@@ -806,6 +806,12 @@ def test_note_toolbar_and_attachments(chat_page, tmp_path, monkeypatch):
     expect(q("#noteReader .note-check")).to_be_visible()
     q(".note-tail").focus()
     tap("more")
+    menu = q("#noteInsert")
+    expect(menu.locator(".note-media button")).to_have_text(["Take photo", "Gallery", "Add file"])
+    icons = menu.locator("button").evaluate_all(
+        """buttons => buttons.map(button => getComputedStyle(button, '::before').maskImage)"""
+    )
+    assert len(set(icons)) == 9 and "none" not in icons
     with page.expect_file_chooser() as request:
         tap("file")
     request.value.set_files(
@@ -813,8 +819,11 @@ def test_note_toolbar_and_attachments(chat_page, tmp_path, monkeypatch):
     )
     expect(q("#noteReader [data-file]")).to_have_text("List.txt")
     q(".note-tail").focus()
+    expect(q("#noteTools > [data-tool=photo]")).to_be_visible()
+    tap("more")
     with page.expect_file_chooser() as request:
-        tap("photo")
+        menu.get_by_role("button", name="Gallery").click()
+    assert request.value.element.get_attribute("id") == "notePhoto"
     request.value.set_files(
         {"name": "photo.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n\x1a\nphoto"}
     )
@@ -852,6 +861,8 @@ def test_note_toolbar_multiline_and_rapid_typing(chat_page, tmp_path, monkeypatc
     box = tools.bounding_box()
     assert box and box["y"] + box["height"] <= 410 and box["width"] <= 360
     q("[data-tool=more]").click()
+    expect(q("#noteInsert .note-media")).to_be_hidden()
+    expect(q("#noteInsert button:visible")).to_have_count(6)
     menu = q("#noteInsert").bounding_box()
     assert menu and menu["y"] >= 60 and menu["y"] + menu["height"] <= box["y"]
     q("[data-tool=more]").click()

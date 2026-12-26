@@ -412,6 +412,10 @@ Markdown before rendering it. Anchor editing actions above the visible
 keyboard and keep the selection when a picker opens. Hide the toolbar when
 the keyboard is dismissed.
 
+Pair each insert action with a recognizable icon and a visible label.
+Group media pickers above formatting actions. When file access is off,
+hide the whole media row, including its divider.
+
 Keep linked notes below the composer on one line. Give a pending review
 priority, then the most recently linked topic, then the session summary.
 Truncate only the visible label. Keep the full name accessible and use
