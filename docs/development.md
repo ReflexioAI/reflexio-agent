@@ -279,6 +279,63 @@ last distributed build before sharing as described in [the iPhone guide](../ios/
 Simulator CI generates two identities and checks the compiled second app against
 the first. Signed builds and App Store distribution are separate from this CI job.
 
+## Internal TestFlight
+
+Use the signing Mac for releases. Apple handles [iPhone installation and updates](../ios/README.md#testflight).
+The command builds the passkey variant from `ios/owner.yml` for team `J3P9VN3GLW`.
+It uses Xcode's signed-in account. Neither CI nor the Reflexio server needs an Apple key.
+
+### One-time setup
+
+1. In Xcode, sign in to the team with permission to distribute builds. Install
+   XcodeGen and uv. Ensure the local automatic signing profile for
+   `ai.reflexio.iphone` supports HealthKit and Associated Domains.
+2. In [App Store Connect](https://appstoreconnect.apple.com/apps), select the iOS app
+   for that exact bundle ID. If missing, [create the app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/).
+   Check who already has access before uploading. Eligible App Store Connect users
+   may see internal builds.
+3. Under **TestFlight → Internal Testing**, [create an internal group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+   for the intended testers. Enable automatic distribution for that group if desired.
+   Only invite team members who should have app access. Phone auto-install is a
+   separate choice in TestFlight.
+
+### Build and verify
+
+From a clean checkout, supply the last distributed iPhone build number for this
+bundle, including any build from another Mac. Use `0` only for a first build.
+
+```sh
+uv run --no-project --python 3.12 python packaging/macos/testflight.py PREVIOUS_BUILD
+```
+
+This generates an isolated Xcode project and signs a device archive under
+`dist/testflight-*/`. It checks the app ID, signature, capabilities, privacy
+manifest, version, build and commit. It neither uploads nor reserves the build for
+distribution. The local archive uses development signing. Xcode manages distribution
+signing at upload. For a missing profile, resolve **Signing & Capabilities**
+in Xcode for the [passkey build](../ios/README.md#passkey-builds) first.
+
+### Upload a verified release
+
+After CI Full, platform checks and release approval, run from the reviewed
+`origin/main` revision. This builds a fresh archive and reserves its build number.
+
+```sh
+uv run --no-project --python 3.12 python packaging/macos/testflight.py PREVIOUS_BUILD --upload
+```
+
+The export requests **TestFlight Internal Only** and keeps the verified build
+number. It cannot go to external testers or the public App Store. Keep the archive
+and symbols for crash reports. If export fails, check App Store Connect for the
+build before retrying. A retry generates a new number. Never reset the counter.
+
+Match the version and build under **TestFlight** and wait for processing.
+Resolve any [export compliance questions](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)
+with the account holder. Check internal group access and add the build manually
+if needed. Verify installation on an invited iPhone, match **About Reflexio for
+iPhone** to the archive, and check passkey sign-in and chat. For the next build,
+verify **Update** or automatic installation on that phone.
+
 ## Mac desktop preview
 
 Build the location module with the Mac SDK. A source checkout can still open

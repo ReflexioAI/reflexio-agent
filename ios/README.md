@@ -1,12 +1,29 @@
 # Reflexio for iPhone
 
-This development client for iOS 18 or later uses the same service, pairing page
-and chat as the browser. SwiftUI provides connection and import controls, and
-WebKit displays chat. No App Store or TestFlight build is included.
+The iPhone client uses the same service and chat as the browser. SwiftUI provides
+connection and import controls. WebKit displays the shared interface.
+
+## TestFlight
+
+The private beta uses the [passkey build](#passkey-builds) for iOS 18.4 or later.
+It requires an invitation and a running Reflexio host. Save any drafts before
+replacing a development build. Have your passkey available to sign in again.
+
+1. Install [TestFlight](https://testflight.apple.com/) on the iPhone.
+2. On that phone, open your invitation, accept it and tap **Install**.
+3. Open Reflexio in TestFlight and turn on **Automatic Updates**, or tap
+   **Update** when you want a new build. No cable or nearby Mac is needed.
+4. Check the [installed build](#identify-a-build) in Reflexio. TestFlight builds
+   expire after 90 days. Install a newer build before the current one expires.
+
+TestFlight updates native features such as passkeys, dictation and media playback.
+For changes to Notes, Tasks or chat served by the host, [update the host](../README.md#update-an-installation)
+and reopen the app. Developers can [prepare an internal build](../docs/development.md#internal-testflight).
 
 ## Run from a Mac
 
-Install Xcode with the iOS SDK, sign in to your developer team, and run
+For a local development build on iOS 18 or later, install Xcode with the
+iOS SDK, sign in to your developer team, and run
 these commands from the checkout.
 
 ```sh
