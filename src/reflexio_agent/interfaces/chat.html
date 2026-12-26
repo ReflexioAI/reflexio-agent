@@ -92,10 +92,10 @@
   <!-- dashboard.page -->
   <main id="sessionNotePage" class="settings-page" aria-labelledby="sessionNoteHeading" hidden>
     <section class="dashboard-content">
+      <button type="button" id="sessionNoteBack">← Back to chat</button>
       <h1 id="sessionNoteHeading" tabindex="-1">Session note</h1>
       <p id="sessionNoteStatus" role="status"></p>
       <div id="sessionNoteBody" class="markdown"></div>
-      <button type="button" id="sessionNoteBack">Open source chat</button>
     </section>
   </main>
   <!-- dashboard.drawer -->
@@ -271,7 +271,6 @@
     <div id="sessionLinks">
       <span id="topicBar"></span>
       <button id="assistanceLink" class="text-button" hidden>Proactive assistance</button>
-      <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
   <!-- tasks.link -->
     </div>
   <!-- tasks.links -->
@@ -1247,9 +1246,9 @@
       else lastWorkspace.click();
       syncWorkspace();
     }
-    const sessionNoteLink = el("#sessionNoteLink"), sessionNotePage = el("#sessionNotePage");
-    sessionNoteLink.onclick = async () => {
-      if (notesView) return notesView.openLinked("Reflexio Sessions/" + id + ".md");
+    const sessionNotePage = el("#sessionNotePage");
+    async function openSessionNote(opener) {
+      if (notesView) return notesView.openLinked("Reflexio Sessions/" + id + ".md", undefined, opener);
       const target = id;
       if (dashboardView) dashboardView.open("sessions");
       else { showChat(); el("#chat").hidden = true; }
@@ -1269,10 +1268,10 @@
       } catch {
         status.textContent = localize("Could not load the session note.");
       }
-    };
+    }
     el("#sessionNoteBack").onclick = () => {
       showChat();
-      sessionNoteLink.focus();
+      el("#topicBar button")?.focus({preventScroll:true});
     };
     let deviceId = localStorage.reflexioDeviceId;
     if (!/^[a-f0-9]{32}$/.test(deviceId || "")) {
@@ -1307,7 +1306,6 @@
       else {
         commands.splice(commands.findIndex(([name]) => name === "/summarize"), 1);
         renderTopics(null);
-        sessionNoteLink.hidden = true;
         el("#sessionNoteBody").replaceChildren();
         if (!sessionNotePage.hidden) showChat();
       }
@@ -1829,7 +1827,6 @@
       if (s !== id) {
         if (!sent || id) companion?.end();
         renderTopics(null);
-        sessionNoteLink.hidden = true;
         taskView?.clear();
         pinnedReply = null;
         followLatest = true;
@@ -2436,11 +2433,10 @@
       if (live) rows.splice(rows.indexOf(live), 1);
       const topicIndex = rows.findIndex(e => e.kind === "topic_notes");
       const topics = topicIndex < 0 ? null : rows.splice(topicIndex,1)[0].data;
-      renderTopics(topics);
+      renderTopics(topics, response.headers.get("X-Reflexio-Linked-Note") === "1");
       const jobs = rows.find(e => e.kind === "terminal_jobs");
       renderJobs(active, jobs?.data || []);
       if (jobs) rows.splice(rows.indexOf(jobs), 1);
-      sessionNoteLink.hidden = response.headers.get("X-Reflexio-Linked-Note") !== "1";
       // The approval banner and run status can resize the transcript during this update.
       const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
@@ -4294,17 +4290,24 @@
     const dashboardView = window.mountDashboard?.({ openNote: window.mountNotes && ((name, scope) => notesView.openLinked(name,scope)), restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ activityIcon, applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
     // Review belongs to chat so removing the optional editor cannot strand a proposal.
-    let topicKey;
-    function renderTopics(data) {
+    let topicKey, reviewDraft;
+    function renderTopics(data, linked = false) {
       const active = session.id;
-      const key = JSON.stringify([active,data]);
+      const key = JSON.stringify([active,data,linked,document.documentElement.lang]);
       if (key === topicKey) return;
-      topicKey = key;
       const bar = el("#topicBar"), flow = el("#topicFlow"), body = el("#topicBody");
+      const pending = data?.pending;
+      // A summary or a new link can arrive while the user edits a suggestion.
+      if (pending && reviewDraft?.id === pending.id && reviewDraft.session === active && reviewDraft.scope === data.scope) {
+        if (flow.open && body.querySelector("textarea")) return;
+      } else {
+        reviewDraft = pending && {id:pending.id, session:active, scope:data.scope, content:pending.content};
+      }
+      topicKey = key;
       if (flow.open) flow.close();
       bar.replaceChildren();
       body.replaceChildren();
-      if (!data) return;
+      if (!data && !linked) return;
       const error = el("#topicError");
       const button = (label, action) => {
         const control = node("button",label);
@@ -4332,15 +4335,27 @@
           if (topicKey === key && generation === version) error.textContent = localize(err.message);
         } finally { controls.forEach(control => control.disabled = false); }
       }
-      const pending = data.pending;
+      // One primary target, even for chats with a summary and many topic notes.
+      const notes = notesView && data ? data.links.slice().reverse().map(name => ({
+        title:name.split("/").pop().replace(/\.md$/i,""),
+        show:opener => notesView.openLinked(name,data.scope,opener)
+      })) : [];
+      if (linked) notes.push({title:localize("View session note ↗"), show:openSessionNote});
+      function primary(label, action) {
+        const control = button("",action);
+        control.className = "topic-primary";
+        control.title = label;
+        control.append(lineIcon("M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3"),node("span",label));
+        bar.append(control);
+        return control;
+      }
       if (pending) {
-        let edited = pending.content;
-        bar.append(button(localize("Review note") + " · " + pending.title, () => {
+        primary(localize("Review note") + " · " + pending.title, () => {
           open(pending.revision ? "Update note" : "Create note");
           const label = node("label",pending.destination);
           const input = node("textarea","");
-          input.value = edited;
-          input.oninput = () => { edited = input.value; };
+          input.value = reviewDraft.content;
+          input.oninput = () => { reviewDraft.content = input.value; };
           input.rows = 10;
           label.append(input);
           body.append(label);
@@ -4351,13 +4366,32 @@
           save.className = "primary";
           actions.append(button(localize("Dismiss"),() => decide("topic_dismiss",pending)),save);
           body.append(actions);
-        }));
+        });
+      } else if (notes.length) {
+        const note = notes[0];
+        const link = primary(note.title, () => note.show(link));
+        if (note.show === openSessionNote) link.id = "sessionNoteLink";
       }
-      if (notesView) for (const name of data.links) {
-        bar.append(button(name.split("/").pop().replace(/\.md$/i,""),() => notesView.openLinked(name,data.scope)));
+      const extra = notes.length - (pending ? 0 : 1);
+      if (extra > 0) {
+        const more = button("+" + extra, () => {
+          open("Linked notes");
+          for (const note of notes) {
+            body.append(button(note.title, () => {
+              flow.close();
+              return note.show(more);
+            }));
+          }
+        });
+        more.className = "topic-more";
+        more.title = localize("Linked notes") + " · " + notes.length;
+        more.setAttribute("aria-label",more.title);
+        more.setAttribute("aria-haspopup","dialog");
+        bar.append(more);
       }
-      if (data.history.length) {
-        bar.append(button(localize(data.history.at(-1).action === "automatic" ? "Note updated · Undo" : "Note history"),() => {
+      if (data?.history.length) {
+        const updated = data.history.at(-1).action === "automatic";
+        const history = button("", () => {
           open("Note history");
           for (const item of data.history.slice().reverse()) {
             const row = node("div","");
@@ -4365,7 +4399,12 @@
               button(localize("Undo"),() => decide("topic_undo",item)));
             body.append(row);
           }
-        }));
+        });
+        history.title = localize(updated ? "Note updated · Undo" : "Note history");
+        history.setAttribute("aria-label",history.title);
+        history.append(lineIcon("M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6m3-4v5l3 2"));
+        if (updated || !bar.childElementCount) history.append(node("span",history.title));
+        bar.append(history);
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });

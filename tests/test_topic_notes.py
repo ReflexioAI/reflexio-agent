@@ -183,10 +183,80 @@ def test_topic_review_editor_and_undo(chat_page, library, monkeypatch, sample_re
     expect(reader).to_contain_text("Tokyo")
     page.locator("#noteMore").click()
     page.locator("#noteSource").click()
-    page.locator("#topicBar").get_by_text("Note history").click(timeout=3000)
+    page.locator("#topicBar").get_by_role("button", name="Note history").click(timeout=3000)
     flow.get_by_role("button", name="Undo").click()
     expect(page.locator("#topicBar button")).to_have_count(0)
     assert not (root / "Topics" / "Japan.md").exists()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_compact_chat_notes_and_return(chat_page, library, monkeypatch):
+    _, root = library
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 490})
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan a trip")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    expect(page.locator("#runActivity")).to_be_hidden()
+    draft.fill("/summarize")
+    draft.press("Enter")
+    bar = page.locator("#topicBar")
+    expect(bar.get_by_role("button", name="View session note")).to_be_visible()
+    session = Session(page.evaluate("localStorage.session"))
+    names = [f"旅行计划与出发前需要再次确认的各地交通和住宿事项 {i}" for i in range(8)]
+    for name in names:
+        (root / f"{name}.md").write_text(f"# {name}\n\nTrain")
+    data = topic.read(session, root)
+    data["links"] = [f"{name}.md" for name in names]
+    topic.write(session, root, data)
+    draft.fill("Keep this draft")
+    more = bar.get_by_role("button", name="Linked notes")
+    expect(more).to_have_text("+8")
+    primary = bar.get_by_role("button", name=names[-1])
+    expect(primary).to_be_visible()
+    assert bar.evaluate("e => e.scrollWidth <= e.clientWidth && e.offsetHeight === 44")
+    primary.click()
+    expect(page.locator("#noteReader h1")).to_have_text(names[-1])
+    back = page.get_by_role("button", name="Back to chat", exact=True)
+    back.click()
+    expect(primary).to_be_focused()
+    propose(session, root, monkeypatch, title="Travel checklist")
+    expect(more).to_have_text("+9")
+    review = bar.get_by_role("button", name="Review note")
+    review.click()
+    suggestion = page.locator("#topicBody textarea")
+    suggestion.fill("Edited travel checklist")
+    data = topic.read(session, root)
+    data["history"] = [{"action": "automatic", "category": "project", "before": 1}]
+    topic.write(session, root, data)
+    page.keyboard.press("Escape")
+    expect(bar.get_by_role("button", name="Note updated · Undo")).to_be_visible()
+    review.click()
+    expect(suggestion).to_have_value("Edited travel checklist")
+    page.keyboard.press("Escape")
+    assert bar.evaluate("e => e.scrollWidth <= e.clientWidth && e.offsetHeight === 44")
+    more.click()
+    chooser = page.get_by_role("dialog", name="Linked notes")
+    expect(chooser.get_by_role("button", name="View session note")).to_be_visible()
+    chooser.get_by_role("button", name=names[0]).click()
+    expect(page.locator("#noteReader h1")).to_have_text(names[0])
+    page.locator("#noteReader p").fill("By rail")
+    back.click()
+    expect(more).to_be_focused()
+    expect(draft).to_have_value("Keep this draft")
+    note = root / f"{names[0]}.md"
+    assert "By rail" in note.read_text()
+    more.click()
+    chooser.get_by_role("button", name=names[0]).click()
+    expect(page.locator("#noteReader p")).to_have_text("By rail")
+    note.write_text("External edit")
+    page.locator("#noteReader p").fill("Keep this edit")
+    back.click()
+    expect(page.locator("#noteState")).to_contain_text("changed")
+    expect(page.locator("#noteReader p")).to_have_text("Keep this edit")
+    assert note.read_text() == "External edit"
 
 
 @pytest.mark.integration
@@ -276,7 +346,7 @@ def test_optional_notes_never_leaks_proposal_into_chat(chat_page, library, monke
     bar.get_by_text("Review note", exact=False).click()
     expect(flow.locator("textarea")).to_have_value("Kyoto plans")
     flow.get_by_role("button", name="Create note").click()
-    bar.get_by_text("Note history").click(timeout=5000)
+    bar.get_by_role("button", name="Note history").click(timeout=5000)
     assert "Kyoto plans" in (root / "Topics/Kyoto.md").read_text()
     flow.get_by_role("button", name="Undo").click()
     expect(bar.locator("button")).to_have_count(0)

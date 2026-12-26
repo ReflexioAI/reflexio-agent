@@ -17,6 +17,25 @@
 #notesPage .settings-content { grid-template-columns: minmax(0, 1fr); }
 
 #notesTitle { font-size: 1.5rem; letter-spacing: -.02em; line-height: 1.2; margin: 0; flex: 1; }
+#noteChatBack {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 4px 10px;
+  background: var(--page); border: none; font-size: 1rem; font-weight: 550;
+}
+#noteChatBack::before {
+  content: ""; width: 8px; height: 8px; border: solid currentColor;
+  border-width: 0 0 2px 2px; transform: rotate(45deg);
+}
+#noteChatBack:not([hidden]) + #notesTitle { display: none; }
+:is(.mac-window, body:has(#sidebar:not([hidden]))) #fileHeading:has(#noteChatBack:not([hidden])) {
+  position: sticky; top: 0; z-index: 2; background: var(--page);
+}
+/* Installed iPhone clients inject their own Files back button before the heading. */
+#phoneNoteBack:has(~ #fileHeading #noteChatBack:not([hidden])) { display: none !important; }
+@media (max-width: 700px) {
+  #phoneNoteBack ~ #fileHeading #noteChatBack {
+    position: sticky; top: 0; z-index: 2; min-height: 60px; padding-inline-start: 56px;
+  }
+}
 .notes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 #noteOptions { width: min(238px, 90vw); padding: 12px; color: var(--ink); }
