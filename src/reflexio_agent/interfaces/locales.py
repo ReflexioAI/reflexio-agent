@@ -4,10 +4,14 @@ from pathlib import Path
 
 
 @cache
-def locale_script() -> bytes:
+def catalogs():
     directory = Path(__file__).with_name("assets") / "locales"
-    catalogs = {
+    return {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(directory.glob("*.json"))
     }
-    return f"const interfaceLocales = {json.dumps(catalogs, ensure_ascii=False)};\n".encode()
+
+
+@cache
+def locale_script() -> bytes:
+    return f"const interfaceLocales = {json.dumps(catalogs(), ensure_ascii=False)};\n".encode()

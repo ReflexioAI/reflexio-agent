@@ -8,13 +8,13 @@ import time
 
 from filelock import FileLock
 
-from reflexio_agent.components import digest, propose_locked, revisions, target
+from reflexio_agent.components import digest, install_learned, propose_locked, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.budget import CapacityError
 from reflexio_agent.skills.learning import _quotes
-from reflexio_agent.tools import reusable
+from reflexio_agent.tools import reusable, variants
 from reflexio_agent.workflows import steps
 
 
@@ -83,6 +83,8 @@ def repeated(history, events, examples, temporary=None):
             spec = (temporary or {}).get(example["tested"])
             if not spec or digest(json.dumps(spec, sort_keys=True)) != data["operation"]:
                 continue
+            if reusable.covered_connector(spec):
+                continue
         current.append(e)
     current = current[-6:]
     best = {}
@@ -125,6 +127,11 @@ def covered(repeats, catalog):
 KINDS = ("tools", "workflows")
 BOUNDARIES = """Compare each proposal only with existing entries of its own kind.
 Reuse a matching identity. If the need is already met, return no change.
+Extend a compatible existing entry when evidence supports a missing variant.
+Keep distinct permissions, responsibilities, side effects and scopes separate.
+For facts compare subject, attribute, time and scope. For procedures compare when
+they apply. For specialists compare assignments and authority. For workflows
+preserve every required check. Never merge on topic or wording alone.
 Different kinds can serve complementary roles on the same subject.
 A fact belongs in memory, judgment or instructions in skills, a delegable specialist
 with a distinct responsibility in subagents, one callable operation in tools, a sequence
@@ -195,6 +202,8 @@ def context(catalog, query):
     for (source, name), row in metadata.items():
         key = source.split("/")[1], name
         rows[key] = " ".join([row["description"], *row["parameters"]])
+        if "variants" in row:
+            rows[key] += variants.summary(row["variants"])
         search[key] = index[source, name]
     for item in pending(catalog.lineage):
         key = "pending/" + item["kind"], item["name"]
@@ -406,7 +415,8 @@ def revise(item, evidence, previous):
     uses = [
         e
         for e in cited
-        if e["kind"] == kind[:-1] + "_used"
+        if e["kind"] == ("tool_used" if kind == "generated" else kind[:-1] + "_used")
+        and (e["data"].get("source") == "generated") == (kind == "generated")
         and e["data"]["revision"] == revision
         and e["data"]["name"] == name
     ]
@@ -418,6 +428,24 @@ def revise(item, evidence, previous):
     ):
         raise ValueError("Missing feedback after execution")
     body = item["body"]
+    if kind == "generated":
+        if (
+            not isinstance(body, str)
+            or not body.strip()
+            or body.lstrip().startswith(("{", "["))
+            or len(body) > 160
+            or len(body.splitlines()) != 1
+        ):
+            raise ValueError("Expected a short connector description")
+        spec = json.loads(previous)
+        if body.strip() == spec.get("description"):
+            return None
+        spec["description"] = body.strip()
+        replacement = json.dumps(spec, ensure_ascii=False)
+        identity = install_learned(
+            kind, name, replacement, item["sources"], revision, time.time(), None
+        )
+        return {"installed": name, "proposal": identity}
     if body is not None:
         body = validate_body(kind, body)
         if body == previous:

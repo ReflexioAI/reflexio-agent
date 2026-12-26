@@ -290,3 +290,20 @@ def test_filtered_delete_refuses_a_changed_selection_and_search_reads_messages(
     with pytest.raises(dashboard.StaleSelection):
         dashboard.delete("sessions", params={"q": "kyoto"}, expected=2)
     assert dashboard.delete("sessions", params={"q": "kyoto"}, expected=1)["deleted"] == [first]
+
+
+@pytest.mark.unit
+def test_grouped_rows_do_not_delete_unseen_tools(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = tmp_path / "tools"
+    folder.mkdir()
+    for index in range(2):
+        (folder / f"items-{index}.json").write_text(
+            '{"endpoint":"https://example.org/query","parameters":["q","n' + str(index) + '"]}'
+        )
+    params = {"grouped": "1", "q": "items-0"}
+    assert dashboard.page("tools", params)["matched"] == 1
+    with pytest.raises(dashboard.StaleSelection):
+        dashboard.delete("tools", params=params, expected=1)
+    assert not dashboard.delete("tools", ids=["family/items"])["deleted"]
+    assert dashboard.page("tools", {})["matched"] == 2

@@ -263,6 +263,15 @@ for the device receipt. Suppress the review badge during scheduling and
 surface failures beside the request. Keep review for other destinations,
 ambiguous intent, changes and cancellations.
 
+### Grouped capability rows
+
+Count visible choices consistently across a summary and its list. Search
+by the original names too. Open the group to inspect individual records
+and return to the group without leaving the drawer. Keep deletion on a
+named record. Offer bulk deletion only when the filtered list shows
+individual records. On phones, prioritize the name, variant count and
+update time. Keep secondary actions available in the drawer.
+
 ## Permissions
 
 Keep host-only results separate from shared messages. Fetch plain text on

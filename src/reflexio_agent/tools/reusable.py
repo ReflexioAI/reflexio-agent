@@ -12,10 +12,13 @@ from uuid import uuid4
 import httpx
 from filelock import FileLock
 
+from reflexio_agent.components import revisions
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
-from reflexio_agent.tools import executable
+from reflexio_agent.interfaces import weather
+from reflexio_agent.interfaces.locales import catalogs
+from reflexio_agent.tools import executable, variants
 from reflexio_agent.tools.browser import fetch_resource, origin
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import disposable_workspace
@@ -23,7 +26,7 @@ from reflexio_agent.workflows import steps
 
 PUBLIC_ENDPOINTS = {
     "https://geocoding-api.open-meteo.com/v1/search",
-    "https://api.open-meteo.com/v1/forecast",
+    weather.SOURCE,
 }
 
 
@@ -89,6 +92,8 @@ def resolve(args, entries, temporary):
         return "shell", {"script": entries["tools", name]}
     if name in temporary or tool_path(name, existing=True).is_file():
         return "use_tool", args
+    if family := families(temporary).get(name):
+        return "use_tool", {**args, "name": family.select(inputs)}
     if set(inputs) - {"argv"}:
         raise ValueError("Unknown tool or invalid arguments. Check list_tools.")
     return "standalone", {"name": name, "argv": inputs.get("argv", [])}
@@ -140,7 +145,7 @@ def publish(path, data, standalone=False):
 
 def available(name):
     path = tool_path(name, existing=True)
-    if name in BUILTINS or path.exists() or path.with_suffix("").exists():
+    if name in BUILTINS or path.exists() or path.with_suffix("").exists() or name in families():
         raise ValueError("Tool already exists. Use run_tool to run it.")
 
 
@@ -161,6 +166,8 @@ def remove(name, scope, temporary):
                 raise ValueError("Invalid tool trash directory")
             trash.mkdir(mode=0o700, parents=True)
             path.rename(trash / path.name)
+            if path.suffix == ".json":
+                revisions.published("generated", name, None, origin="manual")
             return {"removed": name, "recovery": str((trash / path.name).relative_to(home()))}
     else:
         raise ValueError("Choose session or saved scope")
@@ -236,7 +243,80 @@ def workflow_metadata(body):
     return description, terms
 
 
-def operations(entries, temporary):
+def check_description_change(old, body):
+    """Revision and undo may change only a connector's discovery text."""
+    if not body or not old:
+        raise ValueError("Expected an existing connector")
+    before, after = json.loads(old), json.loads(body)
+    for spec in (before, after):
+        parameters(spec)
+        spec.pop("description", None)
+    if not isinstance(before.get("endpoint"), str) or before != after:
+        raise ValueError("Only connector descriptions can be tuned")
+
+
+def covered_connector(spec):
+    """An HTTPS query is keyed by its exact destination and named inputs, not order."""
+    return "endpoint" in spec and any(
+        spec["endpoint"] == saved.get("endpoint")
+        and set(spec["parameters"]) == set(saved["parameters"])
+        for saved in saved_specs().values()
+    )
+
+
+def saved_specs():
+    specs = {}
+    for name in inventory():
+        try:
+            path = tool_path(name, existing=True)
+            if path.stat().st_size > 200000:
+                continue
+            spec = json.loads(path.read_bytes())
+            parameters(spec)
+            specs[name] = spec
+        except (OSError, ValueError, RecursionError):
+            continue
+    return specs
+
+
+def families(temporary=(), *, saved=None):
+    if saved is None:
+        saved = saved_specs()
+    reserved = set(inventory()) | set(BUILTINS) | set(temporary)
+    reserved.update(p.name for p in directory().glob("*"))
+    return variants.group({n: s for n, s in saved.items() if n not in temporary}, reserved)
+
+
+def visible(temporary):
+    grouped = families(temporary)
+    aliases = {n for group in grouped.values() for n in group.members}
+    return sorted((set(inventory()) - aliases) | set(grouped) | set(temporary))
+
+
+def _connector_metadata(endpoint, name, keys=()):
+    """Give existing public connectors local search terms and concrete input types."""
+    if endpoint != weather.SOURCE:
+        return "", ""
+    terms = " ".join(c["messages"].get("Weather forecast", "") for c in catalogs().values())
+    if not keys:
+        return "Weather forecast.", terms
+    examples = {
+        "current": "temperature_2m",
+        "hourly": "temperature_2m",
+        "daily": weather.FIELDS,
+        "temperature_unit": "fahrenheit",
+        "wind_speed_unit": "mph",
+        "timezone": "auto",
+        "forecast_days": 2,
+    }
+    inputs = {k: examples.get(k, f"<{k}>") for k in keys}
+    call = {"tool": "run_tool", "args": {"name": name, "inputs": inputs}}
+    return "Weather forecast. Replace placeholders: " + json.dumps(
+        call, separators=(",", ":")
+    ), terms
+
+
+def operations(entries, temporary, *, focus=""):
     """Keep private search terms separate from the public operation descriptions."""
     index = {}
     rows: list[dict] = [
@@ -273,7 +353,37 @@ def operations(entries, temporary):
                     description=description,
                 )
             )
-    for name in sorted(set(inventory()) | temporary.keys()):
+    saved = saved_specs()
+    for name, family in families(temporary, saved=saved).items():
+        descriptions = []
+        for member in family.members:
+            text = saved.pop(member).get("description")
+            if text and text not in descriptions:
+                descriptions.append(text)
+        options = family.choices()
+        selected = variants.matching_keys(options, focus) if focus else None
+        keys = family.common + (selected or [])
+        hint, terms = _connector_metadata(
+            next(iter(family.members.values()))["endpoint"],
+            name,
+            keys if selected is not None else (),
+        )
+        if selected is not None:
+            hint += " Other variants via list_tools."
+        index["saved/tools", name] = (
+            terms + " " + " ".join(f"{n} {' '.join(fields)}" for n, fields in options.items())
+        )
+        rows.append(
+            dict(
+                name=name,
+                source="saved",
+                call="run_tool",
+                parameters=keys,
+                variants=options if selected is None else {},
+                description=" ".join([*descriptions, hint]).strip(),
+            )
+        )
+    for name in sorted(saved.keys() | temporary.keys()):
         try:
             if name in temporary:
                 spec = temporary[name]
@@ -289,20 +399,20 @@ def operations(entries, temporary):
                     )
                     continue
             else:
-                path = tool_path(name, existing=True)
-                if path.stat().st_size > 200000:
-                    continue
-                spec = json.loads(path.read_bytes())
+                spec = saved[name]
             names = parameters(spec)
         except (OSError, ValueError, RecursionError):
             continue
+        source = "temporary" if name in temporary else "saved"
+        hint, terms = _connector_metadata(spec.get("endpoint"), name)
+        index[source + "/tools", name] = terms
         rows.append(
             dict(
                 name=name,
-                source="temporary" if name in temporary else "saved",
+                source=source,
                 call="run_tool",
                 parameters=names,
-                description=spec.get("description", ""),
+                description=spec.get("description", "") or hint,
             )
         )
     metadata = {}
@@ -320,11 +430,14 @@ def discover(entries, temporary, query):
     rows, index = operations(entries, temporary)
     if not query.strip():
         return list(rows.values())[:20]
+    for row in rows.values():
+        if query.strip() in row.get("variants", {}):
+            return [row]
     return [rows[k, n] for k, n, _ in Catalog.select(index, query)]
 
 
 def context(entries, temporary, query, budget=3000):
-    rows, index = operations(entries, temporary)
+    rows, index = operations(entries, temporary, focus=query)
     lines = {}
     for key, row in rows.items():
         if row["source"] == "builtin":
@@ -333,15 +446,30 @@ def context(entries, temporary, query, budget=3000):
         params = ", ".join(row["parameters"])
         label = " (tested in chat)" if row["source"] == "temporary" else ""
         description = " ".join(row["description"].split())
+        if "variants" in row:
+            if row["variants"]:
+                description = variants.summary(row["variants"]) + " " + description
+            lines[key] = f"tools: {row['name']} via run_tool. Inputs: {params} {description}"
+            continue
         lines[key] = f"{kind}: {row['name']}({params}){label} {description}".strip()
     return Catalog.listing(lines, {key: index[key] for key in lines}, query, budget)
 
 
 def invoke(
-    args, browser, workspace, *, build, temporary, scratch_root=None, check=None, review=None
+    args,
+    browser,
+    workspace,
+    *,
+    build,
+    temporary,
+    scratch_root=None,
+    check=None,
+    review=None,
+    used=None,
 ):
     name = args["name"]
     path = tool_path(name, existing=True)
+    original = None
     disposable = build or name in temporary
     if build:
         available(name)
@@ -353,7 +481,8 @@ def invoke(
     else:
         if not path.is_file():
             raise ValueError("Unknown saved tool")
-        spec = json.loads(path.read_bytes())
+        original = path.read_text()
+        spec = json.loads(original)
     inputs = args.get("inputs", {})
     if review:
         review("build_tool" if build else "use_tool", {**args, "definition": spec})
@@ -366,8 +495,12 @@ def invoke(
         names = parameters(spec)
         if not isinstance(inputs, dict) or set(inputs) != set(names):
             raise ValueError(f"Expected inputs: {', '.join(names)}")
-        if any(type(v) not in (int, float, str) or len(str(v)) > 2000 for v in inputs.values()):
-            raise ValueError("Inputs must be short strings or numbers")
+        for field, value in inputs.items():
+            if type(value) not in (int, float, str) or len(str(value)) > 2000:
+                raise ValueError(
+                    f"Inputs must be short strings or numbers. Check {field} "
+                    f"({type(value).__name__})."
+                )
         argv = [str(inputs[n]) for n in names]
     if "executable" in spec:
         result = executable.execute(executable_code(spec), argv, check)
@@ -378,7 +511,14 @@ def invoke(
         if "label" in args:
             if not isinstance(label, str) or not 0 < len(label.strip()) <= 160:
                 raise ValueError("Use a short result label.")
+        if original is not None:
+            if tool_path(name, existing=True) != path or path.read_text() != original:
+                raise ValueError("Saved tool changed. Check list_tools before retrying.")
+        if check:
+            check()
         result = fetch_json(spec["endpoint"], inputs, browser)
+        if original is not None and used:
+            used(name, original)
         if label:
             result["label"] = label.strip()
     else:

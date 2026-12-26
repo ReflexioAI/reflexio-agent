@@ -97,6 +97,7 @@ button.stat-card:not(:disabled):hover { background: var(--surface-hover); }
 .drawer-facts :is(dt, dd) { margin: 0; padding: 9px 14px; border-top: 1px solid var(--divider); }
 .drawer-facts :is(dt, dd):nth-child(-n + 2) { border-top: 0; }
 .drawer-facts dt { color: var(--subtle); }
+#drawerBody .tool-variant { display: block; width: 100%; min-height: 44px; text-align: left; overflow-wrap: anywhere; margin-block: 6px; }
 #drawerBody h3 { margin: 0 0 10px; font-size: .875rem; }
 .drawer-content { min-width: 0; }
 .drawer-content textarea { width: 100%; resize: vertical; }
@@ -119,6 +120,20 @@ button.stat-card:not(:disabled):hover { background: var(--surface-hover); }
 #drawerStatus:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { #dashboardDrawer[open] { animation: none; } }
 @media (max-width: 700px) {
+  /* A tool's full definition and individual actions also live in its drawer. */
+  #dashboardPage[data-collection="tools"] {
+    #dashboardStats { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-card { padding: 12px; }
+    .stat-card:last-child { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+    .stat-value { font-size: 1.375rem; }
+    .stat-detail { display: none; }
+    #dashboardTable { table-layout: fixed; }
+    #dashboardTable :is(th, td) { padding: 10px; white-space: normal; overflow-wrap: anywhere; }
+    #dashboardTable :is(th, td):nth-child(2) { width: 34%; text-align: end; }
+    #dashboardTable :is(.number, .actions) { display: none; }
+    .cell-title { min-width: 0; }
+    .cell-title > span { white-space: normal; }
+  }
   .dashboard-filters > :is(label, .field):not(.dashboard-search) { flex: 1 1 140px; }
   .dashboard-filters :is(input, select) { width: 100%; }
 }

@@ -29,6 +29,29 @@ chat. Deleting a chat removes its link and leaves the memory in place.
 
 These are examples. The model can decline to save a one-off task or produce an invalid proposal. A single successful command does not create a learned executable.
 
+## Related tools
+
+**Dashboard → Tools** shows compatible saved JSON lookups together. Select
+the row to see its variants, then choose an original name to inspect or
+delete that definition. Search also finds the original names. For the full
+list of individual definitions, choose **More filters → Source → Generated**.
+The `/library` command continues to list the files.
+
+For example, a current reading and a daily forecast can share one search
+result. Looking up a city uses a separate address and stays separate. The
+agent can call the group with one supported set of inputs. Existing names
+still work. A group is computed from the files each time, so keep using the
+original names in saved programs.
+
+Extraction skips suggesting a tested lookup already covered by a saved
+destination and input set. It can still suggest keeping a new variant.
+After a successful lookup, you can tell the agent how to find it next time.
+For example, “The description should say overnight forecast.” Tuning can
+update only the description of the exact variant used. It checks for newer
+edits and provides an undo ID. The connector's destination, inputs and
+access checks stay the same. A description change also applies to older
+definitions loaded from `~/.reflexio/tools/`.
+
 ## Give feedback
 
 - Give the specific correction after the task. “Next time check the packet dates” is useful in the same chat. In another chat, name the capability and the intended change.

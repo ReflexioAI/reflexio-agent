@@ -35,6 +35,7 @@ from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, 
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, without_locked_voice
+from reflexio_agent.interfaces import weather
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
@@ -505,7 +506,7 @@ class Environment:
                 return reusable.discover(
                     self.catalog.entries, self.temporary_tools, args.get("query", "")
                 )
-            return sorted(set(reusable.inventory()) | self.temporary_tools.keys())
+            return reusable.visible(self.temporary_tools)
         if tool == "save_tool":
             return reusable.save(args["name"], self.temporary_tools)
         if tool in {"build_tool", "use_tool"}:
@@ -514,6 +515,11 @@ class Environment:
                 self.browser,
                 self.workspace,
                 build=tool == "build_tool",
+                used=None
+                if self.depth
+                else lambda name, body: self.event(
+                    "tool_used", dict(name=name, revision=digest(body), source="generated")
+                ),
                 review=self.review_action,
                 temporary=self.temporary_tools,
                 scratch_root=self.scratch_root,
@@ -638,6 +644,8 @@ class Environment:
                     {"single": {"reply": results[0]}},
                 )
             return results
+        if tool in reusable.families(self.temporary_tools):
+            raise ValueError(f"Call run_tool with name={tool} and inputs as a single object.")
         raise ValueError("Unknown tool or delegation depth exceeded")
 
 
@@ -892,6 +900,8 @@ def _invoke(env, task, context):
                 report("delegating" if action["tool"] == "delegate" else "tool")
             try:
                 observation = env.execute(action)
+                if action["tool"] in {"run_tool", "use_tool", "build_tool"}:
+                    observation["result"] = weather.for_model(observation["result"])
             finally:
                 if report:
                     report("working")
