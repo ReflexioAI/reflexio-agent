@@ -283,7 +283,7 @@ the first. Signed builds and App Store distribution are separate from this CI jo
 
 Use the signing Mac for releases. Apple handles [iPhone installation and updates](../ios/README.md#testflight).
 The command builds the passkey variant from `ios/owner.yml` for team `J3P9VN3GLW`.
-It uses Xcode's signed-in account. Neither CI nor the Reflexio server needs an Apple key.
+It uses Xcode's signed-in account by default. Neither CI nor the Reflexio server needs an Apple key.
 
 ### One-time setup
 
@@ -328,6 +328,19 @@ The export requests **TestFlight Internal Only** and keeps the verified build
 number. It cannot go to external testers or the public App Store. Keep the archive
 and symbols for crash reports. If export fails, check App Store Connect for the
 build before retrying. A retry generates a new number. Never reset the counter.
+
+If Xcode reports missing credentials, refresh the account in **Xcode → Settings →
+Apple Accounts**. A development profile alone cannot distribute a build. Verify
+the team's distribution signing permissions. Xcode can create a distribution
+profile during upload.
+
+For unattended export, an authorized release operator can append
+`--api-key /private/path/AuthKey.p8 KEY_ID ISSUER_ID` to the upload command.
+Use an [App Store Connect team key](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+with the minimum necessary permissions. Team keys span apps. Keep the private
+file outside the checkout on the signing Mac. Never paste its contents into a
+command, chat or log. This option authenticates only export and upload. The
+device archive still needs the local development signing identity and profile.
 
 Match the version and build under **TestFlight** and wait for processing.
 Resolve any [export compliance questions](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)

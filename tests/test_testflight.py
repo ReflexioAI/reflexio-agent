@@ -55,6 +55,7 @@ app = option("-archivePath") / "Products/Applications/Reflexio.app"
 if sys.argv[1] == "archive":
     assert "Release" in sys.argv and "generic/platform=iOS" in sys.argv
     assert "-allowProvisioningUpdates" not in sys.argv
+    assert "-authenticationKeyPath" not in sys.argv
     app.mkdir(parents=True)
     config = dict(line.split(" = ") for line in Path("Version.xcconfig").read_text().splitlines())
     (app/"Info.plist").write_bytes(plistlib.dumps({
@@ -71,6 +72,12 @@ if sys.argv[1] == "archive":
 else:
     assert sys.argv[1] == "-exportArchive" and "-allowProvisioningUpdates" in sys.argv
     assert (app/"Info.plist").is_file()
+    if "CHECK_API_KEY" in os.environ:
+        assert option("-authenticationKeyPath") == Path.home()/"team.p8"
+        assert str(option("-authenticationKeyID")) == "ID"
+        assert str(option("-authenticationKeyIssuerID")) == "ISSUER"
+    else:
+        assert "-authenticationKeyPath" not in sys.argv
     (Path.home()/"export.plist").write_bytes(option("-exportOptionsPlist").read_bytes())
     sys.exit(int("EXPORT_ERROR" in os.environ))
 """,
@@ -153,3 +160,19 @@ def test_refuses_unmerged_commit(release, tmp_path):
     result = release("--upload", "0")
     assert result.returncode and "origin/main" in result.stderr
     assert not (tmp_path / "export.plist").exists()
+
+
+def test_team_key_is_optional_and_only_passed_to_export(release, tmp_path):
+    key = tmp_path / "team.p8"
+    args = ("0", "--api-key", key, "ID", "ISSUER")
+    assert "outside the checkout" in release("--upload", *args).stderr
+    key.write_text("fixture only")
+    assert "do not need" in release(*args).stderr
+    Path("dist").mkdir(exist_ok=True)
+    local = Path("dist/local.p8")
+    local.touch()
+    assert "outside the checkout" in release("--upload", "0", "--api-key", local, "I", "S").stderr
+    assert not (tmp_path / "export.plist").exists()
+    result = release("--upload", *args, CHECK_API_KEY="1")
+    assert result.returncode == 0, result.stderr
+    assert "fixture only" not in result.stdout + result.stderr

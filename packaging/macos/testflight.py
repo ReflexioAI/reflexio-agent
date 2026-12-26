@@ -82,7 +82,23 @@ def archive(revision: str, output: Path):
         )
 
 
-def distribute(previous: str, upload: bool):
+def distribute(previous: str, upload: bool, api_key: list[str] | None):
+    authentication = []
+    if api_key:
+        if not upload:
+            raise ValueError("Local archives do not need --api-key")
+        path, key_id, issuer = api_key
+        key = Path(path).resolve()
+        if not key.is_file() or key.is_relative_to(ROOT):
+            raise ValueError("Use a private key file outside the checkout")
+        authentication = [
+            "-authenticationKeyPath",
+            key,
+            "-authenticationKeyID",
+            key_id,
+            "-authenticationKeyIssuerID",
+            issuer,
+        ]
     revision = apple_version.revision()
     check_source(revision, upload)
     dist = ROOT / "dist"
@@ -122,6 +138,7 @@ def distribute(previous: str, upload: bool):
             "-exportPath",
             output / "export",
             "-allowProvisioningUpdates",
+            *authentication,
         ],
         check=True,
     )
@@ -134,8 +151,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("previous", help="Last distributed iPhone build number, or 0 for the first")
     parser.add_argument("--upload", action="store_true", help="Upload to internal TestFlight")
+    parser.add_argument(
+        "--api-key",
+        nargs=3,
+        metavar=("PATH", "KEY_ID", "ISSUER_ID"),
+        help="Use an App Store Connect team key for upload instead of the Xcode account",
+    )
     args = parser.parse_args()
     try:
-        distribute(args.previous, args.upload)
+        distribute(args.previous, args.upload, args.api_key)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from error
