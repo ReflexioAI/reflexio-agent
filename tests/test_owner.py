@@ -926,17 +926,64 @@ def test_idle_desktop_accepts_key_after_slow_read(tmp_path, endpoint):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_desktop_recovers_again_but_discarded_keys_do_not_trigger_probes(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        expect(phone.locator("#desktopFrame")).to_be_visible(timeout=10000)
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            const now = performance.now.bind(performance);
+            let lag = 0;
+            performance.now = () => now() + lag;
+            window.probes = window.afterFailure = 0;
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return send(...args);
+                const req = JSON.parse(args[1].body);
+                if (req.action !== "frame" || !req.zoomed) return send(...args);
+                if (req.compact) {
+                    if (window.probes === 2) window.afterFailure++;
+                    return send(...args);
+                }
+                const reply = await send(args[0], {...args[1],
+                    body:JSON.stringify({...req, refresh:true})});
+                // Two independent slow redraws. Only the first recovery succeeds.
+                if (!req.refresh) lag += 1200;
+                else if (++window.probes === 2) {
+                    await new Promise(resolve => { window.releaseProbe = resolve; });
+                    lag += 3100;
+                }
+                return reply;
+            };
+        }""")
+        phone.locator("#desktopZoom").press("Enter")
+        phone.wait_for_function("!!window.releaseProbe", timeout=12000)
+        phone.locator("#desktopInput").press("a")
+        phone.evaluate("releaseProbe()")
+        expect(phone.locator("#desktopDropped")).to_be_visible()
+        phone.wait_for_function("afterFailure >= 8 || probes > 2", timeout=10000)
+        assert phone.evaluate("probes") == 2
+        assert not (tmp_path / "input").exists()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_owner_desktop_return(tmp_path, endpoint):
     with desktop_clients(tmp_path, endpoint) as (h, p, _):
         actions = []
-        p.on(
-            "request",
-            lambda r: (
-                actions.append((r.post_data_json or {}).get("action"))
-                if r.url.endswith("private-desktop")
-                else None
-            ),
-        )
+        frames = []
+
+        def record(request):
+            if request.url.endswith("/private-desktop"):
+                req = request.post_data_json or {}
+                actions.append(req.get("action"))
+                if actions[-1] == "frame":
+                    frames.append(req.get("detail"))
+
+        p.on("request", record)
         h.locator("#ownerDevices [role=switch]").click()
         p.evaluate("refreshDevices()")
         box = p.locator("#chat textarea")
@@ -944,6 +991,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
         box.press("Enter")
         frame = p.locator("#desktopFrame")
         expect(frame).to_be_visible(timeout=10000)
+        assert frames[0]
         expect(p.locator("#desktopTime")).to_have_text(re.compile(r"^(5:00|4:[0-5]\d)$"))
         zoom = p.locator("#desktopZoom")
         assert zoom.evaluate("button => button.offsetWidth < 5")
@@ -1011,6 +1059,18 @@ def test_owner_desktop_return(tmp_path, endpoint):
                 and (r.post_data_json or {}).get("compact")
             ),
             timeout=7500,
+        )
+        assert not frames[-1]
+        # The next still picture should recover full detail without a new gesture.
+        p.wait_for_event(
+            "response",
+            predicate=lambda r: bool(
+                r.url.endswith("/private-desktop")
+                and (req := r.request.post_data_json or {}).get("zoomed")
+                and not req["compact"]
+                and req["refresh"]
+            ),
+            timeout=7000,
         )
         expect(frame).to_be_visible()
         expect(zoom).to_have_attribute("aria-pressed", "true")
