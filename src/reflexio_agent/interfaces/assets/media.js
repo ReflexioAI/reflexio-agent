@@ -482,11 +482,13 @@ window.chatMedia = function(stopReading, api) {
       }
       if (link.querySelector("[data-photo]")) continue;
       if (item?.kind === "image" && link.dataset.photo === item.url) observedPhotos.add(link);
-      if (item?.kind === "document" && link.parentElement.textContent.trim() === link.textContent.trim()) {
+      if (item?.kind === "document") {
+        const inline = link.closest("p, li").textContent.trim() !== link.textContent.trim();
         link.classList.add("file-preview");
+        if (inline) link.dataset.inline = "";
         const format = link.pathname.match(/\.([a-z0-9]{1,5})$/i)?.[1];
         link.dataset.source = (format ? format.toUpperCase() + " · " : "") + link.hostname;
-        if (item.label && !item.label.includes(link.textContent.trim())) {
+        if (!inline && item.label && !item.label.includes(link.textContent.trim())) {
           const description = document.createElement("small");
           description.textContent = item.label;
           link.append(description);

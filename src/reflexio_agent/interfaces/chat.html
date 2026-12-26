@@ -2494,7 +2494,10 @@
       companion?.showTurn(lastRun?.run, pending);
       const waiting = response.headers.get("X-Reflexio-Waiting");
       const unlocking = waiting === "unlock";
+      // A site rule can change a player into a link without a new journal event.
+      const mediaVersions = new Map(rows.filter(e => e.media).map(e => [e.id, JSON.stringify(e.media)]));
       const key = JSON.stringify([document.documentElement.lang, active, unlocking, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
+        [...mediaVersions],
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
       const sameTranscript = key === previous;
@@ -3011,6 +3014,7 @@
             s.append(action);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
+          s.replyMedia = mediaVersions.get(e.id);
           replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
           notesView?.addCapture(s, e);
         }
@@ -3079,6 +3083,7 @@
       if (connected.size || pendingPrompt) {
         const desired = Array.from(transcript.children, fresh => {
           const old = connected.get(fresh.dataset.eventId);
+          if (old && old.replyMedia !== fresh.replyMedia) return fresh;
           if (!old || fresh.dataset.kind !== "user") return old || fresh;
           const attachment = fresh.querySelector(".sent-image");
           const prior = old.querySelector(".sent-image");

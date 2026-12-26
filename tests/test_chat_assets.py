@@ -1329,6 +1329,46 @@ def test_stop_during_credential_wait(chat_page: Page, newer):
     expect(page.locator("#attachmentPreview")).to_be_visible(visible=not newer)
 
 
+def test_current_reply_reconciles_site_permissions_without_reload(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    site = "https://interactive-examples.mdn.mozilla.net"
+    sound = site + "/media/cc0-audio/sample.mp3"
+    rows = [{"kind": "audio", "url": sound, "label": "Songbird", "ref": "media:1"}]
+    page.route(
+        sound,
+        lambda route: route.fulfill(
+            content_type="audio/wav",
+            body=sample_recording(20),
+            headers={"Access-Control-Allow-Origin": "*"},
+        ),
+    )
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("tool_result", {"tool": "browser", "result": {"media": rows}}),
+        ("assistant", f"[Songbird]({sound})"),
+    )
+    play = page.get_by_role("button", name=re.compile("Play recording.*Songbird"))
+    page.evaluate("""() => {
+        window.AudioContext = class extends AudioContext {
+          constructor() { super(); window.playback = this; }
+        };
+    }""")
+    play.click()
+    expect(page.get_by_role("button", name=re.compile("Pause.*Songbird"))).to_be_visible()
+    rules = PermissionRules(tmp_path)
+    rules.set("sites", site, "block")
+    expect(page.get_by_role("link", name="Songbird", exact=True)).to_have_attribute("href", sound)
+    expect(page.locator(".audio-clip")).to_have_count(0)
+    page.wait_for_function("playback.state === 'closed'", timeout=3000)
+    rules.set("sites", site, "default")
+    expect(play).to_be_visible()
+    assert page.evaluate("playback.state") == "closed"
+
+
 def test_observed_page_assets_are_scoped_to_the_selected_reply(chat_page, tmp_path, monkeypatch):
     page = chat_page
     page.set_viewport_size({"width": 375, "height": 740})
@@ -1376,11 +1416,14 @@ def test_observed_page_assets_are_scoped_to_the_selected_reply(chat_page, tmp_pa
         (
             "assistant",
             f"![Photo]({picture})\n\n[Video]({video})\n\n"
-            f"[Mouse]({sound})\n\n[Manual]({guide})\n\n[Other]({private})\n\n[Footage]({unsupported})",
+            f"[Mouse]({sound})\n\n[Manual]({guide})\n\nSee [details]({guide}) here.\n\n"
+            f"[Other]({private})\n\n[Footage]({unsupported})",
         ),
     )
     expect(page.locator(".photo-grid img")).to_be_visible()
-    expect(page.locator(".file-preview")).to_have_attribute("data-source", "PDF · www.example.org")
+    for link in [".file-preview:not([data-inline])", ".file-preview[data-inline]"]:
+        expect(page.locator(link)).to_have_attribute("data-source", "PDF · www.example.org")
+    expect(page.locator(".file-preview[data-inline]")).to_have_text("details")
     expect(page.locator(".file-preview small")).to_have_text("Example asset")
     expect(page.get_by_role("link", name="Footage", exact=True)).to_have_attribute(
         "href", unsupported

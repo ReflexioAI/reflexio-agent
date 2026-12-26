@@ -175,7 +175,18 @@ def register(result, refs):
 
 
 def expand(reply, refs):
-    """Resolve only standalone selections. Persist portable Markdown, never a live handle."""
+    """Resolve selections in prose, leaving code examples and citations alone."""
+
+    def resolve(match):
+        label, ref = match.groups()
+        if not ref:  # Inline code.
+            return match[0]
+        resource = refs.get(ref)
+        if not resource:
+            return label
+        image = "!" if resource["kind"] == "image" else ""
+        return f"{image}[{label}](<{resource['url']}>)"
+
     lines = reply.split("\n")
     fence = ""
     for index, line in enumerate(lines):
@@ -184,17 +195,11 @@ def expand(reply, refs):
                 fence = match[1]
             elif match[1].startswith(fence) and not line[match.end() :].strip():
                 fence = ""
-        if fence:
+        if fence or line.startswith(("    ", "\t")) or "(media:" not in line:
             continue
-        match = re.fullmatch(r" {0,3}([-*] )?(!?)\[([^\[\]\n]+)\]\((media:\d+)\)([.。]?) *", line)
-        if match:
-            prefix, _, label, ref, punctuation = match.groups()
-            resource = refs.get(ref)
-            url = resource and resource["url"]
-            image = "!" if resource and resource["kind"] == "image" else ""
-            lines[index] = (
-                (prefix or "") + (f"{image}[{label}](<{url}>)" if url else label) + punctuation
-            )
+        lines[index] = re.sub(
+            r"\x60+[^\x60]*\x60+|(?<!\\)!?\[([^\[\]]+)\]\((media:\d+)\)", resolve, line
+        )
     return "\n".join(lines)
 
 

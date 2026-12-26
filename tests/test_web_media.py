@@ -109,6 +109,8 @@ def test_references_are_portable_and_turn_scoped(tmp_path):
     code = "~~~\n[test](media:1)\n~~~"
     reply = code + "\n[clip](media:1)\n[no](media:2)"
     assert media.expand(reply, refs) == code + f"\n[clip](<{S1}>)\nno"
+    inline = "Here: [clip](media:1) ([source](https://example.org/)). `[example](media:1)`"
+    assert media.expand(inline, refs) == inline.replace("media:1", f"<{S1}>", 1)
     history = events()
     rules = PermissionRules(tmp_path)
     media.previews(history, "s", rules)

@@ -1544,12 +1544,13 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 #assistance details button { margin: 3px 6px 3px 0; }
 #assistance [data-review] > details { margin-top: 10px; }
 
-.markdown a.file-preview {
+.markdown a.file-preview:not([data-inline]) {
   display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--line);
   background: var(--card); color: var(--ink); border-radius: 16px;
   overflow-wrap: anywhere; text-decoration: none;
 }
-.file-preview::before { content: attr(data-source) " ↗"; color: var(--muted); font-size: .85em; }
+.file-preview:not([data-inline])::before { content: attr(data-source) " ↗"; color: var(--muted); font-size: .85em; }
+.file-preview[data-inline]::after { content: " (" attr(data-source) ")"; color: var(--muted); font-size: .85em; }
 .file-preview small { color: var(--muted); }
 .audio-clip.video-clip { width: 100%; }
 .video-clip video { width: 100%; max-height: 44dvh; border-radius: inherit; }
