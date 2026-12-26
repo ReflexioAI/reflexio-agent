@@ -381,6 +381,17 @@ Stop the previous clip or reading before playing another. Preserve ordinary
 links when inline playback is unavailable. Keep controls out of copied text
 and Read aloud.
 
+## Web media in chat
+
+Match the first visible result to what the person wants to see, hear or open.
+Use the caption and source to distinguish similar files. Identify meaningful
+transformations such as slowed audio. Keep the source accessible without
+making the reader visit it to play a supported clip. Use inline controls for
+video, preserve the space for the conversation and stop playback when the
+reader leaves. For documents, show the format, source and descriptive title
+in one link. Avoid loading a document or running a publisher's player in chat.
+If a preview fails, leave the source and allow a retry.
+
 ## Personal interfaces
 
 Show a completed interactive document directly in the conversation. Wait

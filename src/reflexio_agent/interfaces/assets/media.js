@@ -35,6 +35,9 @@ function leadingIcon(link) {
       /^\s*\p{Extended_Pictographic}\uFE0F?\s*$/u.test(prefix.textContent)) return prefix;
 }
 
+// Only server-bound links in the same completed reply can augment the public catalogs.
+const observedPhotos = new WeakSet();
+
 function chatPhotoURL(raw) {
   if (!URL.canParse(raw)) return;
   const url = new URL(raw);
@@ -246,7 +249,8 @@ window.chatPhotos = function(viewer, imageDimensions) {
           // Text between images can be part of one sentence comparing them.
           if (item?.parts.some(node => node.textContent.trim())) return;
           const photo = link.hasAttribute("data-photo") ? link : link.querySelector(":scope > [data-photo]:only-child");
-          const url = photo && chatPhotoURL(photo.dataset.photo);
+          const url = photo && (chatPhotoURL(photo.dataset.photo) ||
+            (observedPhotos.has(link) && new URL(photo.dataset.photo)));
           if (!url || part.textContent.trim() !== photo.textContent.trim()) return;
           item = {url, link, label: photo.textContent, parts: []};
           items.push(item);
@@ -324,7 +328,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
 
 // Public clips stay ordinary links in saved Markdown, notes, code and partial replies.
 // A file page is a source, never a URL to feed to the decoder.
-window.chatMedia = function(stopReading) {
+window.chatMedia = function(stopReading, api) {
   let current;
   const audioTypes = ["audio/mpeg", "audio/ogg", "application/ogg", "audio/wav", "audio/x-wav", "audio/flac", "audio/mp4"];
   function upload(url) {
@@ -360,6 +364,14 @@ window.chatMedia = function(stopReading) {
     if (!clip) return;
     current = null;
     clip.controller.abort();
+    if (clip.video) {
+      clip.video.pause();
+      URL.revokeObjectURL(clip.video.src);
+      clip.video.remove();
+      clip.button.hidden = false;
+      clip.show("play", error ? localize("Video playback failed") : "");
+      return;
+    }
     void clip.context?.close();
     clip.show("play", error ? localize("Audio playback failed") : "");
   }
@@ -384,11 +396,33 @@ window.chatMedia = function(stopReading) {
     show("cancel", localize("Loading…"));
     const timeout = setTimeout(() => { if (current === clip) stop(true); }, 15000);
     try {
+      if (target.kind === "video") {
+        const video = clip.video = document.createElement("video");
+        video.playsInline = video.controls = true;
+        video.setAttribute("aria-label", button.textContent);
+        const blob = await publicMedia(target.url, ["video/mp4", "video/webm"], controller.signal, 12000000);
+        if (current !== clip) return;
+        video.src = URL.createObjectURL(blob);
+        video.onended = () => { if (current === clip) stop(); };
+        video.onerror = () => { if (current === clip) stop(true); };
+        button.before(video);
+        button.hidden = true;
+        show("play", "");
+        await video.play();
+        return;
+      }
       // Start audio inside the tap, before any network awaits (iPhone).
       const context = clip.context = new AudioContext();
       await context.resume();
-      const url = target.url || await resolve(target.file, controller.signal);
-      const blob = await publicMedia(url, audioTypes, controller.signal);
+      let blob;
+      if (target.clip) {
+        const response = await api(target.clip, {signal: controller.signal});
+        if (!response.ok) throw Error("Recording unavailable");
+        blob = await response.blob();
+      } else {
+        const url = target.url || await resolve(target.file, controller.signal);
+        blob = await publicMedia(url, audioTypes, controller.signal);
+      }
       const buffer = await context.decodeAudioData(await blob.arrayBuffer());
       if (current !== clip) return;
       const source = clip.source = context.createBufferSource();
@@ -438,11 +472,23 @@ window.chatMedia = function(stopReading) {
     }
   }
 
-  function enhance(section) {
+  function enhance(section, media = []) {
     for (const p of section.querySelectorAll(":scope > p")) mediaLines(p);
     for (const link of section.querySelectorAll(":scope > p a[href], :scope > :is(ul,ol) li a[href]")) {
       if (link.querySelector("[data-photo]")) continue;
-      const target = recording(link);
+      const item = media.find(row => row.url === link.getAttribute("href"));
+      if (item?.kind === "image" && link.dataset.photo === item.url) observedPhotos.add(link);
+      if (item?.kind === "document" && link.parentElement.textContent.trim() === link.textContent.trim()) {
+        link.classList.add("file-preview");
+        const format = link.pathname.match(/\.([a-z0-9]{1,5})$/i)?.[1];
+        link.dataset.source = (format ? format.toUpperCase() + " · " : "") + link.hostname;
+        if (item.label && !item.label.includes(link.textContent.trim())) {
+          const description = document.createElement("small");
+          description.textContent = item.label;
+          link.append(description);
+        }
+      }
+      const target = recording(link) || (["video", "audio"].includes(item?.kind) && item);
       // Keep a standalone link's final punctuation in its label. A full-width
       // player would orphan it on the next line, or a gallery could miss it.
       const suffix = link.nextSibling;
@@ -457,12 +503,13 @@ window.chatMedia = function(stopReading) {
       const title = (icon ? icon.textContent.trim() + " " : "") + (link.textContent.trim() || link.hostname);
       icon?.remove();
       function show(state, message) {
-        const action = {play: "Play recording", pause: "Pause", resume: "Resume", cancel: "Cancel"}[state];
+        const action = {play: target.kind === "video" ? "Play video" : "Play recording", pause: "Pause", resume: "Resume", cancel: "Cancel"}[state];
         button.dataset.state = state;
         button.setAttribute("aria-label", localize(action) + " · " + title);
         if (message !== undefined) status.textContent = message;
         if (state === "play") button.style.removeProperty("--duration");
       }
+      if (target.kind === "video") player.classList.add("video-clip");
       show("play");
       button.querySelector("span").textContent = title;
       button.onclick = () => toggle(button, show, target);

@@ -152,6 +152,23 @@ to add it. Existing installations retain their automation support.
 Terminal browsing uses `browser_origins` in the profile. Include required
 resource origins.
 
+### Find files on a page
+
+On an approved page, browser open and inspect accept an optional `media`
+value of `audio`, `image`, `video`, `document` or `all`. A short `query`
+ranks matching captions. The browser returns up to six candidates instead
+of a screenshot. In the isolated browser a media-only open fetches markup
+without loading the assets. For dynamic pages, open normally before inspecting.
+A connected browser reads its current top-level document.
+
+Use a returned reference in a standalone Markdown link such as
+`[Slowed recording](media:1)`. The agent resolves it to the observed public
+link before saving the reply. References expire after that turn. Discovery
+does not authorize fetching a file. See [chat](chat.md) for inline playback.
+When learning is enabled, explicit feedback can teach a reusable search
+preference through the usual skills and undo controls. Selecting a result
+alone does not indicate that the file played or that the user liked it.
+
 ### Choose a browser
 
 In **Settings → Browser → Browser automation**, choose the engine for separate task tabs.

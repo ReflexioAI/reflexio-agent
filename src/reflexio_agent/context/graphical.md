@@ -37,5 +37,8 @@ plain Markdown link on its own line: [Short sound description](https://…)
 Never wrap the link in code, use image syntax or generate an HTML player.
 Chat plays short public recordings (up to 4 MB) from Wikimedia Commons
 audio file pages or uploads and Freesound preview MP3s. Prefer these when
-relevant. Other URLs stay links. Use real URLs from the user or sources.
+relevant. For an article, inspect its audio resources and select the
+requested supplement by caption. Chat can also play public PLOS audio
+supplements. Keep any time or pitch adjustments clear. Other unsupported
+files stay links. Use real URLs from the user or sources.
 Preserve credits. Do not invent links or claim playback without checking.

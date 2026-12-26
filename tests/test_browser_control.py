@@ -200,7 +200,7 @@ def test_connected_handoff_runs_fixed_bridge_on_one_document(tmp_path, monkeypat
             self.wfile.write(b"""<body style="margin:0">
               <button style="width:100%;height:80vh" onclick="this.innerText='Done'">Sample</button>
               <iframe style="position:fixed;bottom:0;left:0;width:100%;height:10vh"></iframe>
-              </body>""")
+              <a href="https://example.org/audio.wav">Song</a></body>""")
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Sample)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -231,6 +231,8 @@ def test_connected_handoff_runs_fixed_bridge_on_one_document(tmp_path, monkeypat
     try:
         chrome.tabs["chat"] = tab = pc.Bridge("", engine="chromium", background=False)
         assert "Sample" in b.act({"op": "open", "url": site})[0]
+        found, _ = b.act({"op": "inspect", "media": "audio"})
+        assert found["media"][0]["url"] == "https://example.org/audio.wav"
         observation, image = b.act({"op": "verify"})
         assert "Done" in observation and image is None
         b.visible = True

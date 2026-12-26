@@ -94,11 +94,11 @@ function legacyPhrase(card) {
   return phrase;
 }
 
-function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
+function createReplyActions(retry, engineSelect, voiceService, insertQuote, api) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
-  const media = window.chatMedia(stop);
+  const media = window.chatMedia(stop, api);
   let reading = null;
   function updateButtons(root = document) {
     media.check();
@@ -274,7 +274,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     if (event.kind === "finished") {
       row.replaceChildren(again);
     } else {
-      media.enhance(section);
+      media.enhance(section, event.media);
       const feedback = row.querySelector('[role="status"]');
       const quote = row.querySelector("[data-quote]");
       quote.onmousedown = mouse => { if (mouse.button === 0) mouse.preventDefault(); };

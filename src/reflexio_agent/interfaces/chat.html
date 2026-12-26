@@ -1654,7 +1654,7 @@
       draft.dispatchEvent(new Event("input"));
       draft.focus({preventScroll: true});
       draft.setSelectionRange(draft.value.length, draft.value.length);
-    });
+    }, api);
     const transcriptView = el("article"), jumpToLatest = el("#jumpToLatest");
     const chatFind = createChatFind(el("#chat"), transcriptView);
     function openChatFind() {
