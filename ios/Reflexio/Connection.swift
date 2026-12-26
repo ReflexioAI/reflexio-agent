@@ -76,6 +76,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     init(_ server: Server) {
         self.server = server
         let config = WKWebViewConfiguration()
+        // Honor playsinline on chat clips and keep WebKit's user gesture policy.
+        config.allowsInlineMediaPlayback = true
         config.websiteDataStore = server == .owner ? .default() : .nonPersistent()
         // Seed the chat preference before its first render, without persisting the paired session.
         // LAN web views have ephemeral storage. Keep only the per-server alert installation
