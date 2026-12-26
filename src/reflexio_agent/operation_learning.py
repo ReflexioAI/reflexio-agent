@@ -11,7 +11,7 @@ from filelock import FileLock
 from reflexio_agent.components import digest, install_learned, propose_locked, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.context import Catalog
+from reflexio_agent.context import Catalog, fit
 from reflexio_agent.context.budget import CapacityError
 from reflexio_agent.skills.learning import _quotes
 from reflexio_agent.tools import reusable, variants
@@ -204,6 +204,9 @@ def context(catalog, query):
         rows[key] = " ".join([row["description"], *row["parameters"]])
         if "variants" in row:
             rows[key] += variants.summary(row["variants"])
+            if len(rows[key]) > 480:
+                members = fit(row["variants"], 430)
+                rows[key] = f"Existing lookup with {len(row['variants'])} variants.\n{members}"
         search[key] = index[source, name]
     for item in pending(catalog.lineage):
         key = "pending/" + item["kind"], item["name"]

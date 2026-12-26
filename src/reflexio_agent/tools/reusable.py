@@ -431,7 +431,7 @@ def discover(entries, temporary, query):
     if not query.strip():
         return list(rows.values())[:20]
     for row in rows.values():
-        if query.strip() in row.get("variants", {}):
+        if "variants" in row and (query.strip() == row["name"] or query.strip() in row["variants"]):
             return [row]
     return [rows[k, n] for k, n, _ in Catalog.select(index, query)]
 
@@ -449,7 +449,11 @@ def context(entries, temporary, query, budget=3000):
         if "variants" in row:
             if row["variants"]:
                 description = variants.summary(row["variants"]) + " " + description
-            lines[key] = f"tools: {row['name']} via run_tool. Inputs: {params} {description}"
+            # fit() only keeps whole records. Always leave a route to the full signatures.
+            line = f"tools: {row['name']} via run_tool. Inputs: {params} {description}"
+            if len(line) > min(800, budget):
+                line = f"tools: {row['name']} (variants, see list_tools)"
+            lines[key] = line
             continue
         lines[key] = f"{kind}: {row['name']}({params}){label} {description}".strip()
     return Catalog.listing(lines, {key: index[key] for key in lines}, query, budget)

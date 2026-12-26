@@ -599,3 +599,30 @@ def test_model_sees_time_aligned_hourly_values_without_altering_source():
         for_model({"source": SOURCE, "data": raw})["data"]["hourly"]["dates"][0]["local_day"]
         == "tomorrow"
     )
+
+
+@pytest.mark.evaluation
+def test_large_group_keeps_a_discoverable_summary(env):
+    from reflexio_agent import operation_learning
+    from reflexio_agent.context import Catalog
+
+    root = reusable.directory()
+    root.mkdir(exist_ok=True)
+    for n in range(12):
+        spec = {
+            "endpoint": "https://example.org/data",
+            "parameters": ["place", *(f"metric_{n}_{j}" for j in range(15))],
+            "description": f"Measurement {n} " + "long " * 28,
+        }
+        reusable.tool_path(f"station-{n}").write_text(json.dumps(spec))
+    for budget in (100, 3000):
+        summary = reusable.context({}, {}, "measurement", budget=budget)
+        assert len(summary) <= budget
+        assert "tools: station " in summary and "list_tools" in summary
+    row = reusable.discover({}, {}, "station")[0]
+    assert len(row["variants"]) == 12
+    assert "metric_11_14" in row["variants"]["station-11"]
+    assert len(operation_learning.context(Catalog.load(), "measurement")["tools/station"]) < 500
+    # Equal input sets need a disambiguator. Never hide a member behind another one.
+    reusable.tool_path("station-10").write_text(json.dumps(spec))
+    assert len(reusable.visible({})) == 12
