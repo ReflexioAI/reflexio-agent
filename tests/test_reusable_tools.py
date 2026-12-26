@@ -624,5 +624,5 @@ def test_large_group_keeps_a_discoverable_summary(env):
     assert "metric_11_14" in row["variants"]["station-11"]
     assert len(operation_learning.context(Catalog.load(), "measurement")["tools/station"]) < 500
     # Equal input sets need a disambiguator. Never hide a member behind another one.
-    reusable.tool_path("station-10").write_text(json.dumps(spec))
+    reusable.tool_path("station-10").write_bytes(reusable.tool_path("station-11").read_bytes())
     assert len(reusable.visible({})) == 12
