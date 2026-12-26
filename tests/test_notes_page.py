@@ -994,3 +994,28 @@ def test_note_photo_input_and_large_paste(chat_page, tmp_path, monkeypatch):
     assert saved.read_text() == f"Keep this text![Photo.jpg](<{photo.name}>)"
     q("#noteList strong").click()
     expect(image).to_have_js_property("naturalWidth", 2048)
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_composition_and_inline_code(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q("[data-tool=bold]").click()
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.imeSetComposition", {"text": "biji", "selectionStart": 4, "selectionEnd": 4})
+    expect(q("#noteText")).to_have_value("biji")
+    cdp.send("Input.insertText", {"text": "笔记"})
+    expect(q("#noteReader strong")).to_have_text("笔记")
+    q(".note-tail").focus()
+    paste_note(page, html="<p>Use <code>a`b</code> and <code>`x`</code>.</p>")
+    expect(q("#noteReader code")).to_have_text(["a`b", "`x`"])
+    q("#noteSave").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    (saved,) = folder.glob("*.md")
+    assert saved.read_text() == "**笔记**\n\nUse ``a`b`` and `` `x` ``."

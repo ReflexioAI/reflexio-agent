@@ -980,6 +980,17 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     bind(original.length, 0, tail, () => (tail.textContent ? (original ? "\n\n" : "") + tail.innerText : ""));
     tail.contentEditable = "plaintext-only";
   }
+  function codeFence(code, minimum) {
+    const size = (code.match(/\x60+/g) || []).reduce((n,part) => Math.max(n,part.length+1),minimum);
+    return "\x60".repeat(size);
+  }
+  function inlineCode(code) {
+    if (!code) return "";
+    const fence = codeFence(code,1);
+    // A code span strips one space at each edge unless it is all spaces.
+    const pad = /^\x60|\x60$/.test(code) || (/^ .* $/.test(code) && code.trim()) ? " " : "";
+    return fence + pad + code + pad + fence;
+  }
   // Read clipboard HTML in an inert template. Only Markdown produced here goes
   // to the existing renderer. Never mount clipboard nodes or load remote media.
   function clipboardMarkdown(data) {
@@ -1003,12 +1014,11 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (tag === "img") return item.alt;
       if (tag === "pre") {
         const code = item.textContent;
-        const size = (code.match(/\x60{3,}/g) || []).reduce((n,part) => Math.max(n,part.length+1),3);
-        const fence = "\x60".repeat(size);
+        const fence = codeFence(code,3);
         const index = codeBlocks.push(fence + "\n" + code + (code.endsWith("\n") ? "" : "\n") + fence) - 1;
         return "\n\n\0" + index + "\0\n\n";
       }
-      if (tag === "code") return "\x60" + item.textContent + "\x60";
+      if (tag === "code") return inlineCode(item.textContent);
       if (tag === "table") {
         const rows = Array.from(item.rows, r => Array.from(r.cells, cell =>
           children(cell).trim().replace(/\n+/g," ").replace(/\|/g,"\\|")));
@@ -1267,16 +1277,21 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     if (toggle) insertMarkdown({...at,start:start-mark.length,end:end+mark.length},value,0,value.length);
     else insertMarkdown(at,mark + value + mark,mark.length,value.length);
   }
-  reader.oninput = event => {
+  function applyPendingFormat(event) {
     const control = event.target, command = control.dataset.format;
-    if (!command || event.isComposing || !event.data || !event.inputType.startsWith("insert")) return;
+    if (!command || event.isComposing || !event.data ||
+        (event.type === "input" && !event.inputType.startsWith("insert"))) return;
     const at = selectedRange();
     if (!at || !at.body.slice(0,at.end).endsWith(event.data)) return;
     delete control.dataset.format;
     const mark = marks[command] || "";
     const value = (blocks[command] || mark) + event.data + mark;
     insertMarkdown({...at,start:at.end-event.data.length},value,value.length-mark.length);
-  };
+  }
+  // Chromium's last input still reports isComposing. Other engines also
+  // send a final input, so consume the pending format only once.
+  reader.addEventListener("input",applyPendingFormat);
+  reader.addEventListener("compositionend",applyPendingFormat);
   function link(at) {
     const form = linkDialog.querySelector("form");
     const [label,url] = form.querySelectorAll("input");
