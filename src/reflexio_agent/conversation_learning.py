@@ -12,6 +12,7 @@ from reflexio_agent.components import digest, learned_revision, revisions, undon
 from reflexio_agent.context import Catalog, learning
 from reflexio_agent.context.budget import CapacityError
 from reflexio_agent.core.attachments import ATTACHED
+from reflexio_agent.skills import instructions, is_rule, metadata
 from reflexio_agent.skills import learning as skills
 from reflexio_agent.subagents import library
 
@@ -119,7 +120,10 @@ def _apply(
         raise ValueError("Expected a change object")
     kind, name, sources = (item.get(key) for key in ("kind", "name", "sources"))
     if (
-        kind not in ("memory", "skills", "subagents", *operations.KINDS)
+        (
+            kind not in ("memory", "skills", "subagents", *operations.KINDS)
+            and not (offline and kind == "generated")
+        )
         or not isinstance(name, str)
         or "body" not in item
         or not isinstance(sources, list)
@@ -133,7 +137,7 @@ def _apply(
             _, item["body"] = memory.parts(item["body"])
         # The tuning cursor must also see the canonical text stored on disk.
         item["body"] = item["body"].replace("\r\n", "\n").replace("\r", "\n")
-    if kind in operations.KINDS:
+    if kind in (*operations.KINDS, "generated"):
         if offline:
             return operations.revise(item, evidence, existing[kind, name])
         if not repeats:
@@ -197,6 +201,19 @@ def _apply(
                 raise ValueError("The user requested a different capability")
     if kind == "memory":
         return memory.save_change(name, item["body"], sources, evidence, existing)
+    if not offline and key not in catalog.entries and isinstance(item["body"], str):
+        # A renamed procedure with the same trigger is already available. Rules
+        # and on-demand skills have different lifetimes, even with identical text.
+        body = item["body"]
+        description = metadata(name, body)
+        if any(
+            k[0] == "skills"
+            and label == description
+            and instructions(catalog.entries[k]) == instructions(body)
+            and is_rule(catalog.entries[k]) == is_rule(body)
+            for k, label in catalog.descriptions.items()
+        ):
+            return None
     return skills.stage_change(
         name,
         item["body"],
@@ -340,6 +357,7 @@ def extract(
     valid = {e["id"]: e for e in evidence}
     if offline:
         try:
+            catalog = tuning.with_connectors(catalog, evidence)
             changes, existing = tuning.propose_changes(
                 events, evidence, catalog, requests, auto_session, commit
             )

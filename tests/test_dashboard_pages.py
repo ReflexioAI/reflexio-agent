@@ -736,3 +736,33 @@ def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page, tmp_path):
     expect(page.locator("#profileName")).to_have_value("Unsaved")
     expect(page.get_by_role("button", name="Save profile")).to_be_visible()
     assert pane.evaluate("el => el.scrollTop") == 90
+
+
+def test_generated_tool_variants(chat_page: Page, tmp_path):
+    tools = tmp_path / "tools"
+    tools.mkdir(exist_ok=True)
+    for name, fields in (("current", ["now"]), ("daily", ["day", "unit"])):
+        (tools / f"local-{name}.json").write_text(
+            json.dumps(dict(endpoint="https://example.org/v1", parameters=["id", *fields]))
+        )
+    page = chat_page
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Tools", exact=True
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text("2 variants")
+    page.set_viewport_size({"width": 390, "height": 820})
+    assert page.locator("#dashboardTable").evaluate("t=>t.scrollWidth<=t.parentElement.clientWidth")
+    expect(page.locator("#dashboardMenuButton")).to_be_hidden()
+    page.locator("#dashboardSearch").fill("local-daily")
+    expect(page.locator("#dashboardDeleteFiltered")).to_be_hidden()
+    rows.first.press("Enter")
+    expect(page.locator("#drawerActions button")).to_have_count(0)
+    page.get_by_role("button", name="local-daily", exact=True).click()
+    expect(page.locator("#drawerBody pre")).to_contain_text("unit")
+    page.locator("#drawerActions button").first.click()
+    page.get_by_role("button", name="local-current", exact=True).click()
+    expect(page.locator("#drawerBody pre")).to_contain_text("now")
+    expect(page.locator("#drawerActions .danger")).to_have_count(1)

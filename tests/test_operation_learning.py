@@ -365,3 +365,42 @@ def test_extraction_workflow_update_must_preserve_checks():
         ops.stage(item, evidence, repeats, Catalog.load())
     assert not list(ops.pending())
     assert json.loads(path.read_text()) == STEPS
+
+
+def test_extraction_reuses_equivalent_saved_queries(local):
+    definition = {"endpoint": "https://example.org/search", "parameters": ["q", "count"]}
+    spec = {"lookup": definition}
+    folder = local / "tools"
+    folder.mkdir()
+    path = folder / "another.json"
+    examples = {}
+    record = {"call": "r1"}
+    ops.observe("build_tool", {"name": "lookup"}, {"data": 1}, record, examples, spec)
+    history = [
+        dict(run="old", id="old", kind="tool_result", data=record),
+        dict(run="old", kind="finished", data="complete"),
+    ]
+    rows = [dict(id="r1", kind="tool_result", data=record)]
+    path.write_text(
+        json.dumps({**definition, "parameters": ["count", "q"], "description": "Text search"})
+    )
+    assert not ops.repeated(history, rows, examples, spec)
+    for update in (dict(endpoint="https://example.org/find"), dict(parameters=["q"])):
+        path.write_text(json.dumps({**definition, **update}))
+        assert ops.repeated(history, rows, examples, spec)
+
+
+def test_procedure_alias_skipped_without_turning_it_into_a_standing_rule():
+    from reflexio_agent.conversation_learning import _apply
+
+    text = "---\nname: audit\ndescription: Check totals\n---\nCount eligible rows."
+    apply(propose("skills", "audit", text, ["example"]))
+    catalog = Catalog.load()
+    alias = text.replace("name: audit", "name: totals")
+    quote = "Always check totals."
+    evidence = {"q": dict(kind="user", data=quote)}
+    item = dict(kind="skills", name="totals", sources=["q"], quote=quote, body=alias)
+    assert _apply(item, evidence, catalog.entries, catalog, False) is None
+    assert not target("skills", "totals").exists()
+    item["body"] = alias.replace("name: totals", "name: totals\nmetadata:\n  type: rule")
+    assert _apply(item, evidence, catalog.entries, catalog, False)

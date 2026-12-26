@@ -25,6 +25,11 @@ FILES = {
 
 
 def target(kind: str, name: str) -> Path:
+    if kind == "generated":
+        # Internal revision namespace only. Never expose JSON tools as Bash components.
+        from reflexio_agent.tools.reusable import tool_path
+
+        return tool_path(name, existing=True)
     if kind not in FILES or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("Invalid component kind or name")
     base = home() / kind
@@ -312,6 +317,10 @@ def _write(
         raise ValueError("Component changed since proposal")
     from reflexio_agent.components import revisions
 
+    if kind == "generated":
+        from reflexio_agent.tools.reusable import check_description_change
+
+        check_description_change(old, body)
     source, evidence = revisions.check(kind, name, old, generation)
     if old == body:
         return

@@ -430,3 +430,199 @@ def test_flat_tool_session_and_saved(env, monkeypatch):
         (spec["executable"].encode(), ["hello"])
     ] * 3
     assert reusable.remove("plain", "saved", {})["removed"] == "plain"
+
+
+@pytest.fixture
+def forecasts(env):
+    root = reusable.directory()
+    root.mkdir()
+    base = ["latitude", "longitude"]
+    daily = [*base, "daily", "temperature_unit", "timezone", "forecast_days"]
+    fields = {
+        "current-weather": [*base, "current", "temperature_unit"],
+        "daily-forecast": daily,
+        "detailed-daily-forecast": [*daily, "wind_speed_unit"],
+        "hourly-weather": [*base, "hourly", "daily", "timezone", "forecast_days"],
+        "geocoding": ["name", "count"],
+    }
+    for name, params in fields.items():
+        endpoint = (
+            "https://geocoding-api.open-meteo.com/v1/search"
+            if name == "geocoding"
+            else "https://api.open-meteo.com/v1/forecast"
+        )
+        (root / f"open-meteo-{name}.json").write_text(
+            json.dumps(dict(endpoint=endpoint, parameters=params))
+        )
+    return fields
+
+
+@pytest.mark.evaluation
+def test_forecast_discovery_and_replay(env, forecasts, monkeypatch):
+    env.catalog.entries = {}
+    calls = []
+
+    async def fetch(method, url, headers, content):
+        calls.append((method, url, headers, content))
+        return 200, {}, b'{"value":42}'
+
+    monkeypatch.setattr(reusable, "fetch_resource", fetch)
+    family = "open-meteo-forecast"
+    assert env.dispatch("list_tools", {}, "") == [family, "open-meteo-geocoding"]
+    for query in (
+        "hourly forecast",
+        "天气",
+        "weather now",
+        "daily forecast",
+        "open-meteo-detailed-daily-forecast",
+    ):
+        best = env.dispatch("list_tools", {"query": query}, "")[0]
+        assert best["name"] == family
+        assert len(best["variants"]) == 4
+    assert "wind_speed_unit" in reusable.context({}, {}, "daily")
+    hourly = reusable.context({}, {}, "hourly forecast")
+    assert "temperature_unit" not in hourly and '"hourly":"temperature_2m"' in hourly
+    assert '"daily":"weather_code,' in hourly
+    with pytest.raises(ValueError, match="Missing required variant inputs: daily"):
+        env.dispatch(
+            "run_tool",
+            {"name": family, "inputs": {k: 1 for k in forecasts["hourly-weather"] if k != "daily"}},
+            "",
+        )
+    assert "wind_speed_unit" in reusable.context({}, {}, "current or hourly")
+    assert "hourly" not in reusable.context({}, {}, "open-meteo-current-weather")
+    with pytest.raises(ValueError, match="Call run_tool"):
+        env.dispatch(family, {}, "")
+    assert reusable.discover({}, {}, "天气")[0]["name"] == family
+    for suffix, fields in forecasts.items():
+        if suffix == "geocoding":
+            continue
+        args = {"inputs": {p: i for i, p in enumerate(fields)}, "label": "Weather"}
+        old = env.dispatch("run_tool", {"name": "open-meteo-" + suffix, **args}, "")
+        new = env.dispatch("run_tool", {"name": family, **args}, "")
+        assert old == new and calls[-1] == calls[-2]
+    for inputs in ({}, {"latitude": 0, "longitude": 0, "hourly": "a", "current": "b"}):
+        with pytest.raises(ValueError, match="variant"):
+            env.dispatch("run_tool", {"name": family, "inputs": inputs}, "")
+    assert len(calls) == 8
+
+
+@pytest.mark.unit
+def test_family_boundaries_and_revalidation(env, forecasts, monkeypatch):
+    from reflexio_agent.tools.variants import group
+
+    env.catalog.entries = {}
+    first = {"endpoint": "https://example.org/v1", "parameters": ["q"]}
+    second = {**first, "parameters": ["q", "n"]}
+    assert not group({"app-a": first, "other-a": second}, set())
+    assert not group(
+        {"app-a": first, "app-b": {**second, "endpoint": "https://example.org/v2"}}, set()
+    )
+    for changed in (
+        dict(parameters=["s"]),
+        dict(endpoint="https://a/?secret"),
+        dict(endpoint="https://["),
+        dict(endpoint="https://a#x"),
+        dict(endpoint="https://u@example.org"),
+    ):
+        assert not group(
+            {
+                "app-a": {**first, **changed},
+                "app-b": {**second, **{k: v for k, v in changed.items() if k == "endpoint"}},
+            },
+            set(),
+        )
+    assert not group({"app-a": first, "app-b": second}, {"app"})
+    assert not group(
+        {
+            "app-a": first,
+            "app-b": second,
+            "app-c": {**first, "endpoint": "https://b.org"},
+            "app-d": {**second, "endpoint": "https://b.org"},
+        },
+        set(),
+    )
+    path = reusable.tool_path("open-meteo-current-weather")
+    original = path.read_text()
+    call = {"name": "open-meteo-forecast", "inputs": {k: 1 for k in forecasts["current-weather"]}}
+    fetch = Mock()
+    monkeypatch.setattr(reusable, "fetch_resource", fetch)
+
+    def mutate(tool, args):
+        assert args["name"] == path.stem and args["definition"] == json.loads(original)
+        path.write_text(original + " ")
+
+    monkeypatch.setattr(env, "review_action", mutate)
+    with pytest.raises(ValueError, match="changed"):
+        env.dispatch("run_tool", call, "")
+
+    def deny(*args):
+        raise ValueError("Denied")
+
+    monkeypatch.setattr(env, "review_action", deny)
+    with pytest.raises(ValueError, match="Denied"):
+        env.dispatch("run_tool", call, "")
+    for name, spec in (("app-one", first), ("app-two", second)):
+        reusable.tool_path(name).write_text(json.dumps(spec))
+    env.browser.origins.add("https://example.org")
+    monkeypatch.setattr(env, "review_action", lambda *args: env.browser.origins.clear())
+    with pytest.raises(ValueError, match="configured HTTPS"):
+        env.dispatch("run_tool", dict(name="app", inputs={"q": "one"}), "")
+    fetch.assert_not_called()
+
+
+@pytest.mark.unit
+def test_model_sees_time_aligned_hourly_values_without_altering_source():
+    from reflexio_agent.interfaces.weather import SOURCE, for_model
+
+    times = ["2026-12-25T23:00", "2026-12-26T00:00", "2026-12-26T01:00"]
+    hourly = {"time": times, "temperature": [12, None, 0.2], "rain": [0, 1, 2]}
+    source = {"source": SOURCE, "data": {"hourly": hourly, "units": "°C"}}
+    aligned = for_model(source)["data"]
+    assert aligned["units"] == "°C"
+    assert aligned["hourly"]["columns"] == ["time", "temperature", "rain"]
+    assert aligned["hourly"]["dates"][-1] == {
+        "date": "2026-12-26",
+        "rows": [["00:00", None, 1], ["01:00", 0.2, 2]],
+    }
+    assert source["data"]["hourly"]["time"] == times
+    for changed in ({"time": [1, 2, 3]}, {"rain": [1]}, {"time": None}):
+        invalid = {"source": SOURCE, "data": {"hourly": {**hourly, **changed}}}
+        assert for_model(invalid) is invalid
+    assert for_model({}) == {}
+    assert for_model({"source": SOURCE}) == {"source": SOURCE}
+    from datetime import UTC, datetime, timedelta
+
+    tomorrow = (datetime.now(UTC).date() + timedelta(days=1)).isoformat()
+    raw = {"utc_offset_seconds": 0, "hourly": {"time": [tomorrow + "T01:00"], "temp": [2]}}
+    assert (
+        for_model({"source": SOURCE, "data": raw})["data"]["hourly"]["dates"][0]["local_day"]
+        == "tomorrow"
+    )
+
+
+@pytest.mark.evaluation
+def test_large_group_keeps_a_discoverable_summary(env):
+    from reflexio_agent import operation_learning
+    from reflexio_agent.context import Catalog
+
+    root = reusable.directory()
+    root.mkdir(exist_ok=True)
+    for n in range(12):
+        spec = {
+            "endpoint": "https://example.org/data",
+            "parameters": ["place", *(f"metric_{n}_{j}" for j in range(15))],
+            "description": f"Measurement {n} " + "long " * 28,
+        }
+        reusable.tool_path(f"station-{n}").write_text(json.dumps(spec))
+    for budget in (100, 3000):
+        summary = reusable.context({}, {}, "measurement", budget=budget)
+        assert len(summary) <= budget
+        assert "tools: station " in summary and "list_tools" in summary
+    row = reusable.discover({}, {}, "station")[0]
+    assert len(row["variants"]) == 12
+    assert "metric_11_14" in row["variants"]["station-11"]
+    assert len(operation_learning.context(Catalog.load(), "measurement")["tools/station"]) < 500
+    # Equal input sets need a disambiguator. Never hide a member behind another one.
+    reusable.tool_path("station-10").write_bytes(reusable.tool_path("station-11").read_bytes())
+    assert len(reusable.visible({})) == 12

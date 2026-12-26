@@ -244,7 +244,10 @@ def generations(kind, data, catalog):
     """Attach the exact observed generation, even when the same bytes recur later."""
     stamps = {}
     for use in data if kind == "rules_used" else [data]:
-        head = catalog.lineage.get((USES[kind], use["name"]))
+        component = (
+            "generated" if kind == "tool_used" and use.get("source") == "generated" else USES[kind]
+        )
+        head = catalog.lineage.get((component, use["name"]))
         if head and head["digest"] == use["revision"]:
             stamps[use["name"]] = head["revision"]
     return stamps
@@ -259,7 +262,10 @@ def targets(evidence, catalog, automatic):
         if not kind:
             continue
         for use in event["data"] if event["kind"] == "rules_used" else [event["data"]]:
-            key = kind, use["name"]
+            key = (
+                ("generated" if kind == "tools" and use.get("source") == "generated" else kind),
+                use["name"],
+            )
             head = catalog.lineage.get(key, {})
             stamp = event.get("generations", {}).get(use["name"])
             body = catalog.entries.get(key)
@@ -323,7 +329,8 @@ def relevant(evidence, key, uses, head, last, automatic, body, include=None):
                     qualifier = re.search(
                         r"\b(skill|tool|workflow|subagent|memory)\s+", clause, re.I
                     )
-                    if not qualifier or kind.rstrip("s") == qualifier[1].lower():
+                    public_kind = "tool" if kind == "generated" else kind.rstrip("s")
+                    if not qualifier or public_kind == qualifier[1].lower():
                         feedback.clear()
                 elif re.match(
                     r"(?:$|(?:it|this|that|them|these|those)\b)",

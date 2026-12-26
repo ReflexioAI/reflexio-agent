@@ -708,3 +708,101 @@ def test_no_feedback_from_split_words(session, text):
     req, _ = cycle(session, quote=text)
     assert not run(session, req)
     req.ask.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        "ok",
+        "edit",
+        "restore",
+        "withdraw",
+        "qualified",
+        "invalid",
+        "object",
+        "wrong_revision",
+        "unchanged",
+    ],
+)
+def test_generated_description_tuning(session, outcome):
+    from reflexio_agent.tools import reusable
+
+    path = reusable.tool_path("sample-house")
+    path.parent.mkdir()
+    endpoint = "https://example.org/private-route"
+    spec = {"endpoint": endpoint, "parameters": ["place", "night"], "description": "Places"}
+    original = json.dumps(spec)
+    path.write_text(original)
+    sibling = reusable.tool_path("sample-trip")
+    sibling.write_text(json.dumps({**spec, "parameters": ["place", "day"]}))
+    session.add("use", "user", "Find a room")
+    use = session.add(
+        "use", "tool_used", dict(name=path.stem, revision=digest(original), source="generated")
+    )
+    session.add("use", "finished", "complete")
+    quote = "Next time the description should say overnight lodging."
+    correction = session.add("feedback", "user", quote)
+    if outcome == "withdraw":
+        session.add("feedback", "user", "Never mind.")
+    if outcome == "qualified":
+        session.add("feedback", "user", "Do not change tool sample-house.")
+    if outcome == "wrong_revision":
+        path.write_text(json.dumps({**spec, "description": "Manual edit"}))
+    req = Mock(left=2)
+    req.event = lambda k, d: session.add("job", k, d)
+
+    def answer(messages, *args, **kwargs):
+        context = messages[-1]["content"]
+        assert "private-route" not in context and "sample-trip" in context
+        if outcome == "restore":
+            reusable.remove(path.stem, "saved", {})
+            path.write_text(original)
+        if outcome == "edit":
+            path.write_text(json.dumps({**spec, "description": "Manual edit"}))
+        return {
+            "changes": [
+                dict(
+                    kind="generated",
+                    name=path.stem,
+                    quote=quote,
+                    sources=[use["id"], correction["id"]],
+                    body={"invalid": "bad\nline", "object": original, "unchanged": "Places"}.get(
+                        outcome, "Overnight lodging"
+                    ),
+                )
+            ]
+        }
+
+    req.ask.side_effect = answer
+    if outcome in ("edit", "restore", "invalid", "object"):
+        with pytest.raises(InvalidLearningResponse):
+            run(session, req)
+    elif outcome == "ok":
+        (installed,) = run(session, req)
+        assert installed["installed"] == path.stem
+        assert json.loads(path.read_text()) == {**spec, "description": "Overnight lodging"}
+        assert reusable.discover({}, {}, "lodging")[0]["name"] == "sample"
+        assert not run(session, req)
+        undo(installed["proposal"])
+        assert not run(session, req)
+        assert req.ask.call_count == 1
+    else:
+        assert not run(session, req)
+        assert req.ask.call_count == int(outcome == "unchanged")
+    if outcome in ("wrong_revision", "edit"):
+        assert json.loads(path.read_text())["description"] == "Manual edit"
+    else:
+        assert path.read_text() == original
+
+
+def test_generated_revisions_do_not_change_authority(session):
+    from reflexio_agent.tools import reusable
+
+    original = json.dumps(dict(parameters=["q"], endpoint="https://example.org"))
+    path = reusable.tool_path("demo")
+    path.parent.mkdir()
+    path.write_text(original)
+    for body in (None, original.replace("example", "other"), original.replace('"q"', '"other"')):
+        with pytest.raises(ValueError):
+            apply(propose("generated", "demo", body, []))
+        assert path.read_text() == original

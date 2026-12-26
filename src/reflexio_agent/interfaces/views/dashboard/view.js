@@ -69,7 +69,10 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
     if (kind() === "sessions") {
       values.status = show.value;
       if (model.value) values.model = model.value;
-    } else if (kind() === "tools") values.source = source.value;
+    } else if (kind() === "tools") {
+      values.source = source.value;
+      if (source.value === "all") values.grouped = "1";
+    }
     return values;
   }
   // Whether a set of filter values narrows the page; judged on the values a result was loaded with.
@@ -127,7 +130,8 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
       ["Name", row => {
         const cell = node("div", "", "cell-title");
         cell.append(node("span", row.name));
-        if (kind() === "tools") cell.append(node("small", localize(row.source === "generated" ? "Generated tool" : "Installed tool"), "dashboard-tag"));
+        if (row.variants) cell.append(node("small", localize("{count} variants").replace("{count}", count(row.variants.length)), "dashboard-tag"));
+        else if (kind() === "tools") cell.append(node("small", localize(row.source === "generated" ? "Generated tool" : "Installed tool"), "dashboard-tag"));
         return cell;
       }],
       ["Updated", row => time(row.updated_ms)],
@@ -189,7 +193,7 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
           sessionOptions(row, more, () => changed(row), () => void remove([row.id], titleOf(row))));
         more.setAttribute("aria-controls", "sessionOptions");
         actions.append(more);
-      } else actions.append(actionButton("Delete", "Delete {title}", row, () => void remove([row.id], titleOf(row))));
+      } else if (!row.variants) actions.append(actionButton("Delete", "Delete {title}", row, () => void remove([row.id], titleOf(row))));
       line.append(actions);
       return line;
     }));
@@ -207,7 +211,8 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
     el("#dashboardLoadMore").hidden = rows.length >= result.matched;
     el("#dashboardLoadMore").disabled = false;
     const deleteFiltered = el("#dashboardDeleteFiltered");
-    deleteFiltered.hidden = !filtered(result.filters) || !result.matched;
+    el("#dashboardMenuButton").hidden = Boolean(stats.grouped);
+    deleteFiltered.hidden = stats.grouped || !filtered(result.filters) || !result.matched;
     deleteFiltered.disabled = false;
     deleteFiltered.textContent = localize("Delete filtered ({count})").replace("{count}", count(result.matched));
     el("#dashboardDeleteAll").disabled = !(sessions ? stats.sessions : stats.total);
@@ -252,6 +257,7 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
 
   async function remove(ids, title) {
     const sessions = kind() === "sessions";
+    if (!ids && result.stats.grouped) return false;
     const total = ids ? ids.length : result.matched;
     const subject = title ? "“" + title + "”" : plural(total, sessions ? "1 session" : "1 item", sessions ? "{count} sessions" : "{count} items");
     const question = localize(sessions ? "Permanently delete {subject}, with attachments and workspace files?" : "Permanently delete {subject}?")
@@ -370,7 +376,7 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
     };
   }
   let opener = null;
-  async function details(row, line) {
+  async function details(row, line, family = null) {
     opener = line;
     const sessions = kind() === "sessions";
     el("#drawerTitle").textContent = titleOf(row);
@@ -401,7 +407,21 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
       manage.setAttribute("aria-controls", "sessionOptions");
       manage.onclick = () => sessionOptions(row, manage, () => changed(row), () => void remove([row.id], titleOf(row)));
       actions.push(manage, open);
+    } else if (row.variants) {
+      content.append(node("h3", localize("{count} variants").replace("{count}", count(row.variants.length))));
+      for (const member of row.variants) {
+        const button = node("button", member.name, "tool-variant");
+        button.type = "button";
+        button.onclick = () => void details(member, line, row);
+        content.append(button);
+      }
     } else {
+      if (family) {
+        const back = node("button", localize("‹ Back"));
+        back.type = "button";
+        back.onclick = () => void details(family, line);
+        actions.push(back);
+      }
       const discard = node("button", localize("Delete"), "danger");
       discard.type = "button";
       discard.onclick = () => void remove([row.id], titleOf(row));
@@ -414,6 +434,10 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
       drawer.showModal();
     }
     el("#drawerClose").focus();
+    if (row.variants) {
+      status.textContent = "";
+      return;
+    }
     try {
       if (sessions) {
         const response = await api("/" + row.id, {headers: {"X-Reflexio-Render":"markdown"}});
@@ -686,6 +710,7 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
       page.scrollTop = 0;
       tab.removeAttribute("aria-current");
       tab = button;
+      page.dataset.collection = kind();
       button.setAttribute("aria-current", "page");
       el("#dashboardHeading").textContent = label(button);
       el("#dashboardLead").textContent = localize(button.dataset.lead);
