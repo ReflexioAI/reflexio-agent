@@ -17,6 +17,9 @@ leaves it running. Use the menu bar icon to reopen or quit.
 To open Reflexio automatically when you sign in to your Mac, turn on
 **Settings → General → Start at login**.
 
+**iPhone** · Invited testers can [install and update with TestFlight](ios/README.md#testflight)
+without connecting the phone to a Mac. The host still supplies the shared interface.
+
 **Mac or Linux terminal** · With Git installed, run
 
 ```sh

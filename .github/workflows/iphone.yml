@@ -6,7 +6,7 @@ on:
         type: boolean
         required: true
   pull_request:
-    paths: ['ios/**', 'pyproject.toml', 'packaging/macos/apple_version.py', '.github/workflows/iphone.yml']
+    paths: ['ios/**', 'pyproject.toml', 'packaging/macos/apple_version.py', 'packaging/macos/testflight.py', '.github/workflows/iphone.yml']
 permissions:
   contents: read
 jobs:
