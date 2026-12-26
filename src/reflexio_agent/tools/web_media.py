@@ -34,9 +34,9 @@ SCAN = r"""kind => {
       const name = clean(label || node.textContent);
       const path = node.pathname;
       let type = types[node.type?.split("/")[0]];
-      if (/\.(mp3|wav|ogg|oga|m4a|flac)$/i.test(path) ||
+      if (type === "video" || /\.(webm|mp4|mov|ogv)$/i.test(path)) type = "video";
+      else if (/\.(mp3|wav|ogg|oga|m4a|flac)$/i.test(path) ||
           /^audio\s+s?\d+\b/i.test(name)) type = "audio";
-      else if (/\.(webm|mp4|mov)$/i.test(path)) type = "video";
       else if (/\.(jpe?g|png|webp)$/i.test(path)) type = "image";
       else if (/\.(pdf|docx?|xlsx?|pptx?|csv|txt|odt|epub)$/i.test(path) ||
                node.hasAttribute("download")) type = "document";
@@ -228,10 +228,13 @@ def previews(events, session, rules):
         if policy is None:
             policy = rules.read()
         origin = "https://" + urlsplit(url).netloc
-        if policy["sites"].get(origin, policy["browser_default"]) == "block":
-            continue
         item = {"kind": kind, "url": url}
-        if kind == "audio" and PLOS.fullmatch(url):
+        # Do not let a legacy extension heuristic override the observation.
+        if policy["sites"].get(origin, policy["browser_default"]) == "block" or (
+            kind == "video" and not url.lower().endswith((".mp4", ".webm"))
+        ):
+            item["kind"] = "link"
+        elif kind == "audio" and PLOS.fullmatch(url):
             item["clip"] = f"/{session}/audio/{event['id']}/{row['ref']}"
         elif kind == "document":
             item["label"] = row["label"]

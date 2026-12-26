@@ -611,7 +611,10 @@ class Chrome:
                 if request.inspect:
                     # A link or redirect may already have navigated. Never repeat a click or
                     # type into a different page with references from the previous snapshot.
-                    args = {"op": "inspect"}
+                    observation = {"op": "inspect"}
+                    if kind := web_media.requested(args):
+                        observation.update(media=kind, query=args.get("query", ""))
+                    args = observation
 
     def authorize(self, session, site, granted, *, inspect=False):
         decision = self.rules.website_decision(site)

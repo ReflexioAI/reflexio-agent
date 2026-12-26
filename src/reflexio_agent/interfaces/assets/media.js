@@ -222,7 +222,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
   }
 
   function photosIn(block) {
-    if (!block.matches("p, ul, ol")) return;
+    if (!block.matches("p, ul, ol") || block.querySelector("a[data-source-only]")) return;
     const items = [];
     // Only photo-led paragraphs and flat list items. Never move an image
     // out of running prose, or discard a citation while grouping photos.
@@ -475,8 +475,12 @@ window.chatMedia = function(stopReading, api) {
   function enhance(section, media = []) {
     for (const p of section.querySelectorAll(":scope > p")) mediaLines(p);
     for (const link of section.querySelectorAll(":scope > p a[href], :scope > :is(ul,ol) li a[href]")) {
-      if (link.querySelector("[data-photo]")) continue;
       const item = media.find(row => row.url === link.getAttribute("href"));
+      if (item?.kind === "link") {
+        link.dataset.sourceOnly = "";
+        continue;
+      }
+      if (link.querySelector("[data-photo]")) continue;
       if (item?.kind === "image" && link.dataset.photo === item.url) observedPhotos.add(link);
       if (item?.kind === "document" && link.parentElement.textContent.trim() === link.textContent.trim()) {
         link.classList.add("file-preview");
@@ -488,7 +492,7 @@ window.chatMedia = function(stopReading, api) {
           link.append(description);
         }
       }
-      const target = recording(link) || (["video", "audio"].includes(item?.kind) && item);
+      const target = item ? (["video", "audio"].includes(item.kind) && item) : recording(link);
       // Keep a standalone link's final punctuation in its label. A full-width
       // player would orphan it on the next line, or a gallery could miss it.
       const suffix = link.nextSibling;

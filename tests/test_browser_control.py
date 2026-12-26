@@ -277,3 +277,30 @@ def test_connected_browser_needs_its_own_grant_and_a_current_document(tmp_path):
     )
     with pytest.raises(UncertainAction, match="Inspect"):
         tab.tool("browser_run_code_unsafe")
+
+
+@pytest.mark.unit
+def test_approved_redirect_reinspects_for_media_without_repeating_open(tmp_path):
+    chrome = pc.Chrome(tmp_path)
+    chrome.enabled.touch()
+    tab = Mock(voice_draft=(None,))
+    chrome.tabs["chat"] = tab
+    state = {"url": "https://publisher.example/paper", "document": "new"}
+    clips = [
+        {"kind": "audio", "label": f"Audio S{i}", "url": f"https://publisher.example/{i}.wav"}
+        for i in (1, 2)
+    ]
+    tab.document.side_effect = [state, state, {"tree": "Paper", "rows": clips}]
+    prompt = Mock()
+    start = "https://library.example"
+    result, _ = chrome.act(
+        "chat",
+        {"op": "open", "url": start, "media": "audio", "query": "S2"},
+        granted={start},
+        prompt=prompt,
+    )
+    assert result["media"][0]["label"] == "Audio S2"
+    prompt.assert_called_once_with(
+        "chrome", "https://publisher.example", None, pairing=chrome.pairing
+    )
+    assert [c.args[0] for c in tab.document.call_args_list] == ["open", "location", "inspect"]

@@ -114,7 +114,7 @@ def test_references_are_portable_and_turn_scoped(tmp_path):
     assert history[-1].pop("media")[0]["clip"] == "/s/audio/a/media:1"
     rules.set("sites", SITE, "block")
     media.previews(history, "s", rules)
-    assert "media" not in history[-1]
+    assert history[-1]["media"] == [{"kind": "link", "url": S1}]
     history[1]["run"] = "different"
     assert not list(media.selections(history))
 

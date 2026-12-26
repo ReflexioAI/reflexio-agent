@@ -1336,6 +1336,7 @@ def test_observed_page_assets_are_scoped_to_the_selected_reply(chat_page, tmp_pa
     video = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/sample.mp4"
     sound = "https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.0030386.sa001"
     guide = "https://www.example.org/guide.pdf"
+    unsupported = PHOTO_BASE + "Footage.ogg"
     private = "https://printer.local/sound.wav"
     items = [
         ("image", picture),
@@ -1343,6 +1344,7 @@ def test_observed_page_assets_are_scoped_to_the_selected_reply(chat_page, tmp_pa
         ("audio", sound),
         ("document", guide),
         ("audio", private),
+        ("video", unsupported),
     ]
     rows = [
         {"kind": kind, "url": url, "label": "Example asset", "ref": f"media:{n}"}
@@ -1374,12 +1376,15 @@ def test_observed_page_assets_are_scoped_to_the_selected_reply(chat_page, tmp_pa
         (
             "assistant",
             f"![Photo]({picture})\n\n[Video]({video})\n\n"
-            f"[Mouse]({sound})\n\n[Manual]({guide})\n\n[Other]({private})",
+            f"[Mouse]({sound})\n\n[Manual]({guide})\n\n[Other]({private})\n\n[Footage]({unsupported})",
         ),
     )
     expect(page.locator(".photo-grid img")).to_be_visible()
     expect(page.locator(".file-preview")).to_have_attribute("data-source", "PDF · www.example.org")
     expect(page.locator(".file-preview small")).to_have_text("Example asset")
+    expect(page.get_by_role("link", name="Footage", exact=True)).to_have_attribute(
+        "href", unsupported
+    )
     assert seen == [picture]
     player = page.get_by_role("button", name=re.compile("Play recording.*Mouse"))
     player.click()
