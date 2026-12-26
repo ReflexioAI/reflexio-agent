@@ -945,3 +945,52 @@ def test_note_link_during_preview(chat_page, tmp_path, monkeypatch):
     q("#noteLink .primary").click()
     expect(q("#noteReader strong a")).to_have_text("here")
     expect(q("#noteText")).to_have_value("See **[here](<https://example.org>)**")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_photo_input_and_large_paste(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    workspace_files.configure(vault.folder_scope(folder), True)
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q(".note-tail").fill("Keep this text")
+    q("[data-tool=more]").click()
+    with page.expect_file_chooser() as picker:
+        q("[data-tool=camera]").click()
+    expect(q("#noteCamera")).to_have_attribute("capture", "environment")
+    picker.value.set_files({"name": "empty.jpg", "mimeType": "image/jpeg", "buffer": b""})
+    expect(q("#noteState")).to_contain_text("non-empty file")
+    expect(q("#noteText")).to_have_value("Keep this text")
+    expect(q("#noteSave")).to_be_enabled()
+    # Generate a decodable image and pad it past the photo resize threshold.
+    page.evaluate("""async () => {
+        const el = document.querySelector('.note-tail');
+        el.focus();
+        getSelection().selectAllChildren(el);
+        getSelection().collapseToEnd();
+        const canvas = document.createElement('canvas');
+        canvas.width = 2560;
+        canvas.height = 120;
+        const png = await new Promise(resolve => canvas.toBlob(resolve));
+        const data = new DataTransfer();
+        data.items.add(new File([png,new Uint8Array(4000000)],'wide.png',{type:'image/png'}));
+        el.dispatchEvent(new ClipboardEvent('paste',{
+            clipboardData:data,bubbles:true,cancelable:true
+        }));
+    }""")
+    image = q("#noteReader img")
+    expect(image).to_have_attribute("alt", "Photo.jpg")
+    expect(image).to_have_js_property("naturalWidth", 2048)
+    q("#noteSave").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    (photo,) = folder.glob("note-*.jpeg")
+    assert photo.read_bytes().startswith(b"\xff\xd8")
+    (saved,) = folder.glob("*.md")
+    assert saved.read_text() == f"Keep this text![Photo.jpg](<{photo.name}>)"
+    q("#noteList strong").click()
+    expect(image).to_have_js_property("naturalWidth", 2048)
