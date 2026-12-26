@@ -58,13 +58,17 @@ if sys.argv[1] == "archive":
     assert "-authenticationKeyPath" not in sys.argv
     app.mkdir(parents=True)
     config = dict(line.split(" = ") for line in Path("Version.xcconfig").read_text().splitlines())
-    (app/"Info.plist").write_bytes(plistlib.dumps({
+    info = {
         "CFBundleIdentifier":os.getenv("TEST_BUNDLE", "ai.reflexio.iphone"),
         "DTPlatformName":"iphoneos",
+        "NSHealthShareUsageDescription":os.getenv("HEALTH_READ", "Preview steps"),
         "CFBundleShortVersionString":config["MARKETING_VERSION"],
         "CFBundleVersion":config["CURRENT_PROJECT_VERSION"],
         "ReflexioRevision":config["REFLEXIO_REVISION"]
-    }))
+    }
+    if "NO_HEALTH_UPDATE" not in os.environ:
+        info["NSHealthUpdateUsageDescription"] = "Read only"
+    (app/"Info.plist").write_bytes(plistlib.dumps(info))
     if "NO_MANIFEST" not in os.environ:
         (app/"PrivacyInfo.xcprivacy").touch()
     if "DIRTY" in os.environ:
@@ -131,6 +135,8 @@ def test_internal_only_and_reservation(release, tmp_path):
         ("0", {"TEST_BUNDLE": "ai.reflexio.other"}, "device app"),
         ("0", {"BAD_SIGNATURE": "1"}, "codesign"),
         ("0", {"NO_MANIFEST": "1"}, "privacy manifest"),
+        ("0", {"NO_HEALTH_UPDATE": "1"}, "NSHealthUpdateUsageDescription"),
+        ("0", {"HEALTH_READ": "  "}, "NSHealthShareUsageDescription"),
         ("0", {"DIRTY": "1"}, "clean checkout"),
     ],
 )
