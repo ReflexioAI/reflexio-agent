@@ -40,7 +40,7 @@ COMMONS_CLIP = "https://commons.wikimedia.org/wiki/File:Bird_call.ogg#file"
 MP3_CLIP = "https://cdn.freesound.org/previews/41/41528_108319-lq.mp3"
 
 
-def sample_recording(seconds=4):
+def sample_recording(seconds: float = 4):
     import io
     import wave
 
@@ -122,7 +122,7 @@ def test_recording_rejects_unsafe_sources_and_recovers_after_failure(
         (
             "assistant",
             f"[Broken]({COMMONS_CLIP})\n\n"
-            f"[Valid]({PHOTO_BASE}clip.wav)\n\n"
+            f"Listen here\n{PHOTO_BASE}clip.wav\n\n"
             f"[HTTP]({MP3_CLIP.replace('https:', 'http:')})\n\n"
             f"[Impostor]({MP3_CLIP.replace('.org/', '.org.example.org/')})\n\n"
             f"[Userinfo]({MP3_CLIP.replace('https://', 'https://user@')})\n\n"
@@ -186,6 +186,120 @@ def photo_response(route):
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfsAAAAASUVORK5CYII="
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("link", "wiki_title"),
+    [
+        (
+            "直接看图：\nhttps://commons.wikimedia.org/wiki/Category:Cuculus_canorus",
+            "Category:Cuculus_canorus",
+        ),
+        (
+            "🐦 [杜鹃](https://commons.wikimedia.org/wiki/Category:Cuculus_canorus)",
+            "Category:Cuculus_canorus",
+        ),
+        (
+            "[杜鹃](https://commons.wikimedia.org/wiki/File:Cuckoo.jpg?tracking=remove#file)",
+            "File:Cuckoo.jpg",
+        ),
+        (
+            "![杜鹃](https://commons.wikimedia.org/wiki/Category:Cuculus_canorus)",
+            "Category:Cuculus_canorus",
+        ),
+    ],
+)
+def test_standalone_commons_media_uses_the_representative_image(
+    chat_page, tmp_path, monkeypatch, link, wiki_title
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 750})
+    requests = []
+
+    def serve(route):
+        request = route.request
+        requests.append(request.url)
+        assert not {"referer", "cookie", "authorization"}.intersection(request.all_headers())
+        if request.url.startswith("https://commons.wikimedia.org/w/api.php?"):
+            args = parse_qs(urlsplit(request.url).query)
+            assert args["titles"] == [wiki_title]
+            assert args["prop"] == ["pageimages"]
+            assert "tracking" not in args
+            result = {
+                "pageimage": "Cuckoo.jpg",
+                "thumbnail": {"source": PHOTO_BASE + "Cuckoo.jpg?utm_source=strip"},
+            }
+            route.fulfill(
+                headers={"Access-Control-Allow-Origin": "*"}, json={"query": {"pages": [result]}}
+            )
+        else:
+            assert request.url == PHOTO_BASE + "Cuckoo.jpg"
+            photo_response(route)
+
+    page.route(re.compile("^https://"), serve)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", "布谷鸟长什么样？"),
+        ("assistant", "大杜鹃\n\n" + link),
+    )
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_be_visible()
+    expect(grid.get_by_role("link")).to_have_attribute(
+        "href", link.split("](")[1][:-1] if "](" in link else link.splitlines()[-1]
+    )
+    grid.get_by_role("button").click()
+    viewer = page.get_by_role("dialog", name="Image gallery")
+    expect(viewer.get_by_role("link")).to_have_attribute(
+        "href", "https://commons.wikimedia.org/wiki/File:Cuckoo.jpg"
+    )
+    expect(viewer.get_by_role("img")).to_be_visible()
+    page.keyboard.press("Escape")
+    assert len(requests) == 2
+
+
+def test_commons_citations_stay_in_context_and_missing_or_unsafe_previews_fall_back(
+    chat_page, tmp_path, monkeypatch
+):
+    page = chat_page
+    base = "https://commons.wikimedia.org/wiki/Category:"
+    requests = []
+
+    def serve(route):
+        url = route.request.url
+        requests.append(url)
+        assert url.startswith("https://commons.wikimedia.org/w/api.php?")
+        result = (
+            {}
+            if "Missing" in url
+            else {"pageimage": "a.jpg", "thumbnail": {"source": "https://example.org/tracker.jpg"}}
+        )
+        route.fulfill(
+            headers={"Access-Control-Allow-Origin": "*"}, json={"query": {"pages": [result]}}
+        )
+
+    page.route(re.compile("^https://"), serve)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        (
+            "assistant",
+            f"From [Commons]({base}Citation).\n\n[More]({base}Other) details.\n\n"
+            f"[Missing]({base}Missing)\n\n[Unsafe]({base}Unsafe)\n\n"
+            f"`[Code]({base}Code)`\n\n[Combined]({base}A%7CB)\n\n"
+            "[Article](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030386#s5)",
+        ),
+    )
+    expect(page.locator(".photo-grid a")).to_have_count(3)
+    expect(page.locator("article .recording, article img")).to_have_count(0)
+    expect(page.get_by_text("From Commons.")).to_be_visible()
+    expect(page.get_by_text("More details.")).to_be_visible()
+    expect(page.get_by_role("link", name="Article")).to_be_visible()
+    assert len(requests) == 2
 
 
 def test_photo_gallery_reopens_a_saved_reply_and_preserves_sources(

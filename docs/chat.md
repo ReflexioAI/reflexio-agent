@@ -458,10 +458,14 @@ shows up to four previews and a count of any additional photos. **Source**
 opens the original link. Captions and credit links can appear below each photo.
 
 When a gallery comes into view, your device requests public JPEG, PNG or
-WebP images directly from Wikimedia Commons, Pexels or Unsplash. The image
-host sees your network address. Reflexio sends no cookies or referrer and
-doesn't follow redirects. Other sites and unavailable previews stay links.
-Ordinary links, notes, code examples and unfinished replies don't load photos.
+WebP images directly from Wikimedia Commons, Pexels or Unsplash. A standalone
+Commons file or category link can show the file or the category's representative
+image. Tap the caption for the original page or **Source** in the viewer for
+the image credit. A standalone photo link marked with an emoji can also preview
+the image. These hosts see your network address. Reflexio sends no cookies
+or referrer and doesn't follow redirects. Unsupported sources and unavailable
+previews stay links. Links in prose, notes, code examples and unfinished
+replies don't load photos.
 
 Tap a recording's title or play icon to listen inside chat. Tap again to
 pause or resume. The arrow opens the original source. Short clips up to 4 MB

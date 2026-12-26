@@ -17,6 +17,48 @@ async function publicMedia(url, types, signal, limit = 4000000) {
   return new Blob(chunks, {type});
 }
 
+// Treat Commons as a media catalog. Use its metadata rather than scraping a page
+// or picking the first file in a category (which could be a map or a sound).
+async function commonsPage(title, fields, signal) {
+  const titles = decodeURIComponent(title);
+  if (/[|\p{Cc}]/u.test(titles)) throw Error("Expected a single file or category");
+  const api = new URL("https://commons.wikimedia.org/w/api.php");
+  api.search = new URLSearchParams({action: "query", format: "json", formatversion: "2",
+    origin: "*", titles, ...fields});
+  const data = await publicMedia(api, ["application/json"], signal, 64000);
+  return JSON.parse(await data.text()).query.pages[0];
+}
+
+function leadingIcon(link) {
+  const prefix = link.previousSibling;
+  if (prefix?.nodeType === Node.TEXT_NODE && !prefix.previousSibling &&
+      /^\s*\p{Extended_Pictographic}\uFE0F?\s*$/u.test(prefix.textContent)) return prefix;
+}
+
+function chatPhotoURL(raw) {
+  if (!URL.canParse(raw)) return;
+  const url = new URL(raw);
+  if (url.username || url.password) return;
+  if (url.origin === "https://commons.wikimedia.org" &&
+      /^\/wiki\/(?:File:[^/]+\.(?:jpe?g|png|webp)|Category:[^/]+)$/i.test(url.pathname) &&
+      !/%2f|%5c/i.test(url.pathname)) return {title: url.pathname.slice(6)};
+  if (url.hash) return;
+  // Commons file pages and stock photo links can include tracking or
+  // resizing parameters. Never forward caller-supplied query strings.
+  url.search = "";
+  const path = url.pathname;
+  if (url.origin === "https://upload.wikimedia.org" &&
+      /^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/[^/]+(?:\/\d+px-[^/]+)?\.(?:jpe?g|png|webp)$/i.test(path)) return url;
+  if (url.origin === "https://images.pexels.com" && /^\/photos\/\d+\/[\w-]+\.jpe?g$/.test(path)) {
+    url.search = "w=1200";
+    return url;
+  }
+  if (url.origin === "https://images.unsplash.com" && /^\/photo-\d+-[\da-f]+$/.test(path)) {
+    url.search = "w=1200&fm=jpg";
+    return url;
+  }
+}
+
 // Only completed Markdown replies can opt into previews. Public raster paths
 // are deliberately narrower than the ordinary links a reader can open.
 window.chatPhotos = function(viewer, imageDimensions) {
@@ -24,30 +66,17 @@ window.chatPhotos = function(viewer, imageDimensions) {
   const [previous, next] = nav.querySelectorAll("button");
   let current = null, start;
 
-  function previewURL(raw) {
-    if (!URL.canParse(raw)) return;
-    const url = new URL(raw);
-    if (url.username || url.password || url.hash) return;
-    // Commons file pages and stock photo links can include tracking or
-    // resizing parameters. Never forward caller-supplied query strings.
-    url.search = "";
-    const path = url.pathname;
-    if (url.origin === "https://upload.wikimedia.org" &&
-        /^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/[^/]+(?:\/\d+px-[^/]+)?\.(?:jpe?g|png|webp)$/i.test(path)) return url;
-    if (url.origin === "https://images.pexels.com" && /^\/photos\/\d+\/[\w-]+\.jpe?g$/.test(path)) {
-      url.search = "w=1200";
-      return url;
-    }
-    if (url.origin === "https://images.unsplash.com" && /^\/photo-\d+-[\da-f]+$/.test(path)) {
-      url.search = "w=1200&fm=jpg";
-      return url;
-    }
-  }
-
-  async function download(url) {
+  async function download(item) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
+      let url = item.url;
+      if (url.title) {
+        const page = await commonsPage(url.title, {prop: "pageimages", pithumbsize: "960"}, controller.signal);
+        url = chatPhotoURL(page.thumbnail?.source);
+        if (url?.origin !== "https://upload.wikimedia.org" || !page.pageimage) return;
+        item.source = "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(page.pageimage);
+      }
       const blob = await publicMedia(url, ["image/jpeg", "image/png", "image/webp"], controller.signal);
       const [width, height] = imageDimensions(await blob.arrayBuffer());
       if (width && height && width * height <= 16000000) return blob;
@@ -90,8 +119,9 @@ window.chatPhotos = function(viewer, imageDimensions) {
     const caption = nav.querySelector("span");
     caption.textContent = localize("Loading…");
     if (!viewer.open) viewer.showModal();
-    const blob = await (item.download ?? download(item.url));
+    const blob = await (item.download ?? download(item));
     if (current !== item) return;
+    if (blob && item.source) nav.querySelector("a").href = item.source;
     caption.textContent = blob ? item.description : localize("Image unavailable.");
     if (blob) {
       image.onerror = () => {
@@ -147,6 +177,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
       if (index === 3 && items.length > 4) tile.dataset.more = "+" + (items.length - 4);
       const figure = document.createElement("figure");
       figure.append(tile);
+      if (item.url.title && !item.caption.textContent.trim()) item.caption.append(item.link);
       if (item.caption.textContent.trim()) figure.append(item.caption);
       grid.append(figure);
     }
@@ -161,7 +192,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
       delete grid.loadPhotos;
       grid.querySelectorAll("figure > button").forEach(async (tile, index) => {
         const item = items[index];
-        const blob = await (item.download = download(item.url));
+        const blob = await (item.download = download(item));
         const thumb = new Image();
         thumb.alt = item.label;
         if (blob) {
@@ -178,7 +209,10 @@ window.chatPhotos = function(viewer, imageDimensions) {
           }
         }
         // Keep the route to the rest of a large gallery even if all visible images fail.
-        if (!tile.dataset.more) tile.replaceWith(item.link);
+        if (!tile.dataset.more) {
+          if (item.caption.contains(item.link)) item.caption.remove();
+          tile.replaceWith(item.link);
+        }
       });
     };
     return grid;
@@ -191,6 +225,19 @@ window.chatPhotos = function(viewer, imageDimensions) {
     // out of running prose, or discard a citation while grouping photos.
     for (const row of block.matches("p") ? [block] : block.children) {
       const content = row.querySelector(":scope > p:only-child") || row;
+      // A standalone Commons page is itself a media result. Leave citations
+      // in prose and bare download URLs alone unless marked as a preview.
+      const single = content.querySelector(":scope > a:only-child");
+      const icon = single && leadingIcon(single);
+      if (single && !single.matches("[data-photo], :has([data-photo])") &&
+          !single.nextSibling?.textContent.trim() && (!single.previousSibling || icon)) {
+        const url = chatPhotoURL(single.href);
+        if (url && (url.title || icon)) {
+          const label = content.textContent.trim();
+          items.push({url, link: single, label, caption: document.createElement("figcaption")});
+          continue;
+        }
+      }
       let item;
       for (const part of content.childNodes) {
         if (part.nodeType === Node.TEXT_NODE && !part.textContent.trim() && !item) continue;
@@ -199,7 +246,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
           // Text between images can be part of one sentence comparing them.
           if (item?.caption.textContent.trim()) return;
           const photo = link.hasAttribute("data-photo") ? link : link.querySelector(":scope > [data-photo]:only-child");
-          const url = photo && previewURL(photo.dataset.photo);
+          const url = photo && chatPhotoURL(photo.dataset.photo);
           if (!url || part.textContent.trim() !== photo.textContent.trim()) return;
           item = {url, link, label: photo.textContent, caption: document.createElement("figcaption")};
           items.push(item);
@@ -226,9 +273,13 @@ window.chatPhotos = function(viewer, imageDimensions) {
     return items;
   }
 
+  // Completed sections survive transcript refreshes. Classify their links just once.
+  const prepared = new WeakSet();
   function enhance(article) {
     observer.disconnect();
-    for (const reply of article.querySelectorAll(':scope > .markdown[data-kind="assistant"]:has([data-photo])')) {
+    for (const reply of article.querySelectorAll(':scope > .markdown[data-kind="assistant"]:has(a[href])')) {
+      if (prepared.has(reply)) continue;
+      prepared.add(reply);
       let blocks = [], items = [];
       function flush() {
         if (!blocks.length) return;
@@ -264,7 +315,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
 
 // Public clips stay ordinary links in saved Markdown, notes, code and partial replies.
 // A file page is a source, never a URL to feed to the decoder.
-window.chatRecordings = function(stopReading) {
+window.chatMedia = function(stopReading) {
   let current;
   const audioTypes = ["audio/mpeg", "audio/ogg", "application/ogg", "audio/wav", "audio/x-wav", "audio/flac", "audio/mp4"];
   function upload(url) {
@@ -285,11 +336,8 @@ window.chatRecordings = function(stopReading) {
   }
 
   async function resolve(file, signal) {
-    const api = new URL("https://commons.wikimedia.org/w/api.php");
-    api.search = new URLSearchParams({action: "query", format: "json", formatversion: "2", origin: "*",
-      prop: "videoinfo", viprop: "url|derivatives", titles: "File:" + decodeURIComponent(file)});
-    const data = await publicMedia(api, ["application/json"], signal, 64000);
-    const [info] = JSON.parse(await data.text()).query.pages[0].videoinfo;
+    const page = await commonsPage("File:" + file, {prop: "videoinfo", viprop: "url|derivatives"}, signal);
+    const [info] = page.videoinfo;
     // Prefer the site's MP3 rendition for browsers without an Ogg decoder.
     const mp3 = info.derivatives?.find(item => item.type === "audio/mpeg");
     const url = new URL(mp3?.src || info.url);
@@ -349,7 +397,40 @@ window.chatRecordings = function(stopReading) {
     }
   }
 
+  // CommonMark keeps a bare URL after a soft break in the preceding paragraph.
+  // Split only whole media lines. Never linkify arbitrary text, code or citations.
+  function mediaLines(paragraph) {
+    while (paragraph.lastChild?.nodeType === Node.TEXT_NODE) {
+      const text = paragraph.lastChild;
+      const offset = text.data.lastIndexOf("\n") + 1;
+      const raw = text.data.slice(offset).trim();
+      if (!raw.startsWith("https://") || /\s/.test(raw) || !URL.canParse(raw) ||
+          (!offset && text.previousSibling)) break;
+      const link = document.createElement("a");
+      link.href = raw;
+      const photo = chatPhotoURL(raw);
+      if (!photo && !recording(link)) break;
+      if (photo) link.dataset.photo = raw;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      try {
+        link.textContent = decodeURIComponent(link.pathname.split("/").pop())
+          .replace(/^(Category|File):/i, "").replaceAll("_", " ");
+      } catch { break; }
+      if (!offset) {
+        text.replaceWith(link);
+        break;
+      }
+      text.deleteData(offset - 1, text.length);
+      const row = document.createElement("p");
+      row.append(link);
+      paragraph.after(row);
+      if (!text.data && text.previousSibling?.nodeName === "BR") text.previousSibling.remove();
+    }
+  }
+
   function enhance(section) {
+    for (const p of section.querySelectorAll(":scope > p")) mediaLines(p);
     for (const link of section.querySelectorAll(":scope > p a[href], :scope > :is(ul,ol) li a[href]")) {
       if (link.querySelector("[data-photo]")) continue;
       const target = recording(link);
@@ -357,11 +438,9 @@ window.chatRecordings = function(stopReading) {
       const player = document.querySelector("#recording").content.firstElementChild.cloneNode(true);
       const button = player.querySelector("button"), status = player.querySelector("small");
       // Keep a leading pictograph with its label on narrow screens.
-      const prefix = link.previousSibling;
-      const emoji = prefix?.nodeType === Node.TEXT_NODE && !prefix.previousSibling &&
-        /^\s*\p{Extended_Pictographic}\uFE0F?\s*$/u.test(prefix.textContent);
-      const title = (emoji ? prefix.textContent.trim() + " " : "") + (link.textContent.trim() || link.hostname);
-      if (emoji) prefix.remove();
+      const icon = leadingIcon(link);
+      const title = (icon ? icon.textContent.trim() + " " : "") + (link.textContent.trim() || link.hostname);
+      icon?.remove();
       function show(state, message) {
         const action = {play: "Play recording", pause: "Pause", resume: "Resume", cancel: "Cancel"}[state];
         button.dataset.state = state;

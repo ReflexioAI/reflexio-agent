@@ -98,10 +98,10 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
-  const recordings = window.chatRecordings(stop);
+  const media = window.chatMedia(stop);
   let reading = null;
   function updateButtons(root = document) {
-    recordings.check();
+    media.check();
     for (const button of root.querySelectorAll("button[data-speech]")) {
       const phrase = button.closest(".spoken-phrase");
       if (phrase) button.disabled = !!document.querySelector("#voiceStage:not([hidden])");
@@ -117,7 +117,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     }
   }
   function stop() {
-    recordings.stop();
+    media.stop();
     if (!reading) { updateButtons(); return; }
     const current = reading;
     reading = null;
@@ -274,7 +274,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     if (event.kind === "finished") {
       row.replaceChildren(again);
     } else {
-      recordings.enhance(section);
+      media.enhance(section);
       const feedback = row.querySelector('[role="status"]');
       const quote = row.querySelector("[data-quote]");
       quote.onmousedown = mouse => { if (mouse.button === 0) mouse.preventDefault(); };
