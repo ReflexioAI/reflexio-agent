@@ -406,6 +406,12 @@ history accessible without replacing the draft. Show suggestions quietly
 near the composer. Let people inspect the destination, files and editable
 text before saving, dismiss a suggestion, and undo a safe update.
 
+Start a draft on the same writing surface used for saved notes. Keep file
+naming out of the writing flow. Translate pasted formatting into portable
+Markdown before rendering it. Anchor editing actions above the visible
+keyboard and keep the selection when a picker opens. Hide the toolbar when
+the keyboard is dismissed.
+
 In note previews, keep words intact and scroll wide tables locally. Drag a
 header divider or use its arrow keys to adjust column widths. Double-click
 or press Enter to restore automatic sizing. Keep these adjustments out of

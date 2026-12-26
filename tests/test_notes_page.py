@@ -5,7 +5,7 @@ from playwright.sync_api import expect
 
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.sessions import Session
-from reflexio_agent.interfaces import notes
+from reflexio_agent.interfaces import notes, workspace_files
 from reflexio_agent.tools import tasks, vault
 
 
@@ -51,11 +51,18 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     s = Session(str(uuid4()))
     s.add("turn", "user", "Meeting details")
     session_notes.save(s, root, "Meeting", "Agenda")
+    (root / "Trips").mkdir()
+    seed = root / "Trips/Route.md"
+    seed.write_text("Route")
     q("#openNotes").click()
+    q("#noteFilter").click()
+    q("#noteFolder").select_option("Trips")
+    p.keyboard.press("Escape")
+    seed.unlink()
     q("#newNote").click()
-    q("#notePath").fill("Trips/Paris")
-    q("#noteText").fill("Café #travel")
-    q("#noteApply").click()
+    q("#noteTitle").fill("Paris")
+    q(".note-tail").fill("Café #travel")
+    q("#noteSave").click()
     first = q("#noteList button:first-child").filter(has_text="Paris")
     expect(first).to_be_visible()
     q("#noteFilters button").nth(1).click()
@@ -71,7 +78,7 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     paragraph = q("#noteReader p").first
     expect(paragraph).to_be_editable()
     paragraph.fill("中文 Café #travel")
-    expect(q("#noteText")).to_have_value("中文 Café #travel")
+    expect(q("#noteText")).to_have_value("# Paris\n\n中文 Café #travel")
     q("#noteMore").click()
     q("#noteEdit").click()
     q("#noteText").fill("中文 #travel")
@@ -147,16 +154,19 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     q = p.locator
     q("#openNotes").click()
     q("#newNote").click()
-    q("#noteApply").click()
-    expect(q("#notePath")).to_be_focused()
+    expect(q("#noteSave")).to_be_disabled()
+    expect(q(".note-tail")).to_be_focused()
     p.keyboard.press("Escape")
     expect(q("#noteEditor")).to_be_hidden()
     expect(q("#newNote")).to_be_focused()
     q("#newNote").click()
-    q("#notePath").fill("Example")
-    q("#noteText").fill("Draft")
-    q("#noteApply").click()
-    expect(q("#noteState")).not_to_be_empty()
+    q("#noteTitle").fill("Example")
+    q(".note-tail").fill("Draft")
+    p.route(
+        "**/notes", lambda route: route.fulfill(status=409, json={"error": "Try again"}), times=1
+    )
+    q("#noteSave").click()
+    expect(q("#noteState")).to_have_text("Try again")
     assert (root / "Example.md").read_text() == "Stay"
     q("#noteMore").click()
     q("#noteClose").click()
@@ -335,17 +345,17 @@ def test_notes_workspace(chat_page, tmp_path, monkeypatch):
     expect(q("#noteState")).to_have_text("Saved")
     assert (root / "Trip.md").read_text() == "# Trip\n\nBy rail"
     q("#newNote").click()
-    q("#notePath").fill("Draft")
-    q("#noteText").fill("Keep this")
+    q("#noteTitle").fill("Draft")
+    q(".note-tail").fill("Keep this")
     q("#openTasks").click()
     q("#openNotes").click()
     expect(q("#noteText")).to_have_value("Keep this")
     q("#noteList strong").click()
     q(".message-popup [value=cancel]").click()
     expect(q("#noteText")).to_have_value("Keep this")
-    q("#noteApply").click()
+    q("#noteSave").click()
     expect(q("#noteList")).to_contain_text("Draft")
-    assert (root / "Draft.md").read_text() == "Keep this"
+    assert (root / "Draft.md").read_text() == "# Draft\n\nKeep this"
     q("#noteList strong").filter(has_text="Draft").click()
     expect(q("#noteReader")).to_contain_text("Keep this")
     # Revocation must also clear the mounted (previously modal) note and sidebar.
@@ -404,23 +414,23 @@ def test_note_draft_survives_vault_switch(chat_page, tmp_path, monkeypatch):
     q = chat_page.locator
     q("#openNotes").click()
     q("#newNote").click()
-    q("#notePath").fill("Plan")
-    q("#noteText").fill("Private draft")
+    q("#noteTitle").fill("Plan")
+    q(".note-tail").fill("Private draft")
     q("#sidebarSettings").click()
     vault.configure("disconnect")
     q("#back").click()
     expect(q("#noteState")).to_contain_text("Notes folder changed")
     expect(q("#noteText")).to_have_value("Private draft")
-    expect(q("#noteApply")).to_be_disabled()
+    expect(q("#noteSave")).to_be_disabled()
     q("#openSessions").click()
     vault.configure("create")
     q("#openNotes").click()
-    expect(q("#noteApply")).to_be_enabled()
-    expect(q("#notePath")).to_have_value("Plan")
+    expect(q("#noteSave")).to_be_enabled()
+    expect(q("#noteTitle")).to_have_value("Plan")
     assert not (root / "Plan.md").exists()
-    q("#noteApply").click()
+    q("#noteSave").click()
     expect(q("#noteList")).to_contain_text("Plan")
-    assert (root / "Plan.md").read_text() == "Private draft"
+    assert (root / "Plan.md").read_text() == "# Plan\n\nPrivate draft"
 
 
 @pytest.mark.e2e
@@ -553,16 +563,16 @@ def test_direct_workspace_drafts(chat_page, tmp_path, monkeypatch):
     vault.configure("create")
     q("#openSessions").click()
     page.keyboard.press("Control+Shift+n")
-    expect(q("#notePath")).to_be_focused()
-    q("#notePath").fill("Unfinished")
-    q("#noteText").fill("Keep the note too")
+    expect(q(".note-tail")).to_be_focused()
+    q("#noteTitle").fill("Unfinished")
+    q(".note-tail").fill("Keep the note too")
     q("[data-files=gallery]").click()
     expect(q("#noteEditor")).to_be_hidden()
     q("#openSessions").click()
     choose("New note")
-    expect(q("#notePath")).to_be_focused()
+    expect(q(".note-tail")).to_be_focused()
     expect(q("#noteText")).to_have_value("Keep the note too")
-    expect(q("#notePath")).to_have_value("Unfinished")
+    expect(q("#noteTitle")).to_have_value("Unfinished")
     page.keyboard.press("Control+Shift+a")
     expect(q("#taskName")).to_be_focused()
     page.keyboard.press("Escape")
@@ -645,3 +655,223 @@ def test_pending_creation_does_not_cover_search(chat_page):
     expect(q("#taskStatus")).not_to_contain_text("Loading")
     expect(q("#searchQuery")).to_be_focused()
     expect(q("#taskEditor")).to_be_hidden()
+
+
+@pytest.mark.integration
+def test_draft_names_are_safe_and_exclusive(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    opts = {
+        "op": "create",
+        "scope": vault.folder_scope(root),
+        "folder": "Work",
+        "content": "**Ideas**\n\nMore",
+    }
+
+    def create(title):
+        return notes.handle(dict(opts, title=title))["created"]
+
+    assert create("") == "Work/Ideas.md"
+    assert create("../Ideas.md") == "Work/Ideas (2).md"
+    assert (root / "Work/Ideas.md").read_text() == opts["content"]
+    assert (root / "Work/Ideas (2).md").read_text() == "# ../Ideas.md\n\n" + opts["content"]
+    assert create(" 生活 / Ideas: \n2027") == "Work/生活 Ideas 2027.md"
+    assert create("...") == "Work/Note.md"
+    path = create("💜" * 140)
+    assert len(path.encode()) < 210 and (root / path).is_file()
+    with pytest.raises(ValueError):
+        notes.handle(dict(opts, title=" ", content="\n"))
+    with pytest.raises(ValueError):
+        notes.handle(dict(opts, title="Escape", folder="../outside"))
+    with pytest.raises(ValueError, match="256 KB"):
+        notes.handle(dict(opts, op="render", path="x.md", content="a" * 256001))
+
+
+def paste_note(page, plain="", html=""):
+    page.evaluate(
+        """([plain,html]) => {
+        const data = new DataTransfer();
+        data.setData('text/plain',plain);
+        if (html) data.setData('text/html',html);
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste',{
+            clipboardData:data,bubbles:true,cancelable:true}));
+    }""",
+        [plain, html],
+    )
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_note_rich_paste_and_source(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    expect(q("#notePath")).to_be_hidden()
+    expect(q("#noteText")).to_be_hidden()
+    expect(q("[data-tool=photo]")).to_be_hidden()
+    q("#noteTitle").focus()
+    paste_note(
+        page,
+        html="""
+      <h1>Road map</h1><p>Read <b>today</b> and <em>tomorrow</em> <a href="https://example.org">online</a>.</p>
+      <h2>Next</h2><ul><li><input type="checkbox" checked>First</li>
+       <li>Second<ul><li>Detail</li></ul></li></ul>
+      <blockquote>Review <code>v1</code></blockquote><ol><li>Go</li></ol>
+      <table><tr><th>Col</th></tr><tr><td>Cell</td></tr></table>
+      <script>window.pwned=1</script><img src="https://example.org/pixel" onerror="window.pwned=1">
+      <a href="javascript:void(0)">Label</a><pre>print()</pre>
+    """,
+    )
+    expect(q("#noteTitle")).to_have_value("Road map")
+    expect(q("#noteReader h2")).to_have_text("Next")
+    expect(q("#noteReader img, #noteReader script")).to_have_count(0)
+    expect(q("#noteReader a")).to_have_attribute("href", "https://example.org")
+    expect(q("#noteReader li ul li")).to_have_text("Detail")
+    expect(q("#noteReader .note-check")).to_be_checked()
+    expect(q("#noteReader td")).to_have_text("Cell")
+    q("#noteReader .note-check").uncheck()
+    q("#noteReader strong span").fill("tonight")
+    q("#noteMore").click()
+    q("#noteEdit").click()
+    expect(q("#noteText")).to_be_focused()
+    q("#noteMore").click()
+    q("#noteRead").click()
+    expect(q("#noteReader strong")).to_have_text("tonight")
+    q("#noteSave").click()
+    expect(q("#noteList")).to_contain_text("Road map")
+    saved = (folder / "Road map.md").read_text()
+    assert saved.startswith("# Road map\n\nRead **tonight** and *tomorrow*")
+    assert "- [ ] First" in saved and "javascript:" not in saved and "pixel" not in saved
+    q("#newNote").click()
+    paste_note(page, "# Road map\n\n## Launch\n\n**Plan**")
+    expect(q("#noteReader strong")).to_have_text("Plan")
+    q("#noteSave").click()
+    expect(q("#noteList")).to_contain_text("Road map (2)")
+    assert (folder / "Road map (2).md").read_text() == "# Road map\n\n## Launch\n\n**Plan**"
+    assert (folder / "Road map.md").read_text() == saved
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_note_toolbar_and_attachments(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    scope = vault.folder_scope(folder)
+    workspace_files.configure(scope, True)
+    page = chat_page
+    page.set_default_timeout(4000)
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q("#noteTitle").fill("Plan")
+    q("#noteTitle").press("Enter")
+    expect(q("#noteTools")).to_be_visible()
+
+    def tap(command):
+        q(f"[data-tool={command}]").click()
+
+    def select(control, start, end):
+        q(control).evaluate(
+            """(el,[i,j])=>{el.focus();
+            getSelection().setBaseAndExtent(el.firstChild,i,el.firstChild,j)}""",
+            [start, end],
+        )
+
+    q(".note-tail").fill("Look here")
+    select(".note-tail", 5, 9)
+    tap("bold")
+    expect(q("#noteReader strong")).to_have_text("here")
+    tap("italic")
+    expect(q("#noteReader em strong")).to_have_text("here")
+    tap("italic")
+    expect(q("#noteReader em")).to_have_count(0)
+    tap("link")
+    q("#noteLink input[type=url]").fill("https://example.org")
+    q("#noteLink .primary").click()
+    expect(q("#noteReader a")).to_have_text("here")
+    q(".note-tail").fill("Call")
+    tap("check")
+    expect(q("#noteReader .note-check")).to_be_visible()
+    q(".note-tail").focus()
+    tap("more")
+    with page.expect_file_chooser() as request:
+        tap("file")
+    request.value.set_files(
+        {"name": "List.txt", "mimeType": "text/plain", "buffer": b"Fresh fruit"}
+    )
+    expect(q("#noteReader [data-file]")).to_have_text("List.txt")
+    q(".note-tail").focus()
+    with page.expect_file_chooser() as request:
+        tap("photo")
+    request.value.set_files(
+        {"name": "photo.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n\x1a\nphoto"}
+    )
+    expect(q("#noteReader img")).to_have_attribute("alt", "photo.png")
+    tap("dismiss")
+    expect(q("#noteTools")).to_be_hidden()
+    q("#noteSave").click()
+    expect(q("#noteList")).to_contain_text("Plan")
+    saved = (folder / "Plan.md").read_text()
+    assert "- [ ] Call" in saved and "![photo.png]" in saved
+    q("#noteList strong").click()
+    q("#noteReader [data-file]").click()
+    expect(q("#workspaceContent")).to_contain_text("Fresh fruit")
+    page.keyboard.press("Escape")
+    workspace_files.configure(scope, False)
+    q("#noteReader [data-file]").click()
+    expect(q("#noteState")).to_contain_text("File access changed")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_toolbar_multiline_and_rapid_typing(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    page = chat_page
+    page.set_default_timeout(4000)
+    q = page.locator
+    page.set_viewport_size({"width": 360, "height": 410})
+    q("#sidebarToggle").click()
+    q("#openNotes").click()
+    q("#newNote").click()
+    tools = q("#noteTools")
+    expect(tools).to_be_visible()
+    box = tools.bounding_box()
+    assert box and box["y"] + box["height"] <= 410 and box["width"] <= 360
+    q("[data-tool=bold]").click()
+    page.keyboard.type("Home")
+    expect(q("#noteReader strong")).to_have_text("Home")
+    tail = q(".note-tail")
+    tail.focus()
+    q("[data-tool=check]").click()
+    page.keyboard.type("Water plants")
+    expect(q("#noteReader .tight")).to_have_text("Water plants")
+    tail.evaluate("""el => {
+        el.focus();
+        el.innerHTML = "First<div>Second</div><div>Third</div>";
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        getSelection().selectAllChildren(el);
+        getSelection().collapseToEnd();
+    }""")
+    # A second keystroke can arrive while the first paste is being rendered.
+    page.evaluate("""() => {
+        const data = new DataTransfer();
+        data.setData("text/plain", " **four**");
+        document.activeElement.dispatchEvent(new ClipboardEvent("paste",
+            {clipboardData:data,bubbles:true,cancelable:true}));
+        document.execCommand("insertText",false," five");
+    }""")
+    expect(q("#noteReader strong").last).to_have_text("four")
+    expect(q("#noteText")).to_have_value(
+        "**Home**\n\n- [ ] Water plants\n\nFirst\nSecond\nThird **four** five"
+    )
+    q("#noteSave").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    assert (folder / "Home.md").read_text().endswith("Third **four** five")

@@ -38,7 +38,7 @@ targets:
         NSAlarmKitUsageDescription: Set alarms you request on this iPhone.
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
         NSLocationWhenInUseUsageDescription: Preview your approximate location before attaching it to a chat.
-        NSCameraUsageDescription: Scan a pairing QR code or take a photo to attach to a chat draft.
+        NSCameraUsageDescription: Scan a pairing QR code or take a photo for a chat or note.
         NSMicrophoneUsageDescription: Record dictation on this iPhone or send audio to your paired computer over HTTPS.
         NSSpeechRecognitionUsageDescription: Transcribe dictation on this iPhone when web recording is unavailable.
         NSHealthShareUsageDescription: Preview today's step count before choosing whether to share it in chat.
