@@ -276,6 +276,8 @@ def test_note_row_actions(chat_page, tmp_path, monkeypatch):
     expect(q("#notesStatus")).to_contain_text("changed")
     assert moved.read_text() == "Other editor"
     q("#openNotes").click()
+    # Wait for the refreshed revision before requesting deletion again.
+    expect(q("#notesStatus")).to_have_text("")
     more.click()
     menu.get_by_text("Delete").click()
     q(".message-popup [value=accept]").click()
@@ -1019,3 +1021,38 @@ def test_note_composition_and_inline_code(chat_page, tmp_path, monkeypatch):
     expect(q("#noteEditor")).to_be_hidden()
     (saved,) = folder.glob("*.md")
     assert saved.read_text() == "**笔记**\n\nUse ``a`b`` and `` `x` ``."
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_note_keyboard_format_after_preview(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    tail = q(".note-tail")
+    tail.fill("Word")
+    tail.evaluate("el => getSelection().selectAllChildren(el)")
+    pending = []
+    page.route("**/notes", pending.append, times=1)
+    with page.expect_request("**/notes"):
+        q("[data-tool=bold]").click()
+    page.keyboard.press("Tab")
+    more = q("[data-tool=more]")
+    expect(more).to_be_focused()
+    pending[0].continue_()
+    expect(q("#noteReader strong")).to_have_text("Word")
+    more.press("Enter")
+    q("[data-tool=heading]").press("Enter")
+    expect(q("#noteReader h2 strong")).to_have_text("Word")
+    tail.focus()
+    paste_note(page, html="<p><strong>Pattern</strong>: *foo* [bar] &amp; _baz_</p>")
+    expect(q("#noteReader p")).to_have_text("Pattern: *foo* [bar] & _baz_")
+    expect(q("#noteReader em")).to_have_count(0)
+    q("#noteSave").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    (saved,) = folder.glob("*.md")
+    assert saved.read_text() == "## **Word**\n\n" + r"**Pattern**: \*foo\* \[bar\] & \_baz\_"

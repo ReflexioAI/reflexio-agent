@@ -991,6 +991,13 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     const pad = /^\x60|\x60$/.test(code) || (/^ .* $/.test(code) && code.trim()) ? " " : "";
     return fence + pad + code + pad + fence;
   }
+  // Rich text already distinguishes formatting from literal punctuation.
+  // Only the plain-text clipboard fallback should interpret Markdown syntax.
+  function literalMarkdown(value) {
+    return value.replace(/([\\\x60*_[\]~<>]|&(?=#?\w+;))/g,"\\$1")
+      .replace(/^(\s*)([#>+-](?=\s|$)|#(?=#)|-(?=-)|=(?==|$))/,"$1\\$2")
+      .replace(/^(\s*\d+)([.)])(?=\s)/,"$1\\$2");
+  }
   // Read clipboard HTML in an inert template. Only Markdown produced here goes
   // to the existing renderer. Never mount clipboard nodes or load remote media.
   function clipboardMarkdown(data) {
@@ -1007,11 +1014,11 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     const codeBlocks = [];
     const children = element => Array.from(element.childNodes, convert).join("");
     function convert(item) {
-      if (item.nodeType === Node.TEXT_NODE) return item.data.replace(/[\s\u00a0]+/g," ");
+      if (item.nodeType === Node.TEXT_NODE) return literalMarkdown(item.data.replace(/[\s\u00a0]+/g," "));
       if (item.nodeType !== Node.ELEMENT_NODE || item.matches("style,script,iframe,svg,object,[hidden]")) return "";
       const tag = item.localName;
       if (tag === "br") return "\n";
-      if (tag === "img") return item.alt;
+      if (tag === "img") return literalMarkdown(item.alt);
       if (tag === "pre") {
         const code = item.textContent;
         const fence = codeFence(code,3);
@@ -1043,7 +1050,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (tag === "blockquote") return "\n\n> " + trimmed.replace(/\n/g,"\n> ") + "\n\n";
       if (item.matches("p,div,section,article")) return "\n\n" + trimmed + "\n\n";
       if (tag === "a" && /^https?:\/\//i.test(item.getAttribute("href")))
-        return markdownLink(trimmed,item.getAttribute("href"));
+        return markdownLink(trimmed,item.getAttribute("href"),true);
       let marks = "";
       if (item.matches("strong,b") || /bold|[6-9]00/.test(item.style.fontWeight)) marks += "**";
       if (item.matches("em,i") || item.style.fontStyle === "italic") marks += "*";
@@ -1054,8 +1061,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       .replace(/\0(\d+)\0/g,(_,index) => codeBlocks[index]) || plain;
   }
 
-  function markdownLink(label, url) {
-    return "[" + label.replace(/([\\[\]])/g,"\\$1").replace(/\n/g," ") + "](<" +
+  function markdownLink(label, url, formatted = false) {
+    return "[" + (formatted ? label : literalMarkdown(label)).replace(/\n/g," ") + "](<" +
       url.replace(/[<>\s\\]/g,encodeURIComponent) + ">)";
   }
 
@@ -1263,7 +1270,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       const after = pos + old.length, caret = Math.max(end,after) + value.length - old.length;
       // Rendered blocks can have several independently editable runs. Change
       // only the marker and rebase every run while the renderer is in flight.
-      if (after <= current.ranges.get(control).start && !control.classList.contains("note-tail")) {
+      const run = current.ranges.get(control);
+      if (!run || (after <= run.start && !control.classList.contains("note-tail"))) {
         replaceSource(null,pos,after,value);
         void renderBody(caret);
       } else {
@@ -1347,14 +1355,21 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   const inputs = {camera:el("#noteCamera"),photo:el("#notePhoto"),file:el("#noteFile")};
   tools.onclick = event => {
     const command = event.target.closest("button")?.dataset.tool;
-    const at = selectedRange() || keyboardRange;
+    let at = selectedRange() || keyboardRange;
     if (!command || !at || at.entry !== current || at.body !== text.value) return;
     const open = command === "more" && insertMenu.hidden;
     insertMenu.hidden = !open;
     tools.firstElementChild.setAttribute("aria-expanded",String(open));
     if (command === "more") return;
     if (command === "dismiss") return document.activeElement.blur();
-    if (tools.contains(document.activeElement)) at.control.focus();
+    if (tools.contains(document.activeElement)) {
+      if (current.ranges.has(at.control)) at.control.focus();
+      else {
+        focusAt(at.start,at.end - at.start);
+        const refreshed = selectedRange();
+        if (refreshed?.start === at.start && refreshed.end === at.end) at = refreshed;
+      }
+    }
     if (command === "link") return link(at);
     if (inputs[command]) {
       const input = inputs[command];
