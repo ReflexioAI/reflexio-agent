@@ -348,12 +348,12 @@ class Requests:
             payload[field] = Budget.resolve(self.config).output
         if purpose != "chat":
             if endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"} and (
-                purpose in LEARNING or purpose == "host_review"
+                purpose in LEARNING or purpose in {"host_review", "session_note"}
             ):
                 # Long reasoning in background extraction can starve the next
                 # voice turn on a single local model. Keep action reviews unchanged.
                 if model.startswith("qwen3:") or (
-                    purpose in LEARNING and model.startswith("qwen3.5:")
+                    purpose != "host_review" and model.startswith("qwen3.5:")
                 ):
                     payload["reasoning_effort"] = "none"
                 if purpose == "host_review":

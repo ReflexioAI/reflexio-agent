@@ -93,7 +93,7 @@ def test_review_reuses_topic_protects_manual_edits_and_tracks_feedback(library, 
         action(new, root, update)
     action(new, root, update, "topic_dismiss")
     assert propose(new, root, monkeypatch, target=1) is None
-    update = propose(new, root, monkeypatch, title="Reservations", target=1)
+    update = propose(new, root, monkeypatch, title="Reservations", target=1, content="Hotel")
     action(new, root, update, content="Maple")
     assert "My edit" in path.read_text() and "Maple" in path.read_text()
     assert len(topic.sources(root, item["path"])) == 2
@@ -166,9 +166,10 @@ def test_topic_review_editor_and_undo(chat_page, library, monkeypatch, sample_re
     propose(session, root, monkeypatch, file=sample_report)
     page.locator("#topicBar button").first.click(timeout=5000)
     flow = page.locator("#topicFlow")
-    expect(flow).to_contain_text("Booking.pdf")
-    flow.get_by_role("button", name="Create note").click()
-    page.locator("#topicBar").get_by_text("Japan", exact=True).click(timeout=5000)
+    expect(page.locator("#reviewContext")).to_contain_text("Booking.pdf")
+    expect(page.locator("#noteReader h2")).to_have_text("Trip")
+    page.locator("#reviewSave").click()
+    expect(page.locator("#noteReader h1")).to_have_text("Japan")
     reader = page.locator("#noteReader")
     expect(reader).to_contain_text("Tokyo")
     reader.get_by_text("Booking.pdf").click(timeout=3000)
@@ -226,7 +227,7 @@ def test_compact_chat_notes_and_return(chat_page, library, monkeypatch):
     expect(more).to_have_text("+9")
     review = bar.get_by_role("button", name="Review note")
     review.click()
-    suggestion = page.locator("#topicBody textarea")
+    suggestion = page.locator("#noteReader p")
     suggestion.fill("Edited travel checklist")
     data = topic.read(session, root)
     data["history"] = [{"action": "automatic", "category": "project", "before": 1}]
@@ -234,7 +235,7 @@ def test_compact_chat_notes_and_return(chat_page, library, monkeypatch):
     page.keyboard.press("Escape")
     expect(bar.get_by_role("button", name="Note updated · Undo")).to_be_visible()
     review.click()
-    expect(suggestion).to_have_value("Edited travel checklist")
+    expect(suggestion).to_have_text("Edited travel checklist")
     page.keyboard.press("Escape")
     assert bar.evaluate("e => e.scrollWidth <= e.clientWidth && e.offsetHeight === 44")
     more.click()
@@ -663,3 +664,65 @@ def test_upgrade_without_connected_folder_does_not_reverse_disconnect(tmp_path, 
     vault.configure("disconnect")
     vault.configure("create")
     assert not vault.automation_enabled("topics")
+
+
+@pytest.mark.integration
+def test_review_uses_relevant_passage_and_skips_exact_repeat(library, monkeypatch):
+    session, root = library
+    body = "# Research\n" + "Introduction. " * 300 + "\n\n## Japan\nTokyo\n\n" + "Other. " * 400
+    vault.execute(root, dict(op="create", path="Research.md", content=body))
+    docs = topic.candidates(root, [{"kind": "user", "data": "Tokyo"}], [])
+    assert "Tokyo" in docs["Research.md"]["excerpt"]
+    assert len(docs["Research.md"]["excerpt"]) <= 2400
+    assert propose(session, root, monkeypatch, target=1, content="## Japan\nTokyo") is None
+    assert (root / "Research.md").read_text() == body
+
+
+@pytest.mark.integration
+def test_undo_requires_review_and_format_feedback_is_local(library, monkeypatch):
+    session, root = library
+    first = propose(session, root, monkeypatch)
+    action(session, root, first)
+    vault.set_automation("auto_update", True)
+    assert not propose(session, root, monkeypatch, target=1, automatic=True, content="By rail")
+    event = topic.status(session, root)["history"][-1]
+    action(session, root, event, "topic_undo")
+    proposal = propose(session, root, monkeypatch, target=1, automatic=True, content="By rail")
+    assert proposal and "By rail" not in (root / first["path"]).read_text()
+    action(session, root, proposal, content="- [ ] Buy tickets")
+    assert topic.feedback(root)["project"]["added_checklist"] == 1
+    assert "tickets" not in str(topic.feedback(root))
+    action(session, root, topic.status(session, root)["history"][-1], "topic_undo")
+    assert "added_checklist" not in topic.feedback(root)["project"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_review_update_in_context_and_conflict(chat_page, library, monkeypatch):
+    _, root = library
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 740})
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Japan trip")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    expect(page.locator("#runActivity")).to_have_js_property("hidden", True)
+    session = Session(page.evaluate("localStorage.session"))
+    first = propose(session, root, monkeypatch)
+    action(session, root, first)
+    note = root / first["path"]
+    propose(session, root, monkeypatch, target=1, title="New stop", content="## Day 2\nKyoto")
+    draft.fill("Keep this")
+    page.locator("#topicBar").get_by_role("button", name="Review note").click(timeout=6000)
+    page.locator("#reviewContext summary").click()
+    expect(page.locator("#reviewContext .markdown")).to_contain_text("Tokyo")
+    page.locator("#noteReader p").fill("Osaka")
+    note.write_text("External edit")
+    page.locator("#reviewSave").click()
+    expect(page.locator("#noteState")).to_contain_text("changed")
+    expect(page.locator("#noteReader p")).to_have_text("Osaka")
+    assert note.read_text() == "External edit"
+    page.locator("#noteMore").click()
+    page.locator("#reviewDismiss").click()
+    expect(page.locator("#notePreview")).to_be_hidden()
+    expect(draft).to_have_value("Keep this")

@@ -418,7 +418,9 @@ history accessible without replacing the draft. Show suggestions quietly
 near the composer. Let people inspect the destination, files and editable
 text before saving, dismiss a suggestion, and undo a safe update.
 
-Start a draft on the same writing surface used for saved notes. Keep file
+Start drafts and review suggestions on the same writing surface used for
+saved notes. Keep proposed changes separate from saved text until accepted.
+Returning to chat leaves the suggestion pending. Keep file
 naming out of the writing flow. Translate pasted formatting into portable
 Markdown before rendering it. Anchor editing actions above the visible
 keyboard and keep the selection when a picker opens. Hide the toolbar when
