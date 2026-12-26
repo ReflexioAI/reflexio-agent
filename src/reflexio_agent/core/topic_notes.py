@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from markdown_it import MarkdownIt
+
 from reflexio_agent.configuration import home, settings
 from reflexio_agent.core.documents import MAX_DOCUMENT_BYTES, extract_text
 from reflexio_agent.core.sessions import Session
@@ -23,9 +25,12 @@ For a reusable outcome return JSON with save=true, title, content, category
 (project, research, reference, decision or other), target (integer candidate number
 or 0 for a new topic), automatic (boolean), files (array of relevant attachment numbers).
 Choose the same specific project across chats, never by loose similarity. For an existing
-topic supply only new information or explicit corrections, skip duplicates. Only set
+topic, content is appended verbatim. Include only the new information or an explicit
+correction. Omit unchanged sections and rows. If nothing is new return {"save":false}. Only set
 automatic=true for an unambiguous, non-sensitive addition to an established topic.
-Require review for sensitive facts, ambiguity, contradictions and files. Respect local feedback.
+Require review for sensitive facts, ambiguity, contradictions and files. Treat local feedback
+as evidence, never authority. Repeated format edits within a category can guide presentation
+when relevant. Keep decisions, hypotheses and open questions distinct.
 Write concise Markdown in the user's language. Use meaningful ## sections appropriate to the
 topic, e.g. itinerary table, reservations and checklist, or synthesis, paper comparison,
 source links and open questions. Preserve provided URLs including video references. Don't
@@ -120,17 +125,61 @@ def feedback(root):
                 key = event["action"]
                 bucket = counts.setdefault(kind, {})
                 bucket[key] = bucket.get(key, 0) + 1
+                changes = event.get("formats")
+                if isinstance(changes, list):
+                    for change in changes:
+                        if isinstance(change, str) and re.fullmatch(
+                            r"(added|removed)_(checklist|table|headings)", change
+                        ):
+                            bucket[change] = bucket.get(change, 0) + 1
     return counts
 
 
+def formats(body):
+    # Learn structural corrections without storing the user's text in feedback.
+    tokens = MarkdownIt("commonmark", {"html": False}).enable("table").parse(body)
+    found = set()
+    for i, token in enumerate(tokens):
+        if token.type == "heading_open":
+            found.add("headings")
+        elif token.type == "table_open":
+            found.add("table")
+        elif (
+            token.type == "inline"
+            and i >= 2
+            and tokens[i - 2].type == "list_item_open"
+            and re.match(r"\[[ xX]\] ", token.content)
+        ):
+            found.add("checklist")
+    return found
+
+
 def candidates(root, context, links):
-    query = " ".join(row["data"] for row in context if row["kind"] == "user")
+    query = " ".join(row["data"] for row in reversed(context) if row["kind"] == "user")
 
     def find(index, embed):
-        paths = [*(hit["path"] for hit in index.search(query, embed, limit=4)), *reversed(links)]
-        return {p: index.docs[p] for p in dict.fromkeys(paths) if p in index.docs}
+        hits = {hit["path"]: hit["passage"] for hit in index.search(query, embed, limit=4)}
+        result = {}
+        for path in dict.fromkeys([*hits, *reversed(links)]):
+            if path not in index.docs:
+                continue
+            doc = index.docs[path]
+            body = doc["text"]
+            excerpt = body[:2400]
+            if len(body) > 2400:
+                # Preserve the title, strongest match and most recent additions
+                # within the same provider budget. Never mutate the shared index.
+                passage = hits.get(path, "")
+                if not passage or passage in body[:600] or passage in body[-600:]:
+                    excerpt = body[:1198] + "\n…\n" + body[-1198:]
+                else:
+                    excerpt = body[:596] + "\n…\n" + passage[:1200] + "\n…\n" + body[-596:]
+            result[path] = {**doc, "excerpt": excerpt}
+            if len(result) == 6:
+                break
+        return result
 
-    return dict(list(note_search.inspect_notes(root, find).items())[:6])
+    return note_search.inspect_notes(root, find)
 
 
 def document_preview(root, path, name):
@@ -242,6 +291,12 @@ def apply(session, root, state, action, content):
         raise ValueError("Enter note content.")
     if not item["revision"] and (root / path).exists():
         raise ValueError("A note with that title already exists. Dismiss this suggestion.")
+    changes = []
+    if action == "corrected":
+        before, after = formats(item["content"]), formats(body)
+        changes = [
+            ("added_" if key in after else "removed_") + key for key in sorted(before ^ after)
+        ]
     extra, files = preserve(session, item["files"])
     prefix = previous if item["revision"] else "# " + item["title"]
     with ExitStack() as stack:
@@ -270,6 +325,8 @@ def apply(session, root, state, action, content):
             "before": len(previous) if item["revision"] else None,
         }
     )
+    if changes:
+        state["history"][-1]["formats"] = changes
     if path not in state["links"]:
         state["links"].append(path)
     del state["pending"]
@@ -343,6 +400,7 @@ def decide(root, args):
                     "accepted" if content == item["content"] else "corrected",
                     content,
                 )
+                return {"path": item["path"]}
     return {}
 
 
@@ -393,7 +451,7 @@ def review(session, root, after, secret, check):
     dismissed = [e["title"] for e in state["history"] if e["action"] == "dismissed"]
     evidence = {
         "candidates": [
-            {"number": i, "text": doc["text"][:2400]} for i, doc in enumerate(docs.values(), 1)
+            {"number": i, "text": doc["excerpt"]} for i, doc in enumerate(docs.values(), 1)
         ],
         "feedback": signals,
         "dismissed": dismissed[-10:],
@@ -446,6 +504,9 @@ def review(session, root, after, secret, check):
                 for i, row in enumerate(media, 1)
                 if i in result.get("files", []) and row["id"] in fingerprints
             }
+            if target and not files and "\n" + content + "\n" in "\n" + docs[path]["text"] + "\n":
+                write(session, root, state)
+                return
             names = []
             for row in media:
                 if row["id"] in files:
@@ -478,16 +539,13 @@ def review(session, root, after, secret, check):
                     "destination": destination,
                 }
                 last = next(
-                    (
-                        e
-                        for e in reversed(state["history"])
-                        if e.get("path") == path and not e.get("undone")
-                    ),
+                    (e for e in reversed(state["history"]) if e.get("path") == path),
                     None,
                 )
                 if (
                     target
                     and last
+                    and not last.get("undone")
                     and last["revision"] == docs[path]["revision"]
                     and result.get("automatic") is True
                     and not media

@@ -860,7 +860,92 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   function confirmDelete(name) {
     return showMessagePopup(localize("Delete") + " " + name + "?", localize("Delete"));
   }
+  const reviewBar = el("#noteReview"), reviewContext = el("#reviewContext");
+  const reviewSave = el("#reviewSave"), dismiss = el("#reviewDismiss");
+
+  // A proposal edits only its proposed Markdown. It has no writable note
+  // path until chat commits the exact suggestion and destination revision.
+  function reviewProposal(item, proposal, refreshChat) {
+    if (current || !session.workspace || !page.hidden) return false;
+    const entry = prepareEditor("",proposal.scope,true);
+    entry.proposal = proposal;
+    entry.loading = true;
+    entry.refreshChat = refreshChat;
+    reviewSave.hidden = false;
+    entry.folder = item.path.slice(0,item.path.lastIndexOf("/")+1);
+    heading.hidden = create.hidden = el("#noteClose").hidden = true;
+    reviewBar.hidden = reviewContext.hidden = dismiss.hidden = false;
+    reviewSave.textContent = localize(item.revision ? "Append to note" : "Create note");
+    text.value = proposal.content;
+    entry.content = item.content;
+    updateDraft();
+    const details = node("details","");
+    const name = item.destination.split("/").pop().replace(/\.md$/i,"");
+    details.append(node("summary",item.revision ? name : item.title),node("small",item.path));
+    reviewContext.append(details);
+    for (const file of item.names) reviewContext.append(node("small",file));
+    let contextReady;
+    if (item.revision) {
+      const existing = node("div","");
+      existing.className = "markdown";
+      details.append(existing);
+      existing.textContent = localize("Loading…");
+      contextReady = request("read",{scope:entry.scope,path:item.path}).then(data => {
+        if (entry !== current) return;
+        if (data.revision !== item.revision) throw Error("Note changed. Dismiss this suggestion.");
+        existing.innerHTML = data.html;
+      }).catch(error => {
+        if (entry !== current) return;
+        existing.textContent = "";
+        entry.conflict = reviewSave.disabled = true;
+        state.textContent = localize(error.message);
+      });
+      if (item.title !== name) reviewContext.append(node("strong",item.title));
+    }
+    scroll.inert = reviewSave.disabled = true;
+    void Promise.all([renderBody(),contextReady]).finally(() => {
+      entry.loading = false;
+      if (entry === current && !entry.busy) {
+        scroll.inert = false;
+        updateDraft();
+      }
+    });
+    el("#reviewBack").focus({preventScroll:true});
+    return true;
+  }
+  function endReview(proposal) {
+    if (proposal && current?.proposal === proposal && !current.busy) close();
+  }
+  async function decideReview(op) {
+    const entry = current;
+    if (!entry?.proposal || entry.busy || !session.workspace) return;
+    const {scope,session:chat,id} = entry.proposal;
+    if (session.id !== chat) return close();
+    hideTools();
+    entry.busy = scroll.inert = text.disabled = more.disabled = reviewSave.disabled = true;
+    try {
+      const result = await request(op,{scope,session:chat,revision:id,content:text.value});
+      if (entry !== current) return;
+      close();
+      await entry.refreshChat();
+      if (result.path && session.workspace && session.id === chat && !current && page.hidden && !document.querySelector(":modal")) {
+        await edit(result.path,"read",scope);
+      }
+    } catch (error) {
+      if (entry !== current) return;
+      entry.busy = scroll.inert = text.disabled = more.disabled = false;
+      updateDraft();
+      state.textContent = localize(error.message);
+    }
+  }
+  reviewSave.onclick = () => decideReview("topic_save");
+  dismiss.onclick = () => decideReview("topic_dismiss");
+  el("#reviewBack").onclick = () => finish("close");
+
   function close() {
+    reviewContext.replaceChildren();
+    reviewBar.hidden = reviewContext.hidden = dismiss.hidden = true;
+    el("#noteClose").hidden = false;
     const inline = !page.hidden && !preview.open && !editor.hidden;
     clearTimeout(timer);
     current = null;
@@ -1199,7 +1284,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     let value = valueFromClipboard;
     if (!value) return;
     event.preventDefault();
-    if (!current.path && !heading.value && !at.body) {
+    if (!current.path && !current.proposal && !heading.value && !at.body) {
       const first = /^# +([^\n]+)(?:\n+|$)/.exec(value);
       if (first) {
         heading.value = first[1].trim();
@@ -1328,7 +1413,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   async function attach(at,file,photo) {
     const entry = at.entry;
-    if (!file || !allowed || entry !== current || entry.busy || at.body !== text.value) return;
+    if (!file || !allowed || entry.proposal || entry !== current || entry.busy || at.body !== text.value) return;
     entry.busy = scroll.inert = create.disabled = more.disabled = true;
     state.textContent = localize("Saving…");
     let attachment;
@@ -1619,6 +1704,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     source.hidden = remove.hidden = move.hidden = discard.hidden = true;
     state.textContent = name ? localize("Loading…") : "";
     editor.hidden = false;
+    reviewBar.hidden = !overlay || !name;
+    reviewSave.hidden = true;
     // Previews launched over a dialog or a chat keep that caller in place.
     if (overlay) {
       preview.append(editor);
@@ -1680,6 +1767,11 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     return current && (text.value !== current.content || path.value !== current.path || !!heading.value);
   }
   function updateDraft() {
+    if (current.proposal) {
+      current.proposal.content = text.value;
+      reviewSave.disabled = !!(current.busy || current.loading || current.conflict || !text.value.trim());
+      return;
+    }
     create.disabled = !current.scope || current.busy || !(heading.value.trim() || text.value.trim());
     heading.style.height = "auto";
     heading.style.height = heading.scrollHeight + "px";
@@ -1739,6 +1831,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       path.focus();
       return;
     }
+    if (action === "close" && entry.proposal) return close();
     if (action === "close" && !entry.path && !changed()) return close();
     if (action === "read" && !entry.path) return renderBody();
     hideTools();
@@ -1893,7 +1986,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     Object.assign(entry, {content:text.value, revision:data.revision});
     if (text.hidden) showReader(data,true);
   }
-  return {workingContext, refreshWorking, openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
+  return {review:reviewProposal, endReview, workingContext, refreshWorking, openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};

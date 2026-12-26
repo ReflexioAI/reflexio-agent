@@ -307,3 +307,22 @@ SOFTWARE.
   body:has(#notesPage:not([hidden]):not(.file-overview) #noteEditor:not([hidden])) { --usage-height:0px; }
   body:has(#notesPage:not([hidden]):not(.file-overview) #noteEditor:not([hidden])) #providerUsage { display:none; }
 }
+
+#noteReview:not([hidden]) { display:flex; align-items:center; justify-content:space-between; padding-right:52px; }
+#noteReview #reviewSave { background:var(--primary); color:var(--on-primary); border:none; border-radius:22px; padding-inline:16px; font-weight:600; }
+#noteReview button { min-width:44px; min-height:44px; }
+#noteReview #reviewBack { font-size:1.5rem; }
+#reviewContext { overflow-wrap:anywhere; margin-bottom:1rem; }
+#reviewContext summary { cursor:pointer; font-weight:700; font-size:1.55rem; line-height:1.3; }
+#reviewContext small { display:block; color:var(--subtle); padding-block:4px; }
+#reviewContext details[open] { padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+#reviewContext .markdown { overflow:auto; }
+#noteEditor:has(#reviewSave:not([hidden])) :is(.note-media,[data-tool=photo]) { display:none; }
+#noteEditor:has(#noteReview:not([hidden])) #noteReader > :first-child { margin-right:0; }
+@media (max-width:700px) {
+  #notePreview {
+    width:100vw; max-width:100vw; height:100dvh; max-height:100dvh;
+    margin:0; border:0; border-radius:0;
+    padding:calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
+  }
+}

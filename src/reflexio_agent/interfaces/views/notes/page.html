@@ -64,6 +64,10 @@
       </div>
     </div>
     <section id="noteEditor" aria-label="Notes" hidden>
+      <div id="noteReview" hidden>
+        <button id="reviewBack" aria-label="Back to chat" title="Back to chat">←</button>
+        <button id="reviewSave" class="primary"></button>
+      </div>
       <button id="noteSave" class="primary" aria-label="Save" title="Save" hidden disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
       </button>
@@ -75,6 +79,7 @@
         <button id="noteTasks" hidden>Capture tasks</button>
         <button id="noteSource" hidden>Open source chat</button>
         <button id="noteDiscard" hidden>Discard changes</button>
+        <button id="reviewDismiss" hidden>Dismiss</button>
         <button id="noteClose">Close</button>
         <button id="noteDelete" data-action="delete" hidden>Delete</button>
       </div>
@@ -84,6 +89,7 @@
       </div>
       <textarea id="noteTitle" rows="1" placeholder="New note" aria-label="Title" dir="auto" enterkeyhint="next" hidden></textarea>
       <div id="noteScroll" hidden>
+        <section id="reviewContext" hidden></section>
         <div id="noteReader" class="markdown" contenteditable="false" tabindex="0" dir="auto"></div>
         <div id="noteConnections" hidden></div>
       </div>
