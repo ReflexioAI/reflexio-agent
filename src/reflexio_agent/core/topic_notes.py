@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from markdown_it import MarkdownIt
+
 from reflexio_agent.configuration import home, settings
 from reflexio_agent.core.documents import MAX_DOCUMENT_BYTES, extract_text
 from reflexio_agent.core.sessions import Session
@@ -135,15 +137,21 @@ def feedback(root):
 
 def formats(body):
     # Learn structural corrections without storing the user's text in feedback.
-    return {
-        name
-        for name, pattern in (
-            ("checklist", r"^ *[-*+] +\[[ xX]\] "),
-            ("table", r"^ {0,3}\|? *:?-+:? *\| *:?-+:?"),
-            ("headings", r"^#{1,6} "),
-        )
-        if re.search(pattern, body, re.MULTILINE)
-    }
+    tokens = MarkdownIt("commonmark", {"html": False}).enable("table").parse(body)
+    found = set()
+    for i, token in enumerate(tokens):
+        if token.type == "heading_open":
+            found.add("headings")
+        elif token.type == "table_open":
+            found.add("table")
+        elif (
+            token.type == "inline"
+            and i >= 2
+            and tokens[i - 2].type == "list_item_open"
+            and re.match(r"\[[ xX]\] ", token.content)
+        ):
+            found.add("checklist")
+    return found
 
 
 def candidates(root, context, links):
@@ -283,6 +291,12 @@ def apply(session, root, state, action, content):
         raise ValueError("Enter note content.")
     if not item["revision"] and (root / path).exists():
         raise ValueError("A note with that title already exists. Dismiss this suggestion.")
+    changes = []
+    if action == "corrected":
+        before, after = formats(item["content"]), formats(body)
+        changes = [
+            ("added_" if key in after else "removed_") + key for key in sorted(before ^ after)
+        ]
     extra, files = preserve(session, item["files"])
     prefix = previous if item["revision"] else "# " + item["title"]
     with ExitStack() as stack:
@@ -311,11 +325,8 @@ def apply(session, root, state, action, content):
             "before": len(previous) if item["revision"] else None,
         }
     )
-    if action == "corrected":
-        before, after = formats(item["content"]), formats(body)
-        state["history"][-1]["formats"] = [
-            ("added_" if key in after else "removed_") + key for key in sorted(before ^ after)
-        ]
+    if changes:
+        state["history"][-1]["formats"] = changes
     if path not in state["links"]:
         state["links"].append(path)
     del state["pending"]

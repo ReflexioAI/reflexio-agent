@@ -678,6 +678,14 @@ def test_review_uses_relevant_passage_and_skips_exact_repeat(library, monkeypatc
     assert (root / "Research.md").read_text() == body
 
 
+@pytest.mark.unit
+def test_format_feedback_uses_markdown_structure():
+    example = "## Section\n\n| Place |\n| --- |\n| Tokyo |\n\n- [x] Book"
+    assert topic.formats(example) == {"headings", "table", "checklist"}
+    assert not topic.formats(f"```markdown\n{example}\n```")
+    assert not topic.formats("    # Comment\n\n[x] Plain text")
+
+
 @pytest.mark.integration
 def test_undo_requires_review_and_format_feedback_is_local(library, monkeypatch):
     session, root = library
