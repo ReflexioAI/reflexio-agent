@@ -10,7 +10,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   const tools = el("#noteTools"), insertMenu = el("#noteInsert"), linkDialog = el("#noteLink");
   const actions = el("#noteActions"), preview = el("#notePreview");
   const library = el("#noteLibrary"), sidebar = el("#sidebar"), panel = el("#noteSidebar");
-  const title = el("#notesTitle");
+  const title = el("#notesTitle"), chatBack = el("#noteChatBack");
   const filter = el("#noteFilter"), optionsPanel = el("#noteOptions"), search = el("#noteSearch");
   const reader = el("#noteReader"), editButton = el("#noteEdit"), readButton = el("#noteRead");
   let scope, items = [], generation = 0, tab = 0, searchTimer, timer, current;
@@ -658,6 +658,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   // Keep one library, including search and filters, across both layouts.
   function placeLibrary() {
+    chatBack.hidden = fileMode !== "notes" || current?.origin?.view !== session.view;
     const inPage = sidebar.hidden && !current;
     const host = inPage ? page.querySelector(".settings-content") : panel;
     if (host !== library.parentElement) host.append(library);
@@ -1578,7 +1579,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     if (!current && session.workspace) document.dispatchEvent(new CustomEvent("task-selection",{detail}));
   };
   add.onclick = () => edit("");
-  function prepareEditor(name, activeScope, overlay) {
+  function prepareEditor(name, activeScope, overlay, origin) {
     clearTimeout(timer);
     hideTools();
     naming.hidden = true;
@@ -1589,7 +1590,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     el("#noteTasks").hidden=true;
     path.disabled = false;
     const parent = name ? name.slice(0,name.lastIndexOf("/")+1) : folder.value && folder.value + "/";
-    const entry = {scope:activeScope, path:name, folder:parent, content:"", revision:""};
+    const entry = {scope:activeScope, path:name, folder:parent, content:"", revision:"", origin};
     connections.hidden = true;
     current = entry;
     path.value = name;
@@ -1620,7 +1621,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     if (!name) updateDraft();
     return entry;
   }
-  async function edit(name, mode = "read", activeScope = scope) {
+  async function edit(name, mode = "read", activeScope = scope, origin) {
     const visit = navigation;
     const prior=current;
     const overlay = flow.open || page.hidden;
@@ -1631,7 +1632,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     }
     if (current !== prior || !session.workspace || (overlay && !flow.open && !page.hidden)) return;
     if (!name && (visit !== navigation || page.hidden || document.querySelector(":modal") || session.captureBlocked())) return;
-    const entry = prepareEditor(name, activeScope, overlay);
+    if (origin && (origin.view !== session.view || page.hidden || visit !== navigation)) return;
+    const entry = prepareEditor(name, activeScope, overlay, origin);
     if (!name) return reader.lastElementChild.focus({preventScroll:true});
     try {
       const data = await post("/notes",{op:"read",scope:activeScope,path:name,render:mode === "read"});
@@ -1762,7 +1764,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (action === "source") {
         if ((target || entry.source) === session.id) {
           showChat();
-          (el("#sessionNoteLink").hidden ? draft : el("#sessionNoteLink")).focus({preventScroll:true});
+          const opener = entry.origin?.opener;
+          (opener?.isConnected ? opener : el("#topicBar button") || draft).focus({preventScroll:true});
         } else await select(target || entry.source);
       }
       else if (!page.hidden) void load();
@@ -1779,6 +1782,9 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   for (const [button,action] of [[create,"create"],[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
     button.onclick = () => finish(action);
   }
+  chatBack.onclick = () => {
+    if (current?.origin?.view === session.view) void finish("source",session.id);
+  };
   preview.oncancel = event => { event.preventDefault(); void finish("close"); };
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.defaultPrevented || page.hidden || fileMode !== "notes" || !current ||
@@ -1794,11 +1800,11 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   });
   // A restricted device closes the editor during this first access check.
   access();
-  async function openLinked(name, expectedScope) {
+  async function openLinked(name, expectedScope, opener) {
     const view = session.view;
     if (page.hidden) await open.onclick();
     if (page.hidden || !session.workspace || session.view !== view || (expectedScope && scope !== expectedScope)) return;
-    await edit(name);
+    await edit(name, "read", scope, opener && {view, opener});
   }
   async function newNote() {
     if (!session.workspace || session.captureBlocked()) return;
