@@ -546,9 +546,16 @@ class Environment:
             if isinstance(text, dict):
                 web_media.register(text, self.media)
                 return text
-            if image is None:
-                return {"page": text}
-            return {"page": text, "artifact": self.session.artifact(image, ".png").name}
+            result = {}
+            if len(text) >= 6000:
+                result["hint"] = (
+                    "Snapshot truncated. For page files anywhere in the document inspect with "
+                    "media=image, audio, video, or document. Scrolling won't extend the snapshot."
+                )
+            result["page"] = text
+            if image is not None:
+                result["artifact"] = self.session.artifact(image, ".png").name
+            return result
         if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
             if self.working:
                 return related(self.session, args["query"], "linked", linked=self.working.linked)

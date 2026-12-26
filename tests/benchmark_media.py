@@ -124,6 +124,13 @@ def local_model(root, model, case):
     selected = {row["url"] for _, row in web_media.selections(data["events"])}
     if selected != {url}:
         raise ValueError("Incorrect selection")
+    reply = next(e["data"] for e in data["events"] if e["kind"] == "assistant")
+    # S5 is an unrelated distractor. A correct URL alone is not enough.
+    if page == PAPER and re.search(r"sparrow|麻雀|沼泽雀|Audio S5", reply, re.I):
+        raise ValueError("Unrelated recording in description")
+    for link in re.findall(r"\]\(<?(https?://[^)>\s]+)", reply):
+        if link not in {url, page}:
+            raise ValueError("Unexpected link")
     return data["session"]
 
 
@@ -138,7 +145,9 @@ def seed(kind, title, page, url):
         args = dict(op="open", media=kind, query=title, url=page)
         if page == "fixture":
             # Controlled observation, including a private link that must not be requested.
-            result = web_media.observation("", [{"url": url, "kind": kind, "label": title}], args)
+            result = web_media.observation(
+                "", {"rows": [{"url": url, "kind": kind, "label": title}]}, args
+            )
         else:
             browser = Browser([origin(page)])
             try:

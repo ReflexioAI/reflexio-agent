@@ -25,6 +25,7 @@ def origin(url):
 
 
 FETCH_TIMEOUT = 8
+MARKUP_TIMEOUT = 15
 
 
 def display_available():
@@ -39,7 +40,10 @@ def failure(exc):
 
 
 async def fetch_resource(method, url, headers, content, *, timeout: float = FETCH_TIMEOUT):
-    async with asyncio.timeout(timeout), httpx.AsyncClient(trust_env=False) as client:
+    async with (
+        asyncio.timeout(timeout),
+        httpx.AsyncClient(trust_env=False, timeout=timeout) as client,
+    ):
         async with client.stream(method, url, headers=headers, content=content) as response:
             if (
                 300 <= response.status_code < 400
@@ -323,11 +327,16 @@ class Browser:
                     headers = req.all_headers()
                     headers["accept-encoding"] = "identity"
                     try:
+                        options = {"timeout": MARKUP_TIMEOUT} if self.markup_only else {}
                         future = self.transport.submit(
                             asyncio.run,
-                            fetch_resource(req.method, req.url, headers, req.post_data_buffer),
+                            fetch_resource(
+                                req.method, req.url, headers, req.post_data_buffer, **options
+                            ),
                         )
-                        status, forwarded, body = future.result(timeout=FETCH_TIMEOUT + 1)
+                        status, forwarded, body = future.result(
+                            timeout=options.get("timeout", FETCH_TIMEOUT) + 1
+                        )
                         if self.markup_only:
                             # Also block media deferred until after DOMContentLoaded.
                             csp = "content-security-policy"
@@ -367,7 +376,14 @@ class Browser:
             # and script behind the document in the serial transport.
             self.markup_only = bool(web_media.requested(args))
             try:
-                page.goto(args["url"], wait_until="domcontentloaded")
+                if self.markup_only:
+                    page.goto(
+                        args["url"],
+                        wait_until="domcontentloaded",
+                        timeout=(MARKUP_TIMEOUT + 2) * 1000,
+                    )
+                else:
+                    page.goto(args["url"], wait_until="domcontentloaded")
             finally:
                 self.markup_only = False
         elif op == "click":
@@ -406,11 +422,11 @@ class Browser:
             if site not in self.allowed:
                 raise ValueError("Inspect an approved page first.")
             guard_site(site)
-            rows = page.evaluate(web_media.SCAN, kind)
+            scan = page.evaluate(web_media.SCAN, kind)
             guard_site(site)
             if page.url != url:
                 raise ValueError("Page changed. Inspect the page again.")
-            return web_media.observation(text, rows, args), None
+            return web_media.observation(text, scan, args), None
         return text, page.screenshot(timeout=8000)
 
     def close(self):

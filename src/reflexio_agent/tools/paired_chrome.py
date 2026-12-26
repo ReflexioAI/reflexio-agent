@@ -128,8 +128,8 @@ DOCUMENT_OPERATION = """async (page, input) => {
   if (input.op === "inspect") {
     const tree = await page.ariaSnapshot({mode: "ai"});
     if (!matches()) return moved();
-    const rows = input.media ? await page.evaluate(MEDIA_SCAN, input.media) : [];
-    return matches() ? {...state(), tree: tree.slice(0, 6000), rows} : moved();
+    const scan = input.media ? await page.evaluate(MEDIA_SCAN, input.media) : {};
+    return matches() ? {...state(), tree: tree.slice(0, 6000), scan} : moved();
   }
   const element = await page.locator(input.target).elementHandle({timeout: 5000});
   try {
@@ -741,6 +741,6 @@ class Chrome:
         if args and (kind := web_media.requested(args)):
             result = tab.document("inspect", **state, media=kind)
             self.authorize(session, website_origin(url), granted, inspect=True)
-            return web_media.observation(main_page_snapshot(result["tree"]), result["rows"], args)
+            return web_media.observation(main_page_snapshot(result["tree"]), result["scan"], args)
         result = tab.document("inspect", **state)
         return main_page_snapshot(result["tree"])

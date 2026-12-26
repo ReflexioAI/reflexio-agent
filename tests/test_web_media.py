@@ -35,10 +35,11 @@ def events():
 def test_discovery_is_optional_top_level_and_bounded(monkeypatch):
     calls = []
 
-    async def fetch(method, url, *args):
+    async def fetch(method, url, *args, timeout):
+        assert timeout == 15
         calls.append(url)
         body = (
-            """<html><head>
+            """<html><head><title>Field recordings</title>
         <script type="application/ld+json">[{"@type":"VideoObject","contentUrl":"/movie.mp4",
            "name":"Video"}]</script>
         <script type="application/ld+json">bad</script>
@@ -72,7 +73,7 @@ def test_discovery_is_optional_top_level_and_bounded(monkeypatch):
         assert result["media"][0]["label"] == "Sheep At rest"
         audio, _ = browser.act({"op": "inspect", "media": "audio", "query": "audio S1"})
         assert audio["media"][0]["label"] == "Audio S1 Slowed 16 times"
-        assert len(audio["media"]) == 2
+        assert len(audio["media"]) == 1 and audio["page"] == "Field recordings"
         assert not browser.markup_only
         browser.check_site = lambda site: "block"
         with pytest.raises(ValueError, match="blocked"):
@@ -96,7 +97,7 @@ def test_references_are_portable_and_turn_scoped(tmp_path):
     ]
     assert not any(media.safe_link(x) for x in bad)
     rows = [None, {"url": S1, "kind": "image"}, *({"url": u, "kind": "audio"} for u in bad)]
-    result = media.observation("snapshot", rows, {"op": "open", "media": "audio"})
+    result = media.observation("snapshot", {"rows": rows}, {"op": "open", "media": "audio"})
     assert result["media"] == [] and result["page"] == "snapshot" and result["hint"]
     refs = {}
     result = events()[0]["data"]["result"]

@@ -69,7 +69,7 @@ SCAN = r"""kind => {
       try { read(JSON.parse(script.textContent), 0); } catch {}
     }
   }
-  return rows;
+  return {title:clean(document.title), rows};
 }"""
 
 KINDS = ("image", "audio", "video", "document")
@@ -100,8 +100,10 @@ def safe_link(url) -> TypeGuard[str]:
     )
 
 
-def observation(text, rows, args):
+def observation(text, scan, args):
     """Keep the candidate list small enough to reach the model without paging."""
+    rows = scan.get("rows")
+    title = scan.get("title")
     candidates = []
     seen = set()
     query = str(args.get("query", ""))[:120].casefold().strip()
@@ -125,19 +127,27 @@ def observation(text, rows, args):
         label = " ".join(dict.fromkeys(labels)).strip()[:180] or url.split("/")[-1][:80]
         candidates.append({"kind": kind, "label": label, "url": url})
     if query:
-
-        def relevance(row):
-            title = row["label"].casefold()
-            return (query in title, sum(word in title for word in query.split()))
-
-        candidates.sort(key=relevance, reverse=True)
+        # An exact caption should not compete with an unrelated attachment
+        # from the same paper. Fall back to partial matches for broader queries.
+        exact = re.compile(r"(?<!\w)" + re.escape(query) + r"(?!\w)")
+        matches = [item for item in candidates if exact.search(item["label"].casefold())]
+        if matches:
+            candidates = matches
+        else:
+            words = query.split()
+            candidates.sort(
+                key=lambda row: sum(w in row["label"].casefold() for w in words), reverse=True
+            )
     if not candidates:
         return {
             "media": [],
             "page": text[:1200],
             "hint": "No public matches. For dynamic pages open normally, then inspect with media.",
         }
-    return {"media": candidates[:6], "page": text[:600]}
+    return {
+        "media": candidates[:6],
+        "page": title[:150] if isinstance(title, str) and title else text[:600],
+    }
 
 
 def model_view(result):

@@ -290,7 +290,7 @@ def test_approved_redirect_reinspects_for_media_without_repeating_open(tmp_path)
         {"kind": "audio", "label": f"Audio S{i}", "url": f"https://publisher.example/{i}.wav"}
         for i in (1, 2)
     ]
-    tab.document.side_effect = [state, state, {"tree": "Paper", "rows": clips}]
+    tab.document.side_effect = [state, state, {"tree": "Paper", "scan": {"rows": clips}}]
     prompt = Mock()
     start = "https://library.example"
     result, _ = chrome.act(
