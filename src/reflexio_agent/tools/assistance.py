@@ -293,6 +293,7 @@ def validate(config, permissions, mail_access=""):
 
 def change(watch, **updates):
     watch.pop("proposal", None)
+    watch.pop("phone", None)
     watch.update(revision=uuid4().hex, **updates)
 
 
@@ -474,7 +475,7 @@ def prepare(watch, items, now):
     return sorted(items, key=lambda i: LEVELS.index(i["level"]))
 
 
-def handoff(watch, prefs, items, errors, now, token=None):
+def handoff(watch, prefs, items, errors, now, token=None, phones=()):
     config = watch["config"]
     quiet = notifications.quiet(prefs, now)
     today = now.date().isoformat()
@@ -526,11 +527,47 @@ def handoff(watch, prefs, items, errors, now, token=None):
         watch["records"].setdefault(identity, {}).update(
             sent=level, source=source, seen=today, attempt=token
         )
+    if alerts and phones:
+        # The renderer can still release this attempt before calling the native
+        # bridge. Store only one-use registration IDs, never Apple device tokens.
+        watch["phone"] = dict(
+            id=token,
+            policy=policy,
+            revision=watch["revision"],
+            expires=(now + timedelta(seconds=20)).isoformat(),
+            destinations=list(phones),
+            kinds=list(dict.fromkeys(a["kind"] for a in alerts)),
+        )
+        result["phone"] = token
     return dict(**result, accepted=bool(alerts), alerts=alerts, sound=prefs["sound"])
+
+
+def claim_phone(token):
+    with notifications.store() as state:
+        watch = state.get("assistance", {})
+        if token and watch.get("phone", {}).get("id") == token:
+            return watch.pop("phone")
+    return None
+
+
+def phone_current(attempt, now):
+    with notifications.store() as state:
+        watch = state.get("assistance", {})
+        prefs = state["prefs"]
+        return (
+            watch.get("mode") == "live"
+            and watch.get("revision") == attempt["revision"]
+            and now.isoformat() < attempt["expires"]
+            and key(prefs, notifications.quiet(prefs, now), now.date().isoformat())
+            == attempt["policy"]
+            and any(r.get("attempt") == attempt["id"] for r in watch["records"].values())
+        )
 
 
 def release(watch, token):
     # The renderer confirmed it stopped before calling the native bridge.
+    if watch.get("phone", {}).get("id") == token:
+        watch.pop("phone")
     for record in watch.get("records", {}).values():
         if record.get("attempt") == token:
             record.pop("sent", None)
@@ -540,7 +577,9 @@ def release(watch, token):
         watch.pop("brief_attempt")
 
 
-def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None, owner=False) -> dict:
+def handle(
+    args, permissions, clock=datetime.now, *, authorize=lambda: None, owner=False, phones=()
+) -> dict:
     action = args["action"]
     # Account discovery may wait for the host keychain. Recheck authority and
     # the watch revision under the lock before returning or applying a choice.
@@ -657,6 +696,7 @@ def handle(args, permissions, clock=datetime.now, *, authorize=lambda: None, own
                 errors,
                 now,
                 args["id"] if action == "confirm" else None,
+                phones,
             )
         watch["reviewed"] = not errors
         return dict(**settings(watch, prefs, permissions), items=items, errors=errors)

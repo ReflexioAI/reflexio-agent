@@ -119,8 +119,12 @@ preview again. Existing all-chat Gmail access has its own
 [revocation control](#privacy-and-delivery). Accounts linked in Tasks
 use **Connected calendars** and keep their selection and privacy settings.
 
-Checks and notifications run on Reflexio Desktop. You can configure
-and review them from the phone.
+For urgent alerts and briefs on this iPhone, open **iPhone alerts** and
+choose **Enable alerts and briefs** in Permissions. This requires a passkey
+connection and [Apple push setup](../ios/README.md#optional-iphone-updates).
+The notification contains only the kind of update. Tap to review current
+items in Reflexio. Chat updates and iPhone alarms have separate controls.
+Reconnect after a host restart and opt in again.
 
 Checks use local rules. No message bodies or model calls are needed.
 Insurance updates, invitations and topic matches usually go into a single

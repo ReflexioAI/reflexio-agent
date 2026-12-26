@@ -235,6 +235,11 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 window.webkit.messageHandlers.phoneActions.postMessage(data);
             }
         });
+        const assistance = document.querySelector('#assistancePhone');
+        if (assistance) {
+            assistance.dataset.native = 'true';
+            assistance.addEventListener('click', event => { if (event.isTrusted) permissions(); });
+        }
         const general = document.querySelector('#generalNav') || document.querySelector('#switchAgent');
         if (general) {
             const button = document.createElement('button');

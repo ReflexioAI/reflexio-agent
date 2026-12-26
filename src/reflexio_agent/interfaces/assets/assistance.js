@@ -15,7 +15,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     control.onclick = click;
     return control;
   }
-  const controls = part("[data-controls]");
+  const controls = part("[data-controls]"), phone = part("#assistancePhone");
   const enable = part("[data-enable]"), check = part("[data-check]");
   const options = part("[data-options]");
   function calendars({calendars, files}) {
@@ -133,6 +133,17 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     }
     void request(part("[data-consent]").hidden ? "preview" : "allow", {changes});
   };
+  function delivery(enabled) {
+    phone.hidden = !phone.dataset.native || typeof enabled !== "boolean";
+    phone.disabled = !enabled && !state.pushConfigured;
+    phone.querySelector("span").textContent = localize(enabled ? "On" : state.pushConfigured ? "Off" : "Host setup needed");
+  }
+  phone.addEventListener("push-status", () => {
+    if (state) {
+      state.phoneEnabled = phone.dataset.enabled === "true";
+      delivery(state.phoneEnabled);
+    }
+  });
   function card(item) {
     const row = node("section"), title = node("strong", item.title);
     title.translate = false;
@@ -197,7 +208,8 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       };
       review.append(hidden);
     }
-    review.append(node("small", localize(live ? "Desktop" : "Keep Reflexio Desktop open for checks.") +
+    const target = state.hasPhones == null ? "Checks on Desktop" : state.hasPhones ? "Desktop + iPhone" : "Desktop";
+    review.append(node("small", localize(live ? target : "Keep Reflexio Desktop open for checks.") +
       (live && state.zone ? " · " + state.zone : "")));
     review.hidden = false;
   }
@@ -233,6 +245,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       const data = await send(action, args);
       if (expired()) return;
       state = data;
+      delivery(state.phoneEnabled);
       mode.textContent = localize({live:state.enabled ? "Enabled" : "Paused", preview:"Preview", off:"Off"}[state.mode]);
       stop.hidden = state.mode === "off";
       dialog.scrollTop = 0;
@@ -312,6 +325,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       link.textContent = localize("Proactive assistance") + " · " +
         (data.incomplete ? localize("Check sources") : data.count);
       for (const alert of data.alerts) desktop.show("", alert.kind, {preview:alert.body, sound:data.sound});
+      if (data.phone) void post("/assistance", {action:"push", id:data.phone}).catch(() => {});
     } catch {
       link.textContent = localize("Check proactive assistance");
       link.hidden = previous !== intent;

@@ -63,6 +63,7 @@ class DevicePresence:
         self.browsers: dict[str, object] = {}
         self.alert_settings: dict[str, str] = {}
         self.push_tokens: dict[str, str] = {}
+        self.assistance_tokens: dict[str, tuple[str, str]] = {}
         self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
     def pair(self, scheme: str) -> str:
@@ -116,6 +117,7 @@ class DevicePresence:
                 self.browsers.pop(client[1], None)
                 self.alert_settings.pop(client[1], None)
                 self.push_tokens.pop(client[1], None)
+                self.assistance_tokens.pop(client[1], None)
                 self.devices.pop((False, client[1]), None)
 
     def disconnect(self, code=None):
@@ -180,6 +182,7 @@ class DevicePresence:
                         self.alert_settings.setdefault(key, secrets.token_urlsafe(16))
                     else:
                         self.alert_settings.pop(key, None)
+                        self.assistance_tokens.pop(key, None)
                     return
             raise ValueError("Notification settings require an HTTPS workspace connection.")
 
@@ -199,6 +202,33 @@ class DevicePresence:
                 self.push_tokens[key] = token
             return self.push_tokens.get(key, "")
 
+    def assistance_push(self, key, bearer, token=None):
+        """Separate from chat updates. A re-enrollment never inherits an in-flight alert."""
+        with self.lock:
+            if key not in self.alert_settings or self.owners.get(("https", key)) != bearer:
+                raise PermissionError
+            if token is not None:
+                if token and not re.fullmatch(r"(?:[0-9a-f]{2}){16,256}", token):
+                    raise ValueError("Invalid push destination.")
+                self.assistance_tokens.pop(key, None)
+                if token:
+                    for other, (_, previous) in list(self.assistance_tokens.items()):
+                        if token == previous:
+                            del self.assistance_tokens[other]
+                    self.assistance_tokens[key] = (secrets.token_hex(16), token)
+            return key in self.assistance_tokens
+
+    def expire_assistance(self, registration):
+        with self.lock:
+            for key, (active, _) in self.assistance_tokens.items():
+                if active == registration:
+                    del self.assistance_tokens[key]
+                    return
+
+    def destinations(self):
+        with self.lock:
+            return dict(self.assistance_tokens.values())
+
     def approve(self, code: str, enabled: bool):
         with self.lock:
             for connection, (label, _) in self.grants.items():
@@ -208,6 +238,7 @@ class DevicePresence:
                         self.browsers.pop(connection[1], None)
                         self.alert_settings.pop(connection[1], None)
                         self.push_tokens.pop(connection[1], None)
+                        self.assistance_tokens.pop(connection[1], None)
                     self.grants[connection] = (code, Access.WORKSPACE if enabled else Access.PAIRED)
                     return
             raise ValueError("Connection expired.")
@@ -265,6 +296,7 @@ class DevicePresence:
                     self.browsers.pop(oldest[1], None)
                     self.alert_settings.pop(oldest[1], None)
                     self.push_tokens.pop(oldest[1], None)
+                    self.assistance_tokens.pop(oldest[1], None)
                     for protocol in ("http", "https"):
                         self.owners.pop((protocol, oldest[1]), None)
                         self.grants.pop((protocol, oldest[1]), None)

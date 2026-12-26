@@ -1,10 +1,13 @@
 import json
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 from playwright.sync_api import expect
 
 from reflexio_agent.configuration.permissions import PermissionRules
+from reflexio_agent.interfaces import apple_push
+from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.tools import (
     assistance,
     calendar_accounts,
@@ -853,6 +856,87 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
     assert not watch()["config"]["google"]
 
 
+@pytest.mark.integration
+def test_assistance_push_is_separate_and_rechecked(watch, inbox, tmp_path, monkeypatch):
+    devices = DevicePresence()
+    bearer, key = devices.owner_session()
+    code = devices.grants["https", key][0]
+    token = "ab" * 32
+    with pytest.raises(PermissionError):
+        devices.assistance_push(key, "wrong", token)
+    with pytest.raises(ValueError):
+        devices.assistance_push(key, bearer, "invalid")
+    assert devices.assistance_push(key, bearer, token)
+    assert not devices.phone_push(key)
+    watch("review")
+    watch("enable")
+    with notifications.store() as store:
+        store["prefs"].update(previews=True, tasks=False, sound=False)
+    rules = PermissionRules(tmp_path)
+
+    def confirm():
+        result = assistance.handle(dict(action="poll"), rules, lambda: NOW)
+        receipt = assistance.handle(
+            dict(action="confirm", id=result["id"]),
+            rules,
+            lambda: NOW,
+            phones=devices.destinations(),
+        )
+        assert token not in json.dumps(receipt) and receipt["phone"] == result["id"]
+        return receipt["phone"]
+
+    first = confirm()
+    watch("release", id=first)
+    assert not assistance.claim_phone(first)
+    second = confirm()
+    attempt = assistance.claim_phone(second)
+    assert attempt and not assistance.claim_phone(second)
+    assert assistance.phone_current(attempt, NOW)
+    assert not assistance.phone_current(attempt, NOW + timedelta(seconds=21))
+    assert token not in json.dumps(attempt)
+    sent = []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+
+    def capture(self, url, headers, json):
+        assert url.endswith("/" + token)
+        assert headers["apns-expiration"] == "0"
+        assert json["aps"]["category"] == "REFLEXIO_ASSISTANCE"
+        assert set(json["aps"]) == {"category", "alert"}
+        sent.append(json["aps"]["alert"])
+        return httpx.Response(200)
+
+    monkeypatch.setattr(apple_push, "datetime", Clock)
+    monkeypatch.setattr(apple_push, "configured", lambda: True)
+    monkeypatch.setattr(apple_push, "_provider_token", lambda period: "synthetic")
+    monkeypatch.setattr(httpx.Client, "post", capture)
+    apple_push.deliver(devices, attempt)
+    assert sent == ["An urgent item needs your attention.", "Your daily brief is ready."]
+    assert not watch("poll")["alerts"]
+    with notifications.store() as store:
+        store["prefs"]["reminders"] = False
+    apple_push.deliver(devices, attempt)
+    with notifications.store() as store:
+        store["prefs"]["reminders"] = True
+    devices.set_alert_settings(code, False)
+    assert not devices.destinations()
+    devices.set_alert_settings(code, True)
+    assert devices.assistance_push(key, bearer, token)
+    apple_push.deliver(devices, attempt)
+    assert len(sent) == 2
+    watch("release", id=second)
+    third = assistance.claim_phone(confirm())
+    watch("stop")
+    assert third and not assistance.phone_current(third, NOW)
+    apple_push.deliver(devices, third)
+    assert len(sent) == 2
+    devices.forget_owner(bearer)
+    assert not devices.destinations()
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["assistance"], indirect=True)
@@ -915,3 +999,29 @@ def test_calendar_choices_and_missing_account(chat_page, committed):
         assert late.value.status >= 400
     expect(panel.locator("[data-mode]")).to_have_text("Off")
     expect(select).to_have_value("")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("renew", [False, True])
+def test_expired_apple_registration_cannot_clear_new_opt_in(watch, monkeypatch, renew):
+    devices = DevicePresence()
+    bearer, key = devices.owner_session()
+    device = "ab" * 32
+    devices.assistance_push(key, bearer, device)
+    old = list(devices.destinations())
+    calls = []
+
+    def expired(self, url, **kwargs):
+        calls.append(url)
+        if renew:
+            devices.assistance_push(key, bearer, device)
+        return httpx.Response(410)
+
+    monkeypatch.setattr(apple_push, "configured", lambda: True)
+    monkeypatch.setattr(apple_push, "_provider_token", lambda period: "test")
+    monkeypatch.setattr(assistance, "phone_current", lambda attempt, now: True)
+    monkeypatch.setattr(httpx.Client, "post", expired)
+    apple_push.deliver(devices, dict(destinations=old, kinds=["urgent", "briefing"]))
+    assert len(calls) == 1
+    assert old[0] not in devices.destinations()
+    assert devices.assistance_push(key, bearer) is renew
