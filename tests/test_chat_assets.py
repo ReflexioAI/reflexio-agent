@@ -79,12 +79,15 @@ def test_recordings_play_on_request_and_share_read_aloud_controls(chat_page, tmp
         ("user", f"[Original]({MP3_CLIP})"),
         (
             "assistant",
-            f"🐓 [听一段真实的公鸡打鸣录音（维基共享资源）]({COMMONS_CLIP})\n\n"
+            f"🐓 [听一段真实的公鸡打鸣录音（维基共享资源）]({COMMONS_CLIP})。\n\n"
             f"- [Piglet]({MP3_CLIP}?utm_source=example) · [Credit](https://example.org/sounds)",
         ),
     )
-    group = page.locator(".recording")
+    group = page.locator(".audio-clip")
     expect(group).to_have_count(2)
+    expect(group.first.locator("button span")).to_have_text(
+        "🐓 听一段真实的公鸡打鸣录音（维基共享资源）。"
+    )
     expect(page.get_by_role("link", name="Credit")).to_be_visible()
     expect(group.first.get_by_role("link")).to_have_attribute("href", COMMONS_CLIP)
     first, second = group.locator("button").all()
@@ -130,7 +133,7 @@ def test_recording_rejects_unsafe_sources_and_recovers_after_failure(
             f"`[Code]({MP3_CLIP})`",
         ),
     )
-    players = page.locator(".recording")
+    players = page.locator(".audio-clip")
     expect(players).to_have_count(2)
     for label in ["HTTP", "Impostor", "Userinfo", "Other"]:
         expect(page.get_by_role("link", name=label, exact=True)).to_be_visible()
@@ -196,7 +199,7 @@ def photo_response(route):
             "Category:Cuculus_canorus",
         ),
         (
-            "🐦 [杜鹃](https://commons.wikimedia.org/wiki/Category:Cuculus_canorus)",
+            "🐦 [杜鹃](https://commons.wikimedia.org/wiki/Category:Cuculus_canorus)。",
             "Category:Cuculus_canorus",
         ),
         (
@@ -249,7 +252,8 @@ def test_standalone_commons_media_uses_the_representative_image(
     grid = page.locator(".photo-grid")
     expect(grid.locator("img")).to_be_visible()
     expect(grid.get_by_role("link")).to_have_attribute(
-        "href", link.split("](")[1][:-1] if "](" in link else link.splitlines()[-1]
+        "href",
+        link.split("](")[1].split(")")[0] if "](" in link else link.splitlines()[-1],
     )
     grid.get_by_role("button").click()
     viewer = page.get_by_role("dialog", name="Image gallery")
@@ -295,11 +299,40 @@ def test_commons_citations_stay_in_context_and_missing_or_unsafe_previews_fall_b
         ),
     )
     expect(page.locator(".photo-grid a")).to_have_count(3)
-    expect(page.locator("article .recording, article img")).to_have_count(0)
+    expect(page.locator("article .audio-clip, article img")).to_have_count(0)
     expect(page.get_by_text("From Commons.")).to_be_visible()
     expect(page.get_by_text("More details.")).to_be_visible()
     expect(page.get_by_role("link", name="Article")).to_be_visible()
     assert len(requests) == 2
+
+
+def test_gallery_preserves_playback_and_overflow_collection_links(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 750})
+    page.route(PHOTO_BASE + "**", photo_response)
+    page.route(
+        MP3_CLIP,
+        lambda route: route.fulfill(
+            headers={"Access-Control-Allow-Origin": "*"},
+            content_type="audio/wav",
+            body=sample_recording(),
+        ),
+    )
+    category = "https://commons.wikimedia.org/wiki/Category:Cuculus_canorus"
+    body = (
+        f"![Cuckoo]({PHOTO_BASE}0.jpg) · [Bird call]({MP3_CLIP})\n\n"
+        + "".join(f"![View {i}]({PHOTO_BASE}{i}.jpg)\n\n" for i in range(1, 4))
+        + f"[Collection]({category})"
+    )
+    open_session(page, tmp_path, monkeypatch, ("assistant", body))
+    grid = page.locator(".photo-grid")
+    expect(grid.locator("img")).to_have_count(4)
+    expect(grid.get_by_role("link", name="Collection")).to_have_attribute("href", category)
+    expect(grid.locator("figcaption")).to_have_text("Bird call")
+    assert grid.evaluate("g => g.querySelector('figure').clientWidth === g.clientWidth")
+    play = grid.locator(".audio-clip button")
+    play.click()
+    expect(play).to_have_attribute("data-state", "pause")
 
 
 def test_photo_gallery_reopens_a_saved_reply_and_preserves_sources(

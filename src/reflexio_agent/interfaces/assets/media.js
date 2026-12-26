@@ -183,7 +183,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
     }
     // Keep credits beyond the preview limit accessible without fetching more images.
     for (const item of items.slice(4)) {
-      if (!item.caption.textContent.trim()) continue;
+      if (!item.url.title && !item.caption.textContent.trim()) continue;
       const row = document.createElement("div");
       row.append(item.link, " ", ...item.caption.childNodes);
       grid.append(row);
@@ -234,7 +234,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
         const url = chatPhotoURL(single.href);
         if (url && (url.title || icon)) {
           const label = content.textContent.trim();
-          items.push({url, link: single, label, caption: document.createElement("figcaption")});
+          items.push({url, link: single, label, parts: []});
           continue;
         }
       }
@@ -244,24 +244,24 @@ window.chatPhotos = function(viewer, imageDimensions) {
         const link = part.matches?.("strong, em") ? part.querySelector(":scope > a:only-child") : part;
         if (link?.matches?.("a[data-photo], a:has(> [data-photo])")) {
           // Text between images can be part of one sentence comparing them.
-          if (item?.caption.textContent.trim()) return;
+          if (item?.parts.some(node => node.textContent.trim())) return;
           const photo = link.hasAttribute("data-photo") ? link : link.querySelector(":scope > [data-photo]:only-child");
           const url = photo && chatPhotoURL(photo.dataset.photo);
           if (!url || part.textContent.trim() !== photo.textContent.trim()) return;
-          item = {url, link, label: photo.textContent, caption: document.createElement("figcaption")};
+          item = {url, link, label: photo.textContent, parts: []};
           items.push(item);
         } else {
           if (!item || part.matches?.("ul, ol, p") || part.querySelector?.("[data-photo]")) return;
-          item.caption.append(part.cloneNode(true));
+          item.parts.push(part);
         }
       }
     }
     if (!items.length) return;
     for (const item of items) {
-      const caption = item.caption.textContent.trim();
+      const caption = item.parts.map(node => node.textContent).join("").trim();
       // A bare continuation can depend on the image label as its subject.
       // Classify the caption once, so later formatting doesn't split it.
-      const first = Array.from(item.caption.childNodes).find(
+      const first = item.parts.find(
         node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
       );
       if (first && !/^\s*[·—–|]/.test(first.textContent)) {
@@ -269,6 +269,15 @@ window.chatPhotos = function(viewer, imageDimensions) {
         item.keepLabel = true;
       }
       item.description = caption && caption !== item.label ? item.label + " · " + caption : item.label;
+    }
+    // Move the original controls only after the entire block qualifies.
+    // Cloning a caption would discard its audio player's event handlers.
+    for (const item of items) {
+      item.caption = document.createElement("figcaption");
+      const [separator, player] = item.parts;
+      if (player?.matches?.(".audio-clip") && separator.nodeType === Node.TEXT_NODE &&
+          /^[·—–|]$/.test(separator.textContent.trim())) item.parts.shift();
+      item.caption.append(...item.parts);
     }
     return items;
   }
@@ -434,8 +443,14 @@ window.chatMedia = function(stopReading) {
     for (const link of section.querySelectorAll(":scope > p a[href], :scope > :is(ul,ol) li a[href]")) {
       if (link.querySelector("[data-photo]")) continue;
       const target = recording(link);
+      // Keep a standalone link's final punctuation in its label. A full-width
+      // player would orphan it on the next line, or a gallery could miss it.
+      const suffix = link.nextSibling;
+      if (suffix?.nodeType === Node.TEXT_NODE && !suffix.nextSibling &&
+          /^[.。?!？！]$/u.test(suffix.textContent.trim()) && (!link.previousSibling || leadingIcon(link)) &&
+          (target || chatPhotoURL(link.href)?.title)) link.append(suffix);
       if (!target) continue;
-      const player = document.querySelector("#recording").content.firstElementChild.cloneNode(true);
+      const player = document.querySelector("#audioClip").content.firstElementChild.cloneNode(true);
       const button = player.querySelector("button"), status = player.querySelector("small");
       // Keep a leading pictograph with its label on narrow screens.
       const icon = leadingIcon(link);

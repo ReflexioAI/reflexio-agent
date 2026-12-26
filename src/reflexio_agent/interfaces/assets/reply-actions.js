@@ -304,7 +304,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
         for (const controls of content.querySelectorAll(
-          ".reply-actions, .spoken-phrase small, .recording small, .code-toolbar, .previewing > pre, template"
+          ".reply-actions, .spoken-phrase small, .audio-clip small, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         for (const row of content.querySelectorAll("tr")) {
