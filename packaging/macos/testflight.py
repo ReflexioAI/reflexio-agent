@@ -33,6 +33,10 @@ def verify(app: Path, previous: str):
         raise ValueError("Expected the Reflexio iPhone device app")
     if not (app / "PrivacyInfo.xcprivacy").is_file():
         raise ValueError("Missing app privacy manifest")
+    for key in ("NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"):
+        purpose = metadata.get(key)
+        if not isinstance(purpose, str) or not purpose.strip():
+            raise ValueError(f"Missing HealthKit purpose string in Info.plist: {key}")
     subprocess.run(
         [
             "codesign",
