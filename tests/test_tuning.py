@@ -712,7 +712,17 @@ def test_no_feedback_from_split_words(session, text):
 
 @pytest.mark.parametrize(
     "outcome",
-    ["ok", "edit", "restore", "withdraw", "invalid", "object", "wrong_revision", "unchanged"],
+    [
+        "ok",
+        "edit",
+        "restore",
+        "withdraw",
+        "qualified",
+        "invalid",
+        "object",
+        "wrong_revision",
+        "unchanged",
+    ],
 )
 def test_generated_description_tuning(session, outcome):
     from reflexio_agent.tools import reusable
@@ -734,6 +744,8 @@ def test_generated_description_tuning(session, outcome):
     correction = session.add("feedback", "user", quote)
     if outcome == "withdraw":
         session.add("feedback", "user", "Never mind.")
+    if outcome == "qualified":
+        session.add("feedback", "user", "Do not change tool sample-house.")
     if outcome == "wrong_revision":
         path.write_text(json.dumps({**spec, "description": "Manual edit"}))
     req = Mock(left=2)

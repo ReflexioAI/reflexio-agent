@@ -329,7 +329,8 @@ def relevant(evidence, key, uses, head, last, automatic, body, include=None):
                     qualifier = re.search(
                         r"\b(skill|tool|workflow|subagent|memory)\s+", clause, re.I
                     )
-                    if not qualifier or kind.rstrip("s") == qualifier[1].lower():
+                    public_kind = "tool" if kind == "generated" else kind.rstrip("s")
+                    if not qualifier or public_kind == qualifier[1].lower():
                         feedback.clear()
                 elif re.match(
                     r"(?:$|(?:it|this|that|them|these|those)\b)",
