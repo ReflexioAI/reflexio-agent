@@ -991,6 +991,9 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     const root = template.content;
     if (plain && !root.querySelector("h1,h2,h3,h4,h5,h6,ul,ol,table,blockquote,pre,strong,b,em,i,s,del,code,a,span[style]"))
       return plain;
+    // Keep code out of whitespace normalization. HTML parsing cannot produce
+    // NULs in text, so these placeholders are unambiguous.
+    const codeBlocks = [];
     const children = element => Array.from(element.childNodes, convert).join("");
     function convert(item) {
       if (item.nodeType === Node.TEXT_NODE) return item.data.replace(/[\s\u00a0]+/g," ");
@@ -998,7 +1001,13 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       const tag = item.localName;
       if (tag === "br") return "\n";
       if (tag === "img") return item.alt;
-      if (tag === "pre") return "\n\n\x60\x60\x60\n" + item.textContent.trimEnd() + "\n\x60\x60\x60\n\n";
+      if (tag === "pre") {
+        const code = item.textContent;
+        const size = (code.match(/\x60{3,}/g) || []).reduce((n,part) => Math.max(n,part.length+1),3);
+        const fence = "\x60".repeat(size);
+        const index = codeBlocks.push(fence + "\n" + code + (code.endsWith("\n") ? "" : "\n") + fence) - 1;
+        return "\n\n\0" + index + "\0\n\n";
+      }
       if (tag === "code") return "\x60" + item.textContent + "\x60";
       if (tag === "table") {
         const rows = Array.from(item.rows, r => Array.from(r.cells, cell =>
@@ -1031,7 +1040,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (item.matches("s,del,strike") || item.style.textDecoration.includes("line-through")) marks += "~~";
       return marks ? value.replace(trimmed,() => marks + trimmed + [...marks].reverse().join("")) : value;
     }
-    return children(root).trim().replace(/\n(?:[ \t]*\n)+/g,"\n\n") || plain;
+    return children(root).trim().replace(/\n(?:[ \t]*\n)+/g,"\n\n")
+      .replace(/\0(\d+)\0/g,(_,index) => codeBlocks[index]) || plain;
   }
 
   function markdownLink(label, url) {
@@ -1111,11 +1121,15 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   function replaceSource(control,start,end,value) {
     const delta = value.length - (end-start);
     const run = current.ranges.get(control);
-    for (const other of current.ranges.values()) {
+    for (const [element,other] of current.ranges) {
       if (other === run) other.end += delta;
       else if (other.start >= end) {
         other.start += delta;
         other.end += delta;
+      } else if (other.end > start) {
+        // A removed block marker can own a live checkbox.
+        current.ranges.delete(element);
+        element.remove();
       }
     }
     text.value = text.value.slice(0,start) + value + text.value.slice(end);
@@ -1124,11 +1138,17 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
 
   function insertMarkdown(at,value,caret = value.length,length = 0) {
     if (!at || at.entry !== current || at.body !== text.value || current.busy || scroll.hidden) return;
-    const run = current.ranges.get(at.control);
-    if (!run) return;
     const prefix = at.start > at.body.length ? "\n\n" : "";
     const start = Math.min(at.start,at.body.length);
     const end = Math.min(at.end,at.body.length);
+    // A preview can replace the DOM while a link dialog or file picker is
+    // open. The source and entry checks above still protect its selection.
+    if (!current.ranges.has(at.control)) {
+      replaceSource(null,start,end,prefix+value);
+      void renderBody(at.start + caret,length);
+      return;
+    }
+    const run = current.ranges.get(at.control);
     run.start = Math.min(run.start,start);
     run.end = Math.max(run.end,end);
     replaceSource(at.control,start,end,prefix+value);
@@ -1182,7 +1202,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     tools.style.left = box.left + box.width/2 + "px";
     tools.style.bottom = "calc(max(var(--usage-height), " + bottom + "px) + 10px)";
     tools.style.maxWidth = box.width + "px";
-    insertMenu.style.maxHeight = Math.max(88,view.height - 92) + "px";
+    // Leave room for the phone's fixed navigation and the keyboard toolbar.
+    insertMenu.style.maxHeight = Math.max(44,view.height - 142) + "px";
     editor.style.setProperty("--note-inset",bottom + 82 + "px");
   }
   let keyboardRange;
@@ -1226,11 +1247,18 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       return;
     }
     if (prefix) {
-      const pos = body.lastIndexOf("\n",start-1)+1;
-      const line = body.slice(pos,end);
-      const value = line.startsWith(prefix) ? line.slice(prefix.length) :
-        prefix + line.replace(/^(?:#{1,6} |> |(?:- |[0-9]+\. )(?:\[[ x]\] )?)/,"");
-      insertMarkdown({...at,start:pos},value);
+      const pos = body.slice(0,start).lastIndexOf("\n")+1;
+      const old = body.slice(pos).match(/^(?:#{1,6} |> |(?:- |[0-9]+\. )(?:\[[ xX]\] )?)/)?.[0] || "";
+      const value = old === prefix ? "" : prefix;
+      const after = pos + old.length, caret = Math.max(end,after) + value.length - old.length;
+      // Rendered blocks can have several independently editable runs. Change
+      // only the marker and rebase every run while the renderer is in flight.
+      if (after <= current.ranges.get(control).start && !control.classList.contains("note-tail")) {
+        replaceSource(null,pos,after,value);
+        void renderBody(caret);
+      } else {
+        insertMarkdown({...at,start:pos,end:after},value,caret-pos);
+      }
       return;
     }
     const value = body.slice(start,end);

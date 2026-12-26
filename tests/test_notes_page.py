@@ -110,9 +110,12 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     q("#noteMore").click()
     q("#noteDiscard").click()
     q("dialog[open] [value=accept]").click()
+    expect(q("#noteEditor")).to_be_hidden()
     expect(q("#notesStatus")).to_have_text("No notes found")
     assert (root / "Summer/Lyon.md").read_text() == "External edit"
-    q("#findNotes").press("Escape")
+    q("#findNotes").click()
+    expect(q("#findNotes")).to_be_focused()
+    p.keyboard.press("Escape")
     expect(q("#findNotes")).to_be_hidden()
     q("#noteFilter").click()
     q("#noteReset").click()
@@ -724,7 +727,7 @@ def test_note_rich_paste_and_source(chat_page, tmp_path, monkeypatch):
       <blockquote>Review <code>v1</code></blockquote><ol><li>Go</li></ol>
       <table><tr><th>Col</th></tr><tr><td>Cell</td></tr></table>
       <script>window.pwned=1</script><img src="https://example.org/pixel" onerror="window.pwned=1">
-      <a href="javascript:void(0)">Label</a><pre>print()</pre>
+      <a href="javascript:void(0)">Label</a><pre>print()\n\n\nprint('```')</pre>
     """,
     )
     expect(q("#noteTitle")).to_have_value("Road map")
@@ -746,6 +749,7 @@ def test_note_rich_paste_and_source(chat_page, tmp_path, monkeypatch):
     expect(q("#noteList")).to_contain_text("Road map")
     saved = (folder / "Road map.md").read_text()
     assert saved.startswith("# Road map\n\nRead **tonight** and *tomorrow*")
+    assert "````\nprint()\n\n\nprint('```')\n````" in saved
     assert "- [ ] First" in saved and "javascript:" not in saved and "pixel" not in saved
     q("#newNote").click()
     paste_note(page, "# Road map\n\n## Launch\n\n**Plan**")
@@ -845,6 +849,10 @@ def test_note_toolbar_multiline_and_rapid_typing(chat_page, tmp_path, monkeypatc
     expect(tools).to_be_visible()
     box = tools.bounding_box()
     assert box and box["y"] + box["height"] <= 410 and box["width"] <= 360
+    q("[data-tool=more]").click()
+    menu = q("#noteInsert").bounding_box()
+    assert menu and menu["y"] >= 60 and menu["y"] + menu["height"] <= box["y"]
+    q("[data-tool=more]").click()
     q("[data-tool=bold]").click()
     page.keyboard.type("Home")
     expect(q("#noteReader strong")).to_have_text("Home")
@@ -875,3 +883,65 @@ def test_note_toolbar_multiline_and_rapid_typing(chat_page, tmp_path, monkeypatc
     q("#noteSave").click()
     expect(q("#noteEditor")).to_be_hidden()
     assert (folder / "Home.md").read_text().endswith("Third **four** five")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_format_block_during_edit(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    note = folder / "Format.md"
+    note.write_text("**Bold** and plain\n\n- [x] Done")
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#noteList strong").click()
+    q("#noteReader p > span").click()
+    q("[data-tool=more]").click()
+    pending = []
+    page.route("**/notes", pending.append, times=1)
+    with page.expect_request("**/notes"):
+        q("[data-tool=heading]").click()
+    # Editing the first run while a later run changes the block must not
+    # replace the heading marker or corrupt the text outside the first run.
+    q("#noteReader strong span").fill("Bolder")
+    pending[0].continue_()
+    expect(q("#noteReader h2")).to_have_text("Bolder and plain")
+    q("#noteReader .tight").click()
+    q("[data-tool=more]").click()
+    q("[data-tool=quote]").click()
+    expect(q("#noteReader blockquote")).to_have_text("Done")
+    expect(q("#noteReader .note-check")).to_have_count(0)
+    q("#noteMore").click()
+    q("#noteClose").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    assert note.read_text() == "## **Bolder** and plain\n\n> Done"
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_link_during_preview(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = vault.configure("create")
+    assert folder
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q(".note-tail").fill("See here")
+    q(".note-tail").evaluate(
+        "el => getSelection().setBaseAndExtent(el.firstChild,4,el.firstChild,8)"
+    )
+    pending = []
+    page.route("**/notes", pending.append, times=1)
+    with page.expect_request("**/notes"):
+        q("[data-tool=bold]").click()
+    q("[data-tool=link]").click()
+    expect(q("#noteLink input").first).to_have_value("here")
+    pending[0].continue_()
+    expect(q("#noteReader strong")).to_have_text("here")
+    q("#noteLink input[type=url]").fill("https://example.org")
+    q("#noteLink .primary").click()
+    expect(q("#noteReader strong a")).to_have_text("here")
+    expect(q("#noteText")).to_have_value("See **[here](<https://example.org>)**")

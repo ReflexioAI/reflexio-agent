@@ -223,6 +223,8 @@
 #noteLink input { min-width:0; padding:10px; font-size:16px; }
 #noteLink .notes-row { justify-content:flex-end; }
 @media(max-width:700px) {
+  #noteInsert { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; box-sizing:border-box; }
+  #noteInsert button { min-height:44px; padding:6px 10px; white-space:normal; overflow-wrap:anywhere; }
   #notesPage:has(#phoneNoteBack):not(.file-overview):has(#noteEditor:not([hidden]) #noteTitle:not([hidden])) #fileHeading { display:none; }
   #notesPage:has(#phoneNoteBack):not(.file-overview) #noteEditor:has(#noteTitle:not([hidden])) :is(#noteSave,#noteMore) {
     position:fixed; top:8px; right:var(--page-gutter); z-index:3;
