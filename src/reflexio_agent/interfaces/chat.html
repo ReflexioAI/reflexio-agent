@@ -2438,16 +2438,17 @@
       const request = ++transcriptRequest;
       const headers = {"X-Reflexio-Render": "markdown"};
       if (base) headers["X-Reply-Version"] = base.version;
-      const controller = poll ? new AbortController() : null;
+      const controller = base ? new AbortController() : null;
       if (controller) waitingForReply = controller;
-      // A missed update can be the final answer. Recover with the same full
-      // read as reopening chat, allowing more time for a large transcript.
+      // A missed update can be the final answer. Reset the cursor so the next
+      // poll reads the full chat. A slow snapshot must not block a newer one.
       const timeout = controller && setTimeout(() => {
         if (waitingForReply !== controller) return;
         resetReplyPoll();
         if (!el("#runActivity").hidden) showProgress("reconnecting", localize("Reconnecting…"));
-      }, base ? 2500 : 15000);
-      const response = await api("/" + active, {headers, signal: controller?.signal}).catch(() => null);
+      }, 2500);
+      const signal = controller?.signal || (poll ? AbortSignal.timeout(15000) : undefined);
+      const response = await api("/" + active, {headers, signal}).catch(() => null);
       let rows;
       if (response?.ok) rows = await response.json().catch(() => null);
       clearTimeout(timeout);
