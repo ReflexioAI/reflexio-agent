@@ -143,6 +143,8 @@ current stage when contact resumes.
 
 - Let the page title, current value and action explain a setting once. Combine
   short controls into one row and wrap them in reading order on narrow screens.
+  When a row pairs a long title or path with a short action like **Undo**,
+  let the text wrap and keep the action label on one line.
   Keep accessible names when removing visible labels. Show guidance when it
   changes a decision, explains a consequence or helps someone recover.
 

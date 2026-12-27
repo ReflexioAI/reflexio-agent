@@ -230,10 +230,28 @@ def test_compact_chat_notes_and_return(chat_page, library, monkeypatch):
     suggestion = page.locator("#noteReader p")
     suggestion.fill("Edited travel checklist")
     data = topic.read(session, root)
-    data["history"] = [{"action": "automatic", "category": "project", "before": 1}]
+    data["history"] = [
+        {
+            "action": "automatic",
+            "category": "project",
+            "before": 1,
+            "date": "2026-12-26",
+            "path": f"{names[0]}.md",
+        }
+    ]
     topic.write(session, root, data)
     page.keyboard.press("Escape")
-    expect(bar.get_by_role("button", name="Note updated · Undo")).to_be_visible()
+    history = bar.get_by_role("button", name="Note updated · Undo")
+    history.click(timeout=5000)
+    dialog = page.get_by_role("dialog", name="Note history")
+    expect(dialog).to_contain_text(names[0])
+    assert dialog.get_by_role("button", name="Undo").evaluate("""button => {
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        return text.getClientRects().length === 1 && button.scrollWidth <= button.clientWidth;
+    }""")
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.keyboard.press("Escape")
     review.click()
     expect(suggestion).to_have_text("Edited travel checklist")
     page.keyboard.press("Escape")
