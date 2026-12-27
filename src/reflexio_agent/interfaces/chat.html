@@ -2395,8 +2395,6 @@
           if (!image.isConnected || active !== id) return;
           const guide = image.closest(".location-guide");
           if (!blob) {
-            guide?.remove();
-            image.download = null;
             if (button) {
               button.disabled = false;
               button.setAttribute("aria-label", localize("Try again"));
@@ -2405,7 +2403,12 @@
                 button.disabled = true;
                 button.setAttribute("aria-label", localize("View attached image"));
                 image.alt = "Attached image";
-                loadTranscriptImages(active, [{image, artifact, button}]);
+                const retry = [{image, artifact, button}];
+                for (const photo of transcriptView.querySelectorAll(".location-guide img")) {
+                  if (photo.download === image.download) retry.push({image: photo, artifact});
+                }
+                for (const item of retry) item.image.download = null;
+                loadTranscriptImages(active, retry);
               };
             }
             return;

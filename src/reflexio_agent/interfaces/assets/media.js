@@ -38,19 +38,25 @@ function leadingIcon(link) {
 // Only server-bound links in the same completed reply can augment the public catalogs.
 const observedPhotos = new WeakSet();
 
+// Commons can serve a raster preview from either host. Never embed raw SVG.
+function commonsImage(url) {
+  return url?.origin === "https://upload.wikimedia.org" ||
+    (url?.origin === "https://thumb.wikimedia.org" && url.pathname.startsWith("/wikipedia/commons/thumb/"));
+}
+
 function chatPhotoURL(raw) {
   if (!URL.canParse(raw)) return;
   const url = new URL(raw);
   if (url.username || url.password) return;
   if (url.origin === "https://commons.wikimedia.org" &&
-      /^\/wiki\/(?:File:[^/]+\.(?:jpe?g|png|webp)|Category:[^/]+)$/i.test(url.pathname) &&
+      /^\/wiki\/(?:File:[^/]+\.(?:jpe?g|png|webp|svg)|Category:[^/]+)$/i.test(url.pathname) &&
       !/%2f|%5c/i.test(url.pathname)) return {title: url.pathname.slice(6)};
   if (url.hash) return;
   // Commons file pages and stock photo links can include tracking or
   // resizing parameters. Never forward caller-supplied query strings.
   url.search = "";
   const path = url.pathname;
-  if (url.origin === "https://upload.wikimedia.org" &&
+  if (commonsImage(url) && !/%2f|%5c/i.test(path) &&
       /^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/[^/]+(?:\/\d+px-[^/]+)?\.(?:jpe?g|png|webp)$/i.test(path)) return url;
   if (url.origin === "https://images.pexels.com" && /^\/photos\/\d+\/[\w-]+\.jpe?g$/.test(path)) {
     url.search = "w=1200";
@@ -80,7 +86,7 @@ window.chatPhotos = function(viewer, imageDimensions) {
       if (url.title) {
         const page = await commonsPage(url.title, {prop: "pageimages", pithumbsize: "960"}, controller.signal);
         url = chatPhotoURL(page.thumbnail?.source);
-        if (url?.origin !== "https://upload.wikimedia.org" || !page.pageimage) return;
+        if (!commonsImage(url) || !page.pageimage) return;
         item.source = "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(page.pageimage);
       }
       const blob = await publicMedia(url, ["image/jpeg", "image/png", "image/webp"], controller.signal);

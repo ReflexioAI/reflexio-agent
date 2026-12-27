@@ -136,6 +136,7 @@ class Environment:
         self.judge = judge or Judge("standard", host_review, event)
         self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
+        self.defer_image = False
         self.held_results = {}
         self.delivered_notes = set()
         self.vault_root = vault_root if capabilities.vault_access else None
@@ -739,10 +740,15 @@ def _invoke(env, task, context):
             "the center of the control. This displays a marker only. Omit if uncertain."
         )
         instructions += GUIDANCE
+    # A retrieval decision applies only to the original question. Keep the
+    # reference available for a correction, including one queued during lookup.
+    deferred = env.attachment if isinstance(env, Environment) and env.defer_image else None
+    if deferred:
+        env.attachment = None
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
-        {"role": "user", "content": task_content},
+        {"role": "user", "content": task if deferred else task_content},
     ]
     # Page tool contracts before rejecting a short request on a small model.
     # Keep the turn's instructions, including any worker or attachment restrictions.
@@ -764,6 +770,9 @@ def _invoke(env, task, context):
         if not steering:
             return False
         changes = steering.take(finishing=finishing, last=last)
+        if changes and deferred:
+            env.attachment = deferred
+            messages[2]["content"] = task_content
         for change in changes:
             env.event("direction", change)
             messages.append({"role": "user", "content": change})
@@ -1587,7 +1596,7 @@ def run(
                     )
 
                     def omit_previous_image():
-                        env.attachment = None
+                        env.defer_image = True
 
                     matches = match_catalog(
                         catalog,

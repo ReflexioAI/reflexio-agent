@@ -265,6 +265,65 @@ def test_standalone_commons_media_uses_the_representative_image(
     assert len(requests) == 2
 
 
+@pytest.mark.parametrize(
+    ("thumbnail", "preview"),
+    [
+        (
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Logo.svg/960px-Logo.svg.png",
+            True,
+        ),
+        ("https://upload.wikimedia.org/wikipedia/commons/a/ae/Logo.svg", False),
+        (
+            "https://thumb.wikimedia.org.example.org/wikipedia/commons/thumb/a/ae/Logo.svg/960px-Logo.svg.png",
+            False,
+        ),
+    ],
+)
+def test_commons_vector_logo_uses_only_a_raster_thumbnail(
+    chat_page, tmp_path, monkeypatch, thumbnail, preview
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    file = "Xiaomi_logo_(2021-).svg"
+    source = "https://commons.wikimedia.org/wiki/File:" + file
+    requests = []
+
+    def serve(route):
+        url = route.request.url
+        requests.append(url)
+        if url.startswith("https://commons.wikimedia.org/w/api.php?"):
+            assert parse_qs(urlsplit(url).query)["titles"] == ["File:" + file]
+            data = {"pageimage": file, "thumbnail": {"source": thumbnail + "?utm_source=strip"}}
+            route.fulfill(
+                headers={"Access-Control-Allow-Origin": "*"}, json={"query": {"pages": [data]}}
+            )
+        else:
+            assert preview and url == thumbnail
+            photo_response(route)
+
+    page.route(re.compile("^https://"), serve)
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", "小米的标志长什么样？"),
+        ("assistant", f"橙色圆角方块。\n\n[小米标志]({source})"),
+    )
+    grid = page.locator(".photo-grid")
+    expect(grid.get_by_role("link")).to_have_attribute("href", source)
+    if preview:
+        expect(grid.locator("img")).to_have_css("object-fit", "contain")
+        grid.get_by_role("button").click()
+        viewer = page.get_by_role("dialog", name="Image gallery")
+        expect(viewer.get_by_role("img")).to_be_visible()
+        expect(viewer.get_by_role("link")).to_have_attribute("href", source)
+    else:
+        expect(grid.locator("button, img")).to_have_count(0)
+    assert len(requests) == (2 if preview else 1)
+
+
 def test_commons_citations_stay_in_context_and_missing_or_unsafe_previews_fall_back(
     chat_page, tmp_path, monkeypatch
 ):

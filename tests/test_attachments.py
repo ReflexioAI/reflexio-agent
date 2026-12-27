@@ -277,6 +277,23 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             service.terminate()
 
 
+@pytest.fixture
+def photo_session(tmp_path, monkeypatch):
+    from reflexio_agent.components import target
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    memory = target("memory", "example")
+    memory.parent.mkdir(exist_ok=True)
+    memory.write_text("An example memory.")
+    session = Session(str(uuid4()))
+    image = b"\x89PNG\r\n\x1a\nexample"
+    session.set_title("Sample")
+    session.add("previous", "user", "Describe the landscape")
+    session.add("previous", "attachment", {"artifact": session.artifact(image, ".png").name})
+    session.add("previous", "assistant", "A forest.")
+    return session
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     ("response", "current", "expected"),
@@ -289,21 +306,12 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
     ],
 )
 def test_retrieval_skips_only_unrelated_historical_images(
-    tmp_path, monkeypatch, response, current, expected
+    photo_session, monkeypatch, response, current, expected
 ):
-    from reflexio_agent.components import target
     from reflexio_agent.configuration import settings
 
-    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    memory = target("memory", "example")
-    memory.parent.mkdir(exist_ok=True)
-    memory.write_text("An example memory.")
-    session = Session(str(uuid4()))
-    image = b"\x89PNG\r\n\x1a\nexample"
-    session.set_title("Sample")
-    session.add("previous", "user", "Describe the landscape")
-    session.add("previous", "attachment", {"artifact": session.artifact(image, ".png").name})
-    session.add("previous", "assistant", "A forest.")
+    session = photo_session
+    image = b"\x89PNG\r\n\x1a\nnew"
     calls = []
 
     def ask(self, messages, purpose, **kwargs):
@@ -323,3 +331,39 @@ def test_retrieval_skips_only_unrelated_historical_images(
     assert [purpose for purpose, _ in calls] == ["search_rewrite", "chat"]
     assert ("new_topic" in calls[0][1]) is not current
     assert ("image_url" in calls[1][1]) is expected
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("during", ["search_rewrite", "chat"])
+def test_correction_restores_deferred_photo(photo_session, monkeypatch, during):
+    from reflexio_agent.configuration import settings
+    from reflexio_agent.core.capabilities import Capabilities, Steering
+
+    session = photo_session
+    steering = Steering(session.clear_draft)
+    correction = "Actually, describe the photo instead."
+    inputs = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose == "extract":
+            return {"changes": []}
+        if purpose == during and not inputs:
+            assert steering.offer(steering.run, correction)
+        if purpose == "search_rewrite":
+            return {"query": "", "new_topic": True}
+        inputs.append((correction in str(messages), "image_url" in str(messages)))
+        return {"reply": "A forest." if inputs[-1][0] else "Orange."}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    engine.run(
+        session,
+        "What color is the logo?",
+        secret="fixture",
+        config=settings({"calls": 5}),
+        capabilities=Capabilities(steering=steering),
+    )
+    assert inputs == ([(False, False)] if during == "chat" else []) + [(True, True)]
+    replies = [
+        e["data"] for e in session.events() if e["kind"] == "assistant" and e["run"] != "previous"
+    ]
+    assert replies == ["A forest."]

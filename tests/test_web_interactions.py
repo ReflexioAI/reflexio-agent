@@ -2211,6 +2211,7 @@ def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
     rows = [
         {"kind": "user", "id": "first", "run": "a", "data": "An earlier photo"},
         {"kind": "attachment", "run": "a", "data": {"artifact": "old.jpg"}},
+        {"kind": "guide", "run": "a", "data": [25, 50]},
         {"kind": "started", "run": "b", "data": {}},
         {"kind": "user", "id": "second", "run": "b", "data": "Describe the logo"},
     ]
@@ -2246,7 +2247,11 @@ def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
     expect(retry).to_have_accessible_name("Try again")
     with page.expect_request("**/old.jpg"):
         retry.click()
-    pending[1].fulfill(content_type="image/png", body=b"image")
+    import base64
+
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    pending[1].fulfill(content_type="image/png", body=base64.b64decode(data))
+    expect(page.locator(".location-guide img")).to_be_visible()
     expect(retry).to_be_enabled()
     expect(retry).to_have_accessible_name("View attached image")
     expect(page.locator("article")).to_contain_text("Orange square")
