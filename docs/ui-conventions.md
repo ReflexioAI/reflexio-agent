@@ -219,6 +219,10 @@ decision it changes. Remove steps that only repeat a choice.
   stop work. Acknowledge a stop or correction immediately for the current
   turn. Distinguish “Stopping…” from “Stopped”. Report any changes that
   already took effect and say when the outcome is uncertain.
+- Show progress as soon as the user sends a message. Render new text, status
+  and actions together, independently of earlier photos and optional widgets.
+  When part of the answer is already supported, show it while a tool runs.
+  Skip filler and guesses. Replace that draft with one complete answer.
 - Show where to resolve a blocked request. If the service never recorded a
   message, restore its draft without overwriting newer work or resending
   automatically.

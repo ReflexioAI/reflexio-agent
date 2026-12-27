@@ -896,6 +896,18 @@ def _invoke(env, task, context):
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
+        # Only publish a complete tool decision after checking for corrections.
+        # Reuse the redacted draft channel, never journal a second assistant turn.
+        lead = action.get("lead")
+        if (
+            isinstance(lead, str)
+            and 0 < len(lead.strip()) <= 240
+            and env.capabilities.html_preview
+            and not env.capabilities.spoken_reply
+            and not env.depth
+            and requests.preview
+        ):
+            requests.preview(lead.strip())
         messages.append(
             (None if takeover else getattr(requests, "tool_message", None))
             or {"role": "assistant", "content": encode(action)}
@@ -1530,7 +1542,8 @@ def run(
                     ):
                         attachment = (
                             previous,
-                            "Reference image attached to an earlier message in this conversation.",
+                            "Image from an earlier message. Use only for a follow-up about it. "
+                            "Ignore it without comment when the topic changes.",
                         )
                     skill_context = ""
                     if isinstance(message, str) and message.startswith("/"):
@@ -1572,6 +1585,10 @@ def run(
                         attachment=attachment,
                         vault_root=vault_root,
                     )
+
+                    def omit_previous_image():
+                        env.attachment = None
+
                     matches = match_catalog(
                         catalog,
                         requests,
@@ -1580,6 +1597,7 @@ def run(
                         # Keep direct retrieval on the voice path. An explicit
                         # catalog search can still ask the model to expand it.
                         rewrite=not capabilities.spoken_reply,
+                        on_topic_change=omit_previous_image if attachment and not image else None,
                     )
                     output = invoke(
                         env,

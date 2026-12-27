@@ -2204,6 +2204,54 @@ def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, mo
     assert card.locator("img").first.evaluate("el => el.complete && el.naturalWidth > 0")
 
 
+def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "user", "id": "first", "run": "a", "data": "An earlier photo"},
+        {"kind": "attachment", "run": "a", "data": {"artifact": "old.jpg"}},
+        {"kind": "started", "run": "b", "data": {}},
+        {"kind": "user", "id": "second", "run": "b", "data": "Describe the logo"},
+    ]
+    pending = []
+    working = "1"
+    page.route("**/old.jpg", pending.append)
+    page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
+    )
+    page.evaluate("(id) => localStorage.session = id", session)
+    with page.expect_request("**/old.jpg"):
+        page.reload()
+    expect(page.locator("#runActivity")).to_be_visible()
+    expect(page.locator("#stop")).to_be_visible()
+    rows.append({"kind": "draft", "data": "Orange", "markdown_html": "<p>Orange</p>"})
+    expect(page.locator("article")).to_contain_text("Orange")
+    expect(page.locator("#runActivity")).to_have_text("Receiving reply…")
+    rows[-1] = {
+        "kind": "assistant",
+        "id": "third",
+        "run": "b",
+        "data": "Orange square",
+        "markdown_html": "<p>Orange square</p>",
+    }
+    rows.append({"kind": "finished", "run": "b", "data": "complete"})
+    working = "0"
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("article")).to_contain_text("Orange square")
+    expect(page.locator("[data-kind=draft]")).to_have_count(0)
+    assert len(pending) == 1
+    pending[0].abort()
+    retry = page.locator(".sent-image")
+    expect(retry).to_have_accessible_name("Try again")
+    with page.expect_request("**/old.jpg"):
+        retry.click()
+    pending[1].fulfill(content_type="image/png", body=b"image")
+    expect(retry).to_be_enabled()
+    expect(retry).to_have_accessible_name("View attached image")
+    expect(page.locator("article")).to_contain_text("Orange square")
+
+
 def test_chat_activity_follows_host_across_polls(chat_page):
     session = "11111111-1111-4111-8111-111111111111"
     working = "1"

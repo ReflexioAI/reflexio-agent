@@ -27,6 +27,7 @@ def match_catalog(
     *,
     preview=True,
     rewrite=True,
+    on_topic_change=None,
 ):
     """Reformulate for local retrieval while retaining the original terms."""
     if not isinstance(query, str):
@@ -41,7 +42,7 @@ def match_catalog(
         and not any(key in {name, f"{kind}-{name}"} for kind, name in entries)
     ):
         if rewrite and entries and requests.left > 3:
-            expansion = _rewrite(requests, query, conversation)
+            expansion = _rewrite(requests, query, conversation, on_topic_change)
         matches = semantic_matches(entries, query, requests, expansion=expansion)
     return catalog.select(
         entries,
@@ -53,7 +54,7 @@ def match_catalog(
     )
 
 
-def _rewrite(requests, query, conversation):
+def _rewrite(requests, query, conversation, on_topic_change):
     messages = [
         {
             "role": "system",
@@ -79,8 +80,19 @@ def _rewrite(requests, query, conversation):
             ),
         },
     ]
+    # The same retrieval pass can spare the main model an unrelated old photo.
+    # Keep it if the request is truncated, ambiguous, or the provider omits the flag.
+    if len(query) > 2000:
+        on_topic_change = None
+    if on_topic_change is not None:
+        messages[0]["content"] += (
+            ' A previous turn has an image. Add "new_topic":true only for a clearly '
+            "unrelated, self-contained request. Omit for follow-ups, comparisons, "
+            "or any uncertainty about whether the earlier image matters."
+        )
     try:
-        rewritten = requests.ask(messages, "search_rewrite").get("query")
+        result = requests.ask(messages, "search_rewrite")
+        rewritten = result.get("query")
     except InterruptedError:
         raise
     except (
@@ -94,6 +106,8 @@ def _rewrite(requests, query, conversation):
     ) as exc:
         logger.info("Catalog query reformulation failed (%s)", type(exc).__name__)
     else:
-        if isinstance(rewritten, str) and rewritten.strip() and len(rewritten) <= 300:
-            return rewritten
+        if isinstance(rewritten, str) and len(rewritten) <= 300:
+            if on_topic_change is not None and result.get("new_topic") is True:
+                on_topic_change()
+            return rewritten if rewritten.strip() else ""
     return ""

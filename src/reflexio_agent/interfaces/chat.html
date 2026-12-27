@@ -1830,6 +1830,8 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
+        imageLoads.abort();
+        imageLoads = new AbortController();
         if (!sent || id) companion?.end();
         renderTopics(null);
         taskView?.clear();
@@ -2373,6 +2375,53 @@
       void refresh();
     }
 
+    // Keep authenticated image downloads with the visible transcript. Drafts,
+    // approvals and the final answer must never wait for an earlier attachment.
+    let imageLoads = new AbortController();
+    function loadTranscriptImages(active, images) {
+      const downloads = new Map();
+      for (const image of transcriptView.querySelectorAll("img")) {
+        if (image.download?.session === active) downloads.set(image.download.artifact, image.download);
+      }
+      for (const {image, artifact, button} of images) {
+        if (!image.isConnected) continue;
+        if (!downloads.has(artifact)) {
+          const blob = api("/" + active + "/" + artifact, {priority: "low", signal: imageLoads.signal})
+            .then(response => response.ok ? response.blob() : null).catch(() => null);
+          downloads.set(artifact, {session: active, artifact, blob});
+        }
+        image.download = downloads.get(artifact);
+        void image.download.blob.then(blob => {
+          if (!image.isConnected || active !== id) return;
+          const guide = image.closest(".location-guide");
+          if (!blob) {
+            guide?.remove();
+            image.download = null;
+            if (button) {
+              button.disabled = false;
+              button.setAttribute("aria-label", localize("Try again"));
+              image.alt = localize("Try again");
+              button.onclick = () => {
+                button.disabled = true;
+                button.setAttribute("aria-label", localize("View attached image"));
+                image.alt = "Attached image";
+                loadTranscriptImages(active, [{image, artifact, button}]);
+              };
+            }
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          image.onload = image.onerror = () => URL.revokeObjectURL(url);
+          image.src = url;
+          if (guide) guide.hidden = false;
+          if (button) {
+            button.disabled = false;
+            button.onclick = () => photos.attachment(blob);
+          }
+        });
+      }
+    }
+
     // At most one waiting read for the visible turn. Manual refreshes supersede it.
     let replyPage, waitingForReply;
     async function update(poll = false) {
@@ -2539,7 +2588,7 @@
       if (sameTranscript) return;
       taskView?.update(rows, active, view);
       if (previous && lastRun?.kind === "finished") refreshUsage();
-      previous = key;
+      const images = [];
       const a = el("article");
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
@@ -2834,7 +2883,12 @@
           } else if (!verify) s.append(node("small", localize("Respond in chat on the agent host.")));
         } else if (forecast) {
           s.setAttribute("aria-label", localize("Weather forecast"));
-          s.append(await renderForecast(forecast));
+          void renderForecast(forecast).then(card => {
+            if (!s.isConnected) return;
+            s.append(card);
+            if (followLatest) scrollToLatest();
+            else updateJumpToLatest();
+          });
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
           s.className = "markdown";
           s.setAttribute("aria-label", localize("Assistant reply"));
@@ -2929,9 +2983,8 @@
           figure.setAttribute("aria-expanded", "false");
           figure.onclick = () => figure.setAttribute("aria-expanded", String(figure.getAttribute("aria-expanded") !== "true"));
           guide = {run: e.run, section: s};
-          const url = URL.createObjectURL(latestImage);
-          photo.onload = photo.onerror = () => URL.revokeObjectURL(url);
-          photo.src = url;
+          figure.hidden = true;
+          images.push({image: photo, artifact: latestImage});
           marker.style.left = e.data[0] + "%";
           marker.style.top = e.data[1] + "%";
           if (e.data.length === 4) {
@@ -2962,28 +3015,23 @@
         if (artifact) {
           const image = node("img", "");
           image.alt = e.kind === "attachment" ? "Attached image" : "Tool result image";
-          const response = await api("/" + active + "/" + artifact);
-          const blob = response.ok ? await response.blob() : null;
-          if (blob) {
-            const url = URL.createObjectURL(blob);
-            image.onload = image.onerror = () => URL.revokeObjectURL(url);
-            image.src = url;
-          }
           if (e.kind === "attachment") {
-            latestImage = blob;
+            latestImage = artifact;
             const button = node("button", "");
             button.type = "button";
             button.className = "sent-image";
             button.setAttribute("aria-label", localize("View attached image"));
             button.setAttribute("aria-haspopup", "dialog");
-            button.disabled = !blob;
+            button.disabled = true;
+            button.dataset.artifact = active + "/" + artifact;
             button.append(image);
-            button.onclick = () => photos.attachment(blob);
+            images.push({image, artifact, button});
             const turn = userTurns.get(e.run);
             (turn || s).prepend(button);
             if (turn) continue;
           } else {
             s.append(image);
+            images.push({image, artifact});
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
@@ -3023,11 +3071,6 @@
         const mail = e.kind === "assistant" && drafts.get(e.run);
         if (mail) transcript.append(window.emailCard(mail, deliveries.get(mail.id), active,
           {post, node, lineIcon, localize, showMessagePopup, canSend: features.personal_access}));
-      }
-      if (previous !== key) return;
-      if (view !== chatView || sendingView === view) {
-        if (view === chatView) previous = "";
-        return;
       }
       const sameSession = a.dataset.sessionId === active;
       const existingActivity = new Map();
@@ -3091,7 +3134,7 @@
           if (old.interfaceSource?.name !== fresh.interfaceSource?.name ||
               old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
               old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
-              (!awaitingAttachment && prior?.disabled !== attachment?.disabled)) return fresh;
+              (!awaitingAttachment && prior?.dataset.artifact !== attachment?.dataset.artifact)) return fresh;
           return old;
         });
         // A provider can fail before it records the prompt. Keep it above the failure.
@@ -3113,6 +3156,8 @@
       } else {
         a.replaceChildren(transcript);
       }
+      previous = key;
+      loadTranscriptImages(active, images);
       photos.enhance(a);
       if (!a.querySelector(".previewing:not(.automatic-preview)")) {
         if (keepScroll) a.scrollTop = scrollTop;
@@ -3799,6 +3844,8 @@
         scrollToLatest();
       }
       try {
+        showProgress("sending", localize("Sending…"));
+        el("#runActivity").hidden = false;
         const messageHeaders = deviceAlerts.forMessage();
         const voiceTask = companion?.task();
         const computerOnly = companion?.computerOnly();
@@ -3813,8 +3860,6 @@
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
-        showProgress("sending", localize("Sending…"));
-        el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined, undefined, messageHeaders);
         // Admin commands can create a session without making a model request.
@@ -3845,6 +3890,7 @@
       } finally {
         if (sendingDrafts.get(target) === view) sendingDrafts.delete(target);
         if (chatView === view) {
+          el("#runActivity").hidden = true;
           if (pendingPrompt === sent) {
             sent?.section.remove();
             pendingPrompt = null;

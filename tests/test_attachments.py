@@ -77,7 +77,8 @@ def test_uploaded_image_survives_tools_and_can_be_used_in_follow_up(tmp_path, mo
     session.add("invalid", "attachment", {"artifact": "../unexpected.png"})
     engine.run(session, "Use the same weather-card style tomorrow", demo=True)
     turn = requests[-1][1]["content"]
-    assert turn[1]["text"] == "Reference image attached to an earlier message in this conversation."
+    assert "Image from an earlier message" in turn[1]["text"]
+    assert "Ignore it without comment" in turn[1]["text"]
     assert images(requests[-1]) == [reference]
 
     for i in range(16):
@@ -274,3 +275,51 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             assert service.poll() is None
         finally:
             service.terminate()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("response", "current", "expected"),
+    [
+        ({"query": "", "new_topic": True}, False, False),
+        ({"query": "logo", "new_topic": True}, True, True),
+        ({"query": "logo", "new_topic": "yes"}, False, True),
+        ({"query": "logo"}, False, True),
+        ({"new_topic": True}, False, True),
+    ],
+)
+def test_retrieval_skips_only_unrelated_historical_images(
+    tmp_path, monkeypatch, response, current, expected
+):
+    from reflexio_agent.components import target
+    from reflexio_agent.configuration import settings
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    memory = target("memory", "example")
+    memory.parent.mkdir(exist_ok=True)
+    memory.write_text("An example memory.")
+    session = Session(str(uuid4()))
+    image = b"\x89PNG\r\n\x1a\nexample"
+    session.set_title("Sample")
+    session.add("previous", "user", "Describe the landscape")
+    session.add("previous", "attachment", {"artifact": session.artifact(image, ".png").name})
+    session.add("previous", "assistant", "A forest.")
+    calls = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose == "extract":
+            return {"changes": []}
+        calls.append((purpose, str(messages)))
+        return response if purpose == "search_rewrite" else {"reply": "Orange."}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    engine.run(
+        session,
+        "What color is the logo?",
+        image=image if current else None,
+        secret="fixture",
+        config=settings({"calls": 4}),
+    )
+    assert [purpose for purpose, _ in calls] == ["search_rewrite", "chat"]
+    assert ("new_topic" in calls[0][1]) is not current
+    assert ("image_url" in calls[1][1]) is expected

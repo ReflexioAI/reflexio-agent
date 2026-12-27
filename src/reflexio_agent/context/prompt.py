@@ -441,6 +441,13 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         stable += "\n" + VISIBLE_PAGE
     if html_preview and not capabilities.spoken_reply:
         stable += (
+            "\nChat displays your reply as it streams. Start with a useful short answer. "
+            "When more work is needed, put one already supported part of the answer in an "
+            'optional top-level "lead" on the tool call (plain text, up to 240 characters). '
+            "The user sees it while the tool runs. Omit it for guesses, plans, acknowledgments, "
+            "or results that still need checking. The final reply replaces it and must stand alone."
+        )
+        stable += (
             "\nFor explicit Reflexio settings requests, offer a native review card by writing "
             "one plain command as the entire reply. No punctuation, markdown or explanations. "
             "The user reviews and approves. Never apply settings with tools, request secrets "
