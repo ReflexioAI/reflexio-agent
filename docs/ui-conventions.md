@@ -223,6 +223,8 @@ decision it changes. Remove steps that only repeat a choice.
   and actions together, independently of earlier photos and optional widgets.
   When part of the answer is already supported, show it while a tool runs.
   Skip filler and guesses. Replace that draft with one complete answer.
+  If live updates stall or fail, refresh the open conversation automatically.
+  Preserve unsent text and never resend the request to recover the answer.
 - Show where to resolve a blocked request. If the service never recorded a
   message, restore its draft without overwriting newer work or resending
   automatically.

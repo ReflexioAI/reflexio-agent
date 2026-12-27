@@ -2257,6 +2257,44 @@ def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
     expect(page.locator("article")).to_contain_text("Orange square")
 
 
+@pytest.mark.parametrize("interrupted", ["failed", "stalled"])
+def test_open_chat_recovers_missed_final_answer(chat_page, interrupted):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "started", "run": "a", "data": {}},
+        {"kind": "user", "id": "one", "run": "a", "data": "Describe the logo"},
+    ]
+    polls = []
+
+    def transcript(route):
+        if route.request.headers.get("x-reply-version"):
+            polls.append(route)
+            if interrupted == "failed":
+                route.abort()
+        elif not polls:
+            route.fulfill(
+                json=rows, headers={"X-Reflexio-Working": "1", "X-Reply-Version": "2-a.b"}
+            )
+        else:
+            answer = {"kind": "assistant", "id": "two", "run": "a", "data": "White letters"}
+            finished = {"kind": "finished", "run": "a", "data": "complete"}
+            route.fulfill(json=[*rows, answer, finished], headers={"X-Reflexio-Working": "0"})
+
+    page.route("**/" + session, transcript)
+    page.evaluate("(id) => localStorage.session = id", session)
+    page.reload()
+    expect(page.locator("article")).to_contain_text("Describe the logo")
+    editor = page.get_by_role("textbox", name="Message")
+    editor.fill("My next question")
+    expect(page.locator("article")).to_contain_text("White letters", timeout=8000)
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("#stop")).to_be_hidden()
+    expect(editor).to_have_value("My next question")
+    assert len(polls) == 1
+
+
 def test_chat_activity_follows_host_across_polls(chat_page):
     session = "11111111-1111-4111-8111-111111111111"
     working = "1"

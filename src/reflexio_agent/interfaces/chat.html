@@ -1845,8 +1845,6 @@
       if (!preserveDraft) attachments.clear();
       clearFrame();
       chatView++;
-      waitingForReply?.abort();
-      replyPage = null;
       if (s !== id) {
         el("#modelPicker[open]")?.close();
         renderJobs(null, []);
@@ -2427,25 +2425,36 @@
 
     // At most one waiting read for the visible turn. Manual refreshes supersede it.
     let replyPage, waitingForReply;
+    function resetReplyPoll() {
+      replyPage = null;
+      waitingForReply?.abort();
+      waitingForReply = null;
+    }
     async function update(poll = false) {
       const active = id, view = chatView;
-      if (!active) return;
+      if (!poll) resetReplyPoll();
+      if (!active || (poll && waitingForReply)) return;
       const base = poll && replyPage?.view === view ? replyPage : null;
-      if (base && waitingForReply) return;
       const request = ++transcriptRequest;
       const headers = {"X-Reflexio-Render": "markdown"};
-      const controller = base ? new AbortController() : null;
-      if (base) {
-        headers["X-Reply-Version"] = base.version;
-        waitingForReply = controller;
-      }
-      const timeout = controller && setTimeout(() => controller.abort(), 2500);
+      if (base) headers["X-Reply-Version"] = base.version;
+      const controller = poll ? new AbortController() : null;
+      if (controller) waitingForReply = controller;
+      // A missed update can be the final answer. Recover with the same full
+      // read as reopening chat, allowing more time for a large transcript.
+      const timeout = controller && setTimeout(() => {
+        if (waitingForReply !== controller) return;
+        resetReplyPoll();
+        if (!el("#runActivity").hidden) showProgress("reconnecting", localize("Reconnecting…"));
+      }, base ? 2500 : 15000);
       const response = await api("/" + active, {headers, signal: controller?.signal}).catch(() => null);
       let rows;
       if (response?.ok) rows = await response.json().catch(() => null);
       clearTimeout(timeout);
+      if (controller?.signal.aborted) return;
       if (waitingForReply === controller) waitingForReply = null;
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      replyPage = null;
       if (!response?.ok && frameKey) clearFrame();
       if (!rows && !el("#runActivity").hidden) {
         showProgress("reconnecting", localize("Reconnecting…"));
@@ -2459,7 +2468,6 @@
       }
       if (!response.ok || !rows) return;
       const version = response.headers.get("X-Reply-Version");
-      replyPage = null;
       const prefix = version?.split(".")[0];
       // A proxy may strip either header. A full transcript always replaces the
       // cache, and a delta without its matching version needs a fresh snapshot.
@@ -4489,7 +4497,7 @@
     void refreshDevices();
     setInterval(() => { if (!desktopMinimized && !document.hidden) void refreshDevices(); }, 25000);
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) waitingForReply?.abort();
+      if (document.hidden) resetReplyPoll();
       else { void refreshDevices(); void update(true); }
     });
     setInterval(() => { if (companion?.detached() || (!desktopMinimized && !document.hidden)) void update(true); }, 600);

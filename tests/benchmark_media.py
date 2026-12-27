@@ -30,6 +30,7 @@ EXAMPLES = "https://interactive-examples.mdn.mozilla.net/media/"
 # Expected assets are an external oracle, not input to the browser tool.
 CASES = [
     ("image", "布谷鸟长什么样？", "", COMMONS + "Category:Cuculus_canorus"),
+    ("image", "小米的商标长什么样？", "", COMMONS + "File:Xiaomi_logo_(2021-).svg"),
     (
         "image",
         "Navajo-Churro sheep",
@@ -160,7 +161,9 @@ def seed(kind, title, page, url):
             if result["media"][0]["url"] != url:
                 raise ValueError("Wrong first result")
             target = result["media"][0]["ref"]
-    reply = ("!" if kind == "image" else "") + f"[{title}]({target})"
+    # An ordinary standalone file page link should show the catalog thumbnail.
+    embed = kind == "image" and not target.startswith(COMMONS + "File:")
+    reply = ("!" if embed else "") + f"[{title}]({target})"
     resolved = web_media.expand(reply, refs)
     if url not in resolved:
         raise ValueError("Unexpected destination")
@@ -194,6 +197,7 @@ def check(page, session, address, case):
             "https://cdn.shopify.com",
             "https://commons.wikimedia.org",
             "https://upload.wikimedia.org",
+            "https://thumb.wikimedia.org",
             "https://interactive-examples.mdn.mozilla.net",
             "https://cdn.freesound.org",
             origin(address),
