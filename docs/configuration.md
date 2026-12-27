@@ -82,11 +82,12 @@ open the account usage link in the ChatGPT details panel.
 
 ## Personal settings
 
-Use **Settings → General → Language** to set the desktop or browser interface to
-English, Simplified Chinese, Traditional Chinese, Korean, Japanese, Spanish, or
-French. **System** follows your device’s language preferences. Your manual choice
-is saved in the client and applies to the interface. Chat replies can use the
-language of the conversation independently.
+Use **Settings → General → Language** to change the interface on desktop, the
+web or a connected iPhone. Choose Chinese (Simplified or Traditional), English,
+French, German, Italian, Japanese, Korean, Portuguese (Brazil) or Spanish.
+**System** follows your device’s language preferences. A manual choice applies
+to this client. On iPhone, a new local Wi-Fi connection starts with **System**
+again. Chat replies can follow the language of the conversation independently.
 
 The data directory defaults to `~/.reflexio-agent/`. Override it with the process variable `REFLEXIO_HOME`. Put preferences in `config.yaml` there. For example:
 
