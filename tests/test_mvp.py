@@ -744,3 +744,52 @@ def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
     pin_session(first.id, False)
     rows = {row["id"]: row for row in sidebar_sessions()}
     assert rows[first.id]["pinned"] is False
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("lead", "spoken", "expected"),
+    [
+        (" Orange, marked fixture. ", False, "Orange, marked [redacted]."),
+        ("Orange", True, None),
+        ("x" * 241, False, None),
+        ({"reply": "malformed"}, False, None),
+    ],
+)
+def test_tool_lead_uses_only_the_visible_draft(tmp_path, monkeypatch, lead, spoken, expected):
+    from reflexio_agent.configuration import settings
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    seen = []
+
+    def search(*args):
+        seen.append(session.draft())
+        return "White letters"
+
+    def ask(self, messages, purpose):
+        assert purpose == "chat"
+        self.left -= 1
+        if self.left:
+            return {"tool": "search", "args": {"query": "logo"}, "lead": lead}
+        seen.append(session.draft())
+        return {"reply": "Orange with white letters."}
+
+    monkeypatch.setattr("reflexio_agent.core.engine.search_catalog", search)
+    monkeypatch.setattr(Requests, "ask", ask)
+    (session.path / "title.txt").write_text("Logo")
+    run(
+        session,
+        "Describe it and check the lettering.",
+        secret="fixture",
+        capabilities=Capabilities(html_preview=True, spoken_reply=spoken),
+        config=settings({"calls": 2}),
+    )
+    assert seen == [expected, expected]
+    assert session.draft() is None
+    assert "marked" not in session.log.read_text()
+    assert [e["data"] for e in session.events() if e["kind"] == "assistant"] == [
+        "Orange with white letters."
+    ]

@@ -22,6 +22,7 @@ class InvalidProviderReply(ValueError):
 
 
 _stream_slots = BoundedSemaphore(16)
+_REWRITE_SECONDS = 3
 
 
 @contextmanager
@@ -386,7 +387,19 @@ class Requests:
             operation.set_attribute("gen_ai.request.model", model)
             if purpose in {"session_note", "task_parse"}:
                 self.check()
-            timeout = 8 if purpose in {"title", "host_review", "search_rewrite"} else 60
+            timeout = 8 if purpose in {"title", "host_review"} else 60
+            # HTTP read timeouts reset on every chunk. An optional rewrite must
+            # also yield to the actual answer when the stream keeps trickling.
+            deadline = None
+            if purpose == "search_rewrite":
+                timeout = _REWRITE_SECONDS
+                deadline = time.monotonic() + timeout
+
+            def check_stream():
+                self.check()
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise httpx.ReadTimeout("Search rewrite exceeded its time budget.")
+
             stream = httpx.stream(
                 "POST",
                 endpoint + path,
@@ -396,10 +409,8 @@ class Requests:
                 else timeout,
                 json=payload,
             )
-            with _interruptible(stream, self.check if purpose == "chat" else None) as (
-                response,
-                lines,
-            ):
+            interrupt = check_stream if purpose in {"chat", "search_rewrite"} else None
+            with _interruptible(stream, interrupt) as (response, lines):
                 observed = time.time()
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
@@ -429,7 +440,7 @@ class Requests:
                 finish = None
                 done = False
                 for line in lines:
-                    self.check()
+                    check_stream()
                     if not line.startswith("data:"):
                         continue
                     value = line[5:].strip()

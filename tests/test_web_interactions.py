@@ -2204,6 +2204,97 @@ def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, mo
     assert card.locator("img").first.evaluate("el => el.complete && el.naturalWidth > 0")
 
 
+def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "user", "id": "first", "run": "a", "data": "An earlier photo"},
+        {"kind": "attachment", "run": "a", "data": {"artifact": "old.jpg"}},
+        {"kind": "guide", "run": "a", "data": [25, 50]},
+        {"kind": "started", "run": "b", "data": {}},
+        {"kind": "user", "id": "second", "run": "b", "data": "Describe the logo"},
+    ]
+    pending = []
+    working = "1"
+    page.route("**/old.jpg", pending.append)
+    page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
+    )
+    page.evaluate("(id) => localStorage.session = id", session)
+    with page.expect_request("**/old.jpg"):
+        page.reload()
+    expect(page.locator("#runActivity")).to_be_visible()
+    expect(page.locator("#stop")).to_be_visible()
+    rows.append({"kind": "draft", "data": "Orange", "markdown_html": "<p>Orange</p>"})
+    expect(page.locator("article")).to_contain_text("Orange")
+    expect(page.locator("#runActivity")).to_have_text("Receiving reply…")
+    rows[-1] = {
+        "kind": "assistant",
+        "id": "third",
+        "run": "b",
+        "data": "Orange square",
+        "markdown_html": "<p>Orange square</p>",
+    }
+    rows.append({"kind": "finished", "run": "b", "data": "complete"})
+    working = "0"
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("article")).to_contain_text("Orange square")
+    expect(page.locator("[data-kind=draft]")).to_have_count(0)
+    assert len(pending) == 1
+    pending[0].abort()
+    retry = page.locator(".sent-image")
+    expect(retry).to_have_accessible_name("Try again")
+    with page.expect_request("**/old.jpg"):
+        retry.click()
+    import base64
+
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    pending[1].fulfill(content_type="image/png", body=base64.b64decode(data))
+    expect(page.locator(".location-guide img")).to_be_visible()
+    expect(retry).to_be_enabled()
+    expect(retry).to_have_accessible_name("View attached image")
+    expect(page.locator("article")).to_contain_text("Orange square")
+
+
+@pytest.mark.parametrize("interrupted", ["failed", "stalled"])
+def test_open_chat_recovers_missed_final_answer(chat_page, interrupted):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "started", "run": "a", "data": {}},
+        {"kind": "user", "id": "one", "run": "a", "data": "Describe the logo"},
+    ]
+    polls = []
+
+    def transcript(route):
+        if route.request.headers.get("x-reply-version"):
+            polls.append(route)
+            if interrupted == "failed":
+                route.abort()
+        elif not polls:
+            route.fulfill(
+                json=rows, headers={"X-Reflexio-Working": "1", "X-Reply-Version": "2-a.b"}
+            )
+        else:
+            answer = {"kind": "assistant", "id": "two", "run": "a", "data": "White letters"}
+            finished = {"kind": "finished", "run": "a", "data": "complete"}
+            route.fulfill(json=[*rows, answer, finished], headers={"X-Reflexio-Working": "0"})
+
+    page.route("**/" + session, transcript)
+    page.evaluate("(id) => localStorage.session = id", session)
+    page.reload()
+    expect(page.locator("article")).to_contain_text("Describe the logo")
+    editor = page.get_by_role("textbox", name="Message")
+    editor.fill("My next question")
+    expect(page.locator("article")).to_contain_text("White letters", timeout=8000)
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("#stop")).to_be_hidden()
+    expect(editor).to_have_value("My next question")
+    assert len(polls) == 1
+
+
 def test_chat_activity_follows_host_across_polls(chat_page):
     session = "11111111-1111-4111-8111-111111111111"
     working = "1"

@@ -136,6 +136,7 @@ class Environment:
         self.judge = judge or Judge("standard", host_review, event)
         self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
+        self.defer_image = False
         self.held_results = {}
         self.delivered_notes = set()
         self.vault_root = vault_root if capabilities.vault_access else None
@@ -739,10 +740,15 @@ def _invoke(env, task, context):
             "the center of the control. This displays a marker only. Omit if uncertain."
         )
         instructions += GUIDANCE
+    # A retrieval decision applies only to the original question. Keep the
+    # reference available for a correction, including one queued during lookup.
+    deferred = env.attachment if isinstance(env, Environment) and env.defer_image else None
+    if deferred:
+        env.attachment = None
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
-        {"role": "user", "content": task_content},
+        {"role": "user", "content": task if deferred else task_content},
     ]
     # Page tool contracts before rejecting a short request on a small model.
     # Keep the turn's instructions, including any worker or attachment restrictions.
@@ -764,6 +770,9 @@ def _invoke(env, task, context):
         if not steering:
             return False
         changes = steering.take(finishing=finishing, last=last)
+        if changes and deferred:
+            env.attachment = deferred
+            messages[2]["content"] = task_content
         for change in changes:
             env.event("direction", change)
             messages.append({"role": "user", "content": change})
@@ -896,6 +905,18 @@ def _invoke(env, task, context):
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
+        # Only publish a complete tool decision after checking for corrections.
+        # Reuse the redacted draft channel, never journal a second assistant turn.
+        lead = action.get("lead")
+        if (
+            isinstance(lead, str)
+            and 0 < len(lead.strip()) <= 240
+            and env.capabilities.html_preview
+            and not env.capabilities.spoken_reply
+            and not env.depth
+            and requests.preview
+        ):
+            requests.preview(lead.strip())
         messages.append(
             (None if takeover else getattr(requests, "tool_message", None))
             or {"role": "assistant", "content": encode(action)}
@@ -1530,7 +1551,8 @@ def run(
                     ):
                         attachment = (
                             previous,
-                            "Reference image attached to an earlier message in this conversation.",
+                            "Image from an earlier message. Use only for a follow-up about it. "
+                            "Ignore it without comment when the topic changes.",
                         )
                     skill_context = ""
                     if isinstance(message, str) and message.startswith("/"):
@@ -1572,6 +1594,10 @@ def run(
                         attachment=attachment,
                         vault_root=vault_root,
                     )
+
+                    def omit_previous_image():
+                        env.defer_image = True
+
                     matches = match_catalog(
                         catalog,
                         requests,
@@ -1580,6 +1606,7 @@ def run(
                         # Keep direct retrieval on the voice path. An explicit
                         # catalog search can still ask the model to expand it.
                         rewrite=not capabilities.spoken_reply,
+                        on_topic_change=omit_previous_image if attachment and not image else None,
                     )
                     output = invoke(
                         env,

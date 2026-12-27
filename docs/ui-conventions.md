@@ -219,6 +219,12 @@ decision it changes. Remove steps that only repeat a choice.
   stop work. Acknowledge a stop or correction immediately for the current
   turn. Distinguish “Stopping…” from “Stopped”. Report any changes that
   already took effect and say when the outcome is uncertain.
+- Show progress as soon as the user sends a message. Render new text, status
+  and actions together, independently of earlier photos and optional widgets.
+  When part of the answer is already supported, show it while a tool runs.
+  Skip filler and guesses. Replace that draft with one complete answer.
+  If live updates stall or fail, refresh the open conversation automatically.
+  Preserve unsent text and never resend the request to recover the answer.
 - Show where to resolve a blocked request. If the service never recorded a
   message, restore its draft without overwriting newer work or resending
   automatically.
@@ -374,8 +380,10 @@ Keep captions and attribution beside the image they describe, including
 credits beyond the preview limit. Leave images embedded in prose in context.
 A failed preview should leave a usable link. For visual identification,
 prefer a photo in the first answer. Resolve standalone supported file pages
-from published metadata. For a collection, show only a representative image
-selected by the source. Keep both the collection and the file credit available.
+from published metadata. Use the catalog’s raster thumbnail for vector logos
+and diagrams. Keep the original file as a source link. For a collection,
+show only a representative image selected by the source. Keep both the
+collection and the file credit available.
 
 ## Audio replies
 
