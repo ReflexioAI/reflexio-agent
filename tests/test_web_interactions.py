@@ -3529,6 +3529,12 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     expect(page.locator("html")).to_have_attribute("lang", "es")
     language = page.get_by_role("combobox", name="Idioma", exact=True)
     language.select_option("system")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'language', {value: 'nl-NL'});
+        Object.defineProperty(navigator, 'languages', {value: ['nl-NL']});
+        window.dispatchEvent(new Event('languagechange'));
+    }""")
     expect(page.locator("html")).to_have_attribute("lang", "en")
 
 
@@ -3549,16 +3555,23 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
     language = page.locator("#interfaceLanguage")
     for tag, label in [
         ("system", "System"),
+        ("de", "Deutsch"),
         ("en", "English"),
         ("es", "Español"),
         ("fr", "Français"),
+        ("it", "Italiano"),
         ("ja", "日本語"),
         ("ko", "한국어"),
+        ("pt", "Português"),
         ("zh-Hans", "中文（简体）"),
         ("zh-Hant", "繁體中文（台灣）"),
     ]:
         expect(language.locator(f'option[value="{tag}"]')).to_have_text(label)
     for locale, tag, label, terminal in [
+        ("de-AT", "de", "Sprache", "Terminalberechtigungen"),
+        ("it-IT", "it", "Lingua", "Autorizzazioni del terminale"),
+        ("pt-BR", "pt", "Idioma", "Permissões do terminal"),
+        ("pt-PT", "pt", "Idioma", "Permissões do terminal"),
         ("zh-CN", "zh-Hans", "语言", "终端权限"),
         ("zh-HK", "zh-Hant", "語言", "終端機權限"),
         ("ja-JP", "ja", "言語", "ターミナルの権限"),
