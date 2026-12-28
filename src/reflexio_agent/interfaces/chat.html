@@ -703,7 +703,7 @@
         if (navigator.geolocation && location.protocol === "https:") headers["X-Reflexio-Phone-City"] = "1";
       }
       // A feature-specific failure (e.g. speech) must not freeze unrelated work.
-      const shared = headers["X-Reflexio-Render"] || ["/sidebar", "/models", "/device-presence",
+      const shared = headers["X-Reflexio-Render"] || ["/sidebar", "/models",
         "/send", "/retry"].includes(path.split("?")[0]);
       let response;
       try {
@@ -1371,11 +1371,11 @@
         await refreshDevices();
       }
     });
-    function refreshDevices() {
+    function refreshDevices(retry = true) {
       if (connection.offline) return;
-      return checkingDevices ??= readDevices().finally(() => { checkingDevices = null; });
+      return checkingDevices ??= readDevices(retry).finally(() => { checkingDevices = null; });
     }
-    async function readDevices() {
+    async function readDevices(retry) {
       const version = accessVersion;
       try {
         const state = await post("/device-presence", {id: deviceId, ipad}, undefined, AbortSignal.timeout(10000));
@@ -1397,7 +1397,11 @@
         void deviceAlerts.sync();
         privateDesktop.presence(state);
         await settingsView?.presence(state);
-      } catch {
+      } catch (error) {
+        // Presence alone can fail while files and other services remain available.
+        if (retry && error instanceof TypeError) setTimeout(() => {
+          if (!document.hidden && !desktopMinimized) void refreshDevices(false);
+        }, 1000);
         settingsView?.presenceError();
       }
     }
