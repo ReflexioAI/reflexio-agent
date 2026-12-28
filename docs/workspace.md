@@ -150,7 +150,12 @@ existing note. Only the proposed addition is editable. Check the listed
 files before saving. **Create note** or **Append to note** opens the saved
 note. Back keeps your edits while you stay in the chat. To reject the
 suggestion, choose **More options** then **Dismiss**. Each chat holds
-one pending proposal at a time. Related chats can contribute to the same
+one pending proposal at a time. While it is pending, eligible follow-ups
+can add corrections to that draft. The same provider and account can
+receive the draft title and up to 4,000 characters of its proposed text.
+Your unsaved edits stay in the editor. Check the updated draft before
+saving. An older open copy cannot approve a newer revision.
+Related chats can contribute to the same
 document. Review, dismissal and Undo stay available in chat if you remove
 the optional Files page. Proposals, history and saved documents survive
 removal. Restore the page with `/interface restore notes` to reopen the editor.

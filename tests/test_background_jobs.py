@@ -7,6 +7,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import settings
 from reflexio_agent.core import engine, jobs, session_notes, topic_notes
 from reflexio_agent.core.sessions import Session
@@ -33,7 +34,15 @@ def chat(tmp_path, monkeypatch):
 def queue(chat, callback, lane="memory"):
     worker = jobs.Worker(lane, "key")
     worker.prepare(
-        chat[0], chat[1], settings(), ("standard", 0), callback, calls=4, shared=False, tune=True
+        chat[0],
+        chat[1],
+        settings(),
+        ("standard", 0),
+        callback,
+        learn=sorted(ComponentAccess.current().learn),
+        calls=4,
+        shared=False,
+        tune=True,
     )
     return worker
 
@@ -401,3 +410,52 @@ def test_review_lock_retries_only_tuning(chat, monkeypatch):
     jobs.Worker("memory", "key").scan()
     assert seen == [False, True] and not path.exists()
     assert jobs.retry(CapacityError("generation limit"), 0) == ("failed", 0)
+
+
+def test_recovery_keeps_component_ceiling(chat, monkeypatch):
+    allowed = frozenset({"skills"})
+    worker = jobs.Worker("memory", "key")
+    worker.prepare(
+        chat[0],
+        chat[1],
+        settings(),
+        ("standard", 0),
+        None,
+        learn=list(allowed),
+        calls=4,
+        shared=False,
+        tune=False,
+    )
+    seen = []
+
+    def capture(*args, access, **kwargs):
+        seen.append(access.learn)
+        return []
+
+    monkeypatch.setattr(engine, "extract", capture)
+    worker.scan()
+    assert seen == [allowed]
+    queue(chat, lambda job: pytest.fail("revoked learning"))
+    monkeypatch.setattr(
+        ComponentAccess, "current", classmethod(lambda cls: ComponentAccess(allowed, allowed))
+    )
+    worker.scan()
+    assert not list(jobs.records())
+
+
+def test_completed_note_job_can_receive_a_queued_correction(chat, monkeypatch):
+    root = vault.configure("create")
+    vault.set_automation("topics", True)
+    session, _ = chat
+    scope = topic_notes.review_scope(settings(), root)
+    for i, city in enumerate(("Kyoto", "Osaka")):
+        run = str(uuid4())
+        start = session.add(run, "started", {"topic_scope": scope})
+        session.add(run, "user", f"Add {city} to my trip.")
+        session.add(run, "finished", "complete")
+        jobs.queue_note(session, run, scope, start["time"])
+        result = dict(save=True, target=i, category="project", title="Trip", content=city)
+        monkeypatch.setattr(session_notes, "ask_summary", lambda *a, result=result, **kw: result)
+        session_notes.review_pending(jobs.note_backlog(scope)[session.id], root, "", lambda: None)
+        assert not jobs.note_backlog(scope)
+    assert topic_notes.read(session, root)["pending"]["content"] == "Kyoto\n\nOsaka"

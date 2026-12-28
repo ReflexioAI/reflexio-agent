@@ -913,6 +913,14 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     el("#reviewBack").focus({preventScroll:true});
     return true;
   }
+  function extendReview(proposal, addition, files) {
+    if (current?.proposal !== proposal) return;
+    const at = selectedRange();
+    text.setRangeText(addition,text.value.length,text.value.length,"preserve");
+    for (const file of files) reviewContext.append(node("small",file));
+    updateDraft();
+    if (text.hidden) void renderBody(at?.start,at ? at.end-at.start : 0);
+  }
   function endReview(proposal) {
     if (proposal && current?.proposal === proposal && !current.busy) close();
   }
@@ -1986,7 +1994,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     Object.assign(entry, {content:text.value, revision:data.revision});
     if (text.hidden) showReader(data,true);
   }
-  return {review:reviewProposal, endReview, workingContext, refreshWorking, openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
+  return {review:reviewProposal, extendReview, endReview, workingContext, refreshWorking, openLinked, access, addCapture, newNote, reveal, async open(path, scope) {
     if (page.hidden) await open.onclick();
     if (!page.hidden && session.workspace) await edit(path, "read", scope);
   }};

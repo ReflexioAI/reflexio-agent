@@ -15,6 +15,7 @@ import httpx
 from filelock import Timeout
 
 from reflexio_agent import learning_evidence
+from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import home, settings, setup
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
@@ -109,6 +110,8 @@ def records(lane="*"):
                 raise ValueError()
             if path.parent.name == "memory" and (
                 data.get("stage") not in {"memory", "tune"}
+                or not isinstance(data.get("learn"), list)
+                or not all(isinstance(k, str) for k in data["learn"])
                 or type(data.get("calls")) is not int
                 or type(data.get("shared")) is not bool
                 or type(data.get("tune")) is not bool
@@ -175,8 +178,17 @@ class Job:
             config["effort"] = self.data["effort"]
         return config
 
+    def learning_access(self):
+        # Recovery may only review the component kinds available to the original caller.
+        kinds = frozenset(self.data["learn"])
+        access = ComponentAccess(kinds, kinds)
+        access.check()
+        return access
+
     def check(self):
         self.connection()
+        if self.data["stage"] in ("memory", "tune"):
+            self.learning_access()
 
     @contextmanager
     def commit(self):

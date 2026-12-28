@@ -23,6 +23,7 @@ and [interruption tests](../development.md#live-testing).
 | Boundary | What must hold |
 | --- | --- |
 | Evidence | Attribute outcomes to the revision actually used. Trace quotations to the user's words. A match, generated summary or successful exit alone cannot justify a correction. |
+| Ownership | Derive discovery, prompt instructions, action checks and learning from the available owners. A disabled owner cannot transfer its responsibility to another kind. A report of one event alone establishes neither a standing instruction nor a personal preference. |
 | Publication | A stale decision must never supersede a newer edit. Preserve unrelated content and offer recovery. Unverified executable changes stay inactive. |
 | Incomplete work | Interruption, refusal or insufficient space cannot count as a completed review. Preserve evidence for a future attempt. |
 

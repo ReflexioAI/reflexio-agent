@@ -127,6 +127,10 @@ def _learning_format(shape):
         "required": [field],
         "additionalProperties": False,
     }
+    if shape == "extract":
+        # Let constrained local models choose no durable lesson before drafting a change.
+        schema["properties"] = {"reference_only": {"type": "boolean"}, **schema["properties"]}
+        schema["required"] = ["reference_only", field]
     return {"type": "json_schema", "json_schema": {"name": "learning", "schema": schema}}
 
 
@@ -357,6 +361,8 @@ class Requests:
                     purpose != "host_review" and model.startswith("qwen3.5:")
                 ):
                     payload["reasoning_effort"] = "none"
+                if purpose == "session_note":
+                    payload["temperature"] = 0
                 if purpose == "host_review":
                     payload["temperature"] = 0
                     payload["response_format"] = {
@@ -378,7 +384,7 @@ class Requests:
                     }
                 if purpose in {"tune", "extract", "capability_review"}:
                     payload["response_format"] = _learning_format(
-                        "review" if purpose == "capability_review" else shape
+                        {"capability_review": "review", "extract": "extract"}.get(purpose, shape)
                     )
                     payload["temperature"] = 0
             check_request({**self.config, "model": model}, messages, purpose, payload, self.event)

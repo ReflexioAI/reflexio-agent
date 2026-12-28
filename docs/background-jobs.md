@@ -9,7 +9,7 @@ runs while the host service is running.
 | --- | --- | --- |
 | Automatic extraction and tuning | Completed chat turn, remaining call budget at the stage boundary, component revisions and tuning evidence cursors | Repeat unfinished reads. Skip extraction when tuning remains. Transient verification data expires with the process, so recovered work cannot auto-install an executable from that data. |
 | Chat title | Completed turn and current title | Skip an already named chat. A manual rename takes precedence. |
-| Topic notes | Eligible turns, note revision, pending suggestion and cursor | Review pending turns even after the recent-chat window. Wait for a decision on an existing suggestion. Stop on an ambiguous automatic update. |
+| Topic notes | Eligible turns, note revision, pending suggestion and cursor | Review pending turns even after the recent-chat window. Apply related corrections to the pending draft for review. Stop on an ambiguous automatic update. |
 | Delegated tasks | Assignment revision, run, schedule, replies and report | Retry provider failures before the first decision up to six times. Tasks shows the next check separately from the regular schedule. Check the outcome of an interrupted running task or failed action before retrying. |
 | Program workflows | Verified read-only steps, previous result, program and folder revision | Explicit resume in the same session continues at the first unverified step if the scope still matches. |
 | Reminders, watches and calendars | Existing schedule and source records | Recheck due work or refresh from the source on the next poll. These do not replay every missed poll. |
@@ -19,8 +19,8 @@ runs while the host service is running.
 The service writes a small record before publishing completion. A record
 without a completed turn cannot trigger learning. The profile service lock
 admits one host. Workers reconstruct inputs from the original journal and
-use current credentials. The provider, selected account, review policy and
-recall scope guard learning. Topic reviews use their own provider and vault
+use current credentials. The provider, selected account, review policy,
+component permissions and recall scope guard learning. Topic reviews use their own provider and vault
 scope. Archiving or deleting a chat retires pending work on the next scan.
 
 A network failure, HTTP 408, 429 or server error delays the next read by

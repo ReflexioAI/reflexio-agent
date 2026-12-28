@@ -21,6 +21,7 @@ chat. Deleting a chat removes its link and leaves the memory in place.
 
 | Example message | Possible result |
 | --- | --- |
+| “We used the east gate because staff recommended it that day.” | A correction to a related note draft. No standing procedure or personal preference follows from this event alone. |
 | “My garden inventory uses CSV.” Later, “I now use TSV.” | One updated memory |
 | “Always compare the labels and count the packets twice.” | A skill describing how to check an inventory |
 | “Count the CSV files in this workspace.” Repeat in a later turn. | A reusable workspace tool if the operation repeats successfully |
@@ -28,6 +29,35 @@ chat. Deleting a chat removes its link and leaves the memory in place.
 | “Save an invoice checker that compares quantity times price with the total.” | A specialist that can take similar assignments |
 
 These are examples. The model can decline to save a one-off task or produce an invalid proposal. A single successful command does not create a learned executable.
+
+## Choose which components participate
+
+The host can set these optional modes in its profile's `config.yaml`. Omitted
+kinds use `learn`. For example, to keep using existing skills without changing
+them and leave personal memory out of agent operations, use
+
+```yaml
+component_modes:
+  skills: use
+  memory: "off"
+```
+
+The keys are `memory`, `skills` (including standing rules), `tools` (including
+generated tools), `workflows` and `subagents`. Quote `"off"` in YAML.
+
+| Mode | What the agent can do |
+| --- | --- |
+| `learn` | Discover and use entries, propose changes, extract new lessons and tune eligible revisions |
+| `use` | Discover and use entries without learning, tuning or proposing changes to that kind |
+| `"off"` | Omit that kind from discovery and agent calls. Keep the files and revision history. |
+
+These settings govern component operations. The host can still inspect,
+manage and undo changes. Built-in commands, file permissions, earlier chat
+text and [note suggestions](workspace.md#automatic-note-suggestions) have
+their own controls. Removing a page only removes that interface. Turning
+off an owner does not give another kind responsibility for its records.
+Start a fresh turn after changing modes. A revocation can interrupt work
+in progress. Restoring a mode makes existing records available again.
 
 ## Related tools
 

@@ -36,7 +36,10 @@ def propose(session, root, monkeypatch, *, file=None, **kwargs):
     session.add(run, "finished", "complete")
 
     def model(*args, **fields):
-        assert "feedback" in fields["topic"]
+        if fields["topic"].get("pending"):
+            assert set(fields["topic"]) == {"pending", "candidates"}
+        else:
+            assert "feedback" in fields["topic"]
         return dict(
             {
                 "title": "Japan",
@@ -752,3 +755,119 @@ def test_review_update_in_context_and_conflict(chat_page, library, monkeypatch):
     page.locator("#reviewDismiss").click()
     expect(page.locator("#notePreview")).to_be_hidden()
     expect(draft).to_have_value("Keep this")
+
+
+@pytest.mark.integration
+def test_pending_draft_follows_corrections_without_saving(library, monkeypatch, sample_report):
+    session, root = library
+    item = propose(session, root, monkeypatch, file=sample_report)
+    vault.set_automation("auto_update", True)
+    original = item["content"]
+    updated = propose(
+        session,
+        root,
+        monkeypatch,
+        target=1,
+        automatic=True,
+        content="Staff directed us to the airport.",
+    )
+    assert updated["id"] != item["id"] and updated["path"] == item["path"]
+    assert updated["content"] == original + "\n\nStaff directed us to the airport."
+    assert updated["files"] == item["files"] and updated["names"] == item["names"]
+    assert not (root / item["path"]).exists()
+    with pytest.raises(ValueError, match="Suggestion changed"):
+        action(session, root, item)
+    assert propose(session, root, monkeypatch, save=False) == updated
+    assert (
+        propose(session, root, monkeypatch, target=1, content="Staff directed us to the airport.")
+        == updated
+    )
+    with pytest.raises(ValueError, match="Invalid draft"):
+        propose(session, root, monkeypatch, target=2, content="Unrelated draft")
+    action(session, root, updated)
+    assert (root / item["path"]).read_text().count("directed") == 1
+
+
+@pytest.mark.integration
+def test_pending_draft_scope_and_concurrent_decision(library, monkeypatch):
+    session, root = library
+    item = propose(session, root, monkeypatch)
+    start(session, "later", root)
+    session.add("later", "user", "Actually the staff recommended that.")
+    session.add("later", "finished", "complete")
+
+    def dismiss(*args, **fields):
+        evidence = fields["topic"]
+        assert evidence["pending"] and item["content"] in evidence["candidates"][0]["text"]
+        assert item["path"] not in str(evidence)
+        action(session, root, item, "topic_dismiss")
+        return {"save": True, "target": 1, "content": "late"}
+
+    monkeypatch.setattr(session_notes, "ask_summary", dismiss)
+    with monkeypatch.context() as patch:
+        patch.setattr(topic, "review_scope", lambda *args: "another account")
+        session_notes.capture(session, root, 0, "", lambda: None)
+        assert topic.status(session, root)["pending"] == item
+    session_notes.capture(session, root, 0, "", lambda: None)
+    assert not topic.status(session, root)["pending"]
+    assert not (root / item["path"]).exists()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("without_editor", [False, True])
+def test_followup_during_draft_edit(chat_page, library, monkeypatch, without_editor):
+    from reflexio_agent.interfaces import pages
+
+    _, root = library
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 740})
+    msg = page.get_by_role("textbox", name="Message")
+    msg.fill("Japan trip")
+    msg.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    expect(page.locator("#runActivity")).to_have_js_property("hidden", True)
+    session = Session(page.evaluate("localStorage.session"))
+    original = propose(session, root, monkeypatch)
+    if without_editor:
+        pages.change("remove", "notes")
+        page.reload()
+    page.locator("#topicBar").get_by_role("button", name="Review note").click(timeout=6000)
+    field = page.locator("#topicFlow textarea" if without_editor else "#noteReader p").first
+    field.fill("Osaka")
+    propose(session, root, monkeypatch, target=1, content="Train confirmed.")
+    if without_editor:
+        expect(field).to_have_value("Osaka\n\nTrain confirmed.", timeout=7000)
+        page.locator("#topicFlow").get_by_role("button", name="Create note").click()
+    else:
+        expect(page.locator("#noteReader")).to_contain_text("Train confirmed.", timeout=7000)
+        expect(field).to_have_text("Osaka")
+        page.locator("#reviewSave").click()
+        expect(page.locator("#noteReader h1")).to_have_text("Japan")
+    expect(page.locator("#topicFlow")).to_be_hidden()
+    saved = (root / original["path"]).read_text()
+    assert "Osaka" in saved and "Tokyo" not in saved and saved.count("Train confirmed.") == 1
+
+
+@pytest.mark.integration
+def test_followup_uses_user_evidence_excluding_assistant_inferences(library, monkeypatch):
+    import json
+    from unittest.mock import Mock
+
+    session, root = library
+    with monkeypatch.context() as patch:
+        propose(session, root, patch)
+    start(session, "visit", root)
+    session.add("visit", "user", "We picked up tickets at the east gate.")
+    session.add("visit", "assistant", "You visited the second floor too.")
+    session.add("visit", "finished", "complete")
+    model = Mock(secret="")
+    model.ask.return_value = {"save": False}
+    monkeypatch.setattr(session_notes, "single_request", lambda *args: model)
+    session_notes.capture(session, root, 0, "", lambda: None)
+    messages, purpose = model.ask.call_args.args
+    assert purpose == "session_note"
+    payload = json.loads(messages[1]["content"])
+    assert payload["conversation"] == [
+        {"role": "user", "text": "We picked up tickets at the east gate."}
+    ]
