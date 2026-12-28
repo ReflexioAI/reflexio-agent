@@ -16,7 +16,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import credential_slot, home, read_config
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.secrets import check_credential_wait, credential
+from reflexio_agent.secrets import MissingCredential, check_credential_wait, credential
 
 ISSUER = "https://auth.openai.com"
 API = "https://api.openai.com/v1"
@@ -144,7 +144,7 @@ def grant(expected: tuple[str, str] | None = None, account=None) -> tuple[tuple[
         stored = credential("get", account)
         check_credential_wait()
         if not stored:
-            raise ValueError("Run reflexio-agent chatgpt login first")
+            raise MissingCredential("Run reflexio-agent chatgpt login first")
         record = json.loads(stored)
         identity = (record["sub"], record["client_id"])
         if expected is not None and identity != expected:

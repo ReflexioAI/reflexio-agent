@@ -501,7 +501,7 @@ def _apply(op, data, extra, revision, check, *, paired=False):
             and ((extra.get("owner") and saved.get("owner") != "reflexio") or op == "reopen")
         )
     ):
-        extra.update(state="Queued", run="", reply="", report="", pause_requested=False)
+        extra.update(state="Queued", run="", reply="", report="", pause_requested=False, retries=0)
         if current.get("done") and op != "reopen":
             raise StaleTask("Refresh Tasks.")
     elif not delegated and "owner" in extra:
@@ -607,6 +607,8 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
 class TaskSession(Session):
     """A pause can arrive before the engine allocates its turn ID."""
 
+    retry_delay = 0.0
+
     @property
     def pause_signal(self):
         return self.path / "task-paused"
@@ -693,34 +695,52 @@ def _work_once(perform):
             entry = store[identity]
             if entry.pop("pause_requested", False):
                 state = "Paused"
+            if state == "Retry" and not isinstance(report, (float, int)):
+                state = "Blocked"
             if state not in ("Completed", "Paused", "Blocked"):
                 latest = task_files.scan()[0].get(identity)
                 if not latest or latest[0]["revision"] != current["revision"]:
                     state = "Blocked"
-            entry.update(
-                report=report[:8000],
-                history=task_progress.log(
-                    entry, "Result" if state == "Completed" else state, report, run_id
-                ),
-            )
-            if state == "Completed":
-                try:
-                    _apply(
-                        "finish",
-                        {"id": identity},
-                        {"report": entry["report"], "history": entry["history"]},
-                        current["revision"],
-                        None,
-                    )
-                except (ValueError, OSError):
-                    state = "Blocked"
-            if state != "Completed":
-                entry["state"] = state
-                entry["reply"] = ""
-                if state == "Monitoring":
-                    next_check = datetime.now() + timedelta(minutes=entry["interval"])
-                    entry.update(start=next_check.isoformat(timespec="minutes"), reply="")
+            if state == "Retry" and entry.get("retries", 0) < 6:
+                attempts = entry.get("retries", 0)
+                delay = max(report, 60 * 2**attempts)
+                due = datetime.now() + timedelta(seconds=delay + 59)
+                entry.update(
+                    state="Queued",
+                    start=due.isoformat(timespec="minutes"),
+                    retries=attempts + 1,
+                )
                 _save(path, store)
+            else:
+                if state == "Retry":
+                    state, report = "Blocked", "Provider unavailable after six retries."
+                entry.pop("retries", None)
+                if not isinstance(report, str):
+                    report = ""
+                entry.update(
+                    report=report[:8000],
+                    history=task_progress.log(
+                        entry, "Result" if state == "Completed" else state, report, run_id
+                    ),
+                )
+                if state == "Completed":
+                    try:
+                        _apply(
+                            "finish",
+                            {"id": identity},
+                            {"report": entry["report"], "history": entry["history"]},
+                            current["revision"],
+                            None,
+                        )
+                    except (ValueError, OSError):
+                        state = "Blocked"
+                if state != "Completed":
+                    entry["state"] = state
+                    entry["reply"] = ""
+                    if state == "Monitoring":
+                        next_check = datetime.now() + timedelta(minutes=entry["interval"])
+                        entry.update(start=next_check.isoformat(timespec="minutes"), reply="")
+                    _save(path, store)
     if state in ("Needs input", "Needs approval", "Ready for review") or (
         state == "Completed" and record.get("condition")
     ):

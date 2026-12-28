@@ -41,7 +41,7 @@ from reflexio_agent.configuration.setup import (
 )
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
-from reflexio_agent.core import session_notes, topic_notes
+from reflexio_agent.core import jobs, session_notes, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities, Steering
 from reflexio_agent.core.documents import (
@@ -352,6 +352,8 @@ def perform_task(identity, item, secret, *, turn_activity=None):
         secret=secret,
         capabilities=Capabilities(turn_activity=turn_activity),
     )
+    if session.retry_delay:
+        return "Retry", session.retry_delay
     events = session.events()[before:]
     answer = next((e["data"] for e in reversed(events) if e["kind"] == "assistant"), "")
     return task_progress.outcome(answer, bool(events and run_completed(events[-1])), item)
@@ -937,7 +939,10 @@ def serve(
                 query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 kind = query.get("kind", "")
                 if kind == "overview":
-                    return self.reply(200, dashboard.overview())
+                    stats = dashboard.overview()
+                    if access.administer and (pending := jobs.health()):
+                        stats["background"] = pending
+                    return self.reply(200, stats)
                 if kind != "sessions" and kind not in FILES:
                     return self.reply(400, {"error": "Unknown dashboard page."})
                 if "name" not in query or kind == "sessions":
@@ -1277,8 +1282,8 @@ def serve(
                                     },
                                 }
                             )
-                        if access.administer and (jobs := terminals.snapshots(s)):
-                            rows.append({"kind": "terminal_jobs", "data": jobs})
+                        if access.administer and (terminal_jobs := terminals.snapshots(s)):
+                            rows.append({"kind": "terminal_jobs", "data": terminal_jobs})
                         linked_note = False
                         if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
@@ -2128,6 +2133,10 @@ def serve(
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
                     finish_chat(s.id, reservation)
+                    if isinstance(learning_worker, jobs.Worker):
+                        learning_worker.wake.set()
+                    if isinstance(title_worker, jobs.Worker):
+                        title_worker.wake.set()
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
                 if not demo and not locked_voice and capabilities.task_access and access.administer:
@@ -3332,9 +3341,13 @@ def serve(
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         learning_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory")
+            if demo
+            else jobs.Worker("memory", secret)
         )
         title_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title")
+            if demo
+            else jobs.Worker("title", secret)
         )
         resume_deletions()
         reap_scratch()

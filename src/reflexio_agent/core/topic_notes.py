@@ -419,7 +419,7 @@ def status(session, root):
     }
 
 
-def review(session, root, after, secret, check):
+def review(session, root, after, secret, check, *, runs=None, before_apply=None):
     from reflexio_agent.core.session_notes import ask_summary, note_commit, review_inputs
 
     folder_scope = scope(root)
@@ -439,6 +439,7 @@ def review(session, root, after, secret, check):
             if row["kind"] == "started"
             and isinstance(row["data"], dict)
             and row["data"].get("topic_scope") == expected
+            and (runs is None or row["run"] in runs)
         }
         inputs = review_inputs(
             [row for row in rows if row["run"] in eligible], after, state["cursor"], True
@@ -552,6 +553,8 @@ def review(session, root, after, secret, check):
                     and vault.automation_enabled("auto_update", root)
                     and not signals.get(category, {}).get("corrected")
                 ):
+                    if before_apply:
+                        before_apply(cursor)
                     apply(session, root, state, "automatic", content)
                     return
         elif result.get("save") is not False:

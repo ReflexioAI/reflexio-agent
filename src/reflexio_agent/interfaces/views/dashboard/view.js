@@ -658,6 +658,13 @@ function createDashboard({ api, post, openNote, confirmAction, openSession, sess
       detail.dataset.trend = !previous || current === previous ? "flat" : current > previous ? "up" : "down";
       return detail;
     };
+    const jobs = overview.background || {};
+    const blocked = (jobs.failed || 0) + (jobs.damaged || 0) + (jobs.uncertain || 0);
+    el("#overviewStatus").textContent = [
+      jobs.waiting && localize("Background work will retry automatically ({count})").replace("{count}", count(jobs.waiting)),
+      jobs.credentials && localize("Check provider access ({count})").replace("{count}", count(jobs.credentials)),
+      blocked && localize("Background work stopped for review ({count})").replace("{count}", count(blocked)),
+    ].filter(Boolean).join(" · ");
     const sessionsIcon = tabs[1].querySelector("svg");
     el("#overviewCards").replaceChildren(
       statCard(localize("Sessions (30d)"), count(recent(overview.sessions)), trend(overview.sessions), sessionsIcon, () => open("sessions")),
