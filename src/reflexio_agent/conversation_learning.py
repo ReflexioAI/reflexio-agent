@@ -215,6 +215,14 @@ def _apply(
             if requested and (kind == "memory" or requested[1].lower() != "skill"):
                 raise ValueError("The user requested a different capability")
     if kind == "memory":
+        # A retry can load a catalog newer than the turn that supplied its evidence.
+        # The writer separately checks for concurrent edits after this snapshot.
+        if (
+            not offline
+            and turn_versions is not None
+            and (turn_versions.get(f"memory/{name}") != digest(existing.get(key)))
+        ):
+            return None  # Superseded evidence is a valid no-op.
         return memory.save_change(name, item["body"], sources, evidence, existing)
     if not offline and key not in catalog.entries and isinstance(item["body"], str):
         # A renamed procedure with the same trigger is already available. Rules

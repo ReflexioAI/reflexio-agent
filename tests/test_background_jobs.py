@@ -180,7 +180,7 @@ def test_task_outage_before_action(chat, monkeypatch):
     record = store[uid]
     assert record["state"] == "Queued" and record["retries"] == 1
     tasks.work_once(lambda *_: pytest.fail("early retry"))
-    record.update(start="", retries=6)
+    record.update(retry_at="", retries=6)
     tasks._save(path, store)
     tasks.work_once(lambda *_: ("Retry", 120))
     assert tasks._state()[1][uid]["state"] == "Blocked"
@@ -312,3 +312,49 @@ def test_task_credential_refresh_outage(chat, monkeypatch):
     monkeypatch.setattr(engine.chatgpt, "grant", offline)
     state, delay = web.perform_task(str(uuid4()), {"title": "Example"}, "")
     assert state == "Retry" and delay >= 60
+
+
+def test_recovered_memory_cannot_undo_later_correction(chat, monkeypatch):
+    from reflexio_agent.components import save_memory, target
+
+    session, _ = chat
+    queue(chat, None)
+    save_memory("inventory", "Garden inventories are TSV.", None)
+
+    def stale(self, *a, **kw):
+        return {
+            "changes": [
+                dict(
+                    kind="memory",
+                    name="inventory",
+                    body="Garden inventories are CSV.",
+                    sources=[session.events()[1]["id"]],
+                )
+            ]
+        }
+
+    monkeypatch.setattr(Requests, "ask", stale)
+    jobs.Worker("memory", "key").scan()
+    assert target("memory", "inventory").read_text() == "Garden inventories are TSV."
+    assert not any(e["kind"] in ("memory_updated", "learning_error") for e in session.events())
+
+
+def test_recurring_task_retry_does_not_shift_next_occurrence(chat):
+    from datetime import date, timedelta
+
+    today = date.today()
+    start = str(today) + "T00:00"
+    uid = tasks.sidebar(
+        "create",
+        "Routine",
+        fields=dict(owner="reflexio", repeat="daily", due=str(today), start=start),
+    )["created"]
+    tasks.work_once(lambda *_: ("Retry", 900))
+    path, store = tasks._state()
+    assert store[uid]["start"] == start and store[uid]["retry_at"] > start
+    store[uid].update(retry_at="", retries=6)
+    tasks._save(path, store)
+    tasks.work_once(lambda *_: ("Completed", "Verified"))
+    item = tasks._state()[1][uid]
+    assert item["start"] == str(today + timedelta(days=1)) + "T00:00"
+    assert not item.get("retries") and not item.get("retry_at")

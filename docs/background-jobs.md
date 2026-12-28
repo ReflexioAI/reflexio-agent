@@ -10,7 +10,7 @@ runs while the host service is running.
 | Automatic extraction and tuning | Completed chat turn, remaining call budget at the stage boundary, component revisions and tuning evidence cursors | Repeat unfinished reads. Skip extraction when tuning remains. Transient verification data expires with the process, so recovered work cannot auto-install an executable from that data. |
 | Chat title | Completed turn and current title | Skip an already named chat. A manual rename takes precedence. |
 | Topic notes | Eligible turns, note revision, pending suggestion and cursor | Review pending turns even after the recent-chat window. Wait for a decision on an existing suggestion. Stop on an ambiguous automatic update. |
-| Delegated tasks | Assignment revision, run, schedule, replies and report | Retry provider failures before the first decision up to six times. See Tasks for the start time. Check the outcome of an interrupted running task or failed action before retrying. |
+| Delegated tasks | Assignment revision, run, schedule, replies and report | Retry provider failures before the first decision up to six times. Tasks shows the next check separately from the regular schedule. Check the outcome of an interrupted running task or failed action before retrying. |
 | Program workflows | Verified read-only steps, previous result, program and folder revision | Explicit resume in the same session continues at the first unverified step if the scope still matches. |
 | Reminders, watches and calendars | Existing schedule and source records | Recheck due work or refresh from the source on the next poll. These do not replay every missed poll. |
 

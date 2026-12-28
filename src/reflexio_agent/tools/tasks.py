@@ -501,7 +501,7 @@ def _apply(op, data, extra, revision, check, *, paired=False):
             and ((extra.get("owner") and saved.get("owner") != "reflexio") or op == "reopen")
         )
     ):
-        extra.update(state="Queued", run="", reply="", report="", pause_requested=False, retries=0)
+        extra.update(state="Queued", run="", reply="", report="", pause_requested=False)
         if current.get("done") and op != "reopen":
             raise StaleTask("Refresh Tasks.")
     elif not delegated and "owner" in extra:
@@ -553,6 +553,9 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     if op == "delete":
         store.pop(identity, None)
     elif extra:
+        if advance or op == "complete" or "owner" in extra or "start" in extra or retry:
+            saved.pop("retry_at", None)
+            saved.pop("retries", None)
         store[identity] = {**saved, **extra}
     if extra or op == "delete":
         _save(path, store)
@@ -649,7 +652,7 @@ def _work_once(perform):
                 record["state"] = "Blocked"
                 _save(path, store)
                 continue
-            if record.get("start", "") > now:
+            if max(record.get("start", ""), record.get("retry_at", "")) > now:
                 continue
             if files is None:
                 files, _ = task_files.scan()
@@ -707,13 +710,14 @@ def _work_once(perform):
                 due = datetime.now() + timedelta(seconds=delay + 59)
                 entry.update(
                     state="Queued",
-                    start=due.isoformat(timespec="minutes"),
+                    retry_at=due.isoformat(timespec="minutes"),
                     retries=attempts + 1,
                 )
                 _save(path, store)
             else:
                 if state == "Retry":
                     state, report = "Blocked", "Provider unavailable after six retries."
+                entry.pop("retry_at", None)
                 entry.pop("retries", None)
                 if not isinstance(report, str):
                     report = ""

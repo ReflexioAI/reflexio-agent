@@ -108,7 +108,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       if (t.pause_requested) return "Pausing";
       if (paused(t)) return "Paused";
       if (t.after && !byId(t.after)?.done) return "Waiting";
-      if (t.state === "Queued" && t.start && t.start > hostTime) return "Scheduled";
+      if (t.state === "Queued" && (t.retry_at || t.start) > hostTime) return "Scheduled";
       return t.state || "";
     }
     function bindPlanning(item) {
@@ -185,11 +185,12 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       if (inline && t.content && (t.activity || t.report)) top.append(node("p", t.content));
       if (t.activity || t.report || t.content) top.append(node("p", t.activity || t.report || t.content));
       if (t.condition) top.append(node("p", t.condition + " · " + t.interval + " min"));
-      if (t.start && !t.done)
+      const next = (t.state === "Queued" && t.retry_at) || t.start;
+      if (next && !t.done)
         top.append(
           node(
             "small",
-            localize(t.state === "Monitoring" ? "Next check" : "Start time") + " · " + t.start.replace("T", " ")
+            localize(t.state === "Monitoring" || t.retry_at ? "Next check" : "Start time") + " · " + next.replace("T", " ")
           )
         );
       if (t.after) top.append(node("p", localize("After") + " · " + (byId(t.after)?.title || localize("Missing task"))));
