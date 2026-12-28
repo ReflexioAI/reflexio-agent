@@ -2040,12 +2040,28 @@
           step.done = true;
           if (host) hostCalls.delete(run);
         } else {
-          const step = add(kind);
-          step.result = data;
-          step.done = true;
+          const current = steps.findLast(step => !step.done);
+          if (current?.tool === "delegate" && kind === "step" && typeof data === "string" && data.startsWith("Codex · ")) {
+            current.progress = data;
+          } else {
+            const step = add(kind);
+            step.result = data;
+            step.done = true;
+          }
         }
       }
       return turns;
+    }
+    function patchView(body, text) {
+      body.className = "coding-patch";
+      body.translate = false;
+      const lines = text.slice(Math.max(0, text.indexOf("diff --git "))).split("\n");
+      body.replaceChildren(...lines.map((line, i) => {
+        const span = node("span", (i ? "\n" : "") + line);
+        if (line.startsWith("+")) span.className = "addition";
+        if (line.startsWith("-")) span.className = "deletion";
+        return span;
+      }));
     }
     function activityLabel(tool) {
       return toolActivityLabels[tool]?.[1] ||
@@ -2086,7 +2102,7 @@
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
         const worker = step.worker;
-        const title = worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
+        const title = step.progress ? "Codex" : worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
         const state = worker && (done || unresolvedStatus === "In progress")
           ? {waiting: "Waiting", running: "In progress", completed: "Completed", failed: "Failed", skipped: "Skipped"}[worker.status]
           : status;
@@ -2654,6 +2670,7 @@
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
         const [state, label] = unlocking ? ["credentials", "Unlock your Mac to continue Computer Use."] :
           approval ? ["attention", "Waiting for terminal approval…"] : pending ? ["attention", "Waiting for you…"] :
+          current?.progress ? ["tool", current.progress] :
           current?.tool === "browser" && lastRun?.data?.background_browser ? ["tool", "Using the separate browser…"] :
           current ? ["tool", Object.hasOwn(toolActivityLabels, current.tool) ? toolActivityLabels[current.tool][0] : "Using a tool…"] :
           rows.some(e => e.kind === "draft" && e.data) ? ["receiving", "Receiving reply…"] :
@@ -2724,22 +2741,42 @@
           transcript.append(activitySection(steps, unresolvedStatus, active));
         }
         if (e.kind === "local_result") {
-          if (local && /^[a-f0-9]{32}$/.test(e.data)) {
+          if (local && /^[a-f0-9]{32}(?:\.patch)?$/.test(e.data)) {
+            const patch = e.data.endsWith(".patch");
             const details = node("details", "");
             details.className = "local-result";
             details.dataset.eventId = e.id;
             const body = node("pre", "");
             body.translate = false;
-            details.append(node("summary", localize("Local result")), body);
+            details.append(node("summary", localize(patch ? "Review patch" : "Local result")), body);
+            let source;
+            if (patch) {
+              const download = node("button", localize("Download"));
+              download.onclick = () => {
+                const link = node("a", "");
+                link.download = "reflexio.patch";
+                link.href = URL.createObjectURL(new Blob([source], {type:"text/plain"}));
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+              };
+              details.append(download);
+            }
             const path = "/" + active + "/local-result/" + e.data;
             let version = 0;
             details.ontoggle = async () => {
               const request = ++version;
               body.textContent = "";
+              const download = details.querySelector("button");
+              if (download) download.disabled = true;
               if (!details.open) return;
               const result = await api(path).then(r => r.ok ? r.json() : null).catch(() => null);
               if (request === version && details.open && details.isConnected) {
                 body.textContent = result?.text ?? localize("Unavailable");
+                if (download) {
+                  source = result?.text;
+                  download.disabled = !source;
+                  if (source) patchView(body, source);
+                }
               }
             };
             transcript.append(details);
@@ -2848,7 +2885,10 @@
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
+          const coding = review && target.tool === "delegate" && target.arguments.agent === "codex";
+          const publish = coding && target.target.operation === "publish";
+          const prompt = coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
+            : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
             : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
@@ -2860,7 +2900,22 @@
             : chrome ? (e.data.personal_browser ? "Allow Reflexio to use {site} in the personal browser?" : "Allow Reflexio to use {site} in Chrome?")
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
-          if (review) {
+          if (coding) {
+            const {arguments: args, target: dest} = target;
+            s.append(node("strong", publish ? dest.destination : dest.repository),
+              node("p", args.task), node("pre", args.test));
+            if (publish) {
+              const diff = node("pre", "");
+              patchView(diff, target.patch);
+              s.append(node("strong", dest.branch + " → main"), node("pre", dest.commit), diff);
+            } else {
+              const info = node("details", "");
+              info.append(node("summary", localize("Details")), node("pre", dest.commit + "\n" + dest.executable));
+              s.append(info);
+              s.append(node("small", localize("Codex can read all committed files in this copy. Your checkout stays unchanged.")));
+              if (args.github) s.append(node("p", "GitHub · " + args.github));
+            }
+          } else if (review) {
             const {tool, arguments: args, target: destination} = target;
             s.append(node("strong", [tool, args.op || args.action].filter(Boolean).join(" · ")));
             if (destination) s.append(node("pre", JSON.stringify(destination, null, 2)));
@@ -2943,7 +2998,7 @@
               {label: gmail ? "Allow for all sessions" : "Allow all Mac apps for all sessions", allow: true, scope: gmail ? "gmail_all" : "mac_all"},
               {label: "Decline", allow: false}
             ] : [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
+              {label: publish ? "Publish draft" : handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
               ...(chrome ? [
                 {label: "Allow for this conversation", allow: true, scope: "conversation"},
                 {label: "Always allow this site", allow: true, remember: true}

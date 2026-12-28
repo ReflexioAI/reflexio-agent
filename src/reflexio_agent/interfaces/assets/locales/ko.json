@@ -1602,6 +1602,11 @@
     "No device alerts": "기기 알림 없음",
     "Alarms & reminders": "알람 및 미리 알림",
     "Awaiting confirmation": "확인 대기 중",
-    "Cancellation pending": "취소 대기 중"
+    "Cancellation pending": "취소 대기 중",
+    "Review patch": "패치 검토",
+    "Open a draft pull request?": "초안 풀 리퀘스트를 열까요?",
+    "Send this assignment to Codex?": "이 작업을 Codex에 보낼까요?",
+    "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex가 이 사본에 커밋된 모든 파일을 읽을 수 있습니다. 작업 디렉터리는 그대로 유지됩니다.",
+    "Publish draft": "초안 게시"
   }
 }

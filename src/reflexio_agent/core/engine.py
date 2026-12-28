@@ -48,7 +48,7 @@ from reflexio_agent.secrets import (
     wait_for_credentials,
 )
 from reflexio_agent.skills import instructions, resource
-from reflexio_agent.subagents import assignment, library, plan
+from reflexio_agent.subagents import assignment, coding, library, plan
 from reflexio_agent.tools import (
     computer,
     delivery,
@@ -223,6 +223,16 @@ class Environment:
             journal = {"count": len(value["items"])}
         detail = {"tool": tool, "call": record["id"], "result": journal}
         if not self.depth:
+            if (
+                tool in {"workflow", "run_tool"}
+                and isinstance(journal, dict)
+                and journal.get("error") is True
+                and "subagents" in self.capabilities.components.learn
+                and isinstance(value, dict)
+                and learning_evidence.product_failure(value.get("error"))
+            ):
+                # Keep opaque errors opaque. Compare only within this conversation.
+                detail["failure_id"] = digest(self.session.id + value["error"])
             operation_learning.observe(
                 tool, args, value, detail, self.examples, self.temporary_tools
             )
@@ -325,6 +335,8 @@ class Environment:
             raise ValueError("Unavailable in parallel assignments.")
         access = self.capabilities.components
         access.authorize(tool, args)
+        if tool == "delegate" and "agent" in args:
+            return coding.Assignment(self, args).run()
         endpoint = self.capabilities.endpoint
         if (
             tool == "notify"
@@ -792,6 +804,18 @@ def _invoke(env, task, context):
             )
             + instructions[len(base) :]
         )
+    if (
+        isinstance(env, Environment)
+        and not env.depth
+        and coding.enabled(env.capabilities)
+        and "codex" in task.casefold()
+    ):
+        messages[0]["content"] += (
+            "\nIf this is an assignment for Codex with a repository and test, your first "
+            'response must be {"tool":"delegate","args":{"agent":"codex","repository":"<path>",'
+            '"test":"python check.py","task":"<requested change>"}} using the supplied path, '
+            "test and task. Include github only if requested. Do not inspect files first."
+        )
     requests = env.requests
     steering = env.capabilities.steering
 
@@ -988,6 +1012,12 @@ def _invoke(env, task, context):
             finally:
                 if report:
                     report("working")
+        if (
+            action["tool"] == "delegate"
+            and action["args"].get("agent") == "codex"
+            and not redirect(finishing=True)
+        ):
+            return coding.answer(observation["result"])
         observation_index = len(messages)
         builder.indices.append(observation_index)
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
@@ -1465,6 +1495,11 @@ def run(
             started["locked_voice"] = True
         if capabilities.background_browser:
             started["background_browser"] = True
+        direct_code = (
+            isinstance(message, str)
+            and (message == "/code" or message.startswith("/code "))
+            and not (document or image or capabilities.companion)
+        )
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
@@ -1693,6 +1728,29 @@ def run(
                             on_write_error=lambda reason: event("learning_warning", reason),
                         )
                     )
+                elif direct_code:
+                    event("user", message)
+                    env = Environment(
+                        session,
+                        event,
+                        requests,
+                        browser,
+                        catalog,
+                        capabilities=capabilities,
+                        judge=Judge(mode, message, event),
+                    )
+                    output = coding.direct(env, message)
+                    if capabilities.steering:
+                        changes = capabilities.steering.take(last=True)
+                        for change in changes:
+                            event("direction", change)
+                        if changes:
+                            output += (
+                                " Your correction is saved in chat. "
+                                "Send a revised assignment to continue."
+                            )
+                    check()
+                    event("assistant", output)
                 else:
                     event("user", message)
                     if capabilities.turn_activity:
@@ -1757,6 +1815,8 @@ def run(
                     intent = (
                         message[:-document_size] if document_size else ATTACHED.sub("", message)
                     ).strip()
+                    if coding.enabled(capabilities) and "subagents" in access.learn:
+                        skill_context += learning_evidence.engineering_hint(history, intent)
                     env = Environment(
                         session,
                         event,
@@ -1836,7 +1896,7 @@ def run(
                 learning_worker is not None
                 and access.learn
                 and not capabilities.locked_voice
-                and not (tune or extract_only)
+                and not (tune or extract_only or direct_code)
                 and requests.left
                 and config["provider"] != "kimi-code"
             )

@@ -398,3 +398,49 @@ def relevant(evidence, key, uses, head, last, automatic, body, include=None):
         for r in evidence
         if r["id"] in selected or r is latest_review
     ]
+
+
+def product_failure(error):
+    return (
+        isinstance(error, str)
+        and bool(error)
+        and not re.search(
+            "declin|denied|revok|cancel|permission|blocked|disabled|"
+            "expired|approval|changed direction",
+            error,
+            re.I,
+        )
+    )
+
+
+def engineering_hint(history, feedback):
+    """Two independent, unresolved failures can justify a question, never a job."""
+    if not FEEDBACK.search(feedback) or WITHDRAWAL.search(feedback):
+        return ""
+    failures = []
+    runs = set()
+    for row in reversed(history[-160:]):
+        if row["kind"] != "tool_result" or row["run"] in runs:
+            continue
+        runs.add(row["run"])
+        data = row["data"]
+        if data.get("tool") not in {"tasks", "vault", "run_tool", "workflow", "browser"}:
+            return ""
+        value = data.get("result")
+        error = value.get("error") if isinstance(value, dict) else None
+        if error is True and data.get("failure_id"):
+            error = data["failure_id"]
+        elif not product_failure(error):
+            return ""
+        failures.append((data["tool"], error))
+        if len(failures) == 2:
+            if failures[0] == failures[1]:
+                return (
+                    f"\nTwo separate turns ended with the same {data['tool']} error. "
+                    "If relevant, distinguish a personal configuration or learned component issue "
+                    "from a reproducible product defect. For a possible defect propose a minimal "
+                    "reproduction and expected behavior. Ask before starting any engineering work. "
+                    "Keep private evidence out of the proposal."
+                )
+            break
+    return ""

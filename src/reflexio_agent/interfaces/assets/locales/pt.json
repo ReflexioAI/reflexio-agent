@@ -1602,6 +1602,11 @@
     "No device alerts": "Nenhum alerta do dispositivo",
     "Alarms & reminders": "Alarmes e lembretes",
     "Awaiting confirmation": "Aguardando confirmação",
-    "Cancellation pending": "Cancelamento pendente"
+    "Cancellation pending": "Cancelamento pendente",
+    "Review patch": "Revisar patch",
+    "Open a draft pull request?": "Abrir um pull request em rascunho?",
+    "Send this assignment to Codex?": "Enviar esta tarefa ao Codex?",
+    "Codex can read all committed files in this copy. Your checkout stays unchanged.": "O Codex pode ler todos os arquivos confirmados nesta cópia. Seu diretório de trabalho ficará intacto.",
+    "Publish draft": "Publicar rascunho"
   }
 }

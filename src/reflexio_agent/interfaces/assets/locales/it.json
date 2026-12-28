@@ -1602,6 +1602,11 @@
     "No device alerts": "Nessun avviso del dispositivo",
     "Alarms & reminders": "Sveglie e promemoria",
     "Awaiting confirmation": "In attesa di conferma",
-    "Cancellation pending": "Annullamento in sospeso"
+    "Cancellation pending": "Annullamento in sospeso",
+    "Review patch": "Esamina la patch",
+    "Open a draft pull request?": "Aprire una pull request in bozza?",
+    "Send this assignment to Codex?": "Inviare questa attività a Codex?",
+    "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex può leggere tutti i file inclusi nel commit di questa copia. La directory di lavoro resterà invariata.",
+    "Publish draft": "Pubblica bozza"
   }
 }

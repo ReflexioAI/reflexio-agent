@@ -4,6 +4,7 @@ from importlib.resources import files
 from reflexio_agent.components import FILES
 from reflexio_agent.core.capabilities import SPEECH_LINE_LIMIT, Capabilities
 from reflexio_agent.interfaces.weather import FIELDS as FORECAST_FIELDS
+from reflexio_agent.subagents import coding
 from reflexio_agent.tools import gmail, personal
 from reflexio_agent.tools.browser import display_available
 from reflexio_agent.tools.chromium import BROWSER_AVAILABLE
@@ -555,5 +556,18 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             f"\nHost calendar date is {date.today()}."
             if endpoint
             else f"\nToday is {date.today()}."
+        )
+    if coding.enabled(capabilities):
+        stable += (
+            "\nPrefer run_tool for small isolated coding tasks. When asked to use Codex, "
+            "delegate directly. Never drive apps for Codex. For an explicit engineering "
+            "assignment on a trusted local Git checkout use "
+            '{"tool":"delegate","args":{"agent":"codex","repository":"/absolute/repo",'
+            '"task":"short sanitized assignment","test":"python check.py"}}. '
+            "Ask for missing paths. Only include github=owner/repo when asked to open a draft PR. "
+            "Codex gets a copy of HEAD, never uncommitted edits. Choose a committed "
+            "check (python path.py or bash path.sh), run before and after "
+            "in offline Python 3.12 with bash. A saved patch is local, never applied. "
+            "Respect declines. Never substitute a shell command for this delegation."
         )
     return stable

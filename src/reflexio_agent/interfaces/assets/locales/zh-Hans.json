@@ -1602,6 +1602,11 @@
     "No device alerts": "暂无设备提醒",
     "Alarms & reminders": "闹钟与提醒",
     "Awaiting confirmation": "等待确认",
-    "Cancellation pending": "等待取消"
+    "Cancellation pending": "等待取消",
+    "Review patch": "查看补丁",
+    "Open a draft pull request?": "创建草稿拉取请求？",
+    "Send this assignment to Codex?": "将这项任务发送给 Codex？",
+    "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex 可以读取此副本中所有已提交的文件。你的工作目录将保持不变。",
+    "Publish draft": "发布草稿"
   }
 }
