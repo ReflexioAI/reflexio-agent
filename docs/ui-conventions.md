@@ -100,8 +100,11 @@ For a setting proposed in chat, name the control and proposed value using
 client labels. Show the current state, destination, scope and consequences
 before the user can approve. Offer cancellation and show the saved result
 in place. If the value or authority changed, require a fresh review.
-For multi-step setup, take the person to the existing preview or settings
-control. Keep settings discoverable on restricted devices and explain
+For guided setup, start with the feature the person wants. Reuse the
+existing review or permission controls in chat. Read device grants only
+after a choice, keep them out of the transcript and offer the exact system
+pane for missing access. Recheck on return before showing success.
+Keep settings discoverable on restricted devices and explain
 where to grant access. Label times with the clock that drives the schedule.
 
 When setup leads to an ongoing service, show the choices before activation

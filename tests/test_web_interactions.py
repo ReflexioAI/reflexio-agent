@@ -186,6 +186,7 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
         lambda route: route.fulfill(
             json=[
                 {"name": "devices", "description": "Inventory"},
+                {"name": "setup", "description": "Configure my toolkit"},
                 {"name": "dev", "description": "Development"},
             ]
         ),
@@ -221,6 +222,7 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     draft.fill("/")
     menu = page.get_by_role("listbox", name="Chat commands")
     expect(menu.get_by_role("option", name="/skill:devices", exact=True)).to_be_visible()
+    expect(menu.get_by_role("option", name="/skill:setup", exact=True)).to_be_visible()
     menu.get_by_role("option", name="/devices", exact=True).click()
     expect(page.locator("#devicesPage")).to_be_visible()
     page.locator("#back").click()
@@ -1837,7 +1839,8 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(12)
+    expect(menu.get_by_role("option")).to_have_count(13)
+    expect(menu.get_by_role("option", name="/setup", exact=True)).to_be_visible()
     expect(menu.get_by_role("option", name="/settings", exact=True)).to_be_visible()
     expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()

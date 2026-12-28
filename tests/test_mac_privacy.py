@@ -66,6 +66,18 @@ def test_automation_status_maps_apple_event_results(monkeypatch, result, status)
     assert "0x2a2a2a2a, false)" in seen[0]
 
 
+def test_computer_setup_only_checks_window_permissions(monkeypatch):
+    monkeypatch.setattr(mac_privacy, "responsible_app", lambda: "Wave")
+    monkeypatch.setattr(mac_privacy, "automation", lambda: pytest.fail("asked Reminders"))
+    monkeypatch.setattr(mac_privacy, "full_disk_access", lambda: pytest.fail("checked files"))
+    monkeypatch.setattr(
+        mac_privacy.mac_control, "access", lambda: dict(accessibility=True, capture=False)
+    )
+    assert mac_privacy.computer_status() == dict(
+        app="Wave", accessibility="granted", capture="denied"
+    )
+
+
 def test_status_skips_reminders_when_mac_apps_are_off(monkeypatch):
     monkeypatch.setattr(mac_privacy, "automation", lambda: pytest.fail("asked Reminders"))
     monkeypatch.setattr(mac_privacy, "responsible_app", lambda: "Wave")

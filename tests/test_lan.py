@@ -395,6 +395,10 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             assert client.get(lan + "/devices", headers=headers).status_code == 403
             # macOS permissions belong to the host, so paired devices never see the page.
             assert client.get(lan + "/mac-permissions", headers=headers).status_code == 403
+            assert (
+                client.get(lan + "/mac-permissions?scope=computer", headers=headers).status_code
+                == 403
+            )
             presence = client.post(
                 lan + "/device-presence",
                 json={"id": "a" * 32},

@@ -47,6 +47,10 @@ Choose your account type and sign in or save your API key. Reflexio returns
 to chat automatically. Already connected? Just type your first message.
 You can also select **What can you help me with?** to try an editable example.
 
+For help with permissions and preferences, choose **Set up Reflexio** in
+the first chat or type `/setup` later. Pick a feature to see what it needs.
+You can skip every optional step. [Set up features in chat](docs/chat.md#settings-from-chat)
+
 On iPhone, connect to the same computer. Your phone uses its AI account.
 If prompted for a passkey, open Reflexio in the desktop app or a local browser
 on the computer running the agent. Choose **Settings → Devices → Create passkey**,

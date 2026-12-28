@@ -213,7 +213,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/calendars": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
-    "/mac-permissions": {"action": str, "kind": str},
+    "/mac-permissions": {"action": str, "kind": str, "refresh?": bool},
     "/vault": {
         "action": str,
         "mode?": str,
@@ -570,6 +570,7 @@ def serve(
     assets = {
         "/assets/connectivity.js": "text/javascript",
         "/assets/assistance.js": "text/javascript",
+        "/assets/permissions.js": "text/javascript",
         "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
@@ -882,6 +883,10 @@ def serve(
             if path == "/mac-permissions":
                 if not access.administer or not mac_host:
                     return self.reply(403, {})
+                if urlsplit(self.path).query == "scope=computer":
+                    if not mac_apps:
+                        return self.reply(403, {})
+                    return self.reply(200, mac_privacy.computer_status())
                 return self.reply(200, mac_privacy.status(reminders=mac_apps))
             if path == "/sharing" and owner_origin and not owner and self.local():
                 return self.reply(200, {"owner": {"unavailable": True}})
@@ -3136,6 +3141,8 @@ def serve(
                         return self.reply(503, {"error": str(exc)})
                     except (OSError, subprocess.SubprocessError):
                         return self.reply(503, {"error": "Could not reach macOS settings."})
+                    if not args.get("refresh", True):
+                        return self.reply(200, {"opened": opened})
                     return self.reply(
                         200, {**mac_privacy.status(reminders=mac_apps), "opened": opened}
                     )

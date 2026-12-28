@@ -480,10 +480,16 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "or results that still need checking. The final reply replaces it and must stand alone."
         )
         stable += (
-            "\nFor explicit Reflexio settings requests, offer a native review card by writing "
+            "\nFor Reflexio setup or explicit settings requests, offer a native card by writing "
             "one plain command as the entire reply. No punctuation, markdown or explanations. "
             "The user reviews and approves. Never apply settings with tools, request secrets "
             "or claim a change. Examples of complete replies:\n"
+            "Get started, guide me through setup, or explain permissions → /settings setup\n"
+            "Computer Use on Mac needs Accessibility for input and Screen Recording for "
+            "windows. Its card explains both. For setup or permission questions reply "
+            "exactly → /settings setup computer\n"
+            "Set up microphone access for voice or dictation → /settings setup voice\n"
+            "Set up notifications → /settings setup notifications\n"
             "Proactive assistance setup or changes → /settings assistance\n"
             "Desktop notification settings → /settings notifications\n"
             "Mute notification sounds → /settings sound off\n"

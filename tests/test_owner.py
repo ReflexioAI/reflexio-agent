@@ -363,6 +363,11 @@ def check_phone_settings(page, host):
     draft.press("Enter")
     expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
     page.keyboard.press("Escape")
+    draft.fill("/setup")
+    draft.press("Enter")
+    expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
+    expect(page.locator("#settingReview .setup-guide")).to_have_count(0)
+    page.keyboard.press("Escape")
 
 
 @pytest.mark.browser

@@ -47,6 +47,24 @@ a device or deleting a chat leaves confirmed alerts in place.
 
 ### Settings from chat
 
+On the computer running Reflexio, choose **Set up Reflexio** after connecting
+your AI provider. Later, ask “Help me set up Computer Use” or type `/setup`
+for the same choices without contacting a model. You can start chatting
+without granting extra permissions.
+
+- **Computer Use** on Mac shows which app needs Accessibility to click and
+  type, and Screen Recording to see windows. Your provider may receive
+  screenshots. Choose **Open System Settings** for a missing permission.
+  Return to chat to recheck it. You can revoke it in the same macOS pane.
+- **Voice** checks microphone access for dictation and voice chat.
+- **Notifications** lets you choose task alerts, reminders and sounds.
+  Use **Send test notification** in the desktop app to check delivery.
+- **Calendar** offers a review before changing when Reflexio asks to read
+  your calendar. **Proactive assistance** lets you preview sources and timing.
+
+Choices depend on the host and client. Opening the guide sends no
+message, and viewing a previous reply never requests access.
+
 Ask “Mute notification sounds”, “Set quiet hours from 10 PM to 7 AM” or
 “Ask before reading my contacts”. Choose **Review change** to see the
 current and proposed values, scope and any effect on privacy. **Allow and
