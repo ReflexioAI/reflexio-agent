@@ -459,3 +459,40 @@ def test_completed_note_job_can_receive_a_queued_correction(chat, monkeypatch):
         session_notes.review_pending(jobs.note_backlog(scope)[session.id], root, "", lambda: None)
         assert not jobs.note_backlog(scope)
     assert topic_notes.read(session, root)["pending"]["content"] == "Kyoto\n\nOsaka"
+
+
+def test_restart_during_tune_cooldown(chat, monkeypatch):
+    session, run = chat
+    queue(chat, None)
+    path, data = next(jobs.records())
+    jobs.Job(path, data).save(stage="tune", due=0)
+    attempt = session.add(run, "tuning_attempted", {"name": "inventory"})
+    seen = []
+    monkeypatch.setattr(engine, "resume_job", lambda *a: seen.append(True))
+    jobs.Worker("memory", "key").scan()
+    _, waiting = next(jobs.records())
+    assert waiting["state"] == "waiting" and waiting["due"] == attempt["time"] + 61
+    assert not seen
+    monkeypatch.setattr(time, "time", lambda: waiting["due"] + 1)
+    jobs.Worker("memory", "key").scan()
+    assert seen == [True] and not path.exists()
+
+
+def test_unindexed_memory_stops_for_review(chat, monkeypatch):
+    from reflexio_agent.components import revisions, target, undo
+
+    session, _ = chat
+    change = dict(
+        kind="memory",
+        name="inventory",
+        body="Private content.",
+        sources=[session.events()[1]["id"]],
+    )
+    monkeypatch.setattr(Requests, "ask", lambda *a, **kw: {"changes": [change]})
+    with monkeypatch.context() as failure:
+        failure.setattr(revisions, "published", lambda *a, **kw: None)
+        queue(chat, None).scan()
+    assert jobs.health() == {"uncertain": 1}
+    assert target("memory", "inventory").read_text() == change["body"]
+    undo("memory/inventory")
+    assert not target("memory", "inventory").exists()

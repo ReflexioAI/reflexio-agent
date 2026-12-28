@@ -137,6 +137,14 @@ def health():
     return counts
 
 
+def _sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class Job:
     def __init__(self, path, data):
         self.path = path
@@ -145,7 +153,14 @@ class Job:
 
     def save(self, **changes):
         tmp = self.path.with_name(uuid4().hex)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lane = self.path.parent
+        if not lane.is_dir():
+            lane.mkdir(parents=True, exist_ok=True)
+            # Persist newly created ancestors up through the profile root.
+            for parent in lane.parents:
+                _sync_directory(parent)
+                if parent == home():
+                    break
         try:
             with tmp.open("x") as f:
                 json.dump(self.data | changes, f)
@@ -153,6 +168,7 @@ class Job:
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
             self.data.update(changes)
+            _sync_directory(lane)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -298,6 +314,25 @@ class Worker:
             job.session, callback = self.initial.pop(path, (job.session, None))
             try:
                 job.check()
+                if data["stage"] == "tune":
+                    # The provider may have been interrupted long after advance().
+                    # Respect the actual attempt time, including on repeated restarts.
+                    last = next(
+                        (
+                            e
+                            for e in reversed(rows)
+                            if e["run"] == data["run"]
+                            and e["kind"] in ("tuning_attempted", "tuning_checked")
+                        ),
+                        None,
+                    )
+                    if (
+                        last
+                        and last["kind"] == "tuning_attempted"
+                        and last["time"] + 61 > time.time()
+                    ):
+                        job.save(state="waiting", due=last["time"] + 61)
+                        continue
                 end = next((e for e in rows if e["run"] == data["run"] and run_completed(e)), None)
                 if end:
                     if callback:

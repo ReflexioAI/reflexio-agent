@@ -120,7 +120,12 @@ def save_change(name, body, sources, evidence, existing):
     journals = [
         evidence[source]["journal"] for source in sources if evidence[source].get("journal")
     ]
-    save_memory(name, body, digest(previous), journals=journals)
+    if save_memory(name, body, digest(previous), journals=journals) is None:
+        # The working file was committed but its origin cannot be established.
+        # Leave it available for undo and stop automatic publication for review.
+        raise RuntimeError(
+            "Memory saved without revision history. Check the memory before retrying."
+        )
     return {"memory": name, "removed": body is None}
 
 
