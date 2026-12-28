@@ -130,6 +130,10 @@ def test_background_completion_reorders_recents(chat_page: Page, tmp_path):
     draft.fill("Plan a trip")
     draft.press("Enter")
     expect(page.locator("#recents [data-state=delegating]")).to_be_visible()
+    # Delegation begins before the worker writes its startup events. Let those
+    # settle before comparing the two journals' latest modification times.
+    page.wait_for_function("""async () => (await (await api("/" + localStorage.session)).json())
+        .some(row => row.kind === "specialist" && row.data.status === "running")""")
     page.locator("#newChat").click()
     draft.fill("Pack my bags")
     draft.press("Enter")
