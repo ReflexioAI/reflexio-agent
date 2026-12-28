@@ -1602,6 +1602,11 @@
     "No device alerts": "Keine Gerätehinweise",
     "Alarms & reminders": "Wecker und Erinnerungen",
     "Awaiting confirmation": "Bestätigung ausstehend",
-    "Cancellation pending": "Abbruch ausstehend"
+    "Cancellation pending": "Abbruch ausstehend",
+    "Review patch": "Patch prüfen",
+    "Open a draft pull request?": "Pull Request als Entwurf öffnen?",
+    "Send this assignment to Codex?": "Diesen Auftrag an Codex senden?",
+    "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex kann alle eingecheckten Dateien in dieser Kopie lesen. Dein Arbeitsverzeichnis bleibt unverändert.",
+    "Publish draft": "Entwurf veröffentlichen"
   }
 }

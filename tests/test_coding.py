@@ -1,0 +1,374 @@
+"""Disposable checkouts and a local bare origin. No credentials or live Codex."""
+
+import os
+import subprocess
+import sys
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent import learning_evidence
+from reflexio_agent.components.access import ComponentAccess
+from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.engine import Environment
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces import terminal
+from reflexio_agent.subagents import coding, contribution
+from reflexio_agent.tools import delivery
+from reflexio_agent.tools.shell import command
+
+pytestmark = pytest.mark.integration
+
+
+def git(path, *args):
+    return subprocess.check_output(
+        [
+            "git",
+            "-c",
+            "core.hooksPath=" + os.devnull,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            *args,
+        ],
+        cwd=path,
+        text=True,
+    ).strip()
+
+
+@pytest.fixture
+def job(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "profile"))
+    repo = tmp_path / "source checkout"
+    repo.mkdir()
+    git(repo, "init", "-qb", "main")
+    (repo / "file").write_text("broken\n")
+    (repo / "test.py").write_text("assert open('file').read()=='fixed\\n'\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "initial")
+    git(repo, "remote", "add", "origin", "git@github.com:example/source.git")
+    (repo / "file").write_text("private dirty file\n")
+    (repo / "private").write_text("unsaved draft")
+    worker = tmp_path / "codex"
+    worker.write_text("""#!/bin/sh
+if test "$1" = sandbox; then echo ok >here; exit 0; fi
+test ! -e .git && test ! -e private && grep -q broken file || exit 1
+test -z "$REFLEXIO_HOME" || exit 2
+echo fixed >file
+echo log
+echo '[]'
+echo '{"type":"item.completed","item":{"type":"file_change"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1,"private":"ignored"}}'
+""")
+    worker.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    session = Session(str(uuid4()))
+    env = Environment(
+        session,
+        lambda k, d: session.add("test", k, d),
+        SimpleNamespace(
+            check=Mock(), config={"otlp_endpoint": ""}, demo=False, secret="credential-123"
+        ),
+        SimpleNamespace(prompt=Mock()),
+        None,
+        capabilities=Capabilities(local_results=True, host_prompt=Mock()),
+    )
+    monkeypatch.setattr(
+        coding,
+        "shell",
+        lambda folder, script, check: command(
+            [sys.executable, "-B", "test.py"], cwd=folder, timeout=3, check=check
+        ),
+    )
+    return coding.Assignment(
+        env, dict(agent="codex", repository=str(repo), task="Fix the file", test="python test.py")
+    )
+
+
+def patch(job):
+    refs = [e["data"] for e in job.env.session.events() if e["kind"] == "local_result"]
+    assert len(refs) == 1
+    path = Path(str(delivery.view(job.env.session, refs[0], path_only=True)))
+    assert path.suffix == ".patch" and path.read_text() == delivery.view(job.env.session, refs[0])
+    assert "fixed" not in job.env.session.log.read_text()
+    return path
+
+
+@pytest.mark.evaluation
+def test_direct_and_replay(job, tmp_path):
+    env = job.env
+    assert "Use /code" in coding.direct(env, "/code")
+    env.browser.prompt = None
+    response = coding.direct(env, f'/code "{job.source}" test.py Fix the file')
+    assert "failed before" in response and "passed afterward" in response
+    assert env.capabilities.host_prompt.call_count == 1
+    assert (job.source / "file").read_text() == "private dirty file\n"
+    new = tmp_path / "new"
+    git(tmp_path, "clone", "-q", str(job.source), str(new))
+    git(new, "am", str(patch(job)))
+    assert (new / "file").read_text() == "fixed\n"
+    assert "Codex" in build_system_prompt([], env.capabilities)
+    assert "Codex" not in build_system_prompt([], replace(env.capabilities, remote_browser=True))
+
+
+def test_restrictions(job, monkeypatch):
+    env = job.env
+    original = env.capabilities
+
+    def run(**updates):
+        return env.execute({"tool": "delegate", "args": {**job.args, **updates}})["result"]["error"]
+
+    for props in (
+        dict(remote_browser=True),
+        dict(host_prompt=None),
+        dict(local_results=False),
+        dict(spoken_reply=True),
+    ):
+        env.capabilities = replace(original, **props)
+        assert "interactive host" in run()
+    env.capabilities = replace(original, components=ComponentAccess(frozenset(), frozenset()))
+    assert "disabled" in run()
+    env.capabilities = original
+    env.depth = 1
+    assert "interactive host" in run()
+    env.depth = 0
+    env.judge.mode = "read"
+    assert "Read-only" in run()
+    env.judge.mode = "automatic"
+    monkeypatch.setattr(env.judge, "decide", lambda *a: "block")
+    assert "blocked" in run()
+    env.judge.mode = "standard"
+    for fields in (
+        dict(task="credential-123"),
+        dict(agent="custom"),
+        dict(extra=True),
+        dict(test="bash -c id"),
+        dict(test="python ../check.py"),
+        dict(test="python /check"),
+        dict(repository="."),
+        dict(github="../repo"),
+        dict(github="wrong/name"),
+    ):
+        assert run(**fields)
+    monkeypatch.setattr(coding.shutil, "which", lambda *a, **kw: None)
+    assert "Install Codex" in run()
+    env.browser.prompt.assert_not_called()
+
+
+def test_stale_or_revoked(job):
+    job.env.browser.prompt.side_effect = lambda *a: git(
+        job.source, "commit", "-qm", "new", "--allow-empty"
+    )
+    with pytest.raises(ValueError, match="changed"):
+        job.run()
+    job.env.browser.prompt.side_effect = lambda *a: (
+        job.env.session.path.parent.parent / "config.yaml"
+    ).write_text("component_modes: {subagents: off}")
+    with pytest.raises(InterruptedError):
+        job.run()
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("true", "no tracked"),
+        ("echo ok >test.py", "check changed"),
+        ("mkdir .git", "Invalid source"),
+        ("ln -s file unsafe", "regular files"),
+        ("printf '\\0' >bin", "text-only"),
+        ("echo no;exit 1", "Codex failed"),
+        ("exit 0", "completed turn"),
+    ],
+)
+def test_failed_worker(job, change, reason):
+    path = Path(job.executable)
+    path.write_text(path.read_text().replace("echo fixed >file", change))
+    with pytest.raises(ValueError, match=reason):
+        coding.Assignment(job.env, job.args).run()
+    assert not list(job.env.session.path.rglob("*.patch"))
+
+
+def test_reject_untrusted_tree_and_missing_check(job):
+    job.args["test"] = "python missing.py"
+    with pytest.raises(ValueError, match="tracked"):
+        coding.Assignment(job.env, job.args).run()
+    (job.source / "link").symlink_to("file")
+    git(job.source, "add", "link")
+    git(job.source, "commit", "-qm", "symlink")
+    with pytest.raises(ValueError, match="regular files"):
+        job.run()
+
+
+def test_check_failure(job, monkeypatch):
+    monkeypatch.setattr(coding, "shell", lambda *a, **kw: dict(returncode=1, exception_info=""))
+    out = job.run()
+    assert "failed" in coding.answer(out)
+    assert out["usage"] == {"input_tokens": 3, "output_tokens": 1}
+    assert not list(job.env.session.path.rglob("*.patch"))
+    monkeypatch.setattr(coding, "shell", lambda *a, **kw: dict(returncode=124, exception_info=""))
+    with pytest.raises(ValueError, match="isolated test"):
+        job.run()
+
+
+@pytest.mark.parametrize(
+    "outcome", ["published", "declined", "stale", "wrong-head", "unknown", "unavailable"]
+)
+def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "clone", "-q", "--bare", str(job.source), str(remote))
+    base = git(remote, "rev-parse", "main")
+    seen = []
+    posts = []
+
+    def approve(kind, details, _):
+        assert kind == "review"
+        target = details["target"]
+        seen.append(target["operation"])
+        if target["operation"] == "publish":
+            assert "+fixed" in details["patch"]
+            assert target["destination"] == "https://github.com/example/source"
+            if outcome == "declined":
+                raise ValueError("Declined")
+            if outcome == "stale":
+                git(remote, "update-ref", "-d", "refs/heads/main")
+
+    def scoped(cmd, **kwargs):
+        if "ls-remote" in cmd:
+            cmd = [*cmd[:-2], str(remote), cmd[-1]]
+        if "push" in cmd:
+            assert (
+                seen == ["prepare", "publish"]
+                and cmd[-2] == "https://github.com/example/source.git"
+            )
+            cmd = [*cmd[:-2], str(remote), cmd[-1]]
+        return command(cmd, **kwargs)
+
+    def gh(cmd, **kwargs):
+        route = cmd[4].removeprefix("repos/example/source/")
+        if route == "git/ref/heads/main":
+            value = "changed" if outcome == "stale" and "publish" in seen else base
+        elif route.startswith("git/ref/heads/"):
+            value = git(remote, "rev-parse", route.removeprefix("git/ref/heads/"))
+            if outcome == "wrong-head":
+                value = "wrong"
+        elif route == "pulls":
+            assert "draft=true" in cmd and "base=main" in cmd and "Fix the file" not in str(cmd)
+            posts.append(cmd)
+            value = "12"
+        else:
+            assert route == "pulls/12"
+            value = "?" if outcome == "unknown" else seen_commit()
+        return dict(returncode=int(outcome == "unavailable"), output=value)
+
+    def seen_commit():
+        return job.env.browser.prompt.call_args.args[1]["target"]["commit"]
+
+    monkeypatch.setattr(coding, "command", scoped)
+    monkeypatch.setattr(contribution, "command", gh)
+    job.env.browser.prompt.side_effect = approve
+    job = coding.Assignment(job.env, {**job.args, "github": "example/source"})
+    result = job.run()
+    patch(job)
+    if outcome == "published":
+        assert result["commit"] == seen_commit()
+        assert result["checks"] == "https://github.com/example/source/pull/12/checks"
+        assert "Review draft" in coding.answer(result)
+        again = coding.Assignment(job.env, job.args).run()
+        assert "already has a branch" in str(again["error"])
+    else:
+        assert "error" in result and "draft" not in result
+    assert len(posts) == int(outcome in {"unknown", "published"})
+    if outcome in {"declined", "unavailable", "stale"}:
+        assert not git(remote, "branch", "--list", "reflexio/*")
+
+
+@pytest.mark.evaluation
+def test_engineering_proposal():
+    def event(run, error):
+        return dict(kind="tool_result", run=run, data=dict(tool="tasks", result=dict(error=error)))
+
+    rows = [event(1, "private error"), event(2, "private error")]
+    hint = learning_evidence.engineering_hint
+    assert "minimal reproduction" in hint(rows, "please fix")
+    assert "private error" not in hint(rows, "please fix")
+    assert not hint(rows, "thanks")
+    assert not hint(rows, "never mind, don't fix")
+    for final in (rows[0], event(2, "unrelated"), event(2, None), event(2, "request declined")):
+        assert not hint([rows[0], final], "fix")
+
+
+def test_stop_stream(tmp_path):
+    def stop(_):
+        raise InterruptedError("cancel")
+
+    with pytest.raises(InterruptedError):
+        command(
+            [sys.executable, "-c", "import time;print('event',flush=True);time.sleep(15)"],
+            timeout=5,
+            on_line=stop,
+            cwd=tmp_path,
+        )
+
+
+def test_terminal_does_not_remember(monkeypatch):
+    stream = Mock()
+    stream.readline.side_effect = ["once", "always"]
+    monkeypatch.setattr(sys, "stdin", stream)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    monkeypatch.setattr(terminal.select, "select", lambda *a: ([stream], [], []))
+    ask = terminal.terminal_host_prompt()
+    assert ask
+    ask({"tool": "delegate"}, Mock())
+    with pytest.raises(ValueError, match="declined"):
+        ask({"tool": "delegate", "patch": "change"}, Mock())
+
+
+def test_sandbox_preflight_fails_closed(job):
+    worker = Path(job.executable)
+    worker.write_text("#!/bin/sh\ntouch here ../unexpected\n")
+    with pytest.raises(ValueError, match="isolate"):
+        coding.Assignment(job.env, job.args).run()
+    assert not list(job.env.session.path.rglob("*.patch"))
+
+
+@pytest.mark.evaluation
+def test_model_assignment_is_terminal_and_journal_is_private(job, monkeypatch):
+    from reflexio_agent.interfaces.shared import send
+    from reflexio_agent.models import Requests
+
+    calls = []
+
+    def scripted(self, messages, purpose, **kwargs):
+        if purpose == "chat":
+            calls.append(1)
+            assert "assignment for Codex" in messages[0]["content"]
+            return {"tool": "delegate", "args": job.args}
+        return {"changes": []}
+
+    monkeypatch.setattr(Requests, "ask", scripted)
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
+    monkeypatch.setenv("REFLEXIO_MODEL", "example")
+    monkeypatch.setenv("REFLEXIO_BASE_URL", "http://127.0.0.1:12345/v1")
+    send(
+        job.env.session,
+        "Ask Codex to fix the calculation.",
+        secret="fake-test-secret",
+        capabilities=job.env.capabilities,
+    )
+    assert calls == [1]
+    rows = job.env.session.events()
+    assert any(e["kind"] == "assistant" and "passed afterward" in e["data"] for e in rows)
+    patch(job)
+    assert "private dirty" not in str(rows)
+
+
+def test_stale_binary(job):
+    job.env.browser.prompt.side_effect = lambda *a: Path(job.executable).write_text("exit 0")
+    with pytest.raises(ValueError, match="executable changed"):
+        job.run()

@@ -367,7 +367,7 @@ article:empty { display: none; }
 /* Measure the shared column inside the pane left by the sidebar. */
 :root { --overview-width: 1100px; --page-gutter: max(5%, (100% - var(--overview-width)) / 2); }
 #tasks:not(.focus-layout), #dashboardPage { --layout-width: var(--overview-width); }
-.settings-content, .dashboard-content, article > section, #chat form,
+.settings-content, .dashboard-content, article > section, article > .local-result, #chat form,
 #hostApproval, #previewDock, #pausedDesktop, #runActivity, #captureNotice, #terminalJobs, #sessionLinks {
   width: min(var(--layout-width, 760px), calc(100% - 2 * var(--page-gutter)));
 }
@@ -1527,7 +1527,14 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
   .companion #chat #redirect { max-width: 62px; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; }
 }
 
-.local-result { margin-block: 12px; }
+.local-result { margin: 12px auto; padding: 4px 8px; }
+article pre.coding-patch {
+  padding: 12px; margin: 10px 0; background: var(--surface-card); border: 1px solid var(--divider);
+  border-radius: 10px; font: .85rem/1.5 ui-monospace, monospace; tab-size: 4;
+  max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.coding-patch .addition { color: light-dark(#526b27, #a7c080); }
+.coding-patch .deletion { color: var(--danger); }
 .local-result summary { cursor: pointer; font-weight: 600; }
 .local-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
 

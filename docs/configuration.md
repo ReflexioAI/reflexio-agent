@@ -192,6 +192,7 @@ command that opens the profile migrates it automatically. Use
 | --- | --- |
 | `AGENTS.md`, `config.yaml`, `.env` | Instructions, preferences and overrides |
 | `sessions/`, `memory/`, `skills/`, `tools/`, `workflows/`, `subagents/` | Conversations and reusable components |
+| `sessions/<id>/artifacts/*.patch` | Verified coding patches for host review. They stay with the original conversation. |
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |

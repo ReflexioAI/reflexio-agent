@@ -1602,6 +1602,11 @@
     "No device alerts": "Aucune alerte d’appareil",
     "Alarms & reminders": "Alarmes et rappels",
     "Awaiting confirmation": "En attente de confirmation",
-    "Cancellation pending": "Annulation en attente"
+    "Cancellation pending": "Annulation en attente",
+    "Review patch": "Examiner le correctif",
+    "Open a draft pull request?": "Ouvrir une pull request en brouillon ?",
+    "Send this assignment to Codex?": "Envoyer cette tâche à Codex ?",
+    "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex peut lire tous les fichiers validés de cette copie. Votre répertoire de travail restera intact.",
+    "Publish draft": "Publier le brouillon"
   }
 }

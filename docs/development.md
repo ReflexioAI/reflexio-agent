@@ -171,6 +171,17 @@ For a paired Mac voice-control trial, use the
 [disposable editor and recorded request](../tests/benchmark_companion.py).
 Check the field and checkbox directly and count any manual insertion steps.
 
+### Compare coding routes
+
+Run `uv run --locked python tests/benchmark_coding.py` only when you intend
+to use local Ollama with `qwen3.5:4b` and your signed-in Codex CLI. This pilot
+uses Docker and temporary Git repositories. It approves only its own fixture
+assignments. It sends synthetic tasks and files to Codex and never publishes.
+Each JSON line is an RSI Lab session. Compare the independent check, held-out
+regressions, elapsed seconds, required approvals and token usage per route.
+Compare cached tokens separately. This measures two configured paths, including
+their different models. It does not establish a general routing threshold.
+
 ### Evaluate chat answers
 
 Run the [presentation cases](../tests/data/presentation-cases.jsonl) through

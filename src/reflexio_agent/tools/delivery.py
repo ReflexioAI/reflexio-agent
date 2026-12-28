@@ -14,10 +14,13 @@ def publish(env, record, check):
     note = (record["scope"], record["note"], record["revision"]) if "note" in record else None
     if note and note in env.delivered_notes:
         return
-    file = env.session.artifact(program.encode(record), ".local")
+    if "patch" in record:
+        file = env.session.artifact(record["patch"].encode(), ".patch")
+    else:
+        file = env.session.artifact(program.encode(record), ".local")
     try:
         check()
-        env.event("local_result", file.stem)
+        env.event("local_result", file.name if "patch" in record else file.stem)
         if note:
             env.delivered_notes.add(note)
     except Exception:
@@ -138,13 +141,16 @@ def run(env, args, source):
 def view(session, ref, *, path_only=False):
     """Resolve only a published result in this session on explicit host access."""
     try:
-        if UUID(ref).hex != ref or not any(
+        key = ref.removesuffix(".patch")
+        if UUID(key).hex != key or not any(
             e["kind"] == "local_result" and e["data"] == ref for e in session.events()
         ):
             return None
-        file = session.path / "artifacts" / (ref + ".local")
+        file = session.path / "artifacts" / (ref if ref != key else ref + ".local")
         if file.is_symlink() or file.parent.is_symlink():
             return None
+        if key != ref and file.is_file():
+            return str(file) if path_only else file.read_text()
         record = json.loads(file.read_bytes())
         if "text" in record:
             return record["text"]

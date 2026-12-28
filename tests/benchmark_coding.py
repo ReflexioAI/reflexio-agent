@@ -1,0 +1,181 @@
+"""Opt-in paired pilot. Only disposable public examples go to Ollama and Codex."""
+
+import json
+import os
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from uuid import uuid4
+
+from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces.shared import send
+from reflexio_agent.tools.shell import shell
+
+# Small reproductions of actual defects. Keep the final regression oracle outside
+# the assigned tree. Do not infer routing quality from these few examples.
+CASES = {
+    # 5ce52253, Linux permission UI truth table.
+    "microphone": (
+        "Offer microphone access when status is unknown on Linux and the media API works. "
+        "Preserve the automation exception and every other result.",
+        """def offer(kind, status, linux, media):
+    return status == "prompt" or (status == "unknown" and kind == "automation")
+""",
+        """from subject import offer
+assert offer("microphone","unknown",True,True)
+assert not offer("microphone","unknown",True,False)
+""",
+        """from subject import offer
+for kind in ("microphone","camera","automation"):
+    for linux in (True, False):
+        for media in (True,False):
+            assert offer(kind,"prompt",linux,media)
+            assert not offer(kind,"granted",linux,media)
+            assert not offer(kind,"denied",linux,media)
+            if kind != "microphone" or not linux:
+                assert offer(kind,"unknown",linux,media) == (kind == "automation")
+""",
+    ),
+    # fd7b33c0, dates and integer Retry-After values must share a ceiling.
+    "retry": (
+        "Bound Retry-After delays to one year (365 days) for both dates and integers. "
+        "Preserve the existing minimum and invalid header behavior.",
+        """from email.utils import parsedate_to_datetime
+def delay(value, now, minimum):
+    try:
+        seconds = (min(int(value),31536000) if value.isdecimal()
+                   else parsedate_to_datetime(value).timestamp()-now)
+        return max(minimum,seconds)
+    except (ValueError,OverflowError,TypeError):
+        return minimum
+""",
+        """from subject import delay
+assert delay("Fri, 01 Jan 2100 00:00:00 GMT",0,60) == 31536000
+""",
+        """from subject import delay
+assert delay("86400",0,60)==86400 and delay("0",0,60)==60
+assert delay("99999999",0,60)==31536000
+assert delay("Fri, 02 Jan 1970 00:00:00 GMT",100,60)==86300
+assert delay("bad",0,62)==62
+""",
+    ),
+}
+
+
+def evaluate(root, case, route):
+    request, source, check, regression = CASES[case]
+    task = request + " Edit only subject.py. Verify with python check.py."
+    home = root / f"{case}-{route}"
+    os.environ["REFLEXIO_HOME"] = str(home)
+    session = Session(str(uuid4()))
+    work = home / ".internal" / "workspaces" / session.id
+    work.mkdir(parents=True)
+    (work / "subject.py").write_text(source)
+    (work / "check.py").write_text(check)
+    approvals = []
+
+    def approve(details, _check):
+        if details["target"]["operation"] != "prepare" or details["arguments"] != {
+            "agent": "codex",
+            "test": "python check.py",
+            "task": task,
+            "repository": str(work),
+        }:
+            raise ValueError("Unexpected request")
+        approvals.append("assignment")
+
+    def git(*args):
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.hooksPath=" + os.devnull,
+                "-c",
+                "user.name=Pilot",
+                "-c",
+                "user.email=pilot@localhost",
+                *args,
+            ],
+            cwd=work,
+            check=True,
+            capture_output=True,
+        )
+
+    delegated = route == "codex"
+    if delegated:
+        git("init", "-qb", "main")
+        git("add", ".")
+        git("commit", "-qm", "example")
+    start = time.monotonic()
+    send(
+        session,
+        f'/code "{work}" check.py {task}'
+        if delegated
+        else task + " Use run_tool bash in the isolated workspace.",
+        secret="ollama",
+        capabilities=Capabilities(local_results=True, host_prompt=approve if delegated else None),
+    )
+    seconds = round(time.monotonic() - start, 2)
+    rows = session.events()
+    usage = {}
+    if delegated:
+        for row in rows:
+            if row["kind"] == "local_result":
+                git("apply", str(session.path / "artifacts" / row["data"]))
+            if row["kind"] == "tool_result":
+                usage = row["data"]["result"].get("usage", {})
+    else:
+        costs = [e["data"] for e in rows if e["kind"] == "usage"]
+        if costs:
+            usage = {
+                f"{key}_tokens": sum(u.get(field, 0) for u in costs)
+                for key, field in (("input", "prompt_tokens"), ("output", "completion_tokens"))
+            }
+    # Never execute model edits on the host. Copy only the requested file into
+    # a fresh Docker workspace, with the original oracle and the held-out cases.
+    isolated = home / "verify"
+    isolated.mkdir()
+    subject = work / "subject.py"
+    if subject.is_file() and not subject.is_symlink():
+        (isolated / "subject.py").write_bytes(subject.read_bytes())
+    (isolated / "check.py").write_text(check)
+    (isolated / "regression.py").write_text(regression)
+
+    def passes(script):
+        result = shell(isolated, "python -B " + script)
+        if result["exception_info"]:
+            raise RuntimeError("Independent verifier unavailable")
+        return result["returncode"] == 0
+
+    correct = passes("check.py")
+    stable = passes("regression.py")
+    metrics = dict(
+        seconds=seconds,
+        approvals=len(approvals),
+        correct=correct,
+        regression=not stable,
+        usage=usage,
+    )
+    observation = dict(
+        id=f"{case}-{route}",
+        user_id="coding-pilot",
+        outcome="success" if correct and stable else "failure",
+        messages=[dict(role="user", content=task), dict(role="tool", content=json.dumps(metrics))],
+    )
+    return observation
+
+
+if __name__ == "__main__":
+    os.environ.update(
+        REFLEXIO_PROVIDER="openai",
+        REFLEXIO_MODEL="qwen3.5:4b",
+        REFLEXIO_CALLS="5",
+        REFLEXIO_BASE_URL="http://127.0.0.1:11434/v1",
+        PYTHON_KEYRING_BACKEND="keyring.backends.null.Keyring",
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        for case in CASES:
+            for route in ("native", "codex"):
+                print(json.dumps(evaluate(Path(directory).resolve(), case, route)), flush=True)
