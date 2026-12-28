@@ -36,7 +36,7 @@ class ComponentAccess:
 
     @classmethod
     @lru_cache(maxsize=8)
-    def _load(cls, path, inode, modified, changed):
+    def _load(cls, _path, _inode, _modified, _changed):
         modes = read_config().get("component_modes", {})
         if not isinstance(modes, dict):
             return cls(frozenset(), frozenset())

@@ -196,3 +196,27 @@ def test_directive_cannot_become_a_fact_while_skills_are_off(modes, directive):
     }
     assert not extract([dict(INPUT, data=directive)], req, Catalog.load())
     assert not target("memory", "format").exists()
+
+
+def test_revocation_during_resolved_tool_review(modes, monkeypatch):
+    access = modes()
+    script = target("tools", "summarize")
+    script.parent.mkdir(parents=True)
+    script.write_text("wc -l report.txt")
+    judge = Mock(mode="ask")
+    judge.guard.side_effect = lambda *args, **kwargs: modes(tools="off")
+    run = Mock()
+    monkeypatch.setattr(engine, "shell", run)
+    env = engine.Environment(
+        Session(str(uuid4())),
+        Mock(),
+        SimpleNamespace(check=access.check),
+        Mock(),
+        Catalog.load(),
+        capabilities=Capabilities(components=access),
+        judge=judge,
+    )
+    with pytest.raises(InterruptedError, match="settings changed"):
+        env.dispatch("run_tool", {"name": "summarize", "inputs": {}}, "")
+    assert judge.guard.call_args.args[:2] == ("shell", {"script": "wc -l report.txt"})
+    run.assert_not_called()
