@@ -442,7 +442,7 @@ def status(session, root):
     }
 
 
-def review(session, root, after, secret, check):
+def review(session, root, after, secret, check, *, runs=None, before_apply=None):
     from reflexio_agent.core.session_notes import ask_summary, note_commit, review_inputs
 
     folder_scope = scope(root)
@@ -468,6 +468,10 @@ def review(session, root, after, secret, check):
             row["seq"] == state["cursor"] and row["run"] in eligible for row in rows
         ):
             return
+        # The draft's original job already finished. Limit only new evidence
+        # to outstanding runs after verifying the draft's provider above.
+        if runs is not None:
+            eligible.intersection_update(runs)
         inputs = review_inputs(
             [row for row in rows if row["run"] in eligible], after, state["cursor"], True
         )
@@ -603,6 +607,8 @@ def review(session, root, after, secret, check):
                     and vault.automation_enabled("auto_update", root)
                     and not evidence["feedback"].get(category, {}).get("corrected")
                 ):
+                    if before_apply:
+                        before_apply(cursor)
                     apply(session, root, state, "automatic", content)
                     return
         elif result.get("save") is not False:

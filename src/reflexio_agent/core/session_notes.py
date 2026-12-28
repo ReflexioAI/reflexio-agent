@@ -13,7 +13,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.core import topic_notes
+from reflexio_agent.core import jobs, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT, split_document_turn
 from reflexio_agent.core.sessions import (
@@ -25,7 +25,13 @@ from reflexio_agent.core.sessions import (
     without_locked_voice,
 )
 from reflexio_agent.models import Requests
-from reflexio_agent.secrets import NoKeychain, chatgpt, credential, wait_for_credentials
+from reflexio_agent.secrets import (
+    MissingCredential,
+    NoKeychain,
+    chatgpt,
+    credential,
+    wait_for_credentials,
+)
 from reflexio_agent.tools import vault
 
 SCAN_INTERVAL = 300
@@ -107,7 +113,7 @@ def save(
     return {"linked_note": path}
 
 
-def single_request(secret, config, check, session_id=None):
+def single_request(secret, config, check, session_id=None, *, event=lambda *_: None):
     config = settings() if config is None else config
     if isinstance(secret, tuple):
         endpoint, secret = secret
@@ -123,10 +129,10 @@ def single_request(secret, config, check, session_id=None):
         slot = credential_slot(config, config["provider"], config["base_url"])
         secret = wait_for_credentials(session_id, check, credential, "get", slot)
         if not secret:
-            raise ValueError("Connect an AI provider in Settings.")
+            raise MissingCredential("Connect an AI provider in Settings.")
     return Requests(
         {**config, "calls": 1},
-        lambda *_: None,
+        event,
         check,
         secret=secret,
         refresh=(
@@ -431,6 +437,42 @@ def capture(session, root, after, secret, check):
         marker.write_text(f"{vault_id}:{cursor}")
 
 
+def review_pending(pending, root, secret, check):
+    first = min(pending, key=lambda job: job.data["started"])
+    if first.data["due"] > time.time():
+        return
+    session = first.session
+    runs = {job.data["run"] for job in pending}
+
+    def before_apply(cursor):
+        # The note and cursor are two files. Fence an ambiguous crash between them.
+        first.save(state="writing", through=cursor)
+
+    if first.data["state"] == "writing":
+        if topic_notes.read(session, root)["cursor"] < first.data["through"]:
+            first.save(state="uncertain")
+            return
+    else:
+        try:
+            topic_notes.review(
+                session, root, 0, secret, check, runs=runs, before_apply=before_apply
+            )
+        except (Timeout, InterruptedError):
+            raise
+        except Exception as exc:
+            if first.data["state"] != "writing":
+                attempts = first.data["attempts"]
+                state, delay = jobs.retry(exc, attempts)
+                first.save(state=state, due=time.time() + delay, attempts=attempts + 1)
+            raise
+    with session.run_lock():
+        cursor = topic_notes.read(session, root)["cursor"]
+        unfinished = {e["run"] for e in session.events() if run_completed(e) and e["seq"] > cursor}
+        for job in pending:
+            if job.data["run"] not in unfinished:
+                job.path.unlink(missing_ok=True)
+
+
 def review_recent(secret, stop):
     def check():
         if stop.is_set():
@@ -446,6 +488,12 @@ def review_recent(secret, stop):
     while not stop.is_set():
         try:
             root = vault.selected() or vault.configure("create", initial=True)
+            scope = (
+                topic_notes.review_scope(settings(), root)
+                if root and vault.automation_enabled("topics", root)
+                else None
+            )
+            backlog = jobs.note_backlog(scope)
             if root is not None and enabled(root):
                 after = time.time() - ACTIVE_WINDOW
                 for journal in (home() / "sessions").glob("*/events.jsonl"):
@@ -453,7 +501,11 @@ def review_recent(secret, stop):
                         check()
                         if not enabled(root):
                             break
-                        if (
+                        pending = backlog.get(journal.parent.name)
+                        if pending is not None:
+                            if pending:
+                                review_pending(pending, root, secret, check)
+                        elif (
                             journal.stat().st_mtime >= after
                             and not (journal.parent / "archived").exists()
                         ):
@@ -464,6 +516,6 @@ def review_recent(secret, stop):
                         break
                     except Exception as exc:
                         LOGGER.info("Session note review failed (%s).", type(exc).__name__)
-        except OSError:
+        except (OSError, ValueError):
             LOGGER.info("Could not scan recent conversations for notes.")
         stop.wait(SCAN_INTERVAL)

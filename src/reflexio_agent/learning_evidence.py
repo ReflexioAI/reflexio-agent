@@ -139,6 +139,10 @@ def _eligible(rows, active=None):
                 yield r
 
 
+class ReviewBusy(CapacityError):
+    """A competing sweep temporarily owns the review lock."""
+
+
 @contextmanager
 def review_pool(session, events, cutoff, *, shared=True, active=None):
     """One bounded sweep per host. Branches retain the original event IDs."""
@@ -150,7 +154,7 @@ def review_pool(session, events, cutoff, *, shared=True, active=None):
     try:
         lock.acquire()
     except Timeout as exc:
-        raise CapacityError("another review is running") from exc
+        raise ReviewBusy("another review is running") from exc
     try:
         ends = {session.id: _boundary(events, active)}
         unfinished = {}

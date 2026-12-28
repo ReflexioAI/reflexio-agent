@@ -218,6 +218,24 @@ def _apply(
             if requested and (kind == "memory" or requested[1].lower() != "skill"):
                 raise ValueError("The user requested a different capability")
     if kind == "memory":
+        # A retry can load a catalog newer than the turn that supplied its evidence.
+        # The writer separately checks for concurrent edits after this snapshot.
+        if not offline and turn_versions is not None:
+            head = catalog.lineage.get(key) or {}
+            changed = turn_versions.get(f"memory/{name}") != digest(existing.get(key))
+            # Undo can restore identical bytes, including an absent memory.
+            newer = turn_started is not None and head.get("since", 0) > turn_started
+            # An older queued extraction can publish after this turn began.
+            # Allow its correction only while that exact revision is current.
+            prior = head.get("turn")
+            if (changed or newer) and not (
+                head.get("origin") == "extractor"
+                and head.get("digest") == digest(existing.get(key))
+                and isinstance(prior, (int, float))
+                and turn_started is not None
+                and prior < turn_started < head["since"]
+            ):
+                return None  # Superseded evidence is a valid no-op.
         return memory.save_change(name, item["body"], sources, evidence, existing)
     if not offline and key not in catalog.entries and isinstance(item["body"], str):
         # A renamed procedure with the same trigger is already available. Rules
@@ -450,6 +468,7 @@ def extract(
                     catalog.lineage.get(key),
                     "tuner" if offline else "extractor",
                     item.get("sources", ()),
+                    turn=turn_started,
                 ):
                     candidate = _apply(
                         item,

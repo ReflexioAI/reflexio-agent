@@ -156,7 +156,7 @@ command that opens the profile migrates it automatically. Use
 | `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
-| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |
+| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates, `.internal/learning/jobs/` recovery records and chat working files |
 | `.internal/trash/` | Previous and removed task files |
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |

@@ -30,7 +30,7 @@ from reflexio_agent.conversation_learning import (
     extract,
     prior_context,
 )
-from reflexio_agent.core import session_notes
+from reflexio_agent.core import jobs, session_notes
 from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, Capabilities
 from reflexio_agent.core.documents import earlier_document
@@ -39,7 +39,13 @@ from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, witho
 from reflexio_agent.interfaces import weather
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
+from reflexio_agent.secrets import (
+    MissingCredential,
+    chatgpt,
+    credential,
+    provider_lookup,
+    wait_for_credentials,
+)
 from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
@@ -805,6 +811,7 @@ def _invoke(env, task, context):
         return bool(changes)
 
     initial_count = len(messages)
+    first_decision = True
     observation_index = initial_count - 1
     while True:
         if steering:
@@ -893,9 +900,15 @@ def _invoke(env, task, context):
                 and len(messages) == initial_count
                 and not (live or env.attachment or requests.image)
             )
-            action = builder.ask(requests, payload, earlier_views=earlier_views)
+            try:
+                action = builder.ask(requests, payload, earlier_views=earlier_views)
+            except Exception as exc:
+                if not env.depth and first_decision and hasattr(env.session, "retry_delay"):
+                    env.session.retry_delay = jobs.retry(exc, 0)[1]
+                raise
         finally:
             takeover = offer and offer("")
+        first_decision = False
         if takeover:
             # The pending decision used the pre-handoff document. Drop it even
             # when it was a final reply, and send verification through normal review.
@@ -1053,6 +1066,218 @@ def resources(catalog, temporary, query, matches, *, saved_tools=True):
     )
 
 
+def _redact(value, secret, *, checkpoint=False):
+    if isinstance(value, str) and isinstance(secret, str) and secret:
+        if checkpoint and secret in value:
+            raise ValueError("Cannot checkpoint a result that requires redaction.")
+        return value.replace(secret, "[redacted]")
+    if isinstance(value, dict):
+        if checkpoint:
+            for key in value:
+                _redact(key, secret, checkpoint=True)
+        return {k: _redact(v, secret, checkpoint=checkpoint) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(v, secret, checkpoint=checkpoint) for v in value]
+    return value
+
+
+def _record_learning(event, changes):
+    for change in changes:
+        if "retain" in change:
+            event("retention_suggested", change["retain"])
+            event(
+                "notice",
+                f"Ask me to save {change['retain']} for other chats.",
+            )
+            continue
+        if "installed" in change:
+            event("notice", f"Saved {change['installed']} · /undo {change['proposal']}")
+            continue
+        if "proposal" in change:
+            event("candidates", [change["proposal"]])
+            continue
+        event(
+            "subagent_updated"
+            if "subagent" in change
+            else "memory_updated"
+            if "memory" in change
+            else "skill_updated",
+            change,
+        )
+    if not changes:
+        event("candidates", [])
+    elif any("skill" in change for change in changes):
+        # Tell the user when the rule budget leaves an installed rule unsent.
+        current = Catalog.load(("skills",))
+        sent = {name for name, _ in select_rules(current)}
+        if left := [name for name in current.rule_names if name not in sent]:
+            event(
+                "learning_warning",
+                "These standing rules no longer fit the prompt and will not apply: "
+                + ", ".join(left),
+            )
+
+
+def _learn_turn(
+    session,
+    identity,
+    started,
+    turn_started,
+    requests,
+    journal,
+    history,
+    event,
+    report_learning_error,
+    *,
+    catalog,
+    access,
+    commit,
+    tune,
+    shared,
+    env=None,
+    examples=None,
+    job=None,
+):
+    if not job or job.data["stage"] != "tune":
+        recent = [e for e in history if conversation_role(e) in {"user", "assistant"}][-16:]
+        learning_context = prior_context(recent)
+        previous_roles = [
+            e
+            for e in history
+            if recent
+            and e["run"] == recent[-1]["run"]
+            and e["kind"] == "specialist_used"
+            and e["data"].get("name")
+        ]
+        # Carry only the preceding turn's role revisions so a correction
+        # like "you missed the owner again" can tune the right worker.
+        # Preserve interleaved background events so the review sees a contiguous
+        # journal. A queued job must stop at this turn's completion.
+
+        current = [e for e in journal if e["run"] == identity]
+        evidence = [dict(e, journal=session.id) for e in previous_roles + current]
+        repeats = (
+            operation_learning.repeated(history, evidence, examples, env.temporary_tools)
+            if env
+            else None
+        )
+
+        try:
+            ids = extract(
+                evidence,
+                requests,
+                catalog,
+                access=access,
+                commit=commit,
+                prior_turns=learning_context,
+                repeats=repeats,
+                on_write_error=report_learning_error,
+                turn_versions=started["components"],
+                turn_started=turn_started,
+            )
+        except (
+            InvalidLearningResponse,
+            InvalidProviderReply,
+            learning_evidence.CapacityError,
+        ) as exc:
+            # A malformed extraction must not swallow valid tuning feedback.
+            report_learning_error(str(exc))
+            ids = []
+        for change in ids:
+            if "proposal" in change and env and env.outcomes:
+                try:
+                    saved = verified_learning.activate(change["proposal"], env, evidence)
+                except InterruptedError:
+                    raise
+                except (OSError, ValueError, Timeout) as exc:
+                    report_learning_error(f"Could not install draft: {type(exc).__name__}.")
+                    continue
+                if saved:
+                    change["installed"] = saved["kind"] + "/" + saved["name"]
+        if ids:
+            _record_learning(event, ids)
+
+        if job and tune and requests.left:
+            job.advance(requests.left)
+    if tune and requests.left:
+        with learning_evidence.review_pool(
+            session, journal, turn_started, shared=shared, active=identity
+        ) as rows:
+            tuned = extract(
+                rows,
+                requests,
+                Catalog.load(sorted(access.learn)),
+                access=access,
+                offline=True,
+                commit=job.commit if job else session.learning_commit,
+                auto_session=session,
+                turn_started=turn_started,
+                turn_versions=started["components"],
+                on_write_error=report_learning_error,
+            )
+            if tuned:
+                _record_learning(event, tuned)
+
+
+def resume_job(job, rows, secret):
+    session = job.session
+    run = job.data["run"]
+    start = next(row for row in rows if row["run"] == run and row["kind"] == "started")
+    if start["data"].get("locked_voice"):
+        return
+    history = without_locked_voice(rows[: start["seq"] - 1])
+    config = job.connection()
+    if job.data["stage"] == "title" and session.has_title():
+        return
+
+    def event(kind, data):
+        session.add(run, kind, _redact(data, requests.secret))
+
+    requests = session_notes.single_request(secret, config, job.check, event=event)
+    if config["provider"] == "chatgpt" and requests.usage_connection != job.data.get("account"):
+        return
+    if job.data["stage"] == "title":
+        prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
+        context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
+        context.extend(
+            e for e in rows if e["run"] == run and conversation_role(e) in {"user", "assistant"}
+        )
+        with session.title_lock():
+            if not session.has_title():
+                _title(session, requests, [(conversation_role(e), e["data"]) for e in context], job)
+        return
+    access = job.learning_access()
+    requests.left = min(config["calls"], job.data["calls"])
+    _learn_turn(
+        session,
+        run,
+        start["data"],
+        start["time"],
+        requests,
+        rows,
+        history,
+        event,
+        lambda reason: event("learning_error", reason),
+        catalog=Catalog.load(sorted(access.learn)),
+        access=access,
+        commit=job.commit,
+        tune=job.data["tune"],
+        shared=job.data["shared"],
+        job=job,
+    )
+
+
+def _title(session, title_requests, conversation, job):
+    proposed = title_requests.conversation_title(conversation)
+    if proposed is not None:
+        if title_requests.secret:
+            proposed = proposed.replace(title_requests.secret, "[redacted]")
+        with job.commit() if job else session.learning_commit():
+            # A manual rename can happen while the provider is responding.
+            if not session.has_title():
+                session.set_title(" ".join(proposed.split())[:100])
+
+
 def run(
     session,
     message,
@@ -1102,18 +1327,7 @@ def run(
             return secret
 
         def clean(value, *, checkpoint=False):
-            if isinstance(value, str) and isinstance(secret, str) and secret:
-                if checkpoint and secret in value:
-                    raise ValueError("Cannot checkpoint a result that requires redaction.")
-                return value.replace(secret, "[redacted]")
-            if isinstance(value, dict):
-                if checkpoint:
-                    for key in value:
-                        clean(key, checkpoint=True)
-                return {k: clean(v, checkpoint=checkpoint) for k, v in value.items()}
-            if isinstance(value, list):
-                return [clean(v, checkpoint=checkpoint) for v in value]
-            return value
+            return _redact(value, secret, checkpoint=checkpoint)
 
         def preview(text):
             # Hold back any suffix that could become the credential in the next chunk.
@@ -1246,24 +1460,33 @@ def run(
         event("started", started)
         try:
             check()
-            if not demo and config["provider"] == "chatgpt":
-                if secret:
-                    raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
-                plan_account = chatgpt.selected_account(config)
-                plan_identity, secret = provider_lookup(
-                    session.id,
-                    check,
-                    capabilities.provider_wait,
-                    chatgpt.grant,
-                    account=plan_account,
-                )
-            elif not demo and not secret:
-                slot = credential_slot(config, config["provider"], config["base_url"])
-                secret = provider_lookup(
-                    session.id, check, capabilities.provider_wait, credential, "get", slot
-                )
-                if not secret:
-                    raise ValueError("Set the provider key using reflexio-agent key set.")
+            try:
+                if not demo and config["provider"] == "chatgpt":
+                    if secret:
+                        raise ValueError(
+                            "Use reflexio-agent chatgpt login with the ChatGPT provider"
+                        )
+                    plan_account = chatgpt.selected_account(config)
+                    plan_identity, secret = provider_lookup(
+                        session.id,
+                        check,
+                        capabilities.provider_wait,
+                        chatgpt.grant,
+                        account=plan_account,
+                    )
+                elif not demo and not secret:
+                    slot = credential_slot(config, config["provider"], config["base_url"])
+                    secret = provider_lookup(
+                        session.id, check, capabilities.provider_wait, credential, "get", slot
+                    )
+                    if not secret:
+                        raise MissingCredential(
+                            "Set the provider key using reflexio-agent key set."
+                        )
+            except Exception as exc:
+                if hasattr(session, "retry_delay"):
+                    session.retry_delay = jobs.retry(exc, 0)[1]
+                raise
             if document_size:
                 document_size = len(clean(message[-document_size:]))
             message = clean(message)
@@ -1279,40 +1502,7 @@ def run(
             )
 
             def record_learning(changes):
-                for change in changes:
-                    if "retain" in change:
-                        event("retention_suggested", change["retain"])
-                        event(
-                            "notice",
-                            f"Ask me to save {change['retain']} for other chats.",
-                        )
-                        continue
-                    if "installed" in change:
-                        event("notice", f"Saved {change['installed']} · /undo {change['proposal']}")
-                        continue
-                    if "proposal" in change:
-                        event("candidates", [change["proposal"]])
-                        continue
-                    event(
-                        "subagent_updated"
-                        if "subagent" in change
-                        else "memory_updated"
-                        if "memory" in change
-                        else "skill_updated",
-                        change,
-                    )
-                if not changes:
-                    event("candidates", [])
-                elif any("skill" in change for change in changes):
-                    # Tell the user when the rule budget leaves an installed rule unsent.
-                    current = Catalog.load(("skills",))
-                    sent = {name for name, _ in select_rules(current)}
-                    if left := [name for name in current.rule_names if name not in sent]:
-                        event(
-                            "learning_warning",
-                            "These standing rules no longer fit the prompt and will not apply: "
-                            + ", ".join(left),
-                        )
+                _record_learning(event, changes)
 
             def report_learning_error(reason):
                 logging.getLogger("reflexio_agent.conversation_learning").info(
@@ -1326,109 +1516,48 @@ def run(
                 except FileNotFoundError:
                     pass  # Conversation deleted while the job was running.
 
-            def review(events, *, automatic):
-                if not access.learn:
-                    return []
-                shared = capabilities.manage_tools and capabilities.chat_recall and not demo
-                with learning_evidence.review_pool(
-                    session,
-                    events,
-                    turn_started,
-                    shared=shared,
-                    active=identity if automatic else None,
-                ) as rows:
-                    return extract(
-                        rows,
-                        requests,
-                        Catalog.load(sorted(access.learn)) if automatic else catalog,
-                        offline=True,
-                        access=access,
-                        commit=session.learning_commit,
-                        **(
-                            dict(
-                                auto_session=session,
-                                turn_started=turn_started,
-                                turn_versions=started["components"],
-                                on_write_error=report_learning_error,
-                            )
-                            if automatic
-                            else dict(
-                                on_write_error=lambda reason: event("learning_warning", reason)
-                            )
-                        ),
-                    )
-
             through = None
+            shared = capabilities.manage_tools and capabilities.chat_recall and not demo
+            auto_tune = (
+                capabilities.manage_tools
+                and not demo
+                and (
+                    capabilities.chat_recall
+                    or any(e["kind"] in learning_evidence.USES for e in history[-160:])
+                )
+            )
 
-            def learn():
+            def learn(job=None):
                 if not access.learn or (
                     isinstance(message, str) and message.startswith(TASK_ENVELOPE)
                 ):
                     return
                 try:
-                    # Carry only the preceding turn's role revisions so a correction
-                    # like "you missed the owner again" can tune the right worker.
-                    # Preserve interleaved background events so the review sees a contiguous
-                    # journal. A queued job must stop at this turn's completion.
-                    journal = session.events()[:through]
-                    current = [e for e in journal if e["run"] == identity]
-                    evidence = [dict(e, journal=session.id) for e in previous_roles + current]
-                    repeats = operation_learning.repeated(
-                        history, evidence, clean(env.examples), env.temporary_tools
+                    _learn_turn(
+                        session,
+                        identity,
+                        started,
+                        turn_started,
+                        requests,
+                        session.events()[:through],
+                        history,
+                        event,
+                        report_learning_error,
+                        catalog=Catalog.load(sorted(access.learn)) if learning_worker else catalog,
+                        access=access,
+                        commit=job.commit
+                        if job
+                        else session.learning_commit
+                        if learning_worker
+                        else nullcontext,
+                        tune=auto_tune,
+                        shared=shared,
+                        env=env,
+                        examples=clean(env.examples),
+                        job=job,
                     )
-                    commit = session.learning_commit if learning_worker else nullcontext
-                    try:
-                        ids = extract(
-                            evidence,
-                            requests,
-                            Catalog.load(sorted(access.learn)) if learning_worker else catalog,
-                            access=access,
-                            commit=commit,
-                            prior_turns=learning_context,
-                            repeats=repeats,
-                            on_write_error=report_learning_error,
-                            turn_versions=started["components"],
-                            turn_started=turn_started,
-                        )
-                    except (
-                        InvalidLearningResponse,
-                        InvalidProviderReply,
-                        learning_evidence.CapacityError,
-                    ) as exc:
-                        # A malformed extraction must not swallow valid tuning feedback.
-                        report_learning_error(str(exc))
-                        ids = []
-                    for change in ids:
-                        if "proposal" in change and env.outcomes:
-                            try:
-                                saved = verified_learning.activate(
-                                    change["proposal"], env, evidence
-                                )
-                            except InterruptedError:
-                                raise
-                            except (OSError, ValueError, Timeout) as exc:
-                                report_learning_error(
-                                    f"Could not install draft: {type(exc).__name__}."
-                                )
-                                continue
-                            if saved:
-                                change["installed"] = saved["kind"] + "/" + saved["name"]
-                    if ids:
-                        record_learning(ids)
-                    if (
-                        capabilities.manage_tools
-                        and requests.left
-                        and not demo
-                        and (
-                            capabilities.chat_recall
-                            or any(e["kind"] in learning_evidence.USES for e in history[-160:])
-                        )
-                    ):
-                        tuned = review(journal, automatic=True)
-                        if tuned:
-                            record_learning(tuned)
                 except InterruptedError:
-                    if learning_worker is None:
+                    if job or learning_worker is None:
                         raise
                 except Exception as exc:
                     if isinstance(exc, (InvalidLearningResponse, learning_evidence.CapacityError)):
@@ -1440,8 +1569,10 @@ def run(
                     else:
                         reason = type(exc).__name__
                     report_learning_error(reason)
+                    if job:
+                        raise
 
-            def name_chat(conversation):
+            def name_chat(conversation, job=None):
                 route = digest(
                     json.dumps([config["provider"], config["base_url"], config.get("title_model")])
                 )
@@ -1450,7 +1581,7 @@ def run(
                         if session.has_title():
                             return
                         cutoff = time.time() - 60
-                        if any(
+                        if not job and any(
                             e["kind"] == "title_error"
                             and e["time"] > cutoff
                             and isinstance(e["data"], dict)
@@ -1476,19 +1607,15 @@ def run(
                             else None,
                             plan_identity=plan_identity,
                         )
-                        proposed = title_requests.conversation_title(conversation)
-                        if proposed is not None:
-                            if title_requests.secret:
-                                proposed = proposed.replace(title_requests.secret, "[redacted]")
-                            with session.learning_commit():
-                                # A manual rename can happen while the provider is responding.
-                                if not session.has_title():
-                                    session.set_title(" ".join(proposed.split())[:100])
+                        _title(session, title_requests, conversation, job)
                 except (Timeout, FileNotFoundError, InterruptedError):
-                    pass
+                    if job:
+                        raise
                 except Exception as exc:
                     with suppress(FileNotFoundError):
                         event("title_error", {"reason": type(exc).__name__, "route": route})
+                    if job:
+                        raise
 
             conversation = None
             with span(config["otlp_endpoint"], "agent.run") as operation:
@@ -1526,7 +1653,20 @@ def run(
                         reply = "Unlock your Mac to use actions."
                     event("assistant", reply)
                 elif tune:
-                    record_learning(review(history, automatic=False))
+                    with learning_evidence.review_pool(
+                        session, history, turn_started, shared=shared, active=None
+                    ) as rows:
+                        record_learning(
+                            extract(
+                                rows,
+                                requests,
+                                catalog,
+                                offline=True,
+                                access=access,
+                                commit=session.learning_commit,
+                                on_write_error=lambda reason: event("learning_warning", reason),
+                            )
+                        )
                 elif extract_only:
                     record_learning(
                         extract(
@@ -1557,15 +1697,6 @@ def run(
                     prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
-                    learning_context = prior_context(recent)
-                    previous_roles = [
-                        e
-                        for e in history
-                        if recent
-                        and e["run"] == recent[-1]["run"]
-                        and e["kind"] == "specialist_used"
-                        and e["data"].get("name")
-                    ]
                     attachment = None
                     if image:
                         event(
@@ -1688,19 +1819,53 @@ def run(
                         ]
                         if title_worker is None:
                             name_chat(conversation)
-            through = event("finished", "complete")["seq"]
-            # Background title and learning reads must never put a later turn
-            # in the same session into credential recovery.
-            foreground = None
-            if title_worker is not None and conversation is not None:
-                with suppress(RuntimeError):
-                    title_worker.submit(name_chat, conversation)
-            if (
+            eligible = (
                 learning_worker is not None
+                and access.learn
                 and not capabilities.locked_voice
                 and not (tune or extract_only)
                 and requests.left
                 and config["provider"] != "kimi-code"
+            )
+            if isinstance(learning_worker, jobs.Worker) and "topic_scope" in started:
+                jobs.queue_note(session, identity, started["topic_scope"], turn_started)
+            if isinstance(learning_worker, jobs.Worker) and eligible:
+                learning_worker.prepare(
+                    session,
+                    identity,
+                    config,
+                    (mode, version),
+                    learn,
+                    account=requests.usage_connection if plan_identity else None,
+                    calls=requests.left,
+                    learn=sorted(access.learn),
+                    tune=auto_tune,
+                    shared=shared,
+                )
+            if isinstance(title_worker, jobs.Worker) and conversation is not None:
+                title_worker.prepare(
+                    session,
+                    identity,
+                    config,
+                    (mode, version),
+                    lambda job: name_chat(conversation, job),
+                    account=requests.usage_connection if plan_identity else None,
+                )
+            # Background title and learning reads must never put a later turn
+            # in the same session into credential recovery.
+            foreground = None
+            through = event("finished", "complete")["seq"]
+            if (
+                title_worker is not None
+                and not isinstance(title_worker, jobs.Worker)
+                and conversation is not None
+            ):
+                with suppress(RuntimeError):
+                    title_worker.submit(name_chat, conversation)
+            if (
+                learning_worker is not None
+                and not isinstance(learning_worker, jobs.Worker)
+                and eligible
             ):
                 try:
                     learning_worker.submit(learn)

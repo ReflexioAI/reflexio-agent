@@ -99,6 +99,8 @@ path is independent. To stop using an entry move it out of the managed folder.
 
 ## Inspect or reverse a change
 
+See [background recovery](background-jobs.md) for delayed work, interrupted writes and retry limits.
+
 | Command | Action |
 | --- | --- |
 | `/library` | List installed components |

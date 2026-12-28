@@ -766,3 +766,31 @@ def test_generated_tool_variants(chat_page: Page, tmp_path):
     page.get_by_role("button", name="local-current", exact=True).click()
     expect(page.locator("#drawerBody pre")).to_contain_text("now")
     expect(page.locator("#drawerActions .danger")).to_have_count(1)
+
+
+def test_overview_shows_provider_recovery_before_charts(chat_page: Page, tmp_path):
+    folder = tmp_path / ".internal" / "learning" / "jobs" / "title"
+    folder.mkdir(parents=True, exist_ok=True)
+    for state in ("waiting", "credentials", "uncertain"):
+        run = str(uuid.uuid4())
+        (folder / f"{run}.json").write_text(
+            json.dumps(
+                dict(
+                    run=run,
+                    session=str(uuid.uuid4()),
+                    attempts=1,
+                    due=time.time() + 3600,
+                    scope="test",
+                    state=state,
+                )
+            )
+        )
+    page = chat_page
+    page.get_by_role("button", name="Open dashboard").click()
+    status = page.locator("#overviewStatus")
+    expect(status).to_contain_text("Background work will retry automatically (1)")
+    expect(status).to_contain_text("Check provider access (1)")
+    expect(status).to_contain_text("Background work stopped for review (1)")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(status).to_be_in_viewport()
+    assert status.evaluate("el => el.scrollWidth <= el.clientWidth")

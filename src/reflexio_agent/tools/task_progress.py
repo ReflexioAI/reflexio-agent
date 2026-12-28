@@ -38,6 +38,8 @@ PRIVATE = (
         "report",
         "review",
         "pause_requested",
+        "retry_at",
+        "retries",
         "matched",
         "source_id",
         "block",
