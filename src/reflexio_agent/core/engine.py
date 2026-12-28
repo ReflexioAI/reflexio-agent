@@ -15,6 +15,7 @@ from reflexio_agent.components import digest, propose, target
 from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
+from reflexio_agent.configuration.model_server import keyless, request_error
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
@@ -810,6 +811,12 @@ def _invoke(env, task, context):
                 env.host_review += "\nUser correction: " + change
         return bool(changes)
 
+    def before_last_chat():
+        # Protocol retries can reach the last call within a single decision.
+        # Rebuild the context with any corrections before spending that call.
+        if redirect(last=True):
+            raise ActionRedirected("Update the last request with the user correction.")
+
     initial_count = len(messages)
     first_decision = True
     observation_index = initial_count - 1
@@ -901,12 +908,18 @@ def _invoke(env, task, context):
                 and not (live or env.attachment or requests.image)
             )
             try:
+                if steering:
+                    requests.before_last_chat = before_last_chat
                 action = builder.ask(requests, payload, earlier_views=earlier_views)
+            except ActionRedirected:
+                continue
             except Exception as exc:
                 if not env.depth and first_decision and hasattr(env.session, "retry_delay"):
                     env.session.retry_delay = jobs.retry(exc, 0)[1]
                 raise
         finally:
+            if steering:
+                requests.before_last_chat = None
             takeover = offer and offer("")
         first_decision = False
         if takeover:
@@ -1474,7 +1487,7 @@ def run(
                         chatgpt.grant,
                         account=plan_account,
                     )
-                elif not demo and not secret:
+                elif not demo and not secret and not keyless(config):
                     slot = credential_slot(config, config["provider"], config["base_url"])
                     secret = provider_lookup(
                         session.id, check, capabilities.provider_wait, credential, "get", slot
@@ -1875,12 +1888,12 @@ def run(
             if capabilities.steering:
                 for change in capabilities.steering.take(last=True):
                     event("direction", change)
-            event(
-                "finished",
-                f"{type(exc).__name__}: {str(exc)[:250]}"
-                if isinstance(exc, (ValueError, InterruptedError, RuntimeError))
-                else type(exc).__name__,
-            )
+            failure = type(exc).__name__
+            if config["provider"] == "server" and isinstance(exc, httpx.HTTPError):
+                failure = request_error(exc)
+            elif isinstance(exc, (ValueError, InterruptedError, RuntimeError)):
+                failure += f": {str(exc)[:250]}"
+            event("finished", failure)
         finally:
             session.clear_draft()
             browser.close()

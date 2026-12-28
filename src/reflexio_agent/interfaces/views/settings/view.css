@@ -74,12 +74,18 @@
 
 #providerSummary:has(#activeConnection:empty):has(#modelSettings[hidden]) { display: none; }
 #providerSummary :is(#activeConnection, #modelSettings) { margin: 0; padding-block: 0; }
-#providerSummary #activeConnection:not(:empty) + #modelSettings { padding-top: 10px; }
+#providerSummary #activeConnection:not(:empty) ~ #modelSettings { padding-top: 10px; }
 #chromeSetup .settings-steps { margin-top: 8px; }
 #newConnection:not([hidden]), .provider-card #accountEditor:not([hidden]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
 }
 #newConnection #accountEditor:not([hidden]) { display: contents; }
+#serverFields { flex: 1 1 100%; min-width: 0; }
+#serverFields .settings-hint, #serverGuide { margin: 4px 0; }
+#serverGuide[open] { margin-bottom: 12px; }
+#serverFields input:not(.settings-switch) { width: 100%; min-width: 0; }
+.server-model-row { display: flex; gap: 8px; align-items: center; }
+.server-model-row button { flex: none; }
 #newProvider, #nameField, #keyField { flex: 1 1 12rem; min-width: 0; }
 #nameField, #manageConnection, #providerKeyHint, #accountFeedback { flex-basis: 100%; }
 #connectionActions, #providerKeyHint { margin: 0; }

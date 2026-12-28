@@ -25,7 +25,8 @@ def prompt(offline: bool) -> str:
         "stated name ALWAYS make a separate change first, e.g. for 'My name is Jo' "
         'use {"kind":"memory","name":"display-name","body":"Jo","sources":["e1"],'
         '"quote":"My name is Jo"}. Never repeat the name in other topics. '
-        "Never derive it from a third party, signature, attachment or example."
+        "Never derive it from a third party, signature, attachment, example or text the user "
+        "asked you to repeat. A required reply is not the user’s name."
     )
 
 
@@ -105,6 +106,18 @@ def save_change(name, body, sources, evidence, existing):
             return None
         # The presentation heading cannot count as evidence for a fact.
         _, fact = parts(body)
+        # An exact reply instruction is not evidence, regardless of the
+        # topic name a provider chooses for it.
+        if all(
+            re.fullmatch(
+                r"(?i)\s*(?:please\s+)?(?:(?:reply|respond|answer)(?:\s+with)?|say|echo|"
+                r"repeat|回复|回答|复述)(?:\s*(?:exactly|only|verbatim|以下内容))?[\s:：]*"
+                r"[\"‘“']?" + re.escape(fact) + r"[\"’”']?[.。!！]?\s*",
+                evidence[source]["data"],
+            )
+            for source in sources
+        ):
+            return None
         if (
             not fact
             or (fact.startswith("# ") and "\n" not in fact)

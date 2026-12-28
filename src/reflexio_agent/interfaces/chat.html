@@ -950,7 +950,7 @@
     let detailProvider = "", usageNow = 0;
     function providerIcon(provider) {
       if (Object.hasOwn(window.additionalProviders, provider)) {
-        const badge = node("span", {minimax:"M", "minimax-plan":"M+", glm:"G", deepseek:"D", kimi:"K", "kimi-code":"K+"}[provider]);
+        const badge = node("span", {server:"S", minimax:"M", "minimax-plan":"M+", glm:"G", deepseek:"D", kimi:"K", "kimi-code":"K+"}[provider]);
         badge.className = "provider-initial";
         badge.setAttribute("aria-hidden", "true");
         return badge;
@@ -982,6 +982,7 @@
     function usageFallback(entry) {
       if (entry.status === "unconfigured") return localize("Not connected");
       if (entry.status === "unavailable") return localize("Connection unavailable");
+      if (entry.provider === "server") return entry.account_name;
       return localize("Quota unavailable");
     }
     function renderDetail(entry) {

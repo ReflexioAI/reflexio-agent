@@ -54,6 +54,14 @@ parts that change independently. Switching task views should preserve the
 same records. If only the colors vary, a shared theme may give people
 the same choice with less upkeep.
 
+For replaceable services, support a documented protocol and accept unfamiliar
+identifiers. Check the resolved destination at the point of use, including
+background work. A catalog entry establishes availability only. Adapt to an
+explicit rejection within the original budget and validate the result before
+acting. A timeout cannot establish incompatibility. Keep evidence for the
+shortest useful lifetime. Consider a longer-lived record only if repeated
+negotiation measurably hurts real tasks and stale results can be invalidated.
+
 ### Present the outcome first
 
 *From [Minimalism] and [User sovereignty].* Choose the simplest form that

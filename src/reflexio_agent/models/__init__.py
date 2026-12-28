@@ -1,6 +1,7 @@
 import json
 import time
 import unicodedata
+from collections.abc import Callable
 from contextlib import contextmanager
 from itertools import groupby
 from queue import Empty, Full, Queue
@@ -11,7 +12,7 @@ from pydantic_core import from_json
 
 from reflexio_agent.configuration import official_endpoint
 from reflexio_agent.configuration.providers import PROVIDERS, check_key
-from reflexio_agent.models import anthropic, chatgpt
+from reflexio_agent.models import anthropic, chatgpt, compatible
 from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
 from reflexio_agent.observability import span
@@ -147,6 +148,8 @@ class Requests:
         plan_identity=None,
     ):
         self.config = config
+        self.compatibility = {}
+        self.before_last_chat: Callable[[], None] | None = None
         self.usage_connection = provider_usage.connection_id(
             config["provider"], config["base_url"], plan_identity or secret
         )
@@ -165,7 +168,9 @@ class Requests:
         provider = self.config["provider"]
         if provider in PROVIDERS:
             model = PROVIDERS[provider].title
-        elif provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
+        elif provider in {"server", "openai"} and not official_endpoint(
+            provider, self.config["base_url"]
+        ):
             model = self.config.get("title_model")
         else:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
@@ -260,8 +265,11 @@ class Requests:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
             self.secret = self.refresh()
-        if purpose == "chat" and self.left == 1 and not self.demo:
-            messages = [
+
+        def final_messages():
+            if self.before_last_chat:
+                self.before_last_chat()
+            return [
                 *messages,
                 {
                     "role": "user",
@@ -272,6 +280,9 @@ class Requests:
                     ),
                 },
             ]
+
+        if purpose == "chat" and self.left == 1 and not self.demo:
+            messages = final_messages()
 
         def charge():
             self.left -= 1
@@ -351,16 +362,17 @@ class Requests:
         if purpose == "chat" and not plan:
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
-        if purpose != "chat":
-            if endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"} and (
-                purpose in LEARNING or purpose in {"host_review", "session_note"}
+        ollama = endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
+        auxiliary = purpose in LEARNING or purpose in {"host_review", "session_note"}
+        if ollama and (auxiliary or (provider == "server" and purpose == "chat")):
+            # Long reasoning can starve voice turns or exhaust the chat
+            # generation budget before the first reply token.
+            if model.startswith("qwen3:") or (
+                purpose != "host_review" and model.startswith("qwen3.5:")
             ):
-                # Long reasoning in background extraction can starve the next
-                # voice turn on a single local model. Keep action reviews unchanged.
-                if model.startswith("qwen3:") or (
-                    purpose != "host_review" and model.startswith("qwen3.5:")
-                ):
-                    payload["reasoning_effort"] = "none"
+                payload["reasoning_effort"] = "none"
+        if purpose != "chat":
+            if ollama and auxiliary:
                 if purpose == "session_note":
                     payload["temperature"] = 0
                 if purpose == "host_review":
@@ -406,17 +418,30 @@ class Requests:
                 if deadline is not None and time.monotonic() >= deadline:
                     raise httpx.ReadTimeout("Search rewrite exceeded its time budget.")
 
-            stream = httpx.stream(
-                "POST",
-                endpoint + path,
-                headers=headers,
-                timeout=httpx.Timeout(timeout, connect=5)
+            def retry():
+                self.check()
+                if self.left <= 0:
+                    return False
+                if self.left == 1 and purpose == "chat":
+                    payload["messages"] = final_messages()
+                charge()
+                return True
+
+            interrupt = check_stream if purpose in {"chat", "search_rewrite"} else None
+            with compatible.response(
+                self.config,
+                endpoint,
+                path,
+                payload,
+                headers,
+                httpx.Timeout(timeout, connect=5)
                 if purpose in {"chat", "host_review"}
                 else timeout,
-                json=payload,
-            )
-            interrupt = check_stream if purpose in {"chat", "search_rewrite"} else None
-            with _interruptible(stream, interrupt) as (response, lines):
+                _interruptible,
+                interrupt,
+                retry,
+                self.compatibility,
+            ) as (response, lines):
                 observed = time.time()
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
@@ -459,7 +484,7 @@ class Requests:
                         raise ValueError(
                             f"Invalid provider event for {purpose}. Action was not dispatched."
                         ) from exc
-                    if provider in PROVIDERS and data.get("error"):
+                    if (provider in PROVIDERS or provider == "server") and data.get("error"):
                         raise ValueError(
                             "The provider interrupted the response. Check your key and quota."
                         )
@@ -540,6 +565,17 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
+                if provider == "server" and not completed and not (done and finish is None):
+                    if purpose == "chat":
+                        reason = (
+                            "hit its generation limit" if finish == "length" else "stopped early"
+                        )
+                        raise ValueError(
+                            f"The model {reason}. Try a shorter request or a different model."
+                        )
+                    raise CapacityError(
+                        "generation limit" if finish == "length" else "incomplete response"
+                    )
                 if purpose in LEARNING and not completed:
                     # Some compatible streams report only [DONE]. Never accept explicit
                     # truncation, even when the visible prefix happens to be valid JSON.

@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from markdown_it import MarkdownIt
 
 from reflexio_agent.components.access import OWNERSHIP
-from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration import connection_identity, home, settings
 from reflexio_agent.core.documents import MAX_DOCUMENT_BYTES, extract_text
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import note_search, vault
@@ -67,7 +67,13 @@ def scope(root):
 
 def review_scope(config, root):
     provider = config.get("provider")
-    account = config.get("selected_accounts", {}).get(provider)
+    # A privacy toggle revokes queued requests, but the same credential still
+    # owns its draft. Replacing the connection rotates the credential slot.
+    account = (
+        config.get("model_server", {}).get("slot")
+        if provider == "server"
+        else connection_identity(config)
+    )
     return vault.revision(
         json.dumps([scope(root), provider, config.get("base_url"), account]).encode()
     )
