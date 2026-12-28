@@ -53,3 +53,15 @@ def test_coding_consent(chat_page):
     with page.expect_download() as download:
         page.locator("details.local-result button").click()
     assert download.value.path().read_text() == "+<img id=never-render-this>\n"
+
+
+def test_progress_is_scoped_to_one_assignment(chat_page):
+    assert chat_page.evaluate("""() => {
+      const steps = collectActivity([
+        {id:"first",run:"r",kind:"tool_started",data:"delegate"},
+        {run:"r",kind:"step",data:"Codex · Working on a copy…"},
+        {run:"r",kind:"tool_result",data:{call:"first",tool:"delegate",result:{error:"redirect"}}},
+        {id:"second",run:"r",kind:"tool_started",data:"delegate"}
+      ]).get("r");
+      return steps.map(step => step.progress || "");
+    }""") == ["Codex · Working on a copy…", ""]

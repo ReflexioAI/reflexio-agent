@@ -1995,7 +1995,6 @@
       run_code: ["Using a workspace tool…", "Run workspace tool"],
       run_tool: ["Using a tool…", "Use tool"],
       propose: ["Preparing a proposal…", "Prepare proposal"],
-      codex: ["Codex", "Codex"],
       delegate: ["Working on a delegated task…", "Delegated task"],
       workflow: ["Running a workflow…", "Workflow"],
     };
@@ -2041,9 +2040,14 @@
           step.done = true;
           if (host) hostCalls.delete(run);
         } else {
-          const step = add(kind === "step" && typeof data === "string" && data.startsWith("Codex · ") ? "codex" : kind);
-          step.result = data;
-          step.done = true;
+          const current = steps.findLast(step => !step.done);
+          if (current?.tool === "delegate" && kind === "step" && typeof data === "string" && data.startsWith("Codex · ")) {
+            current.progress = data;
+          } else {
+            const step = add(kind);
+            step.result = data;
+            step.done = true;
+          }
         }
       }
       return turns;
@@ -2098,7 +2102,7 @@
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
         const worker = step.worker;
-        const title = worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
+        const title = step.progress ? "Codex" : worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
         const state = worker && (done || unresolvedStatus === "In progress")
           ? {waiting: "Waiting", running: "In progress", completed: "Completed", failed: "Failed", skipped: "Skipped"}[worker.status]
           : status;
@@ -2664,11 +2668,9 @@
       const turns = sameTranscript ? null : collectActivity(rows);
       if (!sameTranscript) {
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
-        const codingStep = current?.tool === "delegate" && rows.findLast(e =>
-          e.run === lastRun.run && e.kind === "step" && typeof e.data === "string" && e.data.startsWith("Codex · "));
         const [state, label] = unlocking ? ["credentials", "Unlock your Mac to continue Computer Use."] :
           approval ? ["attention", "Waiting for terminal approval…"] : pending ? ["attention", "Waiting for you…"] :
-          codingStep ? ["tool", codingStep.data] :
+          current?.progress ? ["tool", current.progress] :
           current?.tool === "browser" && lastRun?.data?.background_browser ? ["tool", "Using the separate browser…"] :
           current ? ["tool", Object.hasOwn(toolActivityLabels, current.tool) ? toolActivityLabels[current.tool][0] : "Using a tool…"] :
           rows.some(e => e.kind === "draft" && e.data) ? ["receiving", "Receiving reply…"] :

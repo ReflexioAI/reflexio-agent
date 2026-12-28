@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 import time
@@ -64,7 +65,20 @@ assert delay("bad",0,62)==62
 }
 
 
-def evaluate(root, case, route):
+def verify(isolated, subject, oracle):
+    # A successful process exit alone does not prove the assertions ran.
+    isolated.mkdir()
+    if subject.is_file() and not subject.is_symlink():
+        (isolated / "subject.py").write_bytes(subject.read_bytes())
+    marker = uuid4().hex
+    script = oracle + f"\nprint({marker!r})\n"
+    result = shell(isolated, "python -B -c " + shlex.quote(script))
+    if result["exception_info"]:
+        raise RuntimeError("Independent verifier unavailable")
+    return result["returncode"] == 0 and result["output"].strip() == marker
+
+
+def evaluate(root, case, route) -> dict:
     request, source, check, regression = CASES[case]
     task = request + " Edit only subject.py. Verify with python check.py."
     home = root / f"{case}-{route}"
@@ -119,11 +133,15 @@ def evaluate(root, case, route):
     )
     seconds = round(time.monotonic() - start, 2)
     rows = session.events()
-    usage = {}
+    usage: dict[str, int | None] = {}
+    application_failed = False
     if delegated:
         for row in rows:
             if row["kind"] == "local_result":
-                git("apply", str(session.path / "artifacts" / row["data"]))
+                try:
+                    git("apply", str(session.path / "artifacts" / row["data"]))
+                except subprocess.CalledProcessError:
+                    application_failed = True
             if row["kind"] == "tool_result":
                 usage = row["data"]["result"].get("usage", {})
     else:
@@ -133,27 +151,15 @@ def evaluate(root, case, route):
                 f"{key}_tokens": sum(u.get(field, 0) for u in costs)
                 for key, field in (("input", "prompt_tokens"), ("output", "completion_tokens"))
             }
-    # Never execute model edits on the host. Copy only the requested file into
-    # a fresh Docker workspace, with the original oracle and the held-out cases.
-    isolated = home / "verify"
-    isolated.mkdir()
+        cached = [e["data"] for e in rows if e["kind"] == "cache_read"]
+        usage["cached_input_tokens"] = sum(cached) if cached else None
     subject = work / "subject.py"
-    if subject.is_file() and not subject.is_symlink():
-        (isolated / "subject.py").write_bytes(subject.read_bytes())
-    (isolated / "check.py").write_text(check)
-    (isolated / "regression.py").write_text(regression)
-
-    def passes(script):
-        result = shell(isolated, "python -B " + script)
-        if result["exception_info"]:
-            raise RuntimeError("Independent verifier unavailable")
-        return result["returncode"] == 0
-
-    correct = passes("check.py")
-    stable = passes("regression.py")
+    correct = not application_failed and verify(home / "check", subject, check)
+    stable = verify(home / "regression", subject, regression)
     metrics = dict(
         seconds=seconds,
         approvals=len(approvals),
+        patch_application_failed=application_failed,
         correct=correct,
         regression=not stable,
         usage=usage,

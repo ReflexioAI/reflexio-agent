@@ -400,6 +400,19 @@ def relevant(evidence, key, uses, head, last, automatic, body, include=None):
     ]
 
 
+def product_failure(error):
+    return (
+        isinstance(error, str)
+        and bool(error)
+        and not re.search(
+            "declin|denied|revok|cancel|permission|blocked|disabled|"
+            "expired|approval|changed direction",
+            error,
+            re.I,
+        )
+    )
+
+
 def engineering_hint(history, feedback):
     """Two independent, unresolved failures can justify a question, never a job."""
     if not FEEDBACK.search(feedback) or WITHDRAWAL.search(feedback):
@@ -415,15 +428,9 @@ def engineering_hint(history, feedback):
             return ""
         value = data.get("result")
         error = value.get("error") if isinstance(value, dict) else None
-        if (
-            not isinstance(error, str)
-            or not error
-            or re.search(
-                "declin|denied|revok|cancel|permission|blocked|disabled|expired|approval",
-                error,
-                re.I,
-            )
-        ):
+        if error is True and data.get("failure_id"):
+            error = data["failure_id"]
+        elif not product_failure(error):
             return ""
         failures.append((data["tool"], error))
         if len(failures) == 2:

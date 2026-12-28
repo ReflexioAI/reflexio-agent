@@ -372,3 +372,80 @@ def test_stale_binary(job):
     job.env.browser.prompt.side_effect = lambda *a: Path(job.executable).write_text("exit 0")
     with pytest.raises(ValueError, match="executable changed"):
         job.run()
+
+
+def test_direct_keeps_correction(job, monkeypatch):
+    from reflexio_agent.core.capabilities import Steering
+    from reflexio_agent.interfaces.shared import send
+
+    steering = Steering()
+
+    def redirect(*args):
+        assert steering.offer(steering.run, "Hold on and change the target.")
+
+    caps = replace(job.env.capabilities, steering=steering, host_prompt=redirect)
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
+    send(
+        job.env.session,
+        f'/code "{job.source}" test.py Fix this',
+        secret="fake-test-secret",
+        capabilities=caps,
+    )
+    events = job.env.session.events()
+    assert [e["data"] for e in events if e["kind"] == "direction"] == [
+        "Hold on and change the target."
+    ]
+    assert any(e["kind"] == "assistant" and "correction is saved" in e["data"] for e in events)
+    assert not steering.run and not any(e["kind"] == "local_result" for e in events)
+
+
+@pytest.mark.parametrize("tool", ["run_tool", "workflow"])
+def test_private_failure_evidence(job, tool, monkeypatch):
+    env = job.env
+
+    def attempt(error):
+        run = str(uuid4())
+        env.event = lambda k, d: env.session.add(run, k, d)
+        monkeypatch.setattr(env, "dispatch", lambda *a: dict(error=error))
+        env.execute(dict(tool=tool, args={"name": "python"}))
+        row = env.session.events()[-1]
+        assert row["data"]["result"] == {"error": True} and error not in str(row)
+        return row
+
+    rows = [attempt("private fault"), attempt("private fault")]
+    assert learning_evidence.engineering_hint(rows, "fix")
+    assert not learning_evidence.engineering_hint(rows + [attempt("another fault")], "fix")
+    assert not learning_evidence.engineering_hint([attempt("denied"), attempt("denied")], "fix")
+
+
+@pytest.mark.docker
+@pytest.mark.evaluation
+def test_benchmark_rejects_premature_exit(tmp_path):
+    import benchmark_coding as pilot
+
+    subject = tmp_path / "subject.py"
+    subject.write_text("raise SystemExit(0)\n")
+    for name, (_, _, test, regression) in pilot.CASES.items():
+        assert not pilot.verify(tmp_path / name, subject, test)
+        assert not pilot.verify(tmp_path / (name + "-regression"), subject, regression)
+
+
+def test_pilot_keeps_going_after_invalid_patch(tmp_path, monkeypatch):
+    import json
+
+    import benchmark_coding as pilot
+
+    def turn(session, *args, **kwargs):
+        if str(args[0]).startswith("/code"):
+            file = session.artifact(b"bad patch", ".patch")
+            session.add("test", "local_result", file.name)
+        session.add("test", "cache_read", 43)
+
+    monkeypatch.setattr(pilot, "send", turn)
+    monkeypatch.setattr(pilot, "verify", lambda *a: True)
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    bad = pilot.evaluate(tmp_path, "retry", "codex")
+    assert bad["outcome"] == "failure"
+    assert json.loads(bad["messages"][-1]["content"])["patch_application_failed"]
+    good = pilot.evaluate(tmp_path, "retry", "native")
+    assert json.loads(good["messages"][-1]["content"])["usage"]["cached_input_tokens"] == 43

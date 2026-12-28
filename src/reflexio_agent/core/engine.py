@@ -223,6 +223,16 @@ class Environment:
             journal = {"count": len(value["items"])}
         detail = {"tool": tool, "call": record["id"], "result": journal}
         if not self.depth:
+            if (
+                tool in {"workflow", "run_tool"}
+                and isinstance(journal, dict)
+                and journal.get("error") is True
+                and "subagents" in self.capabilities.components.learn
+                and isinstance(value, dict)
+                and learning_evidence.product_failure(value.get("error"))
+            ):
+                # Keep opaque errors opaque. Compare only within this conversation.
+                detail["failure_id"] = digest(self.session.id + value["error"])
             operation_learning.observe(
                 tool, args, value, detail, self.examples, self.temporary_tools
             )
@@ -1730,6 +1740,15 @@ def run(
                         judge=Judge(mode, message, event),
                     )
                     output = coding.direct(env, message)
+                    if capabilities.steering:
+                        changes = capabilities.steering.take(last=True)
+                        for change in changes:
+                            event("direction", change)
+                        if changes:
+                            output += (
+                                " Your correction is saved in chat. "
+                                "Send a revised assignment to continue."
+                            )
                     check()
                     event("assistant", output)
                 else:
