@@ -709,12 +709,16 @@
       try {
         response = await fetch(path, {...options, headers});
       } catch (error) {
+        if (path === "/send") error.deliveryUncertain = true;
         // A cancelled long poll or navigation says nothing about host health.
         if (shared && (!options.signal?.aborted || options.signal.reason?.name === "TimeoutError")) connection.lost();
         throw error;
       }
       if (shared && [502,503,504].includes(response.status) &&
-          !response.headers.get("Content-Type")?.includes("application/json")) connection.lost();
+          !response.headers.get("Content-Type")?.includes("application/json")) {
+        connection.lost();
+        if (path === "/send") throw Object.assign(Error(), {deliveryUncertain:true});
+      }
       // Only replay a request explicitly rejected before dispatch. A transport
       // error can also mean the server accepted a message but the reply was lost.
       if (window.resumeOwner && response.status === 401 && !renewed) {
@@ -831,7 +835,10 @@
         throw Object.assign(Error(detail.error || "Request failed: " + r.status), {status: r.status, detail});
       }
       const result = await r.json().catch(error => {
-        if (path === "/send" && error instanceof TypeError) connection.lost();
+        if (path === "/send") {
+          error.deliveryUncertain = true;
+          if (error instanceof TypeError) connection.lost();
+        }
         throw error;
       });
       if (window.resumeOwner && path === "/appearance") sessionStorage.ownerTheme = result;
@@ -3600,6 +3607,8 @@
     }, true);
     new MutationObserver(() => {
       if (!quickBar.hidden && el("#chat").hidden) endQuick(false);
+      if (el("#chat").hidden) document.body.append(connectionBox);
+      else el("#modelNotice").before(connectionBox);
     }).observe(el("#chat"), {attributes:true,attributeFilter:["hidden"]});
     el("#searchMic").append(el("#dictate svg").cloneNode(true));
     const launcher = {
@@ -3944,7 +3953,7 @@
           sent?.section.remove();
           el("#runActivity").hidden = true;
           if (err?.status === 404 && target) void resetDeletedConversation();
-          if (connection.offline) {
+          if (err.deliveryUncertain) {
             void showMessagePopup(localize("Delivery uncertain. Check the conversation before sending again."));
             return;
           }

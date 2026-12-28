@@ -78,7 +78,7 @@
   const ticket = location.hash.slice(1);
   history.replaceState(null,"",location.pathname);
   const notice = document.querySelector('[role="status"]');
-  const recovery = window.connectionRecovery({
+  const recovery = !ticket && window.connectionRecovery({
     probe: () => start("resume"),
     changed(message) {
       button.hidden = message === "Waiting for a connection";

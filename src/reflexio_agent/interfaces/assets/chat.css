@@ -1595,6 +1595,11 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
   display:flex; align-items:center; justify-content:center; gap:4px;
   color:var(--subtle); font-size:.875rem;
 }
+body > #connectionStatus:not([hidden]) {
+  position:fixed; z-index:20; bottom:calc(16px + env(safe-area-inset-bottom));
+  left:50%; transform:translateX(-50%); width:max-content; max-width:90vw;
+  padding:4px 12px; border:1px solid var(--line); border-radius:16px; background:var(--surface-page);
+}
 #connectionStatus button { min-width:44px; min-height:44px; font-size:1.35rem; }
 #sidebarDevices[data-offline] { position:relative; }
 #sidebarDevices[data-offline]::after {
