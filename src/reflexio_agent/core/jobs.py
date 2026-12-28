@@ -15,7 +15,7 @@ import httpx
 from filelock import Timeout
 
 from reflexio_agent import learning_evidence
-from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration import home, settings, setup
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.sessions import Session, run_completed
@@ -85,7 +85,7 @@ def records(lane="*"):
                 raise ValueError()
             if (
                 path.parent.name == "notes"
-                and data["state"] == "writing"
+                and data["state"] in {"writing", "uncertain"}
                 and type(data.get("through")) is not int
             ):
                 raise ValueError()
@@ -144,13 +144,30 @@ class Job:
         finally:
             tmp.unlink(missing_ok=True)
 
-    def check(self):
+    def connection(self):
+        config = settings()
+        provider = self.data["provider"]
+        if provider != config["provider"]:
+            # A composer override can use another configured account. Resolve
+            # its endpoint from current host settings, never from a queue file.
+            config = settings(
+                setup.selection(provider, allow_saved_endpoint=True), model_override=False
+            )
         if (
             not learning_evidence.available(self.session.path)
             or self.session.cancelled(self.data["run"])
-            or scope(settings(), PermissionRules(home()).review_policy()) != self.data["scope"]
+            or scope(config, PermissionRules(home()).review_policy()) != self.data["scope"]
         ):
             raise InterruptedError()
+        config["model"] = self.data["model"]
+        if self.data["effort"] is None:
+            config.pop("effort", None)
+        else:
+            config["effort"] = self.data["effort"]
+        return config
+
+    def check(self):
+        self.connection()
 
     @contextmanager
     def commit(self):
@@ -198,6 +215,9 @@ class Worker:
                     session=session.id,
                     run=run,
                     stage=self.lane,
+                    provider=config["provider"],
+                    model=config["model"],
+                    effort=config.get("effort"),
                     scope=scope(config, policy),
                     attempts=0,
                     state="queued",
@@ -306,6 +326,17 @@ def note_backlog(expected):
         if data["state"] != "failed":
             backlog[data["session"]].append(Job(path, data))
     for pending in backlog.values():
-        if any(job.data["state"] == "uncertain" for job in pending):
-            pending.clear()
+        # A stopped batch cannot suppress future turns in the same chat.
+        through = max(
+            (job.data["through"] for job in pending if job.data["state"] == "uncertain"), default=0
+        )
+        if through:
+            covered = {
+                row["run"] for row in pending[0].session.events()[:through] if run_completed(row)
+            }
+            pending[:] = [
+                job
+                for job in pending
+                if job.data["state"] != "uncertain" and job.data["run"] not in covered
+            ]
     return backlog

@@ -264,6 +264,10 @@ def test_automatic_note_interruption(chat, monkeypatch):
     process()
     assert jobs.health() == {"uncertain": 1}
     assert jobs.note_backlog(scope)[session.id] == []
+    later = str(uuid4())
+    session.add(later, "finished", "complete")
+    jobs.queue_note(session, later, scope, 1)
+    assert [j.data["run"] for j in jobs.note_backlog(scope)[session.id]] == [later]
 
 
 def test_missing_account_is_retryable(chat, monkeypatch):
@@ -271,3 +275,40 @@ def test_missing_account_is_retryable(chat, monkeypatch):
     queue(chat, None)
     jobs.Worker("memory", "").scan()
     assert jobs.health() == {"credentials": 1}
+
+
+def test_composer_override_uses_saved_connection_on_restart(chat, monkeypatch):
+    from reflexio_agent.configuration import setup
+    from reflexio_agent.models import choices
+
+    monkeypatch.setattr(setup, "credential", lambda *_: "saved")
+    config = choices.connection("anthropic", settings())
+    config.update(model="claude-opus-4-6", effort="high")
+    worker = jobs.Worker("title", "")
+    seen = []
+    worker.prepare(
+        chat[0], chat[1], config, ("standard", 0), lambda job: seen.append(job.connection())
+    )
+    worker.scan()
+    assert seen[0]["provider"] == "anthropic"
+    worker.prepare(chat[0], chat[1], config, ("standard", 0), None)
+
+    def title(self, conversation):
+        seen.append(self.config)
+        return "Recovered"
+
+    monkeypatch.setattr(Requests, "conversation_title", title)
+    jobs.Worker("title", "key").scan()
+    assert settings()["provider"] == "openai"
+    assert seen[1]["base_url"] == config["base_url"]
+    assert seen[1]["model"] == config["model"] and seen[1]["effort"] == "high"
+
+
+def test_task_credential_refresh_outage(chat, monkeypatch):
+    def offline(*a, **k):
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
+    monkeypatch.setattr(engine.chatgpt, "grant", offline)
+    state, delay = web.perform_task(str(uuid4()), {"title": "Example"}, "")
+    assert state == "Retry" and delay >= 60

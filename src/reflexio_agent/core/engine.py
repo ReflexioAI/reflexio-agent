@@ -38,7 +38,13 @@ from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, witho
 from reflexio_agent.interfaces import weather
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
+from reflexio_agent.secrets import (
+    MissingCredential,
+    chatgpt,
+    credential,
+    provider_lookup,
+    wait_for_credentials,
+)
 from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
@@ -1195,8 +1201,7 @@ def resume_job(job, rows, secret):
     if start["data"].get("locked_voice"):
         return
     history = without_locked_voice(rows[: start["seq"] - 1])
-    config = settings()
-    job.check()
+    config = job.connection()
     if job.data["stage"] == "title" and session.has_title():
         return
 
@@ -1424,24 +1429,33 @@ def run(
         event("started", started)
         try:
             check()
-            if not demo and config["provider"] == "chatgpt":
-                if secret:
-                    raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
-                plan_account = chatgpt.selected_account(config)
-                plan_identity, secret = provider_lookup(
-                    session.id,
-                    check,
-                    capabilities.provider_wait,
-                    chatgpt.grant,
-                    account=plan_account,
-                )
-            elif not demo and not secret:
-                slot = credential_slot(config, config["provider"], config["base_url"])
-                secret = provider_lookup(
-                    session.id, check, capabilities.provider_wait, credential, "get", slot
-                )
-                if not secret:
-                    raise ValueError("Set the provider key using reflexio-agent key set.")
+            try:
+                if not demo and config["provider"] == "chatgpt":
+                    if secret:
+                        raise ValueError(
+                            "Use reflexio-agent chatgpt login with the ChatGPT provider"
+                        )
+                    plan_account = chatgpt.selected_account(config)
+                    plan_identity, secret = provider_lookup(
+                        session.id,
+                        check,
+                        capabilities.provider_wait,
+                        chatgpt.grant,
+                        account=plan_account,
+                    )
+                elif not demo and not secret:
+                    slot = credential_slot(config, config["provider"], config["base_url"])
+                    secret = provider_lookup(
+                        session.id, check, capabilities.provider_wait, credential, "get", slot
+                    )
+                    if not secret:
+                        raise MissingCredential(
+                            "Set the provider key using reflexio-agent key set."
+                        )
+            except Exception as exc:
+                if hasattr(session, "retry_delay"):
+                    session.retry_delay = jobs.retry(exc, 0)[1]
+                raise
             if document_size:
                 document_size = len(clean(message[-document_size:]))
             message = clean(message)
