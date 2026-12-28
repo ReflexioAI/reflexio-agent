@@ -15,7 +15,7 @@ from reflexio_agent.components import digest, propose, target
 from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
-from reflexio_agent.configuration.model_server import keyless
+from reflexio_agent.configuration.model_server import keyless, request_error
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
@@ -1876,12 +1876,12 @@ def run(
             if capabilities.steering:
                 for change in capabilities.steering.take(last=True):
                     event("direction", change)
-            event(
-                "finished",
-                f"{type(exc).__name__}: {str(exc)[:250]}"
-                if isinstance(exc, (ValueError, InterruptedError, RuntimeError))
-                else type(exc).__name__,
-            )
+            failure = type(exc).__name__
+            if config["provider"] == "server" and isinstance(exc, httpx.HTTPError):
+                failure = request_error(exc)
+            elif isinstance(exc, (ValueError, InterruptedError, RuntimeError)):
+                failure += f": {str(exc)[:250]}"
+            event("finished", failure)
         finally:
             session.clear_draft()
             browser.close()

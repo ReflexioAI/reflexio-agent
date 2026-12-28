@@ -354,16 +354,17 @@ class Requests:
         if purpose == "chat" and not plan:
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
-        if purpose != "chat":
-            if endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"} and (
-                purpose in LEARNING or purpose in {"host_review", "session_note"}
+        ollama = endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
+        auxiliary = purpose in LEARNING or purpose in {"host_review", "session_note"}
+        if ollama and (auxiliary or (provider == "server" and purpose == "chat")):
+            # Long reasoning can starve voice turns or exhaust the chat
+            # generation budget before the first reply token.
+            if model.startswith("qwen3:") or (
+                purpose != "host_review" and model.startswith("qwen3.5:")
             ):
-                # Long reasoning in background extraction can starve the next
-                # voice turn on a single local model. Keep action reviews unchanged.
-                if model.startswith("qwen3:") or (
-                    purpose != "host_review" and model.startswith("qwen3.5:")
-                ):
-                    payload["reasoning_effort"] = "none"
+                payload["reasoning_effort"] = "none"
+        if purpose != "chat":
+            if ollama and auxiliary:
                 if purpose == "session_note":
                     payload["temperature"] = 0
                 if purpose == "host_review":
@@ -555,6 +556,13 @@ class Requests:
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
                 if provider == "server" and not completed and not (done and finish is None):
+                    if purpose == "chat":
+                        reason = (
+                            "hit its generation limit" if finish == "length" else "stopped early"
+                        )
+                        raise ValueError(
+                            f"The model {reason}. Try a shorter request or a different model."
+                        )
                     raise CapacityError(
                         "generation limit" if finish == "length" else "incomplete response"
                     )

@@ -319,3 +319,59 @@ def test_first_model_server(chat_page, api):
     page.get_by_role("dialog").get_by_role("button", name="Disconnect", exact=True).click()
     expect(q("#setupProvider")).to_be_attached()
     expect(q("#feedback")).to_have_text("Disconnected.")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
+def test_server_without_a_credential_store(chat_page, api):
+    endpoint, _ = api
+    q = chat_page.locator
+    q("#sidebarSettings").click()
+    q("#connectionNav").click()
+    q("#newProvider").select_option("server")
+    expect(q("#keyringHint")).to_be_hidden()
+    q("#serverURL").fill(endpoint)
+    q("#serverModel").fill(MODEL)
+    q("#applyConnection").click()
+    expect(q("#serverOnly")).to_be_checked()
+    expect(q("#keyringHint")).to_be_hidden()
+    q("#serverOnly").uncheck()
+    expect(q("#keyringHint")).to_contain_text("other providers")
+    expect(q("#accountCards")).to_contain_text(MODEL)
+
+
+@pytest.mark.unit
+def test_server_failure_hints_are_safe():
+    for code, hint in [(403, "API key"), (404, "model ID"), (503, "HTTP 503")]:
+        request = httpx.Request("POST", "https://secret.test/")
+        response = httpx.Response(code, request=request, text="secret")
+        with pytest.raises(httpx.HTTPStatusError) as error:
+            response.raise_for_status()
+        message = server.request_error(error.value)
+        assert hint in message and "secret" not in message
+    assert "loading" in server.request_error(httpx.ReadTimeout("secret"))
+    assert "running" in server.request_error(httpx.ConnectError("secret"))
+
+
+@pytest.mark.integration
+def test_ollama_chat_preserves_room_for_the_reply(home, monkeypatch):
+    monkeypatch.setattr(server, "discover", lambda *args: [])
+    server.manage("connect", endpoint=server.OLLAMA, model="qwen3.5:4b")
+    attempts = []
+
+    @contextmanager
+    def fake(method, url, **kwargs):
+        attempts.append(kwargs["json"])
+        yield httpx.Response(
+            200,
+            request=httpx.Request(method, url),
+            json={"choices": [{"message": {"content": '{"reply":"42"}'}, "finish_reason": "stop"}]},
+        )
+
+    monkeypatch.setattr(httpx, "stream", fake)
+    client = Requests(settings(), lambda *_: None, lambda: None)
+    assert client.ask([], "chat") == {"reply": "42"}
+    assert attempts[-1]["reasoning_effort"] == "none"
+    client.ask([], "chat", model=MODEL)
+    assert "reasoning_effort" not in attempts[-1]

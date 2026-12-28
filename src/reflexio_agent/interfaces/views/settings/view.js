@@ -331,10 +331,12 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         setup.append(editor);
       }
       if (available.some(option => option.value === focusProvider)) trigger = newProvider;
-      const locked = local && provider !== "server" && state?.provider !== "server" && !state?.session_key && Object.values(state?.statuses || {})
+      const locked = local && provider !== "server" && !state?.session_key && Object.values(state?.statuses || {})
         .some(slots => Object.values(slots).includes("Keychain unavailable"));
       el("#keyringHint").hidden = !locked;
-      el("#keyringHint").textContent = locked ? localize({
+      el("#keyringHint").textContent = locked ? localize(state.provider === "server"
+        ? "Unlock the system credential store and reopen this page to use other providers. A server without a key works without it."
+        : {
         macOS: "Unlock your login keychain, then reopen this page. To use a key without saving it, restart the service with --session-key.",
         Linux: "Reflexio saves keys in a Secret Service keyring, such as GNOME Keyring or KWallet. Install or unlock one, then restart the service. On a computer without a keyring, restart the service with --session-key.",
       }[hostOS] || "Unlock the system credential store, then restart the service. To use a key without saving it, restart the service with --session-key.") : "";

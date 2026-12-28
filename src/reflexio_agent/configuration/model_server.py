@@ -45,6 +45,20 @@ def keyless(config):
     return not config["model_server"]["authenticated"]
 
 
+def request_error(exc):
+    """Describe a failed turn without printing the server's response or URL."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in (401, 403):
+            return "Check the server API key in AI providers."
+        if status == 404:
+            return "Check the model ID and API URL in AI providers. The server returned 404."
+        return f"The model server returned HTTP {status}. Check the model and server settings."
+    if isinstance(exc, httpx.TimeoutException):
+        return "The model server took too long. Check whether the model is still loading."
+    return "Could not reach the model server. Check that it is running and the API URL is correct."
+
+
 def check_destination(endpoint, *, connection=None):
     """Recheck at dispatch, including jobs prepared before a settings change."""
     server = read_config().get("model_server", {})
