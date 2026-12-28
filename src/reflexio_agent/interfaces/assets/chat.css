@@ -338,6 +338,9 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
 #firstChat { width: 100%; text-align: center; color: var(--subtle); font-size: .9rem; }
 #firstChat p { max-width: 46ch; margin: 10px auto 16px; line-height: 1.5; text-wrap: balance; }
 #firstChat button { max-width: min(100%, 45ch); min-height: 44px; padding: 9px 16px; white-space: normal; text-wrap: balance; }
+#starterActions button { margin: 3px; }
+#starterGuide { max-width: 32rem; margin-inline: auto; text-align: start; color: var(--ink); }
+#starterGuide button:last-child { margin-inline-start: auto; }
 #chat:has(textarea:not(:placeholder-shown)) #starter { display: none; }
 .empty .logo { width: 1.4em; height: 1.4em; flex: none; }
 .empty h2 {
@@ -512,9 +515,33 @@ textarea { width: 100%; resize: none; min-height: 72px; max-height: 25dvh; overf
 footer, .compose-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 footer { margin-top: 4px; }
 footer { position: relative; }
+.status-badge { padding: 1px 8px; border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); border-radius: 999px; background: color-mix(in srgb, #16a34a 12%, transparent); color: light-dark(#15803d, #4ade80); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.status-badge.neutral { border-color: var(--line); background: transparent; color: var(--subtle); }
+.status-badge.attention { border-color: color-mix(in srgb, #dc2626 45%, transparent); background: color-mix(in srgb, #dc2626 12%, transparent); color: light-dark(#b91c1c, #f87171); }
+/* Rows stack by the pane's own width, which a wide settings sidebar can narrow. */
+:is(#macPermissionList, #setupPermissionList) { display: grid; list-style: none; padding: 0 14px; margin: 0; container-type: inline-size; }
+:is(#macPermissionList, #setupPermissionList):empty { display: none; }
+.permission-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+.permission-row + .permission-row { border-top: 1px solid var(--divider); }
+.permission-row > div:first-child { min-width: 0; }
+.permission-row .settings-hint { margin: 2px 0 0; }
+.permission-title strong { overflow-wrap: anywhere; }
+.permission-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.permission-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@container (max-width: 600px) {
+  .permission-row { flex-direction: column; align-items: stretch; }
+  .permission-actions { justify-content: flex-start; }
+}
 #settingReview { width: 26rem; padding: 16px; }
 #settingReview header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
 #settingReview h2 { font-size:1.1rem; margin:0; }
+.setup-guide small, .setup-access p { font-size: .9rem; line-height: 1.45; color: var(--subtle); }
+.setup-access p { margin-block: 6px 12px; }
+.setup-access button, .setup-guide button { min-height: 44px; white-space: normal; }
+#setupPermissionList { padding: 0; }
+#setupPermissionList .settings-hint { margin-bottom: 0; }
+#setupPermissionList + p:empty { display: none; }
+#setupPermissionList + p + button { margin-top: 8px; }
 .setting-card { margin-block: 10px; font-size: .94rem; }
 .setting-card button, #assistance button { min-height:44px; }
 #chatAlerts { width: 26rem; padding: 0 20px 16px; overflow: auto; }

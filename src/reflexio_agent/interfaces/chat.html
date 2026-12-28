@@ -175,8 +175,12 @@
           <p>On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.</p>
         </div>
         <div id="starter" hidden>
-          <p>Tell me what you’d like to do, or ask me how to get started.</p>
-          <button type="button" id="examplePrompt">What can you help me with?</button>
+          <div id="starterActions">
+            <p>Tell me what you’d like to do, or ask me how to get started.</p>
+            <button type="button" id="examplePrompt">What can you help me with?</button>
+            <button type="button" id="startSetup" hidden>Set up Reflexio</button>
+          </div>
+          <div id="starterGuide"></div>
         </div>
       </div>
     </div>
@@ -337,6 +341,11 @@
       <label>Allow notifications<input class="settings-switch" type="checkbox" role="switch" name="enabled"></label>
       <label>Your tasks<input class="settings-switch" type="checkbox" role="switch" name="tasks"></label>
       <label>Reminders and watches<input class="settings-switch" type="checkbox" role="switch" name="reminders"></label>
+      <label>Play sound<input class="settings-switch" type="checkbox" role="switch" name="sound"></label>
+      <div class="settings-actions" data-delivery hidden>
+        <button type="button" data-test>Send test notification</button>
+        <button type="button" data-system hidden>Open System Settings</button>
+      </div>
       <p>Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
       <div data-jobs></div>
     </section>
@@ -470,6 +479,7 @@
   </dialog>
   <script src="/assets/locales.js"></script>
   <script src="/assets/assistance.js"></script>
+  <script src="/assets/permissions.js"></script>
   <script src="/assets/setting-cards.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
@@ -1495,6 +1505,24 @@
           if (closed()) return;
           const {prefs, jobs} = data;
           grant = data.grant;
+          const delivery = panel.querySelector("[data-delivery]");
+          delivery.hidden = !local || !desktopClient || !desktopNotifications || !prefs.enabled;
+          const test = delivery.querySelector("[data-test]");
+          test.disabled = false;
+          test.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
+          const system = delivery.querySelector("[data-system]");
+          system.hidden = !features.mac_permissions;
+          system.disabled = false;
+          system.onclick = async () => {
+            system.disabled = true;
+            try {
+              await post("/mac-permissions", {action:"open", kind:"notifications", refresh:false});
+            } catch {
+              if (!closed()) status.textContent = localize("Could not reach macOS settings.");
+            } finally {
+              if (!closed()) system.disabled = false;
+            }
+          };
           el("#chatAssistance").hidden = !assistance;
           accessButton.hidden = true;
           for (const input of panel.querySelectorAll("input")) {
@@ -3105,16 +3133,22 @@
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
-          // Only a standalone paragraph is actionable. Code examples stay inert.
+          // Only a standalone paragraph can propose a change. Code examples stay inert.
           latestPreview = previewSource(s) ?? latestPreview;
           const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
           for (const paragraph of s.querySelectorAll(":scope > p")) {
             if (paragraph.childElementCount) continue;
-            const command = paragraph.textContent.trim();
-            if (!command.startsWith("/settings ")) continue;
+            // Some assistants echo the example separator before a setup link.
+            const command = paragraph.textContent.trim().replace(/^→\s*(?=\/settings setup\b)/, "");
+            if (!command.startsWith("/settings ") && command !== "/setup") continue;
             const card = settingCards.card(command);
             if (card) paragraph.replaceWith(card);
+          }
+          if (!s.querySelector(".setting-card")) {
+            const question = userTurns.get(e.run)?.querySelector("p")?.textContent || "";
+            const hint = settingCards.setupHint(question, paragraphs);
+            if (hint) s.append(hint);
           }
           const proposal = paragraphs.find(text => pageCommand.test(text));
           if (proposal && (local || (workspace && proposal.startsWith("/interface open ")))) {
@@ -4176,10 +4210,28 @@
     const hasDevices = !!el("#devicesNav");
     const hasRemote = window.resumeOwner || features.computer_use;
     const remoteAlias = local && hasDevices && hasRemote;
+    const devicePermissions = window.setupDevicePermissions({
+      api, post, node, localize, hostOS, desktopClient, desktopNotifications, bindRefresh,
+    });
     const settingCards = window.setupSettingCards({
       el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
-      privateDesktop, settings:() => settingsView,
+      privateDesktop, devicePermissions, settings:() => settingsView,
     });
+    const startSetup = el("#startSetup");
+    startSetup.hidden = !settingCards.available;
+    startSetup.onclick = () => {
+      const guide = settingCards.card("/settings setup");
+      const done = node("button", localize("Done"));
+      done.onclick = () => {
+        el("#starterGuide").replaceChildren();
+        el("#starterActions").hidden = false;
+        startSetup.focus();
+      };
+      guide.append(done);
+      el("#starterActions").hidden = true;
+      el("#starterGuide").replaceChildren(guide);
+      guide.querySelector("button").focus();
+    };
     const destinations = new Map();
     if (el("#sidebarSettings")) destinations.set("/settings", {label:"Settings", open:() => el("#sidebarSettings").click()});
     if (hasDevices) destinations.set("/devices", {label: "Devices", open: () => el("#devicesNav").click()});
@@ -4190,7 +4242,7 @@
     }
     function navigateFromDraft(command) {
       const destination = canonicalCommand(command);
-      const card = destination.startsWith("/settings ") && settingCards.card(destination);
+      const card = (destination === "/setup" || destination.startsWith("/settings ")) && settingCards.card(destination);
       const open = card ? () => settingCards.show(card) : destinations.get(destination)?.open;
       if (!open) return false;
       if ((card || destination === "/devices" || destination === "/settings") && session.captureBlocked()) return true;
@@ -4210,10 +4262,12 @@
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
       ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
+      ...(settingCards.available ? [["/setup", "Set up Reflexio"]] : []),
       ...Array.from(destinations, ([command, {label}]) => [command, label]),
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/setup": "M4 12l5 5L20 6",
       "/settings": "M3 6h18M3 18h18M8 3v6m8 6v6",
       "/devices": "M12 17H3V5h14v2M2 19h10m3-10h7v12h-7z",
       "/remote": "M2 4h20v13H2zM12 17v4m-5 0h10",
@@ -4336,7 +4390,7 @@
         const skills = await response.json();
         if (request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
-          const collision = commands.some(([label]) => label.split(" ")[0] === canonicalCommand("/" + name));
+          const collision = name === "setup" || commands.some(([label]) => label.split(" ")[0] === canonicalCommand("/" + name));
           return [(collision ? "/skill:" : "/") + name, description, "skill"];
         });
         return true;
@@ -4572,7 +4626,7 @@
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ select, settingCards, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ select, settingCards, devicePermissions, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

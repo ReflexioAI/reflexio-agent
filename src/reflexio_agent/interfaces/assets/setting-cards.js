@@ -1,7 +1,7 @@
 // Reply text may describe a choice. Only these controls can resolve and submit it.
 // Never interpolate a model-provided selector, URL, label, or request body.
 window.setupSettingCards = function ({el, node, localize, post, requestAlerts, openChatAlerts,
-  assistance, features, settings, local, privateDesktop}) {
+  assistance, features, settings, local, privateDesktop, devicePermissions}) {
   const dialog = el("#settingReview");
   const flags = {
     enabled:"Allow notifications", tasks:"Your tasks", brief:"Morning brief", checks:"Check-ins",
@@ -14,6 +14,43 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     browser:"Browser", integration:"Custom integration"};
   const decisions = {block:"Off", ask:"Ask every time", allow:"Allow reading"};
   const state = value => localize(value ? "On" : "Off");
+  // Replayed replies can offer setup, but only a click reads the current device's grants.
+  const access = node("section"), list = node("ul"), status = node("p");
+  const title = node("strong"), hint = node("p"), refresh = node("button");
+  list.id = "setupPermissionList";
+  status.setAttribute("role", "status");
+  access.className = "setup-access";
+  access.append(title, hint, list, status, refresh);
+  const panel = devicePermissions.panel({list, status, refresh,
+    visible: () => dialog.open && dialog.contains(access)});
+  function check(topic) {
+    title.textContent = localize(topic.label);
+    hint.textContent = localize(topic.description);
+    refresh.textContent = localize("Check again");
+    show(access);
+    panel.open(topic.kinds);
+  }
+  const topics = new Map();
+  if (local && features.computer_use) topics.set("computer", {
+    label:"Computer Use", kinds:["accessibility","capture"],
+    description:"Accessibility lets me click and type. Screen Recording lets me see windows. Your AI provider may receive screenshots. You can revoke access in System Settings.",
+  });
+  if (local && devicePermissions.voice) topics.set("voice", {
+    label:"Voice", kinds:["microphone"],
+    description:"Microphone access lets you dictate messages and talk to me. Checking access doesn’t start a conversation.",
+  });
+  if (local && features.alert_host) topics.set("notifications", {
+    label:"Notifications", description:"Alerts when a task finishes, stops or needs your attention.",
+    open:openChatAlerts,
+  });
+  if (local && features.personal_access) topics.set("calendar", {
+    label:"Calendar", description:"Review whether to ask before reading your calendar.",
+    open:() => show(card("/settings read.calendar ask", true)),
+  });
+  if (local && assistance) topics.set("assistance", {
+    label:"Proactive assistance", description:"Review sources and timing before enabling desktop checks.",
+    open:assistance.open,
+  });
 
   function preference(key, value) {
     const hours = key === "quiet" && /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -62,7 +99,23 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     };
   }
 
-  function card(command) {
+  // Small models sometimes explain permissions without including the card.
+  // Only offer a check for a named feature. Never infer a change or read grants.
+  function setupHint(question, paragraphs) {
+    if (!topics.size || !paragraphs.length) return;
+    const text = question.toLowerCase();
+    const mentions = label => [label, localize(label)].some(name => text.includes(name.toLowerCase()));
+    if (mentions("Permissions")) {
+      for (const [key, topic] of topics) {
+        if (topic.kinds && mentions(topic.label)) return card("/settings setup " + key);
+      }
+    }
+    if (mentions("Set up Reflexio") || (/\breflexio\b/.test(text) && /\bget(?:ting)? started\b/.test(text)) ||
+        paragraphs.some(p => /\s\/(?:settings )?setup(?=\s|[.,!?]|$)/.test(p))) return card("/setup");
+  }
+
+  function card(command, reviewNow = false) {
+    if (command === "/setup") command = "/settings setup";
     const match = /^\/settings ([a-z][a-z-]*(?:\.[a-z]+)?)(?: ([a-z0-9:-]+))?$/.exec(command);
     if (!match) return;
     const [,key,value] = match;
@@ -85,6 +138,23 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
       row.append(node("small", localize(remote ? "Manage this setting on the host computer with Remote desktop." :
         "Open this setting on the host computer.")));
       if (remote) button("Remote desktop",open(privateDesktop.open));
+    }
+    if (key === "setup") {
+      if (value && !["computer","voice","notifications","calendar","assistance"].includes(value)) return;
+      const topic = topics.get(value);
+      if (!topics.size || (value && !topic)) {
+        if (local) row.append(node("small",localize("This feature isn’t available on this device.")));
+        else fallback();
+        return row;
+      }
+      row.classList.add("setup-guide");
+      row.append(node("strong",localize(topic?.label || "Set up Reflexio")),
+        node("small",localize(topic?.description || "What would you like to use? Everything here is optional.")));
+      for (const choice of topic ? [topic] : topics.values()) {
+        const run = choice.kinds ? () => check(choice) : open(choice.open);
+        button(topic && choice.kinds ? "Check access" : choice.label, run, !!topic);
+      }
+      return row;
     }
     if (!value) {
       if (key === "assistance" && assistance) {
@@ -146,13 +216,15 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
       else button("Review again",review);
     }
     reset();
-    button("Review change",review);
+    if (reviewNow) void review();
+    else button("Review change",review);
     return row;
   }
   function show(row) {
     el("#settingBody").replaceChildren(row);
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
+    else dialog.querySelector("header button").focus();
   }
   dialog.onclose = () => { if (!dialog.open) el("#settingBody").replaceChildren(); };
-  return {card, show, sources, providers};
+  return {card, show, sources, providers, setupHint, available:topics.size > 0};
 };
