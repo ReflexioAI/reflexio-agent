@@ -1,9 +1,9 @@
 // One retry clock per page. Callers supply a read or silent session renewal,
 // never a message, approval, passkey prompt or remote input.
-window.connectionRecovery = function ({probe, changed, restored, local = false}) {
+window.connectionRecovery = function ({probe, changed, restored, local = false, detached = () => false}) {
   let since, timer, attempt = 0, running = false, minimized = false;
   const waiting = () => !local && !navigator.onLine;
-  const paused = () => waiting() || document.hidden || minimized;
+  const paused = () => waiting() || ((document.hidden || minimized) && !detached());
   function schedule() {
     clearTimeout(timer);
     if (since === undefined) return;

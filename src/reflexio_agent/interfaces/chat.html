@@ -668,9 +668,11 @@
     };
     const loginPath = local ? "/local-start" : window.resumeOwner ? "/owner" : "/pair";
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
+    let companion, startingCompanion = false;
     const connectionBox = document.querySelector("#connectionStatus");
     const connection = window.connectionRecovery({
       local,
+      detached: () => startingCompanion || companion?.detached(),
       async probe() {
         const response = await api("/models", {signal:AbortSignal.timeout(8000)}, false, true);
         return response.ok && !!await response.json();
@@ -3995,7 +3997,7 @@
         button.disabled = false;
       }
     }
-    let companion, captureForVoice, voiceChat, voiceControl, floatingChat;
+    let captureForVoice, voiceChat, voiceControl, floatingChat;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
@@ -4047,13 +4049,22 @@
       }
       let launching = false;
       floatingChat = togglePanel;
-      function toggleCompanion() {
+      async function toggleCompanion() {
+        if (startingCompanion) return;
         if (companion.listening()) return companion.end();
         if (launching || resizing || companion.dialogOpen(true)) return;
         if (!bar.hidden) return togglePanel();
         if (!features.computer_use || el("#liveVoice").hidden) return;
         if (!el("#stop").hidden || pendingPrompt || sendingView === chatView) {
           return showMessagePopup(localize("Finish the current task, recording or attachment first."));
+        }
+        if (connection.offline) {
+          startingCompanion = true;
+          try { await connection.retry(); }
+          finally { startingCompanion = false; }
+          if (connection.offline) return showMessagePopup(localize("Connection unavailable"));
+          if (launching || resizing || companion.dialogOpen(true) || !bar.hidden ||
+              !el("#stop").hidden || pendingPrompt || sendingView === chatView) return;
         }
         targetBounds = "";
         return companion.startCompanion();
