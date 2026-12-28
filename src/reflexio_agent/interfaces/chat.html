@@ -3139,7 +3139,8 @@
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
           for (const paragraph of s.querySelectorAll(":scope > p")) {
             if (paragraph.childElementCount) continue;
-            const command = paragraph.textContent.trim();
+            // Some assistants echo the example separator before a setup link.
+            const command = paragraph.textContent.trim().replace(/^→\s*(?=\/settings setup\b)/, "");
             if (!command.startsWith("/settings ") && command !== "/setup") continue;
             const card = settingCards.card(command);
             if (card) paragraph.replaceWith(card);

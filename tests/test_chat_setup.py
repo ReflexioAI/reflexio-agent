@@ -138,7 +138,9 @@ def test_setup_reply_is_inert_until_clicked_and_survives_settings_removal(
     permissions = "What permissions does Computer Use need on my Mac?"
     for question, answer in (
         ("How do I get started?", "Use /settings setup to configure Reflexio."),
+        ("I'm new to Reflexio. Help me get started.", "You can configure notifications."),
         (permissions, "/settings setup computer"),
+        ("Help me set up Computer Use", "→ /settings setup computer"),
         ("Show me the syntax", "```\n/settings setup\n```\n\n/settings setup files"),
         ("Explain permissions in Linux", "Files can have different permissions."),
         (permissions, "Open System Settings to review your permissions."),
@@ -153,7 +155,8 @@ def test_setup_reply_is_inert_until_clicked_and_survives_settings_removal(
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()
     cards = page.locator("article .setup-guide")
-    expect(cards).to_have_count(3)
+    expect(cards).to_have_count(5)
+    expect(cards.nth(3).get_by_text("Check access")).to_be_visible()
     expect(cards.first.get_by_text("Voice")).to_have_count(0)
     expect(page.locator("#startSetup")).to_be_hidden()
     assert not reads
@@ -174,11 +177,12 @@ def test_setup_reply_is_inert_until_clicked_and_survives_settings_removal(
     review.get_by_text("Computer Use").click()
     expect(review.locator("li")).to_have_count(2)
     expect(draft).to_have_value("")
-    expect(page.locator("article [data-kind=user]")).to_have_count(5)
+    expect(page.locator("article [data-kind=user]")).to_have_count(7)
 
 
 @pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
-def test_setup_linux_retries_mic_in_chat(chat_page):
+@pytest.mark.parametrize("query_supported", [True, False])
+def test_setup_linux_retries_mic_in_chat(chat_page, query_supported):
     page = chat_page
     page.add_init_script("""
         window.mic = "denied";
@@ -190,6 +194,8 @@ def test_setup_linux_retries_mic_in_chat(chat_page):
         };
     """)
     page.reload()
+    if not query_supported:
+        page.evaluate("() => { navigator.permissions.query = async () => { throw Error() } }")
     page.locator("#startSetup").click()
     guide = page.locator("#starterGuide")
     expect(guide).not_to_contain_text("Computer Use")
@@ -201,4 +207,7 @@ def test_setup_linux_retries_mic_in_chat(chat_page):
     review.get_by_text("Request access").click()
     expect(review.get_by_text("Done")).to_be_visible()
     assert page.evaluate("window.stopped")
+    if not query_supported:
+        page.evaluate("dispatchEvent(new Event('focus'))")
+        expect(review.get_by_text("Request access")).to_be_visible()
     expect(page.locator("#voicePage")).to_be_hidden()

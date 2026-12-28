@@ -83,7 +83,8 @@ window.setupDevicePermissions = function ({api, post, node, localize, hostOS, de
         const actions = node("div", "");
         actions.className = "permission-actions";
         const request = ["denied", "not-determined"].includes(row.status)
-          || (row.status === "unknown" && row.kind === "automation");
+          || (row.status === "unknown" && (row.kind === "automation" ||
+            (linuxPermissions && row.kind === "microphone" && navigator.mediaDevices?.getUserMedia)));
         // macOS may require a manual grant even when access has never been enabled.
         const canPrompt = request && (linuxPermissions
           || row.kind === "automation" || (row.kind === "microphone" && row.status === "not-determined"));
@@ -128,12 +129,15 @@ window.setupDevicePermissions = function ({api, post, node, localize, hostOS, de
       if (!kinds && microphoneAccess) state.microphone = await microphoneAccess.microphone();
       return state;
     }
-    async function loadPermissions(focus) {
+    async function loadPermissions(focus, microphoneVerified = false) {
       const load = ++permissionsLoad;
       try {
         const state = await readPermissions();
         // A newer reading or leaving the page supersedes this one; it is not an error.
         if (load !== permissionsLoad || !visible()) return undefined;
+        // Some browsers can open a stream but cannot query its permission.
+        // Use that result for this reading only. A later check starts fresh.
+        if (microphoneVerified && state.microphone === "unknown") state.microphone = "granted";
         renderPermissions(state, focus);
         return state;
       } catch {
@@ -162,10 +166,11 @@ window.setupDevicePermissions = function ({api, post, node, localize, hostOS, de
       for (const button of list.querySelectorAll("button")) button.disabled = true;
       status.textContent = localize("Working…");
       let message = "";
+      let microphoneVerified = false;
       try {
         if (linuxPermissions) {
           await requestMicrophoneInput();
-          message = "Access granted.";
+          microphoneVerified = true;
         } else if (row.kind === "microphone" && action === "request") {
           const decision = await microphoneAccess.requestMicrophone();
           if (decision === "granted") message = "Access granted.";
@@ -187,7 +192,8 @@ window.setupDevicePermissions = function ({api, post, node, localize, hostOS, de
           : error instanceof TypeError || !error.message ? "Could not reach macOS settings." : error.message;
       }
       // Stay busy through the reading after the change, so a focus refresh cannot replace it.
-      const state = visible() && await loadPermissions(current === generation ? row.kind : undefined);
+      const state = visible() && await loadPermissions(
+        current === generation ? row.kind : undefined, current === generation && microphoneVerified);
       permissionBusy = false;
       refresh.disabled = false;
       // Whichever reading rendered the list, its actions were blocked only for this request.

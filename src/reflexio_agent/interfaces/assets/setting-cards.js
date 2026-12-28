@@ -110,7 +110,8 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
         if (topic.kinds && mentions(topic.label)) return card("/settings setup " + key);
       }
     }
-    if (paragraphs.some(p => /\s\/(?:settings )?setup(?=\s|[.,!?]|$)/.test(p))) return card("/setup");
+    if (mentions("Set up Reflexio") || (/\breflexio\b/.test(text) && /\bget(?:ting)? started\b/.test(text)) ||
+        paragraphs.some(p => /\s\/(?:settings )?setup(?=\s|[.,!?]|$)/.test(p))) return card("/setup");
   }
 
   function card(command, reviewNow = false) {
