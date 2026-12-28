@@ -166,6 +166,12 @@ the original draft after setup. Leave optional settings at their defaults and
 let the next conversation guide personalization. Never send a sample message
 on the user's behalf.
 
+**Discover on demand.** For a user-supplied model server, offer model discovery
+beside an editable ID. Keep manual entry available when the server has no
+catalog. Clear an entered key when the address changes. Distinguish selecting a
+connection from successfully running a task. Explain what the privacy switch
+covers where the person chooses the destination.
+
 **Name the device by its role.** For local setup, say “on the computer
 running Reflexio.” Give the shortest path using the actual control labels.
 Mention a platform or client only when the action depends on it. Distinguish

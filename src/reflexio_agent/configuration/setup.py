@@ -17,6 +17,7 @@ from reflexio_agent.configuration import (
     selected_slot,
     settings,
 )
+from reflexio_agent.configuration.model_server import RESTRICTED
 from reflexio_agent.configuration.providers import PROVIDERS, check_key
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.models.codex_quota import host_reading, matching_usage, provider_usage
@@ -77,7 +78,9 @@ def overview():
         selected = current.get("selected_accounts", {}).get(provider, "")
         statuses[provider] = {}
         for slot in slots:
-            if custom_endpoint(provider, current):
+            if current.get("model_server", {}).get("restricted"):
+                status = "Restricted"
+            elif custom_endpoint(provider, current):
                 status = CUSTOM
             else:
                 try:
@@ -87,7 +90,16 @@ def overview():
                     status = "Keychain unavailable"
             statuses[provider][slot] = status
         connections[provider] = statuses[provider].get(selected, "Not set up")
+    server = current.get("model_server", {})
+    connections["server"] = "Saved" if server else "Not set up"
     return {
+        "server": server
+        and {
+            **server,
+            "model": current["model"]
+            if current["provider"] == "server"
+            else current.get("provider_settings", {}).get("server", {}).get("model", ""),
+        },
         "statuses": statuses,
         "accounts": current.get("accounts", {}),
         "selected_accounts": current.get("selected_accounts", {}),
@@ -100,6 +112,8 @@ def overview():
 
 def selection(provider, *, allow_saved_endpoint=False):
     config = read_config()
+    if provider != "server" and config.get("model_server", {}).get("restricted"):
+        raise ValueError(RESTRICTED)
     old = config.get("provider", "openai")
     if old != provider:
         profiles = config.setdefault("provider_settings", {})
@@ -109,6 +123,8 @@ def selection(provider, *, allow_saved_endpoint=False):
     effective = settings(config)
     if effective["provider"] != provider:
         raise ValueError("Change REFLEXIO_PROVIDER in your environment or .env before switching.")
+    if provider == "server":
+        return config
     endpoint = ENDPOINTS.get(provider, chatgpt.API)
     saved_endpoint = (
         allow_saved_endpoint
@@ -240,6 +256,31 @@ def write_config(config):
 
 def usage_report(current, session_key="", *, refresh=False):
     active = current["provider"]
+    if active == "server":
+        server = current.get("model_server")
+        status = "unconfigured"
+        connection = None
+        if server:
+            try:
+                endpoint = current["base_url"]
+                saved = session_key[1] if session_key and session_key[0] == endpoint else ""
+                if server["authenticated"] and not saved:
+                    saved = credential("get", credential_slot(current, active, endpoint))
+                if saved or not server["authenticated"]:
+                    connection = connection_id(active, endpoint, saved)
+                    status = "ready"
+            except Exception:
+                status = "unavailable"
+        result = {
+            **snapshot(active, connection),
+            "status": status,
+            "account_name": current["model"],
+        }
+        return {
+            **result,
+            "providers": [result],
+            "temporary_key": bool(session_key and session_key[1]),
+        }
     providers = []
     host_matched = False
     candidates = [active] if session_key else dict.fromkeys([active, *LABELS])

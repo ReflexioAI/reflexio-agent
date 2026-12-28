@@ -15,6 +15,7 @@ from reflexio_agent.components import digest, propose, target
 from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
+from reflexio_agent.configuration.model_server import keyless
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
@@ -1474,7 +1475,7 @@ def run(
                         chatgpt.grant,
                         account=plan_account,
                     )
-                elif not demo and not secret:
+                elif not demo and not secret and not keyless(config):
                     slot = credential_slot(config, config["provider"], config["base_url"])
                     secret = provider_lookup(
                         session.id, check, capabilities.provider_wait, credential, "get", slot

@@ -15,6 +15,7 @@ from reflexio_agent.configuration.storage import internal
 
 EFFORTS = ("low", "medium", "high")
 MODELS = {
+    "server": {},
     "openai": {"gpt-4o-mini": (), "gpt-5-mini": EFFORTS, "gpt-5": EFFORTS},
     "chatgpt": {"gpt-6.2-sol": EFFORTS, "gpt-6.2-astra": EFFORTS},
     "anthropic": {"claude-sonnet-4-6": EFFORTS, "claude-opus-4-6": EFFORTS},
@@ -30,7 +31,9 @@ for key in ("kimi", "kimi-code"):
 def choices(config):
     provider = config["provider"]
     models = MODELS[provider]
-    custom = provider == "openai" and config["base_url"].rstrip("/") != "https://api.openai.com/v1"
+    custom = provider == "server" or (
+        provider == "openai" and setup.custom_endpoint(provider, config)
+    )
     levels = models.get(config["model"], ())
     effort = config.get("effort", "medium")
     if custom:
@@ -38,7 +41,9 @@ def choices(config):
     return {
         "provider": provider,
         "endpoint": config["base_url"],
-        "account": selected_slot(config, provider, config["base_url"]),
+        "account": config.get("model_server", {}).get("id")
+        if provider == "server"
+        else selected_slot(config, provider, config["base_url"]),
         "model": config["model"],
         "custom": custom,
         "effort": effort if not custom and effort in levels else "default",
@@ -71,6 +76,10 @@ def connection(provider, current):
     if provider == current["provider"]:
         return current
     config = settings(setup.selection(provider, allow_saved_endpoint=True), model_override=False)
+    if provider == "server":
+        if not config.get("model_server"):
+            raise ValueError("Connect a model server first.")
+        return config
     key = setup.account(provider) if provider == "chatgpt" else config["base_url"]
     try:
         saved = setup.credential("get", credential_slot(config, provider, key))
@@ -85,7 +94,9 @@ def options():
     current = settings()
     menus = {current["provider"]: choices(current)}
     for provider in MODELS:
-        if provider != current["provider"]:
+        if provider != current["provider"] and (
+            provider != "server" or current.get("model_server")
+        ):
             try:
                 menus[provider] = choices(connection(provider, current))
             except ValueError:

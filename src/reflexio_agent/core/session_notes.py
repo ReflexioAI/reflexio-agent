@@ -12,6 +12,7 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.configuration.model_server import keyless
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core import jobs, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
@@ -125,7 +126,7 @@ def single_request(secret, config, check, session_id=None, *, event=lambda *_: N
             raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider.")
         account = chatgpt.selected_account(config)
         identity, secret = wait_for_credentials(session_id, check, chatgpt.grant, account=account)
-    elif not secret:
+    elif not secret and not keyless(config):
         slot = credential_slot(config, config["provider"], config["base_url"])
         secret = wait_for_credentials(session_id, check, credential, "get", slot)
         if not secret:

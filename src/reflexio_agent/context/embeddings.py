@@ -51,6 +51,9 @@ def _loopback(host):
 
 
 def _embed(client, endpoint, model, texts):
+    from reflexio_agent.configuration.model_server import check_destination
+
+    check_destination(endpoint.removesuffix("/embeddings"))
     response = client.post(endpoint, json={"model": model, "input": texts})
     response.raise_for_status()
     data = sorted(response.json()["data"], key=lambda row: row["index"])

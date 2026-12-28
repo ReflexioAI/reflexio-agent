@@ -16,7 +16,7 @@ from filelock import Timeout
 
 from reflexio_agent import learning_evidence
 from reflexio_agent.components.access import ComponentAccess
-from reflexio_agent.configuration import home, settings, setup
+from reflexio_agent.configuration import connection_identity, home, settings, setup
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.sessions import Session, run_completed
@@ -36,7 +36,7 @@ def scope(config, policy):
             [
                 provider,
                 config["base_url"],
-                config.get("selected_accounts", {}).get(provider),
+                connection_identity(config),
                 config.get("chat_recall", True),
                 policy,
             ]

@@ -228,6 +228,9 @@ def synthesize(engine, text, *, example=False):
         raise BlockingIOError("Speech is busy. Try again shortly.")
     try:
         if engine == "elevenlabs":
+            from reflexio_agent.configuration.model_server import check_destination
+
+            check_destination("https://api.elevenlabs.io/v1")
             key = os.getenv("ELEVENLABS_API_KEY")
             if not key:
                 raise ValueError("Set ELEVENLABS_API_KEY on the agent host to use this voice.")

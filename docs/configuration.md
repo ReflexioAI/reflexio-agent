@@ -68,6 +68,50 @@ Replace `service start` with `chat` for terminal chat. ChatGPT sign-in requires 
 
 Claude subscription login inside reflexio agent is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
 
+## Local or self-hosted models
+
+On the computer running Reflexio, select **Choose provider → Local or self-hosted**
+in the first chat or **Settings → AI providers → Add provider** later.
+Your iPhone uses this computer’s connection.
+
+1. Start an OpenAI-compatible server. For help, expand **Set up a local model**.
+   Reflexio only checks memory and free space when you open the guide.
+   Install the runtime and download a chat model in its own app.
+2. Enter the API base URL. Use `http://127.0.0.1:11434/v1` for
+   [Ollama](https://docs.ollama.com/api/openai-compatibility),
+   `http://127.0.0.1:1234/v1` for [LM Studio](https://lmstudio.ai/docs/developer/openai-compat)
+   or your server’s HTTPS base URL. Use the separate key field if required.
+3. Choose **Find models**, then select or enter a model ID. Servers without a
+   model list can return 404 or 405. Choose **Use model**. This checks the server
+   without sending a sample conversation. Your first message tests inference.
+
+Terminal users can choose **Local or self-hosted** in `reflexio-agent setup`.
+Enter `?` for the installation guide. Remove conflicting provider, model and
+base URL overrides first. Existing custom OpenAI configurations still work.
+
+**Restrict AI requests to this server** starts on. The host checks the saved
+API base for chat and background inference, including learning and notes.
+A different embedding server is skipped and keyword search remains available.
+Use a device or local voice instead of ElevenLabs. Turn the switch off before
+selecting a different provider. No failure switches providers automatically.
+
+This restricts where Reflexio sends built-in inference requests. A server can
+forward them, including a local server offering cloud models. For local-only
+Ollama, see [disable cloud features](https://docs.ollama.com/faq).
+Tools, websites, device services and external programs have separate permissions
+and network behavior. This switch does not provide network isolation.
+
+A server must support Chat Completions and the model must produce Reflexio’s
+JSON reply or action format. Explicit format or streaming rejections can use
+another call within the turn budget. A listing alone cannot establish model
+quality, vision support or context size. See [Working context](#working-context).
+
+Reflexio remembers one server alongside saved online accounts. Under **Manage
+account**, use **Edit server** to replace it or **Disconnect** to forget it.
+The address, model and restriction live in `config.yaml`. A key, if supplied,
+goes in the OS credential store. Disconnecting leaves your chats, installed
+runtime, model files and other provider accounts on the host.
+
 ## Provider usage
 
 Click the usage bar to see quota windows, local request counts and the latest

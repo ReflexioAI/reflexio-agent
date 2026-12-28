@@ -11,7 +11,7 @@ from pydantic_core import from_json
 
 from reflexio_agent.configuration import official_endpoint
 from reflexio_agent.configuration.providers import PROVIDERS, check_key
-from reflexio_agent.models import anthropic, chatgpt
+from reflexio_agent.models import anthropic, chatgpt, compatible
 from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
 from reflexio_agent.observability import span
@@ -147,6 +147,7 @@ class Requests:
         plan_identity=None,
     ):
         self.config = config
+        self.compatibility = {}
         self.usage_connection = provider_usage.connection_id(
             config["provider"], config["base_url"], plan_identity or secret
         )
@@ -165,7 +166,9 @@ class Requests:
         provider = self.config["provider"]
         if provider in PROVIDERS:
             model = PROVIDERS[provider].title
-        elif provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
+        elif provider in {"server", "openai"} and not official_endpoint(
+            provider, self.config["base_url"]
+        ):
             model = self.config.get("title_model")
         else:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
@@ -406,17 +409,28 @@ class Requests:
                 if deadline is not None and time.monotonic() >= deadline:
                     raise httpx.ReadTimeout("Search rewrite exceeded its time budget.")
 
-            stream = httpx.stream(
-                "POST",
-                endpoint + path,
-                headers=headers,
-                timeout=httpx.Timeout(timeout, connect=5)
+            def retry():
+                self.check()
+                if self.left <= 0:
+                    return False
+                charge()
+                return True
+
+            interrupt = check_stream if purpose in {"chat", "search_rewrite"} else None
+            with compatible.response(
+                self.config,
+                endpoint,
+                path,
+                payload,
+                headers,
+                httpx.Timeout(timeout, connect=5)
                 if purpose in {"chat", "host_review"}
                 else timeout,
-                json=payload,
-            )
-            interrupt = check_stream if purpose in {"chat", "search_rewrite"} else None
-            with _interruptible(stream, interrupt) as (response, lines):
+                _interruptible,
+                interrupt,
+                retry,
+                self.compatibility,
+            ) as (response, lines):
                 observed = time.time()
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
@@ -459,7 +473,7 @@ class Requests:
                         raise ValueError(
                             f"Invalid provider event for {purpose}. Action was not dispatched."
                         ) from exc
-                    if provider in PROVIDERS and data.get("error"):
+                    if (provider in PROVIDERS or provider == "server") and data.get("error"):
                         raise ValueError(
                             "The provider interrupted the response. Check your key and quota."
                         )
@@ -540,6 +554,10 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
+                if provider == "server" and not completed and not (done and finish is None):
+                    raise CapacityError(
+                        "generation limit" if finish == "length" else "incomplete response"
+                    )
                 if purpose in LEARNING and not completed:
                     # Some compatible streams report only [DONE]. Never accept explicit
                     # truncation, even when the visible prefix happens to be valid JSON.

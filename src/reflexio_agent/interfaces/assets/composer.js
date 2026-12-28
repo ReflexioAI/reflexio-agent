@@ -1,6 +1,6 @@
 /* exported createComposer, setupModels */
 window.additionalProviders = {
-  minimax: "MiniMax API", "minimax-plan": "MiniMax Token Plan", glm: "GLM API",
+  server: "Local or self-hosted", minimax: "MiniMax API", "minimax-plan": "MiniMax Token Plan", glm: "GLM API",
   deepseek: "DeepSeek API", kimi: "Kimi API", "kimi-code": "Kimi Code"
 };
 function createComposer(voiceService, canSendDictation, canLearn) {

@@ -99,7 +99,14 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403
-    for route in ("/device-access", "/settings", "/vault", "/access-rules", "/launcher"):
+    for route in (
+        "/device-access",
+        "/settings",
+        "/model-server",
+        "/vault",
+        "/access-rules",
+        "/launcher",
+    ):
         assert client.post(lan + route, headers=trusted, json={}).status_code == 403
     admin = {"Origin": local, "Authorization": "Bearer " + host_key}
     # Paired workspace users can only open revisions shared by the host.

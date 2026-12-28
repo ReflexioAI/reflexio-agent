@@ -190,7 +190,42 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       const target = [...editor.querySelectorAll("input, button, summary")].find(control => control.getClientRects().length);
       (target || el("#connectionNav")).focus();
     }
+    const serverURL = el("#serverURL"), serverModel = el("#serverModel"), serverKey = el("#serverKey");
+    const discovery = el("#modelDiscovery"), findModels = el("#findModels");
+    function resetServer() {
+      serverURL.value = state?.server?.endpoint || "http://127.0.0.1:11434/v1";
+      serverModel.value = state?.server?.model || "";
+      serverKey.value = discovery.textContent = "";
+      el("#serverModels").replaceChildren();
+      el("#serverRestrict").checked = state?.server?.restricted ?? true;
+      el("#serverGuide").open = false;
+    }
+    serverURL.oninput = () => {
+      serverKey.value = serverModel.value = discovery.textContent = "";
+      el("#serverModels").replaceChildren();
+    };
+    el("#serverGuide").ontoggle = async () => {
+      if (!el("#serverGuide").open) return;
+      try {
+        const info = await post("/model-server", {action:"guide"});
+        el("#serverResources").textContent = localize("{ram} GiB memory · {free} GiB free disk")
+          .replace("{ram}", info.ram).replace("{free}", info.free);
+      } catch { el("#serverResources").textContent = ""; }
+    };
+    findModels.onclick = async () => {
+      busy = true;
+      renderConnection();
+      discovery.textContent = localize("Finding models…");
+      try {
+        const result = await post("/model-server", {action:"discover", endpoint:serverURL.value, value:serverKey.value});
+        el("#serverModels").replaceChildren(...result.models.map(id => new Option(id, id)));
+        discovery.textContent = localize(result.models.length ? "Select a model or enter its ID." : "No models listed. Enter a model ID or check the local setup guide.");
+      } catch (err) { discovery.textContent = err.message; }
+      finally { busy = false; renderConnection(); serverModel.focus(); }
+    };
+    el("#serverOnly").onchange = () => changeConnection("restrict");
     function chooseAccount(next, id, add = false) {
+      resetServer();
       const closing = provider === next && slot === id && adding === add;
       provider = closing ? "" : next;
       slot = id;
@@ -228,6 +263,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       let trigger;
       const available = [];
       for (const [id, title] of Object.entries(labels)) {
+        if (state?.server?.restricted && id !== "server") continue;
         const providerLabel = localize(title);
         const card = node("section", ""), header = node("header", ""), heading = node("h2", providerLabel);
         heading.id = "account-heading-" + id;
@@ -237,16 +273,18 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         card.append(header);
         const accounts = Object.entries(state?.accounts?.[id] || {});
         const defaultStatus = connectionStatus(id, "");
-        const editable = local && state && !state.session_key && !defaultStatus.startsWith("CLI-managed");
+        const editable = local && state && !state.session_key && !defaultStatus.startsWith("CLI-managed") &&
+          (id === "server" || !state.server?.restricted);
         if (!accounts.length) {
           if (!defaultStatus && id !== state?.provider) continue;
+          if (provider === "server" && id !== provider && defaultStatus === "Keychain unavailable") continue;
           if (defaultStatus === "Keychain unavailable" && id !== state?.provider) continue;
           if (defaultStatus === "Not set up" && (id !== "chatgpt" || preferences.classList.contains("first-setup"))) {
             if (editable) available.push(new Option(providerLabel, id));
             continue;
           }
         }
-        if (editable && (accounts.length || defaultStatus === "Saved")) {
+        if (editable && id !== "server" && (accounts.length || defaultStatus === "Saved")) {
           const add = node("button", localize("+ Add account"));
           add.disabled = busy;
           add.setAttribute("aria-label", localize("Add {provider} account").replace("{provider}", providerLabel));
@@ -256,7 +294,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
           header.append(add);
           if (id === focusProvider && focusAdd) trigger = add;
         }
-        const systemName = state?.remoteNames?.[id] || localize(local ? "System default" : "Host connection");
+        const systemName = (id === "server" && state?.server?.model) || state?.remoteNames?.[id] || localize(local ? "System default" : "Host connection");
         if (!accounts.length || defaultStatus !== "Not set up") accounts.unshift(["", systemName]);
         for (const [key, name] of accounts) {
           const status = connectionStatus(id, key);
@@ -293,7 +331,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         setup.append(editor);
       }
       if (available.some(option => option.value === focusProvider)) trigger = newProvider;
-      const locked = local && !state?.session_key && Object.values(state?.statuses || {})
+      const locked = local && provider !== "server" && state?.provider !== "server" && !state?.session_key && Object.values(state?.statuses || {})
         .some(slots => Object.values(slots).includes("Keychain unavailable"));
       el("#keyringHint").hidden = !locked;
       el("#keyringHint").textContent = locked ? localize({
@@ -307,7 +345,13 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       const plan = provider === "chatgpt";
       const connecting = adding || replacing || status === "Not set up";
       el("#nameField").hidden = !adding;
-      el("#keyField").hidden = plan || !connecting;
+      const server = provider === "server";
+      el("#serverPolicy").hidden = !local || !state?.server?.id || state.provider !== "server" || state.session_key;
+      el("#serverOnly").disabled = busy || adding || replacing;
+      if (!busy) el("#serverOnly").checked = Boolean(state?.server?.restricted);
+      el("#serverFields").hidden = !server || !connecting;
+      el("#serverRestrict").parentElement.hidden = Boolean(replacing && active);
+      el("#keyField").hidden = plan || server || !connecting;
       const hint = {
         "minimax-plan": "Use your MiniMax Token Plan key (sk-cp).",
         "kimi-code": "Use a Kimi Code key for personal interactive work only. Automatic learning is off.",
@@ -317,17 +361,21 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       el("#providerKeyHint").hidden = !hint || !connecting;
       el("#providerKeyHint").textContent = hint ? localize(hint) : "";
       el("#applyConnection").hidden = !connecting;
-      el("#applyConnection").textContent = localize(!plan ? "Save key and use"
+      el("#applyConnection").textContent = localize(server ? "Use model" : !plan ? "Save key and use"
         : replacing ? "Sign in again and use" : setup.contains(editor) ? "Connect" : "Continue with ChatGPT");
+      el("#selectConnection").textContent = localize(server ? "Use this server" : "Use this account");
       el("#selectConnection").hidden = !saved || active || replacing;
       el("#cancelConnection").hidden = !connecting;
       el("#connectionActions").hidden = !connecting && el("#selectConnection").hidden;
       manageConnection.hidden = adding || replacing || (!saved && !slot);
       el("#updateConnection").hidden = !saved;
-      el("#updateConnection").textContent = localize(plan ? "Sign in again" : "Replace API key");
+      el("#updateConnection").textContent = localize(server ? "Edit server" : plan ? "Sign in again" : "Replace API key");
       el("#disconnect").hidden = manageConnection.hidden;
       el("#disconnect").textContent = localize(saved ? "Disconnect" : "Remove account");
       for (const control of editor.querySelectorAll("button, input")) control.disabled = busy || editor.hidden;
+      el("#lockedURL").hidden = !state?.server?.restricted;
+      serverURL.readOnly = Boolean(state?.server?.restricted);
+      if (serverURL.readOnly) el("#serverRestrict").disabled = true;
       el("#activeConnection").textContent = state && (state.temporary_key ||
         state.connections[state.provider] === "Saved" || state.connections[state.provider]?.startsWith("CLI-managed"))
         ? [localize("Active: ") + localize(labels[state.provider]), state.temporary_key ? localize("Temporary session key") : "", el("#modelSettings").hidden ? state.model : "", state.endpoint].filter(Boolean).join(" · ") : "";
@@ -348,7 +396,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Could not load settings.");
       state = data;
-      el("#modelSettings").hidden = Boolean(data.session_key);
+      el("#modelSettings").hidden = Boolean(data.session_key || (data.provider === "server" && !data.server?.id));
       if (initial) { provider = ""; slot = ""; adding = false; }
       else if (adding) {
         adding = false; slot = state.selected_accounts?.[provider] || "";
@@ -1831,6 +1879,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       preferences.classList.toggle("first-setup", Boolean(setup));
       showSettingsPage(preferences);
       if (busy) return;
+      resetServer();
       el("#key").value = "";
       el("#feedback").textContent = accountFeedback.textContent = "";
       replacing = manageConnection.open = false;
@@ -1888,6 +1937,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       settingsOpener = el("#sidebarSettings");
     };
     el("#back").onclick = () => {
+      serverKey.value = "";
       const opener = settingsOpener;
       settingsOpener = null;
       restoreWorkspace();
@@ -1895,27 +1945,43 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       (target || el("#sidebarToggle")).focus({preventScroll: true});
     };
     async function changeConnection(action) {
-      if (busy || editor.hidden) return;
+      if (busy || (editor.hidden && action !== "restrict")) return;
       const name = el("#accountName").value.trim();
-      if (adding && !name) { el("#accountName").focus(); return; }
+      if (action !== "restrict" && adding && !name) { el("#accountName").focus(); return; }
       const value = el("#key").value;
-      if (action === "connect" && provider !== "chatgpt" && !value.trim()) {
+      const server = provider === "server" || action === "restrict";
+      if (server && action === "connect" && state.server?.authenticated && !serverKey.value.trim()) {
+        accountFeedback.textContent = localize("Re-enter the server key or disconnect before setting up a server without a key.");
+        serverKey.focus();
+        return;
+      }
+      if (server && action === "connect" && !serverModel.value.trim()) {
+        accountFeedback.textContent = localize("Choose a model.");
+        serverModel.focus();
+        return;
+      }
+      if (action === "connect" && !server && provider !== "chatgpt" && !value.trim()) {
         accountFeedback.textContent = localize("Enter your API key.");
         el("#key").focus();
         return;
       }
-      if (action === "remove" && !(await showMessagePopup(localize("Disconnect {account} from {provider}?").replace(/\{account\}|\{provider\}/g, key => key === "{provider}" ? labels[provider] : state.accounts?.[provider]?.[slot] || localize("System default")), localize("Disconnect")))) return;
+      if (action === "remove" && !(await showMessagePopup(localize("Disconnect {account} from {provider}?").replace(/\{account\}|\{provider\}/g, key => key === "{provider}" ? labels[provider] : server ? state.server.endpoint : state.accounts?.[provider]?.[slot] || localize("System default")), localize("Disconnect")))) return;
       busy = true;
       renderConnection();
       el("#key").value = "";
       accountFeedback.textContent = localize(action === "connect" && provider === "chatgpt"
         ? "Complete sign-in in your system browser, then return here." : "Updating connection…");
       try {
-        const data = await post("/settings", {
+        const data = server ? await post("/model-server", {
+          action, previous:state.server?.id || "",
+          ...(action === "connect" && {endpoint:serverURL.value, value:serverKey.value, model:serverModel.value, restricted:el("#serverRestrict").checked}),
+          ...(action === "restrict" && {restricted:el("#serverOnly").checked})
+        }) : await post("/settings", {
           provider, account_id: slot, name, action: adding ? "add" : action, value: action === "connect" ? value : ""
         });
+        serverKey.value = "";
         await loadSettings(false);
-        if (action === "remove") provider = "";
+        if (action === "remove" || action === "restrict") provider = "";
         replacing = manageConnection.open = false;
         (action === "remove" ? el("#feedback") : accountFeedback).textContent =
           data.warning || localize(action === "remove" ? "Disconnected." : "Ready for your next message.");
@@ -1925,25 +1991,27 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
           showChat();
           el("#chat form textarea").focus();
         }
-      } catch (err) { accountFeedback.textContent = err.message; }
+      } catch (err) { (action === "restrict" ? el("#feedback") : accountFeedback).textContent = err.message; }
       finally {
         busy = false;
         renderConnection();
-        if (!el("#preferences").hidden) focusAccount();
+        if (!el("#preferences").hidden && action !== "restrict") focusAccount();
       }
     }
     el("#applyConnection").onclick = () => changeConnection("connect");
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
     el("#updateConnection").onclick = () => {
+      resetServer();
       replacing = true;
       manageConnection.open = false;
       accountFeedback.textContent = "";
       renderConnection();
-      el(provider === "chatgpt" ? "#applyConnection" : "#key").focus();
+      el(provider === "server" ? "#serverURL" : provider === "chatgpt" ? "#applyConnection" : "#key").focus();
     };
     el("#cancelConnection").onclick = () => {
       if (replacing) {
+        resetServer();
         replacing = false;
         el("#key").value = accountFeedback.textContent = "";
         renderConnection();
@@ -2210,7 +2278,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
           settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region", "gmail"], "#personalNav"),
         ]),
         settingsItem("profile", "Profile", "Personal memories and photo", ["account", "avatar", "personal", "memory", "name"], "#profileNav"),
-        settingsItem("providers", "AI providers", "Connect model accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic", "minimax", "glm", "z.ai", "deepseek", "kimi", "moonshot", "subscription"], "#connectionNav"),
+        settingsItem("providers", "AI providers", "Connect model accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic", "ollama", "lm studio", "self-hosted", "local model", "minimax", "glm", "z.ai", "deepseek", "kimi", "moonshot", "subscription"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
         ...(el("#macPermissionsNav").hidden ? [] : [
           settingsItem("permissions", "Permissions", hostOS, ["privacy", "permissions", "microphone", "accessibility"], "#macPermissionsNav"),

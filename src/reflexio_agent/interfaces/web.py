@@ -27,7 +27,7 @@ from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES, digest, undo
 from reflexio_agent.components.access import ComponentAccess
-from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.configuration import credential_slot, home, model_server, settings
 from reflexio_agent.configuration.permissions import (
     RULE_GROUPS,
     SUPPORTED_APPS,
@@ -127,6 +127,7 @@ HOST_ONLY_POSTS = frozenset(
         "/terminal",
         "/model-default",
         "/dictation-settings",
+        "/model-server",
         "/settings",
         "/credential",
         "/star-prompt",
@@ -225,6 +226,14 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
+    "/model-server": {
+        "action": str,
+        "endpoint?": str,
+        "model?": str,
+        "value?": str,
+        "restricted?": bool,
+        "previous?": str,
+    },
     "/settings": {
         "provider": str,
         "action": str,
@@ -2969,6 +2978,52 @@ def serve(
                 return self.reply(409, {"error": "Unavailable. Search again or check permissions."})
             return self.reply(200, result)
 
+        def model_settings(self, args):
+            if self.path == "/model-default":
+                if secret:
+                    return self.reply(
+                        409, {"error": "Temporary connections cannot change defaults."}
+                    )
+                try:
+                    return self.reply(200, save_default(args["base"], args["selection"]))
+                except OSError:
+                    return self.reply(500, {"error": "Could not save the default model."})
+                except ValueError as exc:
+                    return self.reply(400, {"error": str(exc)})
+            if secret:
+                return self.reply(
+                    409,
+                    {"error": "Restart without --session-key to manage saved connections."},
+                )
+            try:
+                if self.path == "/model-server":
+                    return self.reply(
+                        200,
+                        model_server.manage(
+                            args["action"],
+                            endpoint=args.get("endpoint", ""),
+                            model=args.get("model", ""),
+                            value=args.get("value", ""),
+                            restricted=args.get("restricted", True),
+                            previous=args.get("previous", ""),
+                        ),
+                    )
+                warning = configure(
+                    args["provider"],
+                    args["action"],
+                    args.get("value", ""),
+                    args.get("account_id"),
+                    args.get("name", ""),
+                )
+            except (ValueError, RuntimeError) as exc:
+                return self.reply(400, {"error": str(exc)})
+            except Exception:
+                return self.reply(
+                    409,
+                    {"error": "Check your OS keychain and provider connection."},
+                )
+            return self.reply(200, {"saved": True, "warning": warning})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -3183,39 +3238,8 @@ def serve(
                         except OSError:
                             pass
                     return self.reply(200, True)
-                if self.path == "/model-default":
-                    if secret:
-                        return self.reply(
-                            409, {"error": "Temporary connections cannot change defaults."}
-                        )
-                    try:
-                        return self.reply(200, save_default(args["base"], args["selection"]))
-                    except OSError:
-                        return self.reply(500, {"error": "Could not save the default model."})
-                    except ValueError as exc:
-                        return self.reply(400, {"error": str(exc)})
-                if self.path == "/settings":
-                    if secret:
-                        return self.reply(
-                            409,
-                            {"error": "Restart without --session-key to manage saved connections."},
-                        )
-                    try:
-                        warning = configure(
-                            args["provider"],
-                            args["action"],
-                            args.get("value", ""),
-                            args.get("account_id"),
-                            args.get("name", ""),
-                        )
-                    except (ValueError, RuntimeError) as exc:
-                        return self.reply(400, {"error": str(exc)})
-                    except Exception:
-                        return self.reply(
-                            409,
-                            {"error": "Check your OS keychain and provider connection."},
-                        )
-                    return self.reply(200, {"saved": True, "warning": warning})
+                if self.path in {"/model-default", "/model-server", "/settings"}:
+                    return self.model_settings(args)
                 if self.path == "/profile":
                     check_grant = (
                         None
@@ -3280,6 +3304,10 @@ def serve(
                 if self.path == "/credential":
                     with FileLock(internal(home(), "accounts.lock")):
                         config = settings()
+                        if config["provider"] == "server":
+                            return self.reply(
+                                409, {"status": "Use AI providers to manage server keys."}
+                            )
                         if config["provider"] == "chatgpt":
                             return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
                         action = args.get("action")

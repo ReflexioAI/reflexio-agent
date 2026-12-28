@@ -51,6 +51,10 @@ For help with permissions and preferences, choose **Set up Reflexio** in
 the first chat or type `/setup` later. Pick a feature to see what it needs.
 You can skip every optional step. [Set up features in chat](docs/chat.md#settings-from-chat)
 
+To use a model on this computer or your own HTTPS server, choose
+[Local or self-hosted](docs/configuration.md#local-or-self-hosted-models).
+Reflexio does not bundle a chat runtime or download model weights.
+
 On iPhone, connect to the same computer. Your phone uses its AI account.
 If prompted for a passkey, open Reflexio in the desktop app or a local browser
 on the computer running the agent. Choose **Settings → Devices → Create passkey**,
