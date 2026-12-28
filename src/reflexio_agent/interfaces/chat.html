@@ -262,6 +262,9 @@
         </button>
       </div>
     </form>
+    <div id="connectionStatus" hidden>
+      <span role="status"></span><button type="button" class="text-button" title="Try again" aria-label="Try again">↻</button>
+    </div>
     <div id="modelNotice" role="status" hidden><span></span> <button class="text-button" id="undoModel">Undo</button></div>
     <dialog id="topicFlow" class="popup" aria-labelledby="topicHeading">
       <header><strong id="topicHeading"></strong><button type="button" aria-label="Close">×</button></header>
@@ -470,6 +473,7 @@
   <script src="/assets/setting-cards.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
+<script src="/assets/connectivity.js"></script>
   <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
   <script src="/assets/media.js"></script>
@@ -664,7 +668,33 @@
     };
     const loginPath = local ? "/local-start" : window.resumeOwner ? "/owner" : "/pair";
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
-    async function api(path, options = {}, renewed = false) {
+    let companion, startingCompanion = false;
+    const connectionBox = document.querySelector("#connectionStatus");
+    const connection = window.connectionRecovery({
+      local,
+      detached: () => startingCompanion || companion?.detached(),
+      async probe() {
+        const response = await api("/models", {signal:AbortSignal.timeout(8000)}, false, true);
+        return response.ok && !!await response.json();
+      },
+      changed(message) {
+        connectionBox.hidden = !message;
+        connectionBox.lastElementChild.hidden = message === "Waiting for a connection";
+        connectionBox.firstElementChild.textContent = localize(message);
+        document.querySelector("#sidebarDevices").toggleAttribute("data-offline", !!message);
+        document.querySelector("#chat button[type=submit]").inert = !!message;
+      },
+      restored() {
+        void refreshDevices();
+        void refreshUsage();
+        void list().catch(() => {});
+        void update();
+        void models.loadModels();
+      },
+    });
+    connectionBox.lastElementChild.onclick = connection.retry;
+    async function api(path, options = {}, renewed = false, probe = false) {
+      if (connection.offline && !probe && !options.keepalive && path !== "/stop") throw TypeError(localize("Connection unavailable"));
       if (launchExchange) await launchExchange;
       const headers = {...options.headers, Authorization: "Bearer " + sessionStorage.access};
       if (["/device-alerts","/send","/retry"].includes(path)) headers["X-Reflexio-Alerts"] = await deviceAlerts.header();
@@ -674,15 +704,34 @@
         headers["X-Reflexio-Phone-Time"] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         if (navigator.geolocation && location.protocol === "https:") headers["X-Reflexio-Phone-City"] = "1";
       }
-      const response = await fetch(path, {...options, headers});
+      // A feature-specific failure (e.g. speech) must not freeze unrelated work.
+      const shared = headers["X-Reflexio-Render"] || ["/sidebar", "/models",
+        "/send", "/retry"].includes(path.split("?")[0]);
+      let response;
+      try {
+        response = await fetch(path, {...options, headers});
+      } catch (error) {
+        if (path === "/send") error.deliveryUncertain = true;
+        // A cancelled long poll or navigation says nothing about host health.
+        if (shared && (!options.signal?.aborted || options.signal.reason?.name === "TimeoutError")) connection.lost();
+        throw error;
+      }
+      if (shared && [502,503,504].includes(response.status) &&
+          !response.headers.get("Content-Type")?.includes("application/json")) {
+        connection.lost();
+        if (path === "/send") throw Object.assign(Error(), {deliveryUncertain:true});
+      }
       // Only replay a request explicitly rejected before dispatch. A transport
       // error can also mean the server accepted a message but the reply was lost.
       if (window.resumeOwner && response.status === 401 && !renewed) {
         try {
           if (headers.Authorization === "Bearer " + sessionStorage.access) await window.resumeOwner();
-          return api(path, options, true);
+          return api(path, options, true, probe);
         } catch (error) {
-          if (error.message !== "Access unavailable") throw error;
+          if (error.message !== "Access unavailable") {
+            connection.lost();
+            throw error;
+          }
           if (sessionStorage.access) {
             sessionStorage.removeItem("access");
             sessionStorage.removeItem("reflexioConnection");
@@ -704,7 +753,7 @@
       ));
     }
     async function checkTask(task) {
-      if (task.checking) return;
+      if (connection.offline || task.checking) return;
       task.checking = true;
       try {
         const response = await api("/" + task.session, {
@@ -755,6 +804,7 @@
       });
       desktopNotifications.onMinimized(minimized => {
         desktopMinimized = minimized;
+        connection.minimize(minimized);
         if (minimized) clearFrame();
         else void update();
       });
@@ -786,7 +836,13 @@
         const detail = await r.json();
         throw Object.assign(Error(detail.error || "Request failed: " + r.status), {status: r.status, detail});
       }
-      const result = await r.json();
+      const result = await r.json().catch(error => {
+        if (path === "/send") {
+          error.deliveryUncertain = true;
+          if (error instanceof TypeError) connection.lost();
+        }
+        throw error;
+      });
       if (window.resumeOwner && path === "/appearance") sessionStorage.ownerTheme = result;
       const after = r.headers.get("X-Reflexio-Task-After");
       onAccepted?.(after === null ? null : Number(after));
@@ -1053,7 +1109,7 @@
     }, 15000);
     async function refreshUsage(poll = false, manual = false) {
       const waitingForHost = noChats && !local && providerStatus !== "ready";
-      if (refreshingManually || (!usageSwitch.checked && !waitingForHost && (poll || !noChats))) return;
+      if (connection.offline || refreshingManually || (!usageSwitch.checked && !waitingForHost && (poll || !noChats))) return;
       refreshingManually = manual;
       const request = ++usageRequest;
       const values = el("#usageValues");
@@ -1325,12 +1381,13 @@
       }
     });
     function refreshDevices(retry = true) {
+      if (connection.offline) return;
       return checkingDevices ??= readDevices(retry).finally(() => { checkingDevices = null; });
     }
     async function readDevices(retry) {
       const version = accessVersion;
       try {
-        const state = await post("/device-presence", {id: deviceId, ipad});
+        const state = await post("/device-presence", {id: deviceId, ipad}, undefined, AbortSignal.timeout(10000));
         if (version !== accessVersion) return;
         if (!local) {
           commandPermission = state.commands === true;
@@ -1350,9 +1407,10 @@
         privateDesktop.presence(state);
         await settingsView?.presence(state);
       } catch (error) {
-        // A missed presence read at launch would otherwise leave the workspace
-        // labels and access stale until the next heartbeat.
-        if (retry && error instanceof TypeError) setTimeout(() => refreshDevices(false), 1000);
+        // Presence alone can fail while files and other services remain available.
+        if (retry && error instanceof TypeError) setTimeout(() => {
+          if (!document.hidden && !desktopMinimized) void refreshDevices(false);
+        }, 1000);
         settingsView?.presenceError();
       }
     }
@@ -2433,7 +2491,7 @@
     async function update(poll = false) {
       const active = id, view = chatView;
       if (!poll) resetReplyPoll();
-      if (!active || (poll && waitingForReply)) return;
+      if (connection.offline || !active || (poll && waitingForReply)) return;
       const base = poll && replyPage?.view === view ? replyPage : null;
       const request = ++transcriptRequest;
       const headers = {"X-Reflexio-Render": "markdown"};
@@ -3313,9 +3371,10 @@
       const watched = sidebarLinks;
       const path = pollTitles ? "/sidebar?title_revision=" + encodeURIComponent(knownRevision) +
         "&watch=" + [...watched.keys()].join(",") : "/sidebar";
-      const response = await api(path);
-      if (!response.ok || request !== listRequest) return;
-      const sessions = await response.json();
+      // A failed sidebar refresh must not fail an already completed chat action.
+      const response = await api(path, {signal:AbortSignal.timeout(10000)}).catch(() => null);
+      if (!response?.ok || request !== listRequest) return;
+      const sessions = await response.json().catch(() => null);
       if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
       if (sessions.activity) {
         // Leave the menu anchor, keyboard focus, scroll position and unchanged icons alone.
@@ -3551,6 +3610,8 @@
     }, true);
     new MutationObserver(() => {
       if (!quickBar.hidden && el("#chat").hidden) endQuick(false);
+      if (el("#chat").hidden) document.body.append(connectionBox);
+      else el("#modelNotice").before(connectionBox);
     }).observe(el("#chat"), {attributes:true,attributeFilter:["hidden"]});
     el("#searchMic").append(el("#dictate svg").cloneNode(true));
     const launcher = {
@@ -3824,7 +3885,7 @@
     async function sendMessage(spoken) {
       const command = (spoken || draft.value).trim();
       if (!spoken && navigateFromDraft(command)) return;
-      if (!spoken && el("#chat button[type=submit]").disabled) return;
+      if (connection.offline || (!spoken && el("#chat button[type=submit]").disabled)) return;
       if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn(spoken);
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
@@ -3895,6 +3956,10 @@
           sent?.section.remove();
           el("#runActivity").hidden = true;
           if (err?.status === 404 && target) void resetDeletedConversation();
+          if (err.deliveryUncertain) {
+            void showMessagePopup(localize("Delivery uncertain. Check the conversation before sending again."));
+            return;
+          }
           await models.loadModels();
           void showMessagePopup(voiceError ? voiceError(String(err)) : String(err));
         }
@@ -3933,7 +3998,7 @@
         button.disabled = false;
       }
     }
-    let companion, captureForVoice, voiceChat, voiceControl, floatingChat;
+    let captureForVoice, voiceChat, voiceControl, floatingChat;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
@@ -3985,13 +4050,22 @@
       }
       let launching = false;
       floatingChat = togglePanel;
-      function toggleCompanion() {
+      async function toggleCompanion() {
+        if (startingCompanion) return;
         if (companion.listening()) return companion.end();
         if (launching || resizing || companion.dialogOpen(true)) return;
         if (!bar.hidden) return togglePanel();
         if (!features.computer_use || el("#liveVoice").hidden) return;
         if (!el("#stop").hidden || pendingPrompt || sendingView === chatView) {
           return showMessagePopup(localize("Finish the current task, recording or attachment first."));
+        }
+        if (connection.offline) {
+          startingCompanion = true;
+          try { await connection.retry(); }
+          finally { startingCompanion = false; }
+          if (connection.offline) return showMessagePopup(localize("Connection unavailable"));
+          if (launching || resizing || companion.dialogOpen(true) || !bar.hidden ||
+              !el("#stop").hidden || pendingPrompt || sendingView === chatView) return;
         }
         targetBounds = "";
         return companion.startCompanion();
@@ -4337,6 +4411,7 @@
     const session = {
       get id() { return id; },
       get view() { return chatView; },
+      get offline() { return connection.offline; },
       get workspace() { return workspace; },
       get accessVersion() { return accessVersion; },
       get capturing() { return !el("#voiceBar").hidden || !el("#liveStrip").hidden || !!companion?.listening(); },
@@ -4489,7 +4564,7 @@
     }
     let pollingSidebar = false;
     function refreshSidebar() {
-      if (titleRevision === "" || pollingSidebar) return;
+      if (connection.offline || titleRevision === "" || pollingSidebar) return;
       pollingSidebar = true;
       void list(undefined, titleRevision !== null).catch(() => {}).finally(() => { pollingSidebar = false; });
     }

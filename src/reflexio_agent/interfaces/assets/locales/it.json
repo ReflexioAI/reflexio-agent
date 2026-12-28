@@ -722,6 +722,7 @@
     "Recents": "Recenti",
     "Text not sent. Enter up to 10 printable characters at a time.": "Testo non inviato. Inserisci al massimo 10 caratteri stampabili alla volta.",
     "Screen out of date. Input discarded. Check the screen before continuing.": "Schermo non aggiornato. Input scartato. Controlla lo schermo prima di continuare.",
+    "Delivery uncertain. Check the conversation before sending again.": "Consegna incerta. Controlla la conversazione prima di inviare di nuovo.",
     "Reconnecting…": "Riconnessione…",
     "Recording from your default microphone…": "Registrazione dal microfono predefinito…",
     "Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.": "Un modello Whisper locale sull’host dell’agente trascrive le registrazioni. L’audio non viene inviato al cloud. Il modello si scarica alla prima registrazione.",

@@ -1590,3 +1590,20 @@ body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #provide
 .audio-clip small { max-width: 7em; color: var(--subtle); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .audio-clip a { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; border-radius: inherit; }
 .audio-clip a svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+
+#connectionStatus:not([hidden]) {
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  color:var(--subtle); font-size:.875rem;
+}
+body > #connectionStatus:not([hidden]) {
+  position:fixed; z-index:20; bottom:calc(16px + env(safe-area-inset-bottom));
+  left:50%; transform:translateX(-50%); width:max-content; max-width:90vw;
+  padding:4px 12px; border:1px solid var(--line); border-radius:16px; background:var(--surface-page);
+}
+#connectionStatus button { min-width:44px; min-height:44px; font-size:1.35rem; }
+#sidebarDevices[data-offline] { position:relative; }
+#sidebarDevices[data-offline]::after {
+  content:""; position:absolute; width:24px; height:2px; background:currentColor;
+  left:50%; top:50%; transform:translate(-50%,-50%) rotate(-45deg); box-shadow:0 0 0 2px var(--sidebar);
+}
+#chat button[type=submit][inert] { opacity:.45; }

@@ -31,6 +31,7 @@ struct OwnerHome: View {
             Text("Clearing removes local sign-in data and drafts. To revoke access, disconnect this iPhone in Settings → Devices on the computer running Reflexio.")
         }
         .onChange(of: phase, initial: true) { _, current in
+            session?.setForeground(current == .active)
             if current != .active { disconnectFailed = false }
             if current == .background {
                 session?.dictating = false
@@ -50,6 +51,8 @@ struct OwnerHome: View {
         guard !clearing, session == nil else { return }
         let connection = Connection(.owner)
         session = connection
+        connection.setForeground(true)
+        connection.observeNetwork()
         connection.resumeOwner()
     }
 

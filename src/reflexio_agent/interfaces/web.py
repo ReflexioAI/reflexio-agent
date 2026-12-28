@@ -543,6 +543,10 @@ def serve(
     awake = KeepAwake(preference.parent, working) if mac_host else None
 
     class LocalServer(ThreadingHTTPServer):
+        # A browser opening the UI can burst past the default five pending
+        # connections while the local server is still accepting asset requests.
+        request_queue_size = 32
+
         def service_actions(self):
             # Reconcile completed background jobs and restart a lost helper even
             # when no desktop window or browser is connected.
@@ -561,6 +565,7 @@ def serve(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
     ).encode()
     assets = {
+        "/assets/connectivity.js": "text/javascript",
         "/assets/assistance.js": "text/javascript",
         "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",

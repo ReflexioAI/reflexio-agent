@@ -1816,6 +1816,8 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
         draft.fill("First reply")
         draft.press("Enter")
     assert first.value.status == 503
+    # Response headers arrive before the body has been read and the retry scheduled.
+    page.wait_for_function("retryAfter > Date.now()")
     invitation = page.get_by_role("region", name="Support Reflexio Agent")
     expect(invitation).to_be_hidden()
     page.clock.fast_forward(5000)
@@ -6172,10 +6174,14 @@ def test_detached_companion_preserves_open_page_and_unsent_draft(chat_page: Page
     draft = page.locator("#chat form textarea")
     draft.fill("Unsent notes to myself")
     page.locator("#openTasks").click()
+    page.evaluate("connection.minimize(true); connection.lost()")
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss these tasks."}))
     page.locator("#openCompanion").click()
     page.wait_for_function('statuses.at(-1)?.state==="listening"')
     assert page.evaluate("statuses.at(-1).target") == "Tasks"
+    page.evaluate("connection.lost()")
+    page.wait_for_function("!connection.offline")
+    page.evaluate("connection.minimize(false)")
     with page.expect_request("**/send") as sent:
         page.evaluate("blocks(3,.3);blocks(7,0)")
     msg = sent.value.post_data_json or {}
