@@ -4,6 +4,15 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    @MainActor func testLaunchWordmarkIsTransparent() throws {
+        let storyboard = UIStoryboard(name: "LaunchScreen", bundle: .main)
+        let controller = try XCTUnwrap(storyboard.instantiateInitialViewController())
+        let label = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UILabel }.first)
+        XCTAssertEqual(label.text, "Reflexio")
+        XCTAssertFalse(label.isOpaque)
+        XCTAssertEqual(label.backgroundColor?.cgColor.alpha ?? 0, 0)
+    }
+
     func testHostDictationWaitsForSpeechThenAPause() {
         for noise: Float in [0, 0.001, 0.006] {
             var pause = DictationPause()
