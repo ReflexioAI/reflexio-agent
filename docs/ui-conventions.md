@@ -136,6 +136,11 @@ on demand. Keep Stop available during a slow check.
 
 ## Actions and state
 
+Keep the current view and unfinished work visible during a connection loss.
+Show one shared status and offer retry when a connection is possible. Recover
+reads automatically. If delivery is uncertain, tell the user how to check
+before repeating an action. Never silently repeat a send, approval or input.
+
 Pair a familiar status icon with a short, accessible label. Show the latest
 stage the client can verify. A completed upload alone tells us nothing about
 what the agent is doing. Show connection problems promptly and restore the

@@ -474,8 +474,16 @@ def test_owner_access(tmp_path, endpoint, route):
                 )
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
+            client.set_offline(True)
+            status = page.locator("#connectionStatus")
+            expect(status).to_contain_text("Waiting for a connection")
+            expect(status.get_by_role("button")).to_be_hidden()
+            expect(draft).to_have_value("Keep this unsent")
         with service(tmp_path, origin, "--no-host-commands") as link:
             page.route("**/owner/begin", lambda r: r.abort(), times=1)
+            client.set_offline(False)
+            expect(status).to_be_hidden(timeout=15000)
+            expect(draft).to_have_value("Keep this unsent")
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             assert page.evaluate("!hostCommandsEnabled && !features.task_host")
             expect(page.locator("#openTasks")).to_be_hidden()

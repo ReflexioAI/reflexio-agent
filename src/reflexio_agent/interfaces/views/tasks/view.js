@@ -1161,6 +1161,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
     async function refreshSchedule() {
       const idle = () =>
         !tasks.hidden &&
+        !session.offline &&
         !document.hidden &&
         !tasksLoading &&
         !pending &&

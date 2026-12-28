@@ -78,6 +78,14 @@
   const ticket = location.hash.slice(1);
   history.replaceState(null,"",location.pathname);
   const notice = document.querySelector('[role="status"]');
+  const recovery = window.connectionRecovery({
+    probe: () => start("resume"),
+    changed(message) {
+      button.hidden = message === "Waiting for a connection";
+      if (message) notice.textContent = localize(message);
+    },
+    restored() {},
+  });
   async function start(mode) {
     button.disabled = true;
     if (mode === "resume") button.textContent = localize("Connecting…");
@@ -86,6 +94,7 @@
       if (mode === "resume") await window.resumeOwner();
       else await authorize(mode,ticket);
       location.replace("/");
+      return true;
     } catch (error) {
       const retry = mode !== "create" && (error instanceof ConnectionError ||
         error.message === "Service unavailable" || (mode === "resume" && error.message !== "Access unavailable"));
@@ -95,7 +104,13 @@
       else notice.textContent = localize("First time? On the computer running Reflexio, go to Settings → Devices → Create passkey. Then connect here.");
       button.disabled = false;
       button.textContent = localize(retry ? "Try again" : "Connect with passkey");
+      if (mode === "resume" && error instanceof ConnectionError) {
+        button.onclick = recovery.retry;
+        recovery.lost();
+        return false;
+      }
       button.onclick = () => start(retry ? "resume" : "sign");
+      return true;
     }
   }
   if (ticket) {

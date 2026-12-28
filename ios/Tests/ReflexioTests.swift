@@ -188,6 +188,31 @@ final class ReflexioTests: XCTestCase {
         connection.cancelOwnerConnection()
     }
 
+    @MainActor func testOwnerRecoveryNeedsForegroundAndConnectivity() throws {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.navigationDelegate = nil
+        let first = try XCTUnwrap(browser.loadHTMLString("first", baseURL: nil))
+        connection.begin(first)
+        connection.networkChanged(false)
+        connection.webView(browser, didFailProvisionalNavigation: first, withError: URLError(.cannotConnectToHost))
+        connection.setForeground(true)
+        XCTAssertFalse(connection.loading)
+        connection.setForeground(false)
+        connection.networkChanged(true)
+        XCTAssertFalse(connection.loading)
+        connection.setForeground(true)
+        XCTAssertTrue(connection.loading)
+        connection.cancelOwnerConnection()
+        connection.networkChanged(true)
+        XCTAssertFalse(connection.loading)
+        let invalid = try XCTUnwrap(browser.loadHTMLString("invalid", baseURL: nil))
+        connection.begin(invalid)
+        connection.webView(browser, didFailProvisionalNavigation: invalid, withError: URLError(.serverCertificateUntrusted))
+        connection.networkChanged(true)
+        XCTAssertFalse(connection.loading)
+    }
+
     func testOwnerOrigin() {
         let host = Server.owner
         XCTAssertTrue(host.permits(host.url.appendingPathComponent("owner")))

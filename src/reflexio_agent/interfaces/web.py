@@ -561,6 +561,7 @@ def serve(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
     ).encode()
     assets = {
+        "/assets/connectivity.js": "text/javascript",
         "/assets/assistance.js": "text/javascript",
         "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",

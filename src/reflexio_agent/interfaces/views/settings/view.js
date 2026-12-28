@@ -121,7 +121,7 @@ window.mountSettings = function ({ select, settingCards, commandSettings, refres
     awakeMode.onchange = () => refreshAwake(true);
     if (awakeAvailable) {
       setInterval(() => {
-        if (!document.hidden && !el("#generalPage").hidden) void refreshAwake();
+        if (!session.offline && !document.hidden && !el("#generalPage").hidden) void refreshAwake();
       }, 5000);
       document.addEventListener("interface-language-change", () => {
         if (!el("#generalPage").hidden) void refreshAwake();
