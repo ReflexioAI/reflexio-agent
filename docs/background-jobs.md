@@ -25,7 +25,7 @@ scope. Archiving or deleting a chat retires pending work on the next scan.
 
 A network failure, HTTP 408, 429 or server error delays the next read by
 about a minute. Delays double up to an hour with jitter. A later Retry-After
-takes precedence. Credential failures wait at least 15 minutes. The note
+takes precedence up to one year. Credential failures wait at least 15 minutes. The note
 scanner checks every five minutes. A provider may charge again for a read
 whose response was lost. Partial model output is discarded.
 

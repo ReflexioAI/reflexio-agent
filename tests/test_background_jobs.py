@@ -52,6 +52,8 @@ def test_provider_delays():
     for exc in [error(408), error(503, "bad"), httpx.ConnectError("offline")]:
         assert 3600 <= jobs.retry(exc, 22)[1] <= 3615
     assert jobs.retry(error(429, "480"), 0) == ("waiting", 480)
+    for value in ("999999999", "Fri, 31 Dec 9999 23:59:59 GMT"):
+        assert jobs.retry(error(429, value), 0) == ("waiting", 31536000)
     assert 490 < jobs.retry(error(429, formatdate(time.time() + 500, usegmt=True)), 0)[1] <= 500
 
 
@@ -314,12 +316,18 @@ def test_task_credential_refresh_outage(chat, monkeypatch):
     assert state == "Retry" and delay >= 60
 
 
-def test_recovered_memory_cannot_undo_later_correction(chat, monkeypatch):
-    from reflexio_agent.components import save_memory, target
+@pytest.mark.parametrize("older_extraction", [False, True])
+def test_recovered_memory_respects_turn_order(chat, monkeypatch, older_extraction):
+    from reflexio_agent.components import revisions, save_memory, target
 
     session, _ = chat
     queue(chat, None)
-    save_memory("inventory", "Garden inventories are TSV.", None)
+
+    if older_extraction:
+        with revisions.decision(("memory", "inventory"), None, "extractor", [], turn=1):
+            save_memory("inventory", "Garden inventories are TSV.", None)
+    else:
+        save_memory("inventory", "Garden inventories are TSV.", None)
 
     def stale(self, *a, **kw):
         return {
@@ -335,6 +343,9 @@ def test_recovered_memory_cannot_undo_later_correction(chat, monkeypatch):
 
     monkeypatch.setattr(Requests, "ask", stale)
     jobs.Worker("memory", "key").scan()
+    if older_extraction:
+        assert target("memory", "inventory").read_text() == "Garden inventories are CSV."
+        return
     assert target("memory", "inventory").read_text() == "Garden inventories are TSV."
     assert not any(e["kind"] in ("memory_updated", "learning_error") for e in session.events())
 

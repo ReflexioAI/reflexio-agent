@@ -56,11 +56,11 @@ def retry(exc, attempts):
         if value:
             try:
                 seconds = (
-                    min(int(value), 31536000)
+                    int(value)
                     if value.isdecimal()
                     else parsedate_to_datetime(value).timestamp() - time.time()
                 )
-                delay = max(delay, seconds)
+                delay = max(delay, min(seconds, 31536000))
             except (ValueError, OverflowError, TypeError):
                 pass
     elif isinstance(exc, (MissingCredential, NoKeychain)):

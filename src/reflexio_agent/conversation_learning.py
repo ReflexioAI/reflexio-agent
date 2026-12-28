@@ -222,7 +222,18 @@ def _apply(
             and turn_versions is not None
             and (turn_versions.get(f"memory/{name}") != digest(existing.get(key)))
         ):
-            return None  # Superseded evidence is a valid no-op.
+            # An older queued extraction can publish after this turn began.
+            # Allow its correction only while that exact revision is current.
+            head = catalog.lineage.get(key) or {}
+            prior = head.get("turn")
+            if not (
+                head.get("origin") == "extractor"
+                and head.get("digest") == digest(existing.get(key))
+                and isinstance(prior, (int, float))
+                and turn_started is not None
+                and prior < turn_started < head["since"]
+            ):
+                return None  # Superseded evidence is a valid no-op.
         return memory.save_change(name, item["body"], sources, evidence, existing)
     if not offline and key not in catalog.entries and isinstance(item["body"], str):
         # A renamed procedure with the same trigger is already available. Rules
@@ -441,6 +452,7 @@ def extract(
                     catalog.lineage.get(key),
                     "tuner" if offline else "extractor",
                     item.get("sources", ()),
+                    turn=turn_started,
                 ):
                     candidate = _apply(
                         item,
