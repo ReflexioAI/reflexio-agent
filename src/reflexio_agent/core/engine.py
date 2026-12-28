@@ -1807,10 +1807,10 @@ def run(
                     lambda job: name_chat(conversation, job),
                     account=requests.usage_connection if plan_identity else None,
                 )
-            through = event("finished", "complete")["seq"]
             # Background title and learning reads must never put a later turn
             # in the same session into credential recovery.
             foreground = None
+            through = event("finished", "complete")["seq"]
             if (
                 title_worker is not None
                 and not isinstance(title_worker, jobs.Worker)

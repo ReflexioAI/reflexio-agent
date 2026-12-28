@@ -65,7 +65,16 @@ def retry(exc, attempts):
                 pass
     elif isinstance(exc, (MissingCredential, NoKeychain)):
         return "credentials", max(900, delay)
-    elif not isinstance(exc, (httpx.TransportError, TimeoutError, Timeout, ConnectionError)):
+    elif not isinstance(
+        exc,
+        (
+            httpx.TransportError,
+            TimeoutError,
+            Timeout,
+            ConnectionError,
+            learning_evidence.ReviewBusy,
+        ),
+    ):
         return "failed", 0
     return "waiting", delay
 
@@ -261,8 +270,13 @@ class Worker:
                 job.save(state="uncertain")
                 continue
             try:
-                with job.session.run_lock():
-                    rows = job.session.events()
+                # A completed journal is immutable through its finish event. Reading
+                # it under the run lock can reject the user's next message.
+                rows = job.session.events()
+                if not any(r["run"] == data["run"] and r["kind"] == "finished" for r in rows):
+                    # Distinguish an abandoned turn from one still publishing.
+                    with job.session.run_lock():
+                        rows = job.session.events()
             except (Timeout, FileNotFoundError):
                 continue
             except (ValueError, OSError):

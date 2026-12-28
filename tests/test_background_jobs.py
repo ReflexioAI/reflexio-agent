@@ -68,10 +68,9 @@ def test_restart_between_stages(chat, monkeypatch):
         raise error(503)
 
     worker = queue(chat, first)
+    # A later run reservation cannot prevent processing a completed turn.
     with session.run_lock():
         worker.scan()
-    assert not jobs.health()
-    worker.scan()
     path, data = next(jobs.records())
     assert data["stage"] == "tune" and data["calls"] == 2
     assert "secret" not in path.read_text() and "private content" not in path.read_text()
@@ -226,7 +225,11 @@ def test_interrupted_or_incomplete_turn(chat):
     session, _ = chat
     run = str(uuid4())
     session.add(run, "started", {})
-    queue((session, run), lambda job: pytest.fail("unfinished turn")).scan()
+    worker = queue((session, run), lambda job: pytest.fail("unfinished turn"))
+    with session.run_lock():
+        worker.scan()
+    assert len(list(jobs.records())) == 2
+    worker.scan()
     assert len(list(jobs.records())) == 1
     assert jobs.retry(ValueError(), 0) == ("failed", 0)
 
@@ -316,18 +319,21 @@ def test_task_credential_refresh_outage(chat, monkeypatch):
     assert state == "Retry" and delay >= 60
 
 
-@pytest.mark.parametrize("older_extraction", [False, True])
-def test_recovered_memory_respects_turn_order(chat, monkeypatch, older_extraction):
-    from reflexio_agent.components import revisions, save_memory, target
+@pytest.mark.parametrize("change_source", ["manual", "queued", "undo"])
+def test_recovered_memory_respects_turn_order(chat, monkeypatch, change_source):
+    from reflexio_agent.components import revisions, save_memory, target, undo
 
     session, _ = chat
     queue(chat, None)
 
-    if older_extraction:
+    if change_source == "queued":
         with revisions.decision(("memory", "inventory"), None, "extractor", [], turn=1):
             save_memory("inventory", "Garden inventories are TSV.", None)
     else:
         save_memory("inventory", "Garden inventories are TSV.", None)
+
+    if change_source == "undo":
+        undo("memory/inventory")
 
     def stale(self, *a, **kw):
         return {
@@ -343,10 +349,13 @@ def test_recovered_memory_respects_turn_order(chat, monkeypatch, older_extractio
 
     monkeypatch.setattr(Requests, "ask", stale)
     jobs.Worker("memory", "key").scan()
-    if older_extraction:
+    if change_source == "queued":
         assert target("memory", "inventory").read_text() == "Garden inventories are CSV."
         return
-    assert target("memory", "inventory").read_text() == "Garden inventories are TSV."
+    if change_source == "undo":
+        assert not target("memory", "inventory").exists()
+    else:
+        assert target("memory", "inventory").read_text() == "Garden inventories are TSV."
     assert not any(e["kind"] in ("memory_updated", "learning_error") for e in session.events())
 
 
@@ -369,3 +378,26 @@ def test_recurring_task_retry_does_not_shift_next_occurrence(chat):
     item = tasks._state()[1][uid]
     assert item["start"] == str(today + timedelta(days=1)) + "T00:00"
     assert not item.get("retries") and not item.get("retry_at")
+
+
+def test_review_lock_retries_only_tuning(chat, monkeypatch):
+    from reflexio_agent import learning_evidence
+    from reflexio_agent.context.budget import CapacityError
+
+    session, _ = chat
+    worker = queue(chat, None)
+    seen = []
+
+    def extract(*args, offline=False, **kwargs):
+        seen.append(offline)
+        return []
+
+    monkeypatch.setattr(engine, "extract", extract)
+    with learning_evidence.review_pool(session, session.events(), time.time()):
+        worker.scan()
+    path, data = next(jobs.records())
+    assert data["stage"] == "tune" and data["state"] == "waiting"
+    jobs.Job(path, data).save(due=0)
+    jobs.Worker("memory", "key").scan()
+    assert seen == [False, True] and not path.exists()
+    assert jobs.retry(CapacityError("generation limit"), 0) == ("failed", 0)
