@@ -4,6 +4,8 @@ import json
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -12,8 +14,9 @@ from playwright.sync_api import expect
 from reflexio_agent import memory
 from reflexio_agent.configuration import model_server as server
 from reflexio_agent.configuration import read_config, settings, setup
-from reflexio_agent.context import embeddings
-from reflexio_agent.core import jobs, session_notes, topic_notes
+from reflexio_agent.context import Catalog, embeddings
+from reflexio_agent.core import engine, jobs, session_notes, topic_notes
+from reflexio_agent.core.capabilities import Capabilities, Steering
 from reflexio_agent.interfaces import setup as wizard
 from reflexio_agent.interfaces import speech
 from reflexio_agent.models import Requests, choices
@@ -81,6 +84,14 @@ def test_server_lifecycle_and_restrictions(home, api, monkeypatch):
         setup.configure("chatgpt", "activate")
     with pytest.raises(ValueError, match="Only your model server"):
         server.discover(endpoint + "/other")
+    blocked = Requests(
+        {**first, "memory_embedding_url": "https://other.test/v1"},
+        lambda *_: None,
+        lambda: None,
+    )
+    budget = blocked.left
+    assert not embeddings.semantic_matches({("memory", "test"): "private"}, "test", blocked)
+    assert blocked.left == budget
     assert len(calls) == 1
     with pytest.raises(ValueError, match="Only your model server"):
         Requests(before, lambda *_: None, lambda: None, secret="official").ask([], "extract")
@@ -106,7 +117,7 @@ def test_server_lifecycle_and_restrictions(home, api, monkeypatch):
     with pytest.raises(ValueError, match="changed"):
         Requests(first, lambda *_: None, lambda: None, secret="private").ask([], "chat")
     assert jobs.scope(first, "policy") != jobs.scope(settings(), "policy")
-    assert topic_notes.review_scope(first, server.home()) != topic_notes.review_scope(
+    assert topic_notes.review_scope(first, server.home()) == topic_notes.review_scope(
         settings(), server.home()
     )
     setup.configure("openai", "activate")
@@ -116,6 +127,9 @@ def test_server_lifecycle_and_restrictions(home, api, monkeypatch):
         server.manage("restrict", previous=rev)
     server.manage("activate", previous=rev)
     server.manage("connect", endpoint=endpoint, model=MODEL, previous=rev)
+    assert topic_notes.review_scope(first, server.home()) != topic_notes.review_scope(
+        settings(), server.home()
+    )
     assert set(home.values()) == {"official"}
     assert session_notes.single_request("", settings(), lambda: None).secret == ""
     config = settings()
@@ -251,6 +265,10 @@ def test_compatible_responses(home, api, monkeypatch):
     assert "stream_options" not in attempts[1] and "response_format" not in attempts[2]
     assert attempts[3]["stream"] is False
     assert run(answer)[0]["stream"]
+    retried = run("stream not supported", answer, calls=2)
+    assert "last model request" in retried[-1]["messages"][-1]["content"]
+    del answer["choices"][0]["finish_reason"]
+    assert run(answer)[0]["stream"]
     for error in ("invalid model", "unknown model", "unsupported stream"):
         with pytest.raises(httpx.HTTPStatusError):
             run(error, calls=1)
@@ -375,3 +393,70 @@ def test_ollama_chat_preserves_room_for_the_reply(home, monkeypatch):
     assert attempts[-1]["reasoning_effort"] == "none"
     client.ask([], "chat", model=MODEL)
     assert "reasoning_effort" not in attempts[-1]
+
+
+@pytest.mark.integration
+def test_retry_keeps_user_correction_and_one_final_answer(home, api, monkeypatch):
+    endpoint, _ = api
+    server.manage("connect", endpoint=endpoint, model=MODEL)
+    steering = Steering()
+    steering.run = "now"
+    attempts = []
+
+    @contextmanager
+    def fake(method, url, **kwargs):
+        req = httpx.Request(method, url)
+        attempts.append(kwargs["json"].copy())
+        if len(attempts) == 1:
+            yield httpx.Response(400, text="unsupported stream_options", request=req)
+        elif len(attempts) == 2:
+            assert steering.offer("now", "Use the blue option")
+            yield httpx.Response(422, text="unsupported response_format", request=req)
+        else:
+            result = {"choices": [{"message": {"content": '{"reply":"Blue"}'}}]}
+            yield httpx.Response(200, json=result, request=req)
+
+    monkeypatch.setattr(httpx, "stream", fake)
+    client = Requests({**settings(), "calls": 3}, lambda *_: None, lambda: None)
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=client,
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(steering=steering),
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+    )
+    assert engine.invoke(env, "Pick an option", "") == "Blue"
+    assert len(attempts) == 3 and not client.left
+    assert "last model request" in attempts[-1]["messages"][-1]["content"]
+    assert "Use the blue option" in str(attempts[-1]["messages"])
+    assert "response_format" not in attempts[-1] and "stream_options" not in attempts[-1]
+
+
+@pytest.mark.integration
+def test_discovery_deadline_account_and_credential_guard(home, api, monkeypatch):
+    endpoint, _ = api
+    with monkeypatch.context() as patch:
+        patch.setattr(server, "monotonic", iter([0, 5]).__next__)
+        with pytest.raises(ValueError, match="too long"):
+            server.discover(endpoint)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            server,
+            "read_config",
+            lambda: {"model_server": {"restricted": True, "endpoint": "https://model.test/v1"}},
+        )
+        server.check_destination("https://MODEL.test:443/v1")
+        with pytest.raises(ValueError, match="Only"):
+            server.check_destination("https://model.test/v2")
+
+    server.manage("connect", endpoint=endpoint, model=MODEL, value="keep")
+    monkeypatch.setattr("builtins.input", lambda _: "e")
+    monkeypatch.setattr(wizard, "getpass", lambda _: "")
+    with pytest.raises(ValueError, match="Re-enter"):
+        wizard.server_setup(setup.overview())
+    assert set(home.values()) == {"keep"}

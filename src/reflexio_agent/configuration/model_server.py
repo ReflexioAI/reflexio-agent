@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+from time import monotonic
 from uuid import uuid4
 
 import httpx
@@ -66,7 +67,7 @@ def check_destination(endpoint, *, connection=None):
         connection != server.get("id") or endpoint != server.get("endpoint")
     ):
         raise ValueError("Model server changed. Reopen AI providers.")
-    if server.get("restricted") and endpoint != server["endpoint"]:
+    if server.get("restricted") and httpx.URL(endpoint) != httpx.URL(server["endpoint"]):
         raise ValueError(RESTRICTED)
 
 
@@ -85,6 +86,7 @@ def discover(endpoint, key=""):
         raise ValueError("Check the API key for this server.")
     check_destination(url)
     headers = {"Authorization": "Bearer " + key} if key else {}
+    deadline = monotonic() + 4
     try:
         with httpx.stream("GET", url + "/models", headers=headers, timeout=4, trust_env=False) as r:
             if r.status_code in (401, 403):
@@ -94,6 +96,10 @@ def discover(endpoint, key=""):
             r.raise_for_status()
             body = bytearray()
             for part in r.iter_bytes():
+                if monotonic() >= deadline:
+                    raise ValueError(
+                        "Listing models took too long. Check the server and try again."
+                    )
                 body.extend(part)
                 if len(body) > 2_000_000:
                     return []

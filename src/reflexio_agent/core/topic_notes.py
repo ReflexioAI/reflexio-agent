@@ -67,7 +67,13 @@ def scope(root):
 
 def review_scope(config, root):
     provider = config.get("provider")
-    account = connection_identity(config)
+    # A privacy toggle revokes queued requests, but the same credential still
+    # owns its draft. Replacing the connection rotates the credential slot.
+    account = (
+        config.get("model_server", {}).get("slot")
+        if provider == "server"
+        else connection_identity(config)
+    )
     return vault.revision(
         json.dumps([scope(root), provider, config.get("base_url"), account]).encode()
     )

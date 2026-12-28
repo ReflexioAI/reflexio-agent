@@ -1971,7 +1971,8 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       busy = true;
       renderConnection();
       el("#key").value = "";
-      accountFeedback.textContent = localize(action === "connect" && provider === "chatgpt"
+      const feedback = action === "restrict" ? el("#feedback") : accountFeedback;
+      feedback.textContent = localize(action === "connect" && provider === "chatgpt"
         ? "Complete sign-in in your system browser, then return here." : "Updating connection…");
       try {
         const data = server ? await post("/model-server", {
@@ -1985,15 +1986,15 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         await loadSettings(false);
         if (action === "remove" || action === "restrict") provider = "";
         replacing = manageConnection.open = false;
-        (action === "remove" ? el("#feedback") : accountFeedback).textContent =
-          data.warning || localize(action === "remove" ? "Disconnected." : "Ready for your next message.");
+        (action === "remove" ? el("#feedback") : feedback).textContent =
+          data.warning || (action === "restrict" ? "" : localize(action === "remove" ? "Disconnected." : "Ready for your next message."));
         await models.loadModels();
         refreshUsage();
         if (!preferences.hidden && preferences.classList.contains("first-setup") && !data.warning && action !== "remove") {
           showChat();
           el("#chat form textarea").focus();
         }
-      } catch (err) { (action === "restrict" ? el("#feedback") : accountFeedback).textContent = err.message; }
+      } catch (err) { feedback.textContent = err.message; }
       finally {
         busy = false;
         renderConnection();

@@ -111,7 +111,7 @@ def save_change(name, body, sources, evidence, existing):
         if all(
             re.fullmatch(
                 r"(?i)\s*(?:please\s+)?(?:(?:reply|respond|answer)(?:\s+with)?|say|echo|"
-                r"repeat|回复|回答|复述)\s*(?:exactly|only|verbatim|以下内容)?[\s:：]*"
+                r"repeat|回复|回答|复述)(?:\s*(?:exactly|only|verbatim|以下内容))?[\s:：]*"
                 r"[\"‘“']?" + re.escape(fact) + r"[\"’”']?[.。!！]?\s*",
                 evidence[source]["data"],
             )

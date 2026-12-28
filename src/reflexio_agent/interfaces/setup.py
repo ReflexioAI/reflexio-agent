@@ -37,6 +37,10 @@ def server_setup(state):
         endpoint = input(f"API URL [{default}]: ").strip()
     endpoint = endpoint or default
     key = getpass("Server API key (leave blank for no authentication): ").strip()
+    if server and server["authenticated"] and not key:
+        raise ValueError(
+            "Re-enter the server key or disconnect before setting up a server without a key."
+        )
     models = model_server.discover(endpoint, key)
     if models:
         print("Available models:", ", ".join(models))

@@ -811,6 +811,12 @@ def _invoke(env, task, context):
                 env.host_review += "\nUser correction: " + change
         return bool(changes)
 
+    def before_last_chat():
+        # Protocol retries can reach the last call within a single decision.
+        # Rebuild the context with any corrections before spending that call.
+        if redirect(last=True):
+            raise ActionRedirected("Update the last request with the user correction.")
+
     initial_count = len(messages)
     first_decision = True
     observation_index = initial_count - 1
@@ -902,12 +908,18 @@ def _invoke(env, task, context):
                 and not (live or env.attachment or requests.image)
             )
             try:
+                if steering:
+                    requests.before_last_chat = before_last_chat
                 action = builder.ask(requests, payload, earlier_views=earlier_views)
+            except ActionRedirected:
+                continue
             except Exception as exc:
                 if not env.depth and first_decision and hasattr(env.session, "retry_delay"):
                     env.session.retry_delay = jobs.retry(exc, 0)[1]
                 raise
         finally:
+            if steering:
+                requests.before_last_chat = None
             takeover = offer and offer("")
         first_decision = False
         if takeover:

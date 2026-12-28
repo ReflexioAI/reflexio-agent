@@ -1,6 +1,7 @@
 import json
 import time
 import unicodedata
+from collections.abc import Callable
 from contextlib import contextmanager
 from itertools import groupby
 from queue import Empty, Full, Queue
@@ -148,6 +149,7 @@ class Requests:
     ):
         self.config = config
         self.compatibility = {}
+        self.before_last_chat: Callable[[], None] | None = None
         self.usage_connection = provider_usage.connection_id(
             config["provider"], config["base_url"], plan_identity or secret
         )
@@ -263,8 +265,11 @@ class Requests:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
             self.secret = self.refresh()
-        if purpose == "chat" and self.left == 1 and not self.demo:
-            messages = [
+
+        def final_messages():
+            if self.before_last_chat:
+                self.before_last_chat()
+            return [
                 *messages,
                 {
                     "role": "user",
@@ -275,6 +280,9 @@ class Requests:
                     ),
                 },
             ]
+
+        if purpose == "chat" and self.left == 1 and not self.demo:
+            messages = final_messages()
 
         def charge():
             self.left -= 1
@@ -414,6 +422,8 @@ class Requests:
                 self.check()
                 if self.left <= 0:
                     return False
+                if self.left == 1 and purpose == "chat":
+                    payload["messages"] = final_messages()
                 charge()
                 return True
 

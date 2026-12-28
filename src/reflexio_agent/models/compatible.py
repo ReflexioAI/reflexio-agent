@@ -52,6 +52,7 @@ def whole_reply(lines):
     except (ValueError, KeyError, TypeError, IndexError) as exc:
         raise ValueError("The server returned an invalid chat response.") from exc
     yield "data: " + json.dumps(data)
+    yield "data: [DONE]"
 
 
 @contextmanager
@@ -61,28 +62,41 @@ def response(config, endpoint, path, payload, headers, timeout, reader, check, r
     if server and headers["Authorization"] == "Bearer ":
         headers = {}
     if server:
-        # Retain only successful transport adjustments on this Requests instance.
+        # Retain only explicit transport rejections on this Requests instance.
         # A new turn or a different model starts with the full protocol again.
         for option in hints.get(payload["model"], ()):
             if option == "stream":
                 payload[option] = False
             else:
                 payload.pop(option, None)
-    while True:
+
+    @contextmanager
+    def dispatch():
+        # Enter on the reader thread. Revalidate after queueing and before
+        # starting each HTTP request, including retries.
         check_destination(endpoint, connection=config["model_server"]["id"] if server else None)
-        stream = httpx.stream(
+        with httpx.stream(
             "POST",
             endpoint + path,
             headers=headers,
             timeout=timeout,
             json=payload,
             **options,
-        )
-        with reader(stream, check) as (result, lines):
+        ) as stream:
+            yield stream
+
+    while True:
+        with reader(dispatch(), check) as (result, lines):
             if server and result.status_code in (400, 422):
                 result.read()
-                if adapt(payload, result.text.lower()) and retry():
-                    continue
+                if adapt(payload, result.text.lower()):
+                    hints[payload["model"]] = tuple(
+                        k
+                        for k in ("stream", "stream_options", "response_format")
+                        if not payload.get(k)
+                    )
+                    if retry():
+                        continue
             if (
                 server
                 and result.is_success
@@ -93,8 +107,4 @@ def response(config, endpoint, path, payload, headers, timeout, reader, check, r
             ):
                 lines = whole_reply(lines)
             yield result, lines
-            if server and result.is_success:
-                hints[payload["model"]] = tuple(
-                    k for k in ("stream", "stream_options", "response_format") if not payload.get(k)
-                )
             return
