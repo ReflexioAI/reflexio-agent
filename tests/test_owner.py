@@ -636,7 +636,7 @@ def test_owner_access(tmp_path, endpoint, route):
             busy = browser.new_page(ignore_https_errors=True, locale="es-ES")
             busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
             busy.goto(origin + "/owner")
-            expect(busy.get_by_role("status")).to_contain_text("Comprueba tu conexión")
+            expect(busy.get_by_role("status")).to_have_text("Reconectando…")
             expect(busy.locator("#unlock")).to_have_text("Reintentar")
             busy.close()
             expired = client.new_page()

@@ -89,7 +89,7 @@
   async function start(mode) {
     button.disabled = true;
     if (mode === "resume") button.textContent = localize("Connecting…");
-    notice.textContent = "";
+    if (!recovery.offline) notice.textContent = "";
     try {
       if (mode === "resume") await window.resumeOwner();
       else await authorize(mode,ticket);

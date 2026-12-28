@@ -702,15 +702,18 @@
         headers["X-Reflexio-Phone-Time"] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         if (navigator.geolocation && location.protocol === "https:") headers["X-Reflexio-Phone-City"] = "1";
       }
+      // A feature-specific failure (e.g. speech) must not freeze unrelated work.
+      const shared = headers["X-Reflexio-Render"] || ["/sidebar", "/models", "/device-presence",
+        "/send", "/retry"].includes(path.split("?")[0]);
       let response;
       try {
         response = await fetch(path, {...options, headers});
       } catch (error) {
         // A cancelled long poll or navigation says nothing about host health.
-        if (!options.signal?.aborted || options.signal.reason?.name === "TimeoutError") connection.lost();
+        if (shared && (!options.signal?.aborted || options.signal.reason?.name === "TimeoutError")) connection.lost();
         throw error;
       }
-      if ([502,503,504].includes(response.status) &&
+      if (shared && [502,503,504].includes(response.status) &&
           !response.headers.get("Content-Type")?.includes("application/json")) connection.lost();
       // Only replay a request explicitly rejected before dispatch. A transport
       // error can also mean the server accepted a message but the reply was lost.
@@ -828,7 +831,7 @@
         throw Object.assign(Error(detail.error || "Request failed: " + r.status), {status: r.status, detail});
       }
       const result = await r.json().catch(error => {
-        if (error instanceof TypeError && !signal?.aborted) connection.lost();
+        if (path === "/send" && error instanceof TypeError) connection.lost();
         throw error;
       });
       if (window.resumeOwner && path === "/appearance") sessionStorage.ownerTheme = result;
