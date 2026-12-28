@@ -3371,9 +3371,10 @@
       const watched = sidebarLinks;
       const path = pollTitles ? "/sidebar?title_revision=" + encodeURIComponent(knownRevision) +
         "&watch=" + [...watched.keys()].join(",") : "/sidebar";
-      const response = await api(path,{signal:AbortSignal.timeout(10000)});
-      if (!response.ok || request !== listRequest) return;
-      const sessions = await response.json();
+      // A failed sidebar refresh must not fail an already completed chat action.
+      const response = await api(path, {signal:AbortSignal.timeout(10000)}).catch(() => null);
+      if (!response?.ok || request !== listRequest) return;
+      const sessions = await response.json().catch(() => null);
       if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
       if (sessions.activity) {
         // Leave the menu anchor, keyboard focus, scroll position and unchanged icons alone.

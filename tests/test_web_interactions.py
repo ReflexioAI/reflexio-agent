@@ -1816,6 +1816,8 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
         draft.fill("First reply")
         draft.press("Enter")
     assert first.value.status == 503
+    # Response headers arrive before the body has been read and the retry scheduled.
+    page.wait_for_function("retryAfter > Date.now()")
     invitation = page.get_by_role("region", name="Support Reflexio Agent")
     expect(invitation).to_be_hidden()
     page.clock.fast_forward(5000)
