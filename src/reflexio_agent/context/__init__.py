@@ -106,6 +106,31 @@ class Catalog:
             del entries[key], descriptions[key]
         return cls(entries, descriptions, lineage)
 
+    def check_entry(self, kind, name):
+        """A model can ask for an entry that was removed while it was deciding."""
+        key = kind, name
+        if key not in self.lineage:
+            return
+        entry = target(kind, name)
+        if (
+            not entry.is_file()
+            or entry.stat().st_size > 200000
+            or entry.read_text() != self.entries[key]
+            or (kind == "subagents" and library.info(name)["retired"])
+        ):
+            raise ValueError("Component changed. No matching revision. Start a new turn.")
+
+    def restrict(self, kinds):
+        """Keep inactive revisions out of model context without changing the index."""
+        if all(kind in kinds for kind, _ in self.entries):
+            return self
+        return Catalog(
+            *(
+                {key: value for key, value in items.items() if key[0] in kinds}
+                for items in (self.entries, self.descriptions, self.lineage)
+            )
+        )
+
     def searchable(self):
         """Index the name once, separately from the description and instructions."""
         entries = {}

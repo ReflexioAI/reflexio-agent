@@ -84,6 +84,8 @@ end of a conversation and after opening or dismissing the keyboard.
   touch target and visible keyboard focus. Keep words in menus and when
   the outcome matters, such as disconnecting a device or stopping sharing.
 - Preserve the user's place, selection and drafts on refresh or navigation.
+  When a suggestion gains a related addition, show it alongside unsaved
+  edits and bind approval to the revision the user can see.
   Avoid moving the reading position while a reply streams. Show a way
   back to new messages.
 - Use overlays for focused work. Label the surface, contain keyboard focus,

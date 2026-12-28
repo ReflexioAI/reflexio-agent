@@ -26,6 +26,7 @@ from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES, digest, undo
+from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.permissions import (
     RULE_GROUPS,
@@ -964,7 +965,9 @@ def serve(
                 # Only publish names. No connector or user code runs during discovery.
                 sources = [
                     {"kind": kind, "name": name}
-                    for kind, name in Catalog.load(("tools", "workflows")).descriptions
+                    for kind, name in Catalog.load(
+                        sorted(ComponentAccess.current().use.intersection({"tools", "workflows"}))
+                    ).descriptions
                 ]
                 if personal_host:
                     for key in personal.enabled():
@@ -974,6 +977,8 @@ def serve(
                         sources.append({"kind": "personal", "name": "gmail"})
                 return self.reply(200, sources)
             if path == "/skills":
+                if "skills" not in ComponentAccess.current().use:
+                    return self.reply(200, [])
                 return self.reply(
                     200,
                     [

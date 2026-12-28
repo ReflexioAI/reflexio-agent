@@ -1406,3 +1406,25 @@ def test_page_context_is_local_unlocked_companion_only(host):
         == 409
     )
     assert host.post("/send", json=message).is_success
+
+
+def test_discovery_respects_component_modes_without_erasing_records(host, tmp_path):
+    skill = tmp_path / "skills" / "report" / "SKILL.md"
+    tool = tmp_path / "tools" / "count" / "tool.sh"
+    skill.parent.mkdir(parents=True)
+    tool.parent.mkdir(parents=True)
+    skill.write_text("---\nname: report\ndescription: Weekly report\n---\nInclude the date.")
+    tool.write_text("wc -l report.txt")
+    config = tmp_path / "config.yaml"
+    saved = yaml.safe_load(config.read_text()) if config.exists() else {}
+
+    def choose(**modes):
+        config.write_text(yaml.safe_dump({**saved, "component_modes": modes}))
+
+    choose(skills="use", tools="off")
+    assert host.get("/skills").json() == [{"name": "report", "description": "Weekly report"}]
+    assert host.get("/launcher-sources").json() == []
+    choose(skills="off", tools="use")
+    assert host.get("/skills").json() == []
+    assert host.get("/launcher-sources").json() == [{"kind": "tools", "name": "count"}]
+    assert skill.exists() and tool.exists()

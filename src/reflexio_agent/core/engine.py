@@ -12,6 +12,7 @@ from filelock import Timeout
 
 from reflexio_agent import learning_evidence, operation_learning, verified_learning
 from reflexio_agent.components import digest, propose, target
+from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.permissions import PermissionRules
@@ -144,7 +145,7 @@ class Environment:
             WorkingContext(capabilities, self.vault_root) if capabilities.companion else None
         )
         self.instructions = instructions
-        self.catalog = catalog
+        self.catalog = (catalog or Catalog({}, {})).restrict(capabilities.components.use)
         self.workspace = (
             workspace if workspace is not None else internal(home(), "workspaces") / session.id
         )
@@ -152,7 +153,11 @@ class Environment:
         self.temporary_tools = (
             temporary_tools
             if temporary_tools is not None
-            else ({} if depth else reusable.SessionTools(session.path))
+            else (
+                {}
+                if depth or "tools" not in capabilities.components.use
+                else reusable.SessionTools(session.path)
+            )
         )
         self.media = {}
         self.session, self.event, self.requests, self.browser, self.depth = (
@@ -280,6 +285,7 @@ class Environment:
                 Browser([]),
                 self.catalog,
                 1,
+                capabilities=replace(NO_CAPABILITIES, components=self.capabilities.components),
                 judge=self.judge,
                 instructions=self.instructions,
                 attachment=self.attachment,
@@ -300,6 +306,7 @@ class Environment:
             parallel=self.parallel,
             confirmed_by_source=confirmed_by_source,
         )
+        self.requests.check()
         if self.capabilities.steering:
             self.capabilities.steering.check_action()
         return prompted
@@ -309,6 +316,8 @@ class Environment:
             self.working.check(tool, args)
         if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
             raise ValueError("Unavailable in parallel assignments.")
+        access = self.capabilities.components
+        access.authorize(tool, args)
         endpoint = self.capabilities.endpoint
         if (
             tool == "notify"
@@ -377,6 +386,9 @@ class Environment:
             if len(args) != 1:
                 raise ValueError("Supply only tasks for batch delegation.")
             jobs = plan.validate(args["tasks"], self.catalog, self.requests.left)
+            for job in jobs.values():
+                if "name" in job:
+                    self.catalog.check_entry("subagents", job["name"])
             outcomes = plan.execute(jobs, self.requests, self.event, self.run_assignment)
             library.evaluate(self, jobs, outcomes)
             return {"results": outcomes}
@@ -482,8 +494,10 @@ class Environment:
                 raise ValueError("Unavailable in parallel assignments.")
             if tool not in ("use_tool", "standalone"):
                 self.review_action(tool, args)
-            if tool == "shell" and name != "bash" and not self.depth:
-                self.event("tool_used", dict(name=name, revision=digest(args["script"])))
+            if tool == "shell" and name != "bash":
+                self.catalog.check_entry("tools", name)
+                if not self.depth:
+                    self.event("tool_used", dict(name=name, revision=digest(args["script"])))
             if tool == "standalone":
                 name, argv = args["name"], args["argv"]
                 spec = self.temporary_tools.get(name)
@@ -509,9 +523,12 @@ class Environment:
         if tool == "list_tools":
             if args.get("details") or "query" in args:
                 return reusable.discover(
-                    self.catalog.entries, self.temporary_tools, args.get("query", "")
+                    self.catalog.entries,
+                    self.temporary_tools,
+                    args.get("query", ""),
+                    saved_tools="tools" in access.use,
                 )
-            return reusable.visible(self.temporary_tools)
+            return reusable.visible(self.temporary_tools) if "tools" in access.use else []
         if tool == "save_tool":
             return reusable.save(args["name"], self.temporary_tools)
         if tool in {"build_tool", "use_tool"}:
@@ -567,9 +584,10 @@ class Environment:
             return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
             entry = target(args["kind"], args["name"])
+            body = self.catalog.entries[args["kind"], args["name"]]
+            self.catalog.check_entry(args["kind"], args["name"])
             if args["kind"] == "skills" and args.get("resource"):
                 return resource(entry, args["resource"])
-            body = self.catalog.entries[args["kind"], args["name"]]
             if args["kind"] == "skills":
                 self.event("skill_used", {"name": args["name"], "revision": digest(body)})
             if args["kind"] == "memory":
@@ -592,6 +610,10 @@ class Environment:
             inline = inline_key in args
             if inline == ("name" in args):
                 raise ValueError(f"Supply either a saved name or inline {inline_key}.")
+            if not inline:
+                self.catalog.check_entry(
+                    "subagents" if tool == "delegate" else "workflows", args["name"]
+                )
             if tool == "delegate":
                 instructions, steps = assignment(
                     args["instructions"]
@@ -659,7 +681,7 @@ class Environment:
                     {"single": {"reply": results[0]}},
                 )
             return results
-        if tool in reusable.families(self.temporary_tools):
+        if "tools" in access.use and tool in reusable.families(self.temporary_tools):
             raise ValueError(f"Call run_tool with name={tool} and inputs as a single object.")
         raise ValueError("Unknown tool or delegation depth exceeded")
 
@@ -1011,11 +1033,11 @@ def installed_skills(catalog, budget=8000, *, matches=None):
     return text
 
 
-def resources(catalog, temporary, query, matches):
+def resources(catalog, temporary, query, matches, *, saved_tools=True):
     """Give every kind a chance before a smaller model's final token cutoff."""
     groups = [
         installed_skills(catalog, matches=matches).splitlines(),
-        reusable.context(catalog.entries, temporary, query).splitlines(),
+        reusable.context(catalog.entries, temporary, query, saved_tools=saved_tools).splitlines(),
         catalog.roles(query).splitlines(),
     ]
     lines = interleave(*groups)
@@ -1025,7 +1047,7 @@ def resources(catalog, temporary, query, matches):
     lines.sort(key=lambda line: not ((match := RESOURCE.match(line)) and match[2] in names))
     return "\n".join(
         [
-            "Available resources (skills via read, tools via run_tool, workflows via workflow):",
+            "Available resources:",
             *lines,
         ]
     )
@@ -1060,6 +1082,9 @@ def run(
             if endpoint != config["base_url"]:
                 raise ValueError("Provider changed. Restart to enter its key.")
 
+        host_access = ComponentAccess.current()
+        access = host_access.within(capabilities.components)
+        capabilities = replace(capabilities, components=access)
         plan_identity = None
         plan_account = None
 
@@ -1121,6 +1146,7 @@ def run(
             )
 
         def check():
+            host_access.check()
             if capabilities.continuity_check and (
                 not capabilities.background_browser or browser.started
             ):
@@ -1188,7 +1214,7 @@ def run(
         if not (capabilities.locked_voice or tune):
             history = without_locked_voice(history)
         session.clear_draft()
-        catalog = Catalog.load()
+        catalog = Catalog.load(sorted(access.use))
         started = {
             "components": catalog.versions(),
             "model": "fixture" if demo else config["model"],
@@ -1301,6 +1327,8 @@ def run(
                     pass  # Conversation deleted while the job was running.
 
             def review(events, *, automatic):
+                if not access.learn:
+                    return []
                 shared = capabilities.manage_tools and capabilities.chat_recall and not demo
                 with learning_evidence.review_pool(
                     session,
@@ -1312,8 +1340,9 @@ def run(
                     return extract(
                         rows,
                         requests,
-                        Catalog.load() if automatic else catalog,
+                        Catalog.load(sorted(access.learn)) if automatic else catalog,
                         offline=True,
+                        access=access,
                         commit=session.learning_commit,
                         **(
                             dict(
@@ -1332,7 +1361,9 @@ def run(
             through = None
 
             def learn():
-                if isinstance(message, str) and message.startswith(TASK_ENVELOPE):
+                if not access.learn or (
+                    isinstance(message, str) and message.startswith(TASK_ENVELOPE)
+                ):
                     return
                 try:
                     # Carry only the preceding turn's role revisions so a correction
@@ -1350,7 +1381,8 @@ def run(
                         ids = extract(
                             evidence,
                             requests,
-                            Catalog.load() if learning_worker else catalog,
+                            Catalog.load(sorted(access.learn)) if learning_worker else catalog,
+                            access=access,
                             commit=commit,
                             prior_turns=learning_context,
                             repeats=repeats,
@@ -1502,6 +1534,7 @@ def run(
                             requests,
                             catalog,
                             offline=tune,
+                            access=access,
                             commit=session.learning_commit,
                             # A manual command shows a failed write next to its other results.
                             on_write_error=lambda reason: event("learning_warning", reason),
@@ -1614,7 +1647,13 @@ def run(
                         Background(
                             history=History(prior, message, document_run, prior_question),
                             knowledge=catalog.facts(matches),
-                            resources=resources(catalog, env.temporary_tools, message, matches),
+                            resources=resources(
+                                catalog,
+                                env.temporary_tools,
+                                message,
+                                matches,
+                                saved_tools="tools" in access.use,
+                            ),
                             selected=skill_context,
                             document="Earlier attached document:\n" + prior_document
                             if prior_document

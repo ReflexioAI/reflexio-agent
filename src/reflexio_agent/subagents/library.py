@@ -144,6 +144,8 @@ def normalized(body):
 
 def evaluate(env, jobs, results):
     """Optional evaluation must never turn completed work into a retry."""
+    if "subagents" not in env.capabilities.components.learn:
+        return
     requests = env.requests
     reviews = {}
     examples = [

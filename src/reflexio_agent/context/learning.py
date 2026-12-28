@@ -58,7 +58,10 @@ def messages(prompt, rows, context):
 
 def ask(requests, purpose, prompt, rows, context, **options):
     payload, labels = messages(prompt, rows, context)
-    changes = requests.ask(payload, purpose, **options).get("changes")
+    result = requests.ask(payload, purpose, **options)
+    if purpose == "extract" and result.get("reference_only") is True:
+        return []
+    changes = result.get("changes")
     if isinstance(changes, list):
         for item in changes:
             if isinstance(item, dict) and isinstance(item.get("sources"), list):

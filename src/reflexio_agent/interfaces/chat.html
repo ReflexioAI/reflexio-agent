@@ -4440,12 +4440,31 @@
       if (key === topicKey) return;
       const bar = el("#topicBar"), flow = el("#topicFlow"), body = el("#topicBody");
       const pending = data?.pending;
-      // A summary or a new link can arrive while the user edits a suggestion.
-      if (pending && reviewDraft?.id === pending.id && reviewDraft.session === active && reviewDraft.scope === data.scope) {
-        if (flow.open && body.querySelector("textarea")) return;
+      // An append changes the approval revision, but keeps the same draft.
+      const sameDraft = pending && reviewDraft && reviewDraft.session === active &&
+        reviewDraft.scope === data.scope && reviewDraft.draft === (pending.draft || pending.id);
+      if (sameDraft && pending.content.startsWith(reviewDraft.original)) {
+        const input = flow.open && body.querySelector("textarea");
+        if (reviewDraft.id !== pending.id) {
+          const addition = pending.content.slice(reviewDraft.original.length);
+          const addedFiles = pending.names.slice(reviewDraft.files);
+          reviewDraft.content += addition;
+          reviewDraft.original = pending.content;
+          reviewDraft.files = pending.names.length;
+          reviewDraft.id = pending.id;
+          if (input) {
+            input.setRangeText(addition,input.value.length,input.value.length,"preserve");
+            for (const file of addedFiles) body.lastElementChild.before(node("small",file));
+          } else {
+            notesView?.extendReview?.(reviewDraft,addition,addedFiles);
+          }
+        }
+        if (input) return;
       } else {
         notesView?.endReview?.(reviewDraft);
-        reviewDraft = pending && {id:pending.id, session:active, scope:data.scope, content:pending.content};
+        reviewDraft = pending && {id:pending.id, draft:pending.draft || pending.id,
+          session:active, scope:data.scope, content:pending.content,
+          original:pending.content, files:pending.names.length};
       }
       topicKey = key;
       if (flow.open) flow.close();
@@ -4507,9 +4526,9 @@
           for (const name of pending.names) body.append(node("small",name));
           const actions = node("div","");
           const save = button(localize(pending.revision ? "Append to note" : "Create note"),
-            () => decide("topic_save",pending,input.value));
+            () => decide("topic_save",reviewDraft,input.value));
           save.className = "primary";
-          actions.append(button(localize("Dismiss"),() => decide("topic_dismiss",pending)),save);
+          actions.append(button(localize("Dismiss"),() => decide("topic_dismiss",reviewDraft)),save);
           body.append(actions);
         });
       } else if (notes.length) {
