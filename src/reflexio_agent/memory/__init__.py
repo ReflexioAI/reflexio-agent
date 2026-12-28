@@ -75,6 +75,16 @@ def parts(body: str) -> tuple[str, str]:
     return "", body.strip()
 
 
+def directive_only(text):
+    """A directive cannot become a fact by paraphrasing it as a convention."""
+    return re.fullmatch(
+        r"\s*(?:(?:please\s+)?(?:always|never)\s+|以后请|每次请|下次请)"
+        r"[^.!?;。！？；\n]+[.!?。！？]?\s*",
+        text,
+        re.I,
+    )
+
+
 def save_change(name, body, sources, evidence, existing):
     if not all(evidence[source]["kind"] == "user" for source in sources):
         raise ValueError("Memory requires user evidence")
@@ -125,3 +135,11 @@ def asks_to_forget(text, name, previous):
         match
         and match[1] in {name, name.replace("-", " "), previous.strip().rstrip(".").casefold()}
     )
+
+
+EXAMPLE = (
+    "\nStated facts and established conventions about the user: reference_only=false. "
+    'Example: "My work logs use TSV" -> kind memory. '
+    'Commands like "Always add totals" are instructions. Do not turn them into facts '
+    "or conventions. Skip them when no available kind accepts them."
+)

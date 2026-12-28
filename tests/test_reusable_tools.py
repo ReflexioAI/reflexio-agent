@@ -6,6 +6,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from reflexio_agent.context import Catalog
 from reflexio_agent.core import engine
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import reusable
@@ -338,10 +339,9 @@ def test_session_tool_restart_promotion_and_removal(env):
             Mock(),
             Mock(),
             env.browser,
-            Mock(),
+            Catalog({}, {}),
             capabilities=Capabilities(manage_tools=True),
         )
-        agent.catalog.entries = {}
         return agent
 
     definition = {

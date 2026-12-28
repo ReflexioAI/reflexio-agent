@@ -146,7 +146,7 @@ def test_learning_command_reports_progress_before_reviewing_history(
     user = session.add("prior", "user", "I prefer spicy tofu soup.")
     session.add("prior", "finished", "complete")
 
-    def review(history, requests, catalog, *, offline, commit, on_write_error):
+    def review(history, requests, catalog, *, offline, access, commit, on_write_error):
         assert commit == session.learning_commit
         assert session.events()[-1]["data"]["command"] == command
         assert any(e["id"] == user["id"] and e["data"] == user["data"] for e in history)
@@ -216,6 +216,7 @@ def test_deferred_learning_releases_conversation_and_isolates_turns(tmp_path, mo
         requests,
         catalog,
         *,
+        access,
         commit,
         prior_turns,
         repeats,

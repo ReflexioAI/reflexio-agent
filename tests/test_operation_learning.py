@@ -404,3 +404,16 @@ def test_procedure_alias_skipped_without_turning_it_into_a_standing_rule():
     assert not target("skills", "totals").exists()
     item["body"] = alias.replace("name: totals", "name: totals\nmetadata:\n  type: rule")
     assert _apply(item, evidence, catalog.entries, catalog, False)
+
+
+@pytest.mark.parametrize("owner", ["tools", "workflows"])
+def test_operation_prompt_only_offers_eligible_kinds(owner):
+    rows, repeats = sample()
+    requests = Mock()
+    other = "workflows" if owner == "tools" else "tools"
+    requests.ask.return_value = {"changes": [{"kind": other, "sources": ["r1"]}]}
+    assert ops.extract(requests, {r["id"]: r for r in rows}, repeats, {}, {owner}) == []
+    prompt = str(requests.ask.call_args.args[0])
+    assert f"{owner} only" in prompt
+    assert ("For workflows require" in prompt) == (owner == "workflows")
+    assert ("For a tested tool" in prompt) == (owner == "tools")

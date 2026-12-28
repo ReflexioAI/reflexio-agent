@@ -259,8 +259,11 @@ Never claim actions taken."""
             "questions and potential follow-ups. Clearly distinguish proposals from decisions."
         )
     if data.get("include_memory"):
+        from reflexio_agent.components.access import ComponentAccess
         from reflexio_agent.context import Catalog
 
+        if "memory" not in ComponentAccess.current().use:
+            raise ValueError("Memory is disabled. Request advice without memory.")
         data = {
             **data,
             "related_memories": Catalog.load(("memory",)).retrieve(data["title"])[:3000],

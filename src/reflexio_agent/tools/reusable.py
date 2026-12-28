@@ -316,12 +316,12 @@ def _connector_metadata(endpoint, name, keys=()):
     ), terms
 
 
-def operations(entries, temporary, *, focus=""):
+def operations(entries, temporary, *, focus="", saved_tools=True):
     """Keep private search terms separate from the public operation descriptions."""
     index = {}
     rows: list[dict] = [
         dict(name=name, source="executable", call="run_tool", parameters=["argv"], description="")
-        for name in executable.names()
+        for name in (executable.names() if saved_tools else ())
     ]
     rows.extend(
         dict(name=name, source="builtin", call="run_tool", parameters=[key], description="")
@@ -353,8 +353,8 @@ def operations(entries, temporary, *, focus=""):
                     description=description,
                 )
             )
-    saved = saved_specs()
-    for name, family in families(temporary, saved=saved).items():
+    saved = saved_specs() if saved_tools else {}
+    for name, family in (families(temporary, saved=saved) if saved else {}).items():
         descriptions = []
         for member in family.members:
             text = saved.pop(member).get("description")
@@ -424,10 +424,10 @@ def operations(entries, temporary, *, focus=""):
     return metadata, index
 
 
-def discover(entries, temporary, query):
+def discover(entries, temporary, query, *, saved_tools=True):
     if not isinstance(query, str):
         raise ValueError("Expected a text query")
-    rows, index = operations(entries, temporary)
+    rows, index = operations(entries, temporary, saved_tools=saved_tools)
     if not query.strip():
         return list(rows.values())[:20]
     for row in rows.values():
@@ -436,8 +436,8 @@ def discover(entries, temporary, query):
     return [rows[k, n] for k, n, _ in Catalog.select(index, query)]
 
 
-def context(entries, temporary, query, budget=3000):
-    rows, index = operations(entries, temporary, focus=query)
+def context(entries, temporary, query, budget=3000, *, saved_tools=True):
+    rows, index = operations(entries, temporary, focus=query, saved_tools=saved_tools)
     lines = {}
     for key, row in rows.items():
         if row["source"] == "builtin":
