@@ -463,7 +463,10 @@ near the composer. Let people inspect the destination, files and editable
 text before saving, dismiss a suggestion, and undo a safe update.
 
 Start drafts and review suggestions on the same writing surface used for
-saved notes. Keep proposed changes separate from saved text until accepted.
+saved notes. Autosave titles and content in place, skipping blank new
+notes. Finish pending writes before switching notes. Keep failed edits
+visible with a way to retry. Ask before writing a recovered draft to a
+different folder. Keep proposed changes separate from saved text until accepted.
 Returning to chat leaves the suggestion pending. Keep file
 naming out of the writing flow. Translate pasted formatting into portable
 Markdown before rendering it. Anchor editing actions above the visible

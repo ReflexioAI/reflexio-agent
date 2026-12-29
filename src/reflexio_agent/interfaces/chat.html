@@ -833,18 +833,22 @@
     const deviceAlerts = window.setupDeviceAlerts({post, node, el, desktop:desktopNotifications});
     async function post(path, body, onAccepted, signal, messageHeaders) {
       const watch = desktopNotifications && (path === "/send" || path === "/retry");
+      const payload = JSON.stringify(body);
+      // Keep small autosaves alive when the phone backgrounds the web view.
+      // Large notes still need a normal request above the keepalive byte limit.
+      const keepalive = (path === "/profile" && body.action === "identity" && !("avatar" in body)) ||
+        (path === "/notes" && ["create","update"].includes(body.op) && new Blob([payload]).size < 60000);
       const r = await api(path, {
         method: "POST",
         signal,
         ...(path === "/stop" && {signal: AbortSignal.timeout(10000)}),
-        // Finish the small name write even if the phone backgrounds the web view.
-        ...(path === "/profile" && body.action === "identity" && !("avatar" in body) && {keepalive: true}),
+        ...(keepalive && {keepalive: true}),
         headers: {
           "Content-Type": "application/json",
           ...(path === "/send" && messageHeaders),
           ...((watch || onAccepted) && {"X-Reflexio-Watch-Task": "1"}),
         },
-        body: JSON.stringify(body),
+        body: payload,
       });
       if (!r.ok) {
         const detail = await r.json();
