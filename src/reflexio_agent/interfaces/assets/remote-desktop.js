@@ -400,7 +400,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     let quality = session[mode] || preferred;
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
-    let captureDeadline;
     let delay = 0;
     while (true) {
       if (delay) {
@@ -428,13 +427,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
           if (session !== live || initialView !== view) return null;
-          // A responsive Mac may only have a short window of fresh pixels.
-          captureDeadline ??= performance.now() + 4000;
-          if (performance.now() >= captureDeadline) break;
+          // The Mac is still responding. Waiting for pixels does not renew
+          // the host lease, which bounds recovery and checks revocation.
           // A stale picture cannot be a target for new or queued gestures.
           discardInput(session);
           intro.hidden = false;
-          notice.textContent = localize("Reconnecting…");
+          notice.textContent = localize("Opening the shared display…");
           delay = 250;
           continue;
         }

@@ -1189,12 +1189,12 @@ def test_owner_desktop_return(tmp_path, endpoint):
         expect(p.locator("#desktopEcho")).to_be_empty()
         switch_app(p, False)
         expect(frame).to_be_visible()
-        # A delayed replacement picture must hide the previous input target.
-        p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=6)
-        expect(p.locator("#desktopNotice")).to_contain_text("Reconnecting")
+        # A responsive Mac can take over four seconds to redraw within the same lease.
+        p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=19)
+        expect(p.locator("#desktopNotice")).to_contain_text("Opening the shared display")
         expect(frame).to_be_hidden()
         expect(k).to_be_hidden()
-        expect(frame).to_be_visible()
+        expect(frame).to_be_visible(timeout=9000)
         assert actions.count("challenge") == 1
         p.locator("#desktopChat").tap()
         p.locator("#endPausedDesktop").tap()
