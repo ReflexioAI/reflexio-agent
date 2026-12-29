@@ -62,7 +62,7 @@ when architecture changes.
 | --- | --- |
 | skills | A named SKILL.md in skills. Standing rules are rejected. |
 | workflows | The ordinary workflow reader parses a JSON string of steps. |
-| language | Interface messages with matching placeholders. Reload the page after a change. English remains available. |
+| language | Overrides for interface messages with matching placeholders. Unchanged factory translations remain available. Reload the page after a change. English remains available. |
 | page | A sandboxed personal interface. The host mediates record access. |
 | retriever | An explicit isolated memory query with integer references. |
 
@@ -73,8 +73,9 @@ A failed state write attempts to restore changed component files. A hard
 process interruption may require manual reconciliation using component
 history. A disabled package stays disabled across an upgrade. Dependency
 cycles are rejected. A catalog update checks both the selected release and
-the installed digest again at confirmation. Removal while an update is pending
-cancels the update. Rollback shows the destination revision and checks
+the installed digest again at confirmation. Each browser approval also identifies
+the installation. Removing and reinstalling the same release cancels pending
+changes. Rollback shows the destination revision and checks
 both digests under the change lock. Use `package rollback NAME --digest CURRENT
 --previous DESTINATION` with both values from `package list`. A revoked
 destination cannot be restored.

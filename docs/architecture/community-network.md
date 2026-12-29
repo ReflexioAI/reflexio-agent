@@ -62,7 +62,8 @@ relative to parts. For a retriever, see
 process receives numeric adjacency lists and seed indexes. The host validates
 bounded results and rechecks memory before returning names. Exercise it with
 `package recall related --query Carmel --digest HASH`. Invalid output or an
-execution failure falls back to ordinary matches. Disabling it leaves
+execution failure falls back to ordinary matches. Truncated output is rejected.
+If Docker cannot confirm cleanup, the command reports that failure to the owner. Disabling it leaves
 ordinary recall intact. The graph is reconstructed at query time.
 
 Matching text and graph outputs alone cannot assess usefulness, accessibility,

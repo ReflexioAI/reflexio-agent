@@ -136,6 +136,8 @@ def state(*, tolerant=False) -> dict:
         try:
             if (
                 not isinstance(record, dict)
+                or not isinstance(record.get("generation"), str)
+                or not re.fullmatch(r"[0-9a-f]{32}", record["generation"])
                 or type(record.get("enabled")) is not bool
                 or validate(record.get("current"))["name"] != name
                 or "previous" not in record
@@ -160,7 +162,7 @@ def available(kind):
         for name, item in active(data).items():
             if kind in item["parts"] and fingerprint(item) not in data["blocked"]:
                 # Reinstall and rollback must never resurrect a previous sharing grant.
-                generation = data["installed"][name].get("generation")
+                generation = data["installed"][name]["generation"]
                 yield name, item["parts"][kind], fingerprint([generation, item])
 
 
@@ -241,6 +243,7 @@ def listing(data) -> dict[str, list[dict]]:
             dict(
                 **describe(v["current"]),
                 enabled=v["enabled"],
+                generation=v["generation"],
                 revoked=fingerprint(v["current"]) in data["blocked"],
                 rollback=describe(v["previous"])
                 if v["previous"] and fingerprint(v["previous"]) not in data["blocked"]
@@ -254,12 +257,15 @@ def listing(data) -> dict[str, list[dict]]:
     )
 
 
-def mutate(action, name, expected, item=None, *, previous=None):
+def mutate(action, name, expected, item=None, *, previous=None, generation=None):
     with FileLock(internal(home(), "changes.lock")):
         data = state()
         old = json.loads(json.dumps(data))
         installed = data["installed"]
         record = installed.get(name)
+        # Browser approvals span two requests. CLI operations run immediately.
+        if generation is not None and generation != (record["generation"] if record else ""):
+            raise ValueError("The installation changed. Review it again.")
         current = record and record["current"]
         if action in ("install", "update"):
             if action == "update":

@@ -121,8 +121,21 @@ def test_disabled_rollback_shows_target(chat_page):
 
     initial = dict(releases=[base], revoked=[])
     post(dict(action="catalog", catalog=initial, digest=fingerprint(initial)))
-    for action in ("install", "disable"):
-        post(dict(action=action, name="library", digest=fingerprint(base)))
+
+    def install_base():
+        return post(dict(action="install", name="library", digest=fingerprint(base)))["installed"][
+            0
+        ]
+
+    first = install_base()
+    post(
+        dict(
+            action="disable",
+            name="library",
+            digest=fingerprint(base),
+            generation=first["generation"],
+        )
+    )
     post(dict(action="catalog", catalog=feed, digest=fingerprint(feed)))
     message = page.get_by_role("textbox", name="Message", exact=True)
     message.fill("/packages library")
@@ -144,10 +157,26 @@ def test_disabled_rollback_shows_target(chat_page):
     # Another host window removes the installation while the update is being reviewed.
     dialog.get_by_text("Update", exact=True).click()
     expect(confirmation).to_be_visible()
-    post(dict(action="remove", name="library", digest=fingerprint(base)))
+
+    def remove_base():
+        current = post(dict(action="list"))["installed"][0]
+        post(
+            dict(
+                action="remove",
+                name="library",
+                digest=fingerprint(base),
+                generation=current["generation"],
+            )
+        )
+
+    remove_base()
+    post(dict(action="catalog", catalog=initial, digest=fingerprint(initial)))
+    installed = install_base()
+    post(dict(action="catalog", catalog=feed, digest=fingerprint(feed)))
     confirmation.locator("[value=accept]").click()
     expect(dialog).to_contain_text("installation changed")
-    assert not post(dict(action="list"))["installed"]
+    assert post(dict(action="list"))["installed"] == [installed]
+    remove_base()
     post(dict(action="install", name="library", digest=fingerprint(upgrade)))
     blocked = dict(releases=[], revoked=[fingerprint(upgrade)])
     post(dict(action="catalog", catalog=blocked, digest=fingerprint(blocked)))

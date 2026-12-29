@@ -23,7 +23,7 @@ def run(code, cases):
         (work / "extension.py").write_text(code)
         (work / "input.json").write_text(json.dumps(cases))
         result = shell(work, "python -I -B extension.py < input.json")
-        if result["returncode"] or result["exception_info"]:
+        if result["returncode"] or result["exception_info"] or result.get("truncated"):
             raise ValueError("Extension failed in isolation.")
         answers = json.loads(result["output"])
     if (
@@ -111,7 +111,7 @@ def recall(name, query, expected):
     try:
         results = run(code, [dict(seeds=[index[n] for n in selected], edges=edges)])
         related = [names[i] for i in results[0] if names[i] not in selected]
-    except (ValueError, OSError, RuntimeError):
+    except (ValueError, OSError):
         return dict(matches=references()[2], related=[], fallback=True)
     current()
     if entries != references()[0]:

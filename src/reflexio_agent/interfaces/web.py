@@ -154,7 +154,14 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/window-share": {"action": str, "key?": str, "panel?": list, "revision?": str},
     "/steer": {"id": str, "run": str, "text": str},
     "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
-    "/packages": {"action": str, "name?": str, "digest?": str, "previous?": str, "catalog?": dict},
+    "/packages": {
+        "action": str,
+        "name?": str,
+        "digest?": str,
+        "previous?": str,
+        "generation?": str,
+        "catalog?": dict,
+    },
     "/interfaces": {
         "action": str,
         "name": str,
@@ -3154,6 +3161,7 @@ def serve(
                                 args.get("name", ""),
                                 args.get("digest", ""),
                                 previous=args.get("previous"),
+                                generation=args.get("generation", ""),
                             ),
                         )
                     except (OSError, ValueError) as exc:

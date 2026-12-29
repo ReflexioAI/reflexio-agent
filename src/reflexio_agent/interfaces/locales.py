@@ -26,7 +26,10 @@ def _factory_script():
 
 def locale_script() -> bytes:
     overrides = {
-        pack["tag"]: {"label": pack["label"], "messages": pack["messages"]}
+        pack["tag"]: {
+            "label": pack["label"],
+            "messages": {**catalogs().get(pack["tag"], {}).get("messages", {}), **pack["messages"]},
+        }
         for _, pack, _ in available("language")
     }
     return _encode({**catalogs(), **overrides}) if overrides else _factory_script()

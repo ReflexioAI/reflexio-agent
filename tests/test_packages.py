@@ -332,7 +332,10 @@ def test_malformed_state_does_not_break_chat(releases):
                 installed={
                     "bad": None,
                     "notes-board": dict(
-                        enabled=True, current=releases["notes-board"], previous=None
+                        enabled=True,
+                        current=releases["notes-board"],
+                        previous=None,
+                        generation="a" * 32,
                     ),
                 },
                 blocked=[],
@@ -421,3 +424,46 @@ def test_revoked_actions(releases):
         assert row["rollback"] is None
         if item == second:
             assert not packages.search("notes-board")
+
+
+def test_identical_reinstall_invalidates_review(releases):
+    item = releases["tasks-board"]
+    name = item["name"]
+    original = install(item)["installed"][0]
+    mutate("remove", name, fingerprint(item))
+    install(item)
+    with pytest.raises(ValueError, match="installation changed"):
+        mutate("remove", name, fingerprint(item), generation=original["generation"])
+    assert packages.active(packages.state())[name] == item
+
+
+def test_partial_language_keeps_factory_messages(releases):
+    initial = locales.catalogs()["fr"]["messages"].copy()
+    key = next(iter(k for k in initial if "{" not in k))
+    pack = dict(tag="fr", label="Français", messages={key: "Mon texte"})
+    install(dict(releases["related"], parts={"language": pack}))
+    data = json.loads(locales.locale_script().decode().split(" = ", 1)[1].strip().removesuffix(";"))
+    assert data["fr"]["messages"] == {**initial, key: "Mon texte"}
+    assert locales.catalogs()["fr"]["messages"] == initial
+
+
+def test_reject_truncated_results(monkeypatch):
+    monkeypatch.setattr(
+        exchange,
+        "shell",
+        lambda *_: dict(output="[[]]", returncode=0, exception_info="", truncated=True),
+    )
+    with pytest.raises(ValueError):
+        exchange.run("", [dict(edges=[])])
+
+
+def test_report_unconfirmed_cleanup(releases, monkeypatch):
+    item = releases["related"]
+    install(item)
+
+    def failed(*_):
+        raise RuntimeError("Docker could not confirm sandbox cleanup")
+
+    monkeypatch.setattr(exchange, "shell", failed)
+    with pytest.raises(RuntimeError, match="cleanup"):
+        exchange.recall("related", "abc", fingerprint(item))

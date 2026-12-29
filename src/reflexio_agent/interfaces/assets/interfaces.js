@@ -452,7 +452,8 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
       try {
         const result = await post("/packages", {action, name:entry?.name,
           digest:feed ? pin.value.trim() : entry?.digest, catalog:feed,
-          previous:action === "rollback" ? entry.rollback.digest : current});
+          generation:current?.generation ?? entry?.generation,
+          previous:action === "rollback" ? entry.rollback.digest : current?.digest});
         if (entry || feed) await refresh();
         function draw() {
           list.replaceChildren();
@@ -464,7 +465,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
             if (item.enabled && item.parts.includes("page")) {
               controls.append(button("Open", () => { dialog.close(); void open("@" + item.name); }));
             }
-            if (update) controls.append(button("Update", () => manage("update", update, undefined, item.digest)));
+            if (update) controls.append(button("Update", () => manage("update", update, undefined, item)));
             for (const next of actions) controls.append(button(next[0].toUpperCase() + next.slice(1), () => manage(next, item)));
             if (actions.includes("remove")) {
               const more = node("details", "");
