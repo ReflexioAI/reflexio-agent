@@ -2334,6 +2334,8 @@
       dialog.append(node("strong", site), viewport, status, actions);
       document.body.append(dialog);
       dialog.showModal();
+      // Reopening the same tab must wait for this viewer's queued release.
+      source.disabled = true;
 
       let url, pointer, timer, move, moving = false, missed = false, ending = false;
       const hint = status.textContent;
@@ -2466,12 +2468,13 @@
       };
       function hide() { if (document.hidden) dialog.close(); }
       document.addEventListener("visibilitychange", hide);
-      dialog.onclose = () => {
+      dialog.onclose = async () => {
         clearTimeout(timer);
         document.removeEventListener("visibilitychange", hide);
-        if (url && !ending) void request("release");
         if (url) URL.revokeObjectURL(url);
         dialog.remove();
+        if (!ending) await request("release");
+        source.disabled = false;
       };
       async function refresh() {
         if (!dialog.open || ending) return;

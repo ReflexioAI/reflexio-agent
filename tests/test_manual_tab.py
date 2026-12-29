@@ -102,7 +102,7 @@ def test_phone_handoff(tmp_path):
                 page.on("pageerror", lambda error: print(error))
                 # Send the first message while the new device is still registering.
                 presence = []
-                page.route("**/device-presence", presence.append, times=1)
+                page.route("**/device-presence", presence.append)
                 page.goto(lan)
                 page.get_by_label("Pairing code", exact=True).fill(code)
                 page.get_by_role("button", name="Connect", exact=True).click()
@@ -115,7 +115,9 @@ def test_phone_handoff(tmp_path):
                         page.get_by_role("button", name="Send", exact=True).click()
                     if request:
                         assert not page.evaluate("sessionStorage.reflexioConnection")
-                        presence[0].continue_()
+                        for pending in presence:
+                            pending.continue_()
+                        page.unroute("**/device-presence")
                         page.wait_for_function("!!sessionStorage.reflexioConnection")
                         page.get_by_text("Request control", exact=True).tap()
                     page.get_by_text("Take control", exact=True).wait_for()
@@ -151,10 +153,31 @@ def test_phone_handoff(tmp_path):
                     "Fit",
                     "Scroll down",
                     "Scroll up",
-                    "Close",
                 ):
                     dialog.get_by_role("button", name=label, exact=True).tap()
-                page.get_by_text("Take control", exact=True).tap()
+
+                # A slow release must not deactivate a newly reopened viewer.
+                held = []
+
+                def delay_release(route):
+                    if route.request.post_data_json.get("action") == "release":
+                        held.append(route)
+                    else:
+                        route.continue_()
+
+                page.route("**/browser-handoff", delay_release)
+                with page.expect_request(
+                    lambda r: (
+                        r.url.endswith("/browser-handoff")
+                        and (r.post_data_json or {}).get("action") == "release"
+                    )
+                ):
+                    dialog.get_by_role("button", name="Close", exact=True).tap()
+                take = page.get_by_text("Take control", exact=True)
+                expect(take).to_be_disabled(timeout=1500)
+                held[0].continue_()
+                page.unroute("**/browser-handoff", delay_release)
+                take.tap()
                 expect(img).to_have_attribute("alt", "https://example.org")
                 img.tap()
                 expect(dialog.get_by_role("button", name="Resume")).to_be_enabled()
