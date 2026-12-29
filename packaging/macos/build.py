@@ -128,6 +128,15 @@ def build(volume, identity=None, credentials=None):
     agent = resources / "agent"
     compact(site, agent)
     shutil.copytree(ROOT / "src/reflexio_agent", agent / "reflexio_agent", ignore=ignore)
+    run(
+        "xcrun",
+        "swiftc",
+        "-target",
+        "arm64-apple-macosx14.0",
+        HERE / "profile_translation.swift",
+        "-o",
+        agent / "reflexio_agent/interfaces/profile-translation",
+    )
     protect_bytecode(resources)
     info = bundle / "Contents/Info.plist"
     data = plistlib.loads(info.read_bytes())

@@ -3,6 +3,9 @@
 import base64
 import hashlib
 import json
+import subprocess
+from pathlib import Path
+from threading import Lock
 from uuid import UUID, uuid4
 
 from filelock import FileLock
@@ -11,9 +14,40 @@ from reflexio_agent.components import _replace_text, digest, revisions, save_mem
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
+from reflexio_agent.interfaces.locales import catalogs
 from reflexio_agent.memory import parts
 
 NAME = "display-name"
+_TRANSLATOR = Path(__file__).with_name("profile-translation")
+_translating = Lock()
+
+
+def translations(records, language: str) -> dict:
+    """Translate only existing profile strings, using installed Mac language pairs."""
+    if language not in catalogs() or not _TRANSLATOR.is_file():
+        return {}
+    texts = {}
+    for item in records:
+        if item["visible"]:
+            for text in (item["section"], item["text"]):
+                if text and len(text) <= 4000 and len(texts) < 100:
+                    texts[text] = None
+    if not texts or not _translating.acquire(blocking=False):
+        return {}
+    try:
+        result = subprocess.run(
+            [_TRANSLATOR, language],
+            input=json.dumps(list(texts)).encode(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            check=True,
+        )
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    finally:
+        _translating.release()
 
 
 class Conflict(ValueError):
@@ -78,6 +112,7 @@ def read(*, badge=False) -> dict:
         photoRevision=digest(prefs["avatar"]),
         seed=hashlib.sha256(str(home()).encode()).hexdigest()[:8],
         records=records,
+        localTranslation=_TRANSLATOR.is_file(),
     )
 
 

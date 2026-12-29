@@ -2024,6 +2024,9 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       } else chooseAccount(provider, slot, adding);
     };
     // A memory owns the words and their evidence. Profile only groups them.
+    let refreshDescriptions;
+    let translating = Promise.resolve();
+    document.addEventListener("interface-language-change", () => refreshDescriptions?.());
     function renderMemories(data, commit) {
       const area = el("#profileMemories"), identity = el(".avatar-editor");
       const status = el("#profileStatus");
@@ -2047,6 +2050,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         }
       }
       sources(area, data);
+      const originals = new Map();
       const groups = new Map(), other = [];
       for (const record of data.records || []) {
         if (!record.visible) { other.push(record); continue; }
@@ -2105,6 +2109,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         row.className = "profile-fact";
         const change = action => commit({action, key:item.key, revision:item.revision});
         const text = node("button", item.text);
+        originals.set(text, item.text);
         text.className = "profile-copy";
         text.type = "button";
         text.onclick = () => edit(row, item, text);
@@ -2130,12 +2135,38 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       if (!groups.size) area.append(node("p", localize("As you chat, personal memories appear here.")));
       for (const [section, records] of [...groups].sort(([a], [b]) =>
         Number(b === "About you") - Number(a === "About you"))) {
-        area.append(node("h2", section === "About you" ? localize(section) : section));
+        const heading = node("h2", section === "About you" ? localize(section) : section);
+        if (section !== "About you") originals.set(heading, section);
+        area.append(heading);
         for (const item of records) area.append(fact(item));
       }
+      refreshDescriptions = () => {
+        const language = document.documentElement.lang;
+        for (const [element, original] of originals) {
+          element.textContent = original;
+          element.removeAttribute("title");
+        }
+        if (!data.localTranslation || !originals.size) return;
+        // Finish an in-flight read before requesting another language from the Mac.
+        const current = () => language === document.documentElement.lang && area.contains(add);
+        translating = translating.then(async () => {
+          if (!current()) return;
+          const response = await api("/profile?display=" + encodeURIComponent(language));
+          if (!response.ok) return;
+          const labels = await response.json();
+          if (!current()) return;
+          for (const [element, original] of originals) {
+            if (Object.hasOwn(labels, original) && labels[original] !== original) {
+              element.textContent = labels[original];
+              element.title = original;
+            }
+          }
+        }).catch(() => {}); // Originals remain readable offline.
+      };
       const add = button("Add a memory", () => edit(add, null, add), "profile-add");
       add.prepend(lineIcon("M12 5v14M5 12h14"));
       area.append(add);
+      refreshDescriptions();
       if (other.length) {
         const details = node("details", "");
         details.append(node("summary", localize("Other memories")));

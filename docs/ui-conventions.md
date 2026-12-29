@@ -150,6 +150,10 @@ Show one shared status and offer retry when a connection is possible. Recover
 reads automatically. If delivery is uncertain, tell the user how to check
 before repeating an action. Never silently repeat a send, approval or input.
 
+Resume at the first unfinished step. Reuse a completed step only while its
+result is verifiable, still authorized and valid for the current task. If it
+expires, explain which step needs repeating and preserve independent work.
+
 Pair a familiar status icon with a short, accessible label. Show the latest
 stage the client can verify. A completed upload alone tells us nothing about
 what the agent is doing. Show connection problems promptly and restore the
@@ -377,6 +381,14 @@ inside Reflexio Agent so the prompt, Settings instructions and macOS Location
 Services entry agree. Give each process only the entitlements it needs.
 Keep profile display choices separate from authorization for chat tools.
 Check the signed build on a real device, including denial and recovery.
+
+## Display language
+
+Follow the selected interface language, including controls added after page
+load. Preserve user content and source records. When showing a translated
+profile description, keep the original available for editing. Show it
+immediately while translation is pending or unavailable. A language choice
+alone does not authorize sending private content to another service.
 
 ## Chat answers
 

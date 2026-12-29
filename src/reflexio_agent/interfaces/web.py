@@ -1025,7 +1025,10 @@ def serve(
             if path == "/profile":
                 if not access.workspace:
                     return self.reply(403, {})
-                data = profile.read(badge="badge" in parse_qs(urlsplit(self.path).query))
+                query = parse_qs(urlsplit(self.path).query)
+                data = profile.read(badge="badge" in query)
+                if "display" in query and "badge" not in query:
+                    data = profile.translations(data["records"], query["display"][0])
                 if not self.access().workspace:
                     return self.reply(403, {})
                 return self.reply(200, data)

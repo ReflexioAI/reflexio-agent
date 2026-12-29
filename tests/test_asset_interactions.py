@@ -294,3 +294,39 @@ def test_profile_memories_edit_hide_forget_and_undo(chat_page: Page, tmp_path):
     assert not path.exists()
     page.locator("#profileUndo").click()
     expect(fact).to_have_text("I prefer <b>ferries</b>.")
+
+
+def test_translated_profile_edits_original(chat_page: Page):
+    page = chat_page
+
+    def enable_display(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "localTranslation": True})
+
+    page.route("**/profile", enable_display)
+    page.route(
+        "**/profile?display=zh-Hans",
+        lambda route: route.fulfill(json={"Travel": "旅行", "I prefer trains.": "我喜欢火车。"}),
+    )
+    page.locator("#interfaceLanguage").select_option("zh-Hans", force=True)
+    page.locator("#sidebarSettings").click()
+    page.locator("#profileNav").click()
+    page.locator(".profile-add").click()
+    page.locator("#profileEditor textarea").fill("I prefer trains.")
+    page.locator("#profileEditor input").fill("Travel")
+    page.locator("#profileEditor textarea").press("Control+Enter")
+    fact = page.locator(".profile-copy")
+    expect(fact).to_have_text("我喜欢火车。")
+    expect(page.locator("#profileMemories h2")).to_have_text("旅行")
+    fact.click()
+    expect(page.locator("#profileEditor textarea")).to_have_value("I prefer trains.")
+    expect(page.locator("#profileEditor input")).to_have_value("Travel")
+    draft = page.locator("#profileEditor textarea")
+    draft.fill("Unsaved")
+    page.locator("#interfaceLanguage").select_option("en", force=True)
+    expect(page.locator("#profileMemories h2")).to_have_text("Travel")
+    expect(draft).to_have_value("Unsaved")
+    draft.press("Escape")
+    expect(fact).to_have_text("I prefer trains.")
+    page.locator("#interfaceLanguage").select_option("zh-Hans", force=True)
+    expect(fact).to_have_text("我喜欢火车。")
