@@ -6,7 +6,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   const editor = el("#noteEditor"), path = el("#notePath"), text = el("#noteText"), state = el("#noteState");
   const apply = el("#noteApply"), move = el("#noteMove"), source = el("#noteSource");
   const remove = el("#noteDelete"), discard = el("#noteDiscard");
-  const heading = el("#noteTitle"), create = el("#noteSave");
+  const heading = el("#noteTitle");
   const tools = el("#noteTools"), insertMenu = el("#noteInsert"), linkDialog = el("#noteLink");
   const actions = el("#noteActions"), preview = el("#notePreview");
   const library = el("#noteLibrary"), sidebar = el("#sidebar"), panel = el("#noteSidebar");
@@ -447,6 +447,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   let navigation = 0;
   const fileViews = [...views.children];
   function displayMode(mode) {
+    if (mode !== "notes" && changed()) void save();
     navigation++;
     fileMode = mode;
     const writing = mode === "notes";
@@ -508,15 +509,16 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       .filter(item => (!fileFolder.value || item.path.startsWith(fileFolder.value + "/")) &&
         (fileSort.selectedIndex !== 2 || item.starred) &&
         words.every(word => item.path.toLocaleLowerCase().includes(word)));
-    hits.sort((a,b) => fileSort.selectedIndex === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
+    hits.sort((a,b) => fileSort.selectedIndex === 1 ? b.modified - a.modified : noteLabel(a).localeCompare(noteLabel(b)));
     fileStatus.textContent = truncated ? localize("Showing the first 5,000 entries.") :
       hits.length ? "" : localize(files.length || fileQuery.value ? "No matching files" : "No files here yet");
     rows.replaceChildren();
     for (const file of hits) {
       const row = node("div","");
       const read = node("button","");
-      read.append(node("strong",file.title));
-      if (file.path !== file.title) read.append(node("small", file.path));
+      const label = noteLabel(file);
+      read.append(node("strong",label));
+      if (file.path !== label) read.append(node("small", file.path));
       read.dataset.path = file.path;
       read.dataset.format = file.path.split(".").pop().toUpperCase();
       read.onclick = () => {
@@ -525,7 +527,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
         } else void openWorkspaceFile(file,scope);
       };
       const star = node("button",file.starred ? "★" : "☆");
-      star.setAttribute("aria-label", localize("Favorites") + " · " + file.title);
+      star.setAttribute("aria-label", localize("Favorites") + " · " + label);
       star.setAttribute("aria-pressed",String(file.starred));
       star.onclick = async () => {
         star.disabled = true;
@@ -670,8 +672,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   new MutationObserver(placeLibrary).observe(sidebar, {attributes:true,attributeFilter:["hidden"]});
   new MutationObserver(() => {
     placeLibrary();
-    if (page.hidden) open.removeAttribute("aria-current");
-    else open.setAttribute("aria-current", "page");
+    if (page.hidden) {
+      open.removeAttribute("aria-current");
+      if (!preview.open && changed()) void save();
+    } else open.setAttribute("aria-current", "page");
   })
     .observe(page, {attributes: true, attributeFilter: ["hidden"]});
   open.onclick = async (event, refreshShelf = true) => {
@@ -724,12 +728,19 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
         if (recovery) {
           const entry = prepareEditor("", data.scope, false);
           entry.folder = "";
+          entry.recovery = true;
+          discard.hidden = false;
           heading.value = recovery.title;
           text.value = recovery.body;
           updateDraft();
           if (data.scope) void renderBody();
           else showEditor();
           state.textContent = localize("Notes folder changed. Review this draft before saving.");
+          if (data.scope) state.append(" ",button("Create note", () => {
+            if (current !== entry) return;
+            entry.recovery = false;
+            void save();
+          }));
         }
       }
       if (scope !== data.scope) fileAccess(false);
@@ -790,6 +801,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     render();
   });
   folder.onchange = tag.onchange = () => { navigation++; render(); };
+  // A heading can change without renaming a Markdown file or breaking its links.
+  const noteLabel = item => item.heading || item.title;
   function render() {
     for (const control of collections.children) {
       control.hidden = !items.some(item => item.path.startsWith(control.dataset.folder+"/"));
@@ -799,25 +812,26 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     filter.classList.toggle("active", !!(folder.value || tag.value));
     const visible = items.filter(item => (!folder.value || item.path.startsWith(folder.value + "/")) &&
       (!tag.value || item.tags.includes(tag.value) || item.inferred.includes(tag.value)) && (tab !== 2 || item.starred));
-    if (!find.value || tab === 1) visible.sort((a,b) => tab === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
+    if (!find.value || tab === 1) visible.sort((a,b) => tab === 1 ? b.modified - a.modified : noteLabel(a).localeCompare(noteLabel(b)));
     status.textContent = visible.length ? "" : localize(scope ? "No notes found" : "Choose a folder in Settings → Files on the host.");
     actions.hidePopover();
     list.replaceChildren();
     const titles = new Set(), duplicates = new Set();
-    for (const {title} of visible) {
+    for (const title of visible.map(noteLabel)) {
       if (titles.has(title)) duplicates.add(title);
       titles.add(title);
     }
     for (const item of visible) {
+      const label = noteLabel(item);
       const row = node("div",""), read = node("button",""), star = node("button",item.starred ? "★" : "☆");
-      read.append(node("strong",item.title));
-      if (duplicates.has(item.title)) read.className = "show-path";
+      read.append(node("strong",label));
+      if (duplicates.has(label)) read.className = "show-path";
       read.dataset.path = item.path;
       read.title = item.preview;
       const inferred = item.inferred.map(t => "  #"+t).join("");
       read.append(node("small",item.path + inferred));
       read.onclick = () => edit(item.path);
-      star.setAttribute("aria-label",localize("Favorites") + " · " + item.title);
+      star.setAttribute("aria-label",localize("Favorites") + " · " + label);
       star.setAttribute("aria-pressed",String(item.starred));
       star.onclick = async () => {
         star.disabled = true;
@@ -829,7 +843,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       };
       const more = node("button", "⋯");
       more.className = "note-more";
-      more.title = localize("More options for {title}").replace("{title}", () => item.title);
+      more.title = localize("More options for {title}").replace("{title}", () => label);
       more.setAttribute("aria-label", more.title);
       more.setAttribute("aria-controls", actions.id);
       more.onclick = () => showActions(item, more);
@@ -873,7 +887,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     entry.refreshChat = refreshChat;
     reviewSave.hidden = false;
     entry.folder = item.path.slice(0,item.path.lastIndexOf("/")+1);
-    heading.hidden = create.hidden = el("#noteClose").hidden = true;
+    heading.hidden = el("#noteClose").hidden = true;
     reviewBar.hidden = reviewContext.hidden = dismiss.hidden = false;
     reviewSave.textContent = localize(item.revision ? "Append to note" : "Create note");
     text.value = proposal.content;
@@ -1292,7 +1306,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     let value = valueFromClipboard;
     if (!value) return;
     event.preventDefault();
-    if (!current.path && !current.proposal && !heading.value && !at.body) {
+    if (!heading.hidden && !heading.value && !at.body) {
       const first = /^# +([^\n]+)(?:\n+|$)/.exec(value);
       if (first) {
         heading.value = first[1].trim();
@@ -1419,10 +1433,13 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     };
     linkDialog.showModal();
   }
+  function randomId() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)),byte => byte.toString(16).padStart(2,"0")).join("");
+  }
   async function attach(at,file,photo) {
     const entry = at.entry;
     if (!file || !allowed || entry.proposal || entry !== current || entry.busy || at.body !== text.value) return;
-    entry.busy = scroll.inert = create.disabled = more.disabled = true;
+    entry.busy = scroll.inert = more.disabled = true;
     state.textContent = localize("Saving…");
     let attachment;
     try {
@@ -1437,7 +1454,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
         const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",0.85));
         file = new File([blob],"Photo.jpg",{type:"image/jpeg"});
       }
-      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),byte => byte.toString(16).padStart(2,"0")).join("");
+      const id = randomId();
       const ext = photo ? file.type.split("/")[1] : file.name.split(".").pop().toLowerCase();
       if (!/^[a-z0-9]+$/.test(ext)) throw Error("Choose a supported document, image, video or audio file.");
       const name = "note-" + id + "." + ext;
@@ -1643,9 +1660,9 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     for (const cell of headers) observer.observe(cell);
   }
   function showReader(data, refresh = false) {
-    if (current.path) void connect(current);
+    if (current.path && heading.hidden) void connect(current);
     reader.innerHTML = data.html;
-    if (current.path && !reader.querySelector("h1")) reader.prepend(node("h1",current.path.split("/").pop().replace(/\.md$/i,"")));
+    if (heading.hidden && current.path && !reader.querySelector("h1")) reader.prepend(node("h1",current.path.split("/").pop().replace(/\.md$/i,"")));
     text.hidden = readButton.hidden = true;
     scroll.hidden = editButton.hidden = false;
     liveBlocks();
@@ -1688,14 +1705,14 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     clearTimeout(timer);
     hideTools();
     naming.hidden = true;
-    heading.hidden = create.hidden = !!name;
+    heading.hidden = !!name;
     heading.value = "";
     heading.disabled = scroll.inert = more.disabled = false;
     reader.replaceChildren();
     el("#noteTasks").hidden=true;
     path.disabled = false;
     const parent = name ? name.slice(0,name.lastIndexOf("/")+1) : folder.value && folder.value + "/";
-    const entry = {scope:activeScope, path:name, folder:parent, content:"", revision:"", origin};
+    const entry = {scope:activeScope, path:name, folder:parent, title:"", content:"", revision:"", origin};
     connections.hidden = true;
     current = entry;
     path.value = name;
@@ -1733,8 +1750,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     const prior=current;
     const overlay = flow.open || page.hidden;
     if (prior?.busy) return;
-    if (prior?.revision && !await save()) return;
-    if (prior && (!prior.path || path.value !== prior.path) && changed()) {
+    if (prior && !prior.recovery && !await save()) return;
+    if (prior && current === prior && changed()) {
       if (!await showMessagePopup(localize("Discard changes") + "?",localize("Discard changes"))) return;
     }
     if (current !== prior || !session.workspace || (overlay && !flow.open && !page.hidden)) return;
@@ -1771,8 +1788,13 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (mode === "move" && !entry.linked) rename();
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
   }
+  function edited() {
+    if (current.proposal) return text.value !== current.content;
+    if (!current.path) return !!(heading.value.trim() || text.value.trim());
+    return text.value !== current.content || heading.value !== current.title;
+  }
   function changed() {
-    return current && (text.value !== current.content || path.value !== current.path || !!heading.value);
+    return current && (edited() || path.value !== current.path);
   }
   function updateDraft() {
     if (current.proposal) {
@@ -1780,46 +1802,99 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       reviewSave.disabled = !!(current.busy || current.loading || current.conflict || !text.value.trim());
       return;
     }
-    create.disabled = !current.scope || current.busy || !(heading.value.trim() || text.value.trim());
     heading.style.height = "auto";
     heading.style.height = heading.scrollHeight + "px";
   }
-  heading.oninput = updateDraft;
+  heading.oninput = () => {
+    updateDraft();
+    scheduleSave();
+  };
   heading.onkeydown = event => {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       (scroll.hidden ? text : reader.querySelector("[contenteditable]")).focus();
     }
   };
+  async function writeNote(entry,title,content) {
+    const fields = {scope:entry.scope,content};
+    if (!heading.hidden) fields.title = title;
+    if (!entry.path) {
+      entry.draftId ??= randomId();
+      const data = await request("create",{...fields,folder:entry.folder.slice(0,-1),draft_id:entry.draftId});
+      if (entry !== current) return;
+      entry.path = path.value = data.created;
+      entry.revision = data.revision;
+      path.readOnly = true;
+      remove.hidden = move.hidden = false;
+      el("#noteTasks").hidden = !el("#openTasks") || el("#openTasks").hidden;
+      // If the original reply was lost, newer edits still need a revision check.
+      if (!data.retry) return;
+    }
+    const data = await request("update",{...fields,path:entry.path,revision:entry.revision});
+    entry.revision = data.revision;
+  }
   function save() {
     const entry = current;
     clearTimeout(timer);
+    if (!entry || entry.proposal || entry.recovery) return false;
     if (entry.pending) return entry.pending;
+    if (!edited()) return true;
     entry.pending = (async () => {
-      while (entry === current && text.value !== entry.content) {
-        const content = text.value;
+      const firstLine = body => body.startsWith("# ") ? body.split("\n",1)[0] : "";
+      const previous = entry.title || firstLine(entry.content);
+      const creating = !entry.path;
+      while (entry === current && edited()) {
+        // Capture both fields together. Keep the live editor (and its selection)
+        // intact while the first write assigns a path and subsequent writes queue.
+        const title = heading.value, content = text.value;
         state.textContent = localize("Saving…");
-        const data = await post("/notes",{op:"update",scope:entry.scope,path:entry.path,revision:entry.revision,content});
-        entry.revision = data.revision;
+        await writeNote(entry,title,content);
         entry.content = content;
+        entry.title = title;
       }
-      if (current === entry) state.textContent = localize("Saved");
+      if (current !== entry) return false;
+      const renamed = previous !== (entry.title || firstLine(entry.content));
+      if (!page.hidden && !entry.busy && (creating || renamed)) void load(fileMode === "all");
+      discard.hidden = true;
+      state.textContent = localize("Saved");
       return true;
     })().catch(error => {
-      if (current === entry) { state.textContent = localize(error.message); discard.hidden = false; }
+      if (current === entry) {
+        clearTimeout(timer);
+        state.replaceChildren(localize(error.message), " ", button("Try again", save));
+        discard.hidden = false;
+      }
       return false;
     }).finally(() => { entry.pending = null; });
     return entry.pending;
   }
-  text.oninput = () => {
-    if (!current) return;
-    if (!current.path) return updateDraft();
+  function scheduleSave() {
+    if (!current || current.recovery) return;
+    if (current.proposal) return updateDraft();
     clearTimeout(timer);
+    if (current.pending || current.composing) return;
+    discard.hidden = true;
+    if (!edited()) {
+      state.textContent = "";
+      return;
+    }
     state.textContent = localize("Saving…");
     timer = setTimeout(save, 700);
-  };
+  }
+  text.oninput = scheduleSave;
+  // Wait for IME confirmation before deriving a new filename from the text.
+  editor.addEventListener("compositionstart", () => {
+    if (!current) return;
+    current.composing = true;
+    clearTimeout(timer);
+  });
+  editor.addEventListener("compositionend", () => {
+    if (!current) return;
+    current.composing = false;
+    scheduleSave();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && current?.path && changed()) void save();
+    if (document.hidden && changed()) void save();
   });
   window.addEventListener("beforeunload", event => {
     if (changed() || current?.pending) event.preventDefault();
@@ -1839,18 +1914,17 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       path.focus();
       return;
     }
-    if (action === "close" && entry.proposal) return close();
-    if (action === "close" && !entry.path && !changed()) return close();
-    if (action === "read" && !entry.path) return renderBody();
+    if (action === "close" && (entry.proposal || (!entry.path && !entry.pending && !changed()))) return close();
+    if (action === "read" && (!entry.path || !heading.hidden)) return renderBody();
     hideTools();
-    heading.disabled = create.disabled = true;
+    heading.disabled = true;
     entry.busy = scroll.inert = true;
     const disabled = text.disabled;
     move.disabled = readButton.disabled = editButton.disabled = text.disabled = path.disabled = true;
     try {
-      if (action === "discard" || (action === "close" && !entry.path)) {
+      if (action === "discard" || (entry.recovery && changed())) {
         if (!await showMessagePopup(localize("Discard changes") + "?", localize("Discard changes"))) return;
-      } else if (entry.revision && !await save()) return;
+      } else if (!entry.recovery && !await save()) return;
       if (entry !== current) return;
       const request = {scope:entry.scope,path:entry.path,revision:entry.revision};
       if (action === "read") {
@@ -1865,8 +1939,6 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (action === "delete") {
         if (!await confirmDelete(entry.path) || current !== entry) return;
         await post("/notes",{...request,op:"delete"});
-      } else if (action === "create") {
-        await post("/notes",{scope:entry.scope,op:"create",title:heading.value,folder:entry.folder.slice(0,-1),content:text.value});
       } else if (action === "apply") {
         const name = path.value.trim();
         const target = /\.md$/i.test(name) ? name : name + ".md";
@@ -1885,14 +1957,11 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
     finally {
       entry.busy = scroll.inert = false;
-      if (current === entry && !entry.path) {
-        heading.disabled = false;
-        updateDraft();
-      }
+      if (current === entry) heading.disabled = false;
       if (current === entry || !current) { text.disabled = disabled; move.disabled = readButton.disabled = editButton.disabled = path.disabled = false; }
     }
   }
-  for (const [button,action] of [[create,"create"],[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
+  for (const [button,action] of [[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
     button.onclick = () => finish(action);
   }
   chatBack.onclick = () => {
@@ -1928,7 +1997,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     if (opening) await opening;
     if (visit !== navigation || page.hidden || fileMode !== "notes" || !session.workspace || session.capturing || document.querySelector(":modal") ||
         add.disabled || current !== previous) return;
-    if (current && !current.path) {
+    if (current && !current.path && (!changed() || current.recovery)) {
       if (matchMedia("(max-width: 700px)").matches && !sidebar.hidden) el("#dismissSidebar").click();
       return (scroll.hidden ? text : reader.lastElementChild).focus();
     }
@@ -1991,7 +2060,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     text.value = data.content;
     text.setSelectionRange(start,end);
     text.scrollTop = top;
-    Object.assign(entry, {content:text.value, revision:data.revision});
+    // The refreshed source already includes any title typed during creation.
+    heading.hidden = true;
+    heading.value = "";
+    Object.assign(entry, {title:"", content:text.value, revision:data.revision});
     if (text.hidden) showReader(data,true);
   }
   return {review:reviewProposal, extendReview, endReview, workingContext, refreshWorking, openLinked, access, addCapture, newNote, reveal, async open(path, scope) {

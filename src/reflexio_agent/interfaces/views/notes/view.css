@@ -203,16 +203,11 @@
 /* One writing surface. Keep paths in Rename or move. */
 #noteEditor #noteTitle {
   box-sizing: border-box; border: 0; border-radius: 0; padding: 2px 0; background: transparent; resize: none;
-  min-height: 44px; width: calc(100% - 98px);
+  min-height: 44px; width: calc(100% - 50px);
   font-size: 1.9rem; line-height: 1.26; font-weight: 700; letter-spacing: -.03em;
 }
 #noteEditor #noteTitle::placeholder { color: var(--subtle); opacity: .7; }
-#noteEditor #noteSave {
-  position: absolute; inset: 0 46px auto auto; width: 44px; height: 44px; padding: 9px;
-  background: var(--primary); color: var(--on-primary); border-radius: 50%; border: none;
-}
-#noteEditor #noteSave:disabled { background: var(--accent); color: var(--subtle); }
-#noteEditor #noteSave svg, #noteTools svg {
+#noteTools svg {
   display:block; margin:auto; width:22px; height:22px; stroke:currentColor; stroke-width:1.8;
   fill:none; stroke-linecap:round; stroke-linejoin:round;
 }
@@ -294,10 +289,9 @@ SOFTWARE.
   #noteInsert { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
   #noteEditor #noteInsert button { min-height:44px; padding-inline:7px; gap:8px; }
   #notesPage:has(#phoneNoteBack):not(.file-overview):has(#noteEditor:not([hidden]) #noteTitle:not([hidden])) #fileHeading { display:none; }
-  #notesPage:has(#phoneNoteBack):not(.file-overview) #noteEditor:has(#noteTitle:not([hidden])) :is(#noteSave,#noteMore) {
+  #notesPage:has(#phoneNoteBack):not(.file-overview) #noteEditor:has(#noteTitle:not([hidden])) #noteMore {
     position:fixed; top:8px; right:var(--page-gutter); z-index:3;
   }
-  #notesPage:has(#phoneNoteBack) #noteSave { margin-right:48px; }
   #notesPage:has(#phoneNoteBack) #noteTitle { width:100%; }
 }
 #noteEditor :is(#noteTitle, #noteReader [contenteditable]):focus {

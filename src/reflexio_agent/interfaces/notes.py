@@ -4,6 +4,7 @@ import os
 import re
 import stat
 from base64 import b64encode
+from collections import OrderedDict
 from html import escape
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -224,6 +225,7 @@ def catalog(index, embed, scope, query):
             dict(
                 path=path,
                 title=title[:180],
+                heading=body[2:182].split("\n", 1)[0].strip() if body.startswith("# ") else "",
                 linked=bool(source) or path in linked_paths,
                 revision=doc["revision"],
                 preview=preview(hit.get("passage", body)),
@@ -273,15 +275,33 @@ def knowledge(args, scope, index, embed):
     return note_answers.select_sources(args, index, embed)
 
 
+# A lost response can leave a client without its new path. Remember only
+# recent receipts, never note text. Access is serialized by the folder lock.
+_creations: OrderedDict[tuple[str, UUID], tuple[str, str]] = OrderedDict()
+
+
+def note_content(args):
+    title = " ".join(args.get("title", "").split())
+    content = args["content"]
+    return title, f"# {title}\n\n{content}" if title else content
+
+
 def create_note(root, args):
     """Use the title for presentation, and only a safe leaf of it for storage."""
-    title = " ".join(args["title"].split())
-    content = args["content"]
-    if not title and not content.strip():
+    title, content = note_content(args)
+    if not content.strip():
         raise ValueError("Write something first.")
-    if title:
-        content = f"# {title}\n\n{content}"
-    else:
+    key = (args["scope"], UUID(args["draft_id"])) if "draft_id" in args else None
+    if key and key in _creations:
+        path, revision = _creations[key]
+        if vault.operate(root, {"op": "read", "path": path})["revision"] != revision:
+            raise ValueError("The note changed. Reopen it before editing.")
+        return {
+            "created": path,
+            "revision": revision,
+            "retry": vault.revision(content.encode()) != revision,
+        }
+    if not title:
         first = content.lstrip().split("\n", 1)[0]
         title = preview(first).removeprefix("[ ] ").removeprefix("[x] ")
     stem = re.sub(r'[\x00-\x1f<>:"/\\|?*#\[\]]+', " ", title)
@@ -294,9 +314,14 @@ def create_note(root, args):
         suffix = "" if index == 1 else f" ({index})"
         path = f"{prefix}{stem}{suffix}.md"
         try:
-            return vault.execute(root, {"op": "create", "path": path, "content": content})
+            result = vault.operate(root, {"op": "create", "path": path, "content": content})
         except FileExistsError:
             continue
+        if key:
+            _creations[key] = path, result["revision"]
+            if len(_creations) > 256:
+                _creations.popitem(last=False)
+        return result
     raise ValueError("Choose another title.")
 
 
@@ -333,13 +358,13 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         if len(body.encode()) > vault.MAX_NOTE_BYTES:
             raise ValueError("The note exceeds the 256 KB limit.")
         return {"html": render_note(root, path, body)}
-    if op == "create":
-        if "title" in args:
-            return create_note(root, args)
+    if op == "create" and "title" not in args:
         return vault.execute(root, args)
     with FileLock(internal(home(), "config.lock")):
         if vault.selected() != root:
             raise ValueError("The notes folder changed. Reopen Notes.")
+        if op == "create":
+            return create_note(root, args)
         current = vault.operate(root, {"op": "read", "path": path})
         text = current["content"]
         header, body, identity = split_note(path, text.replace("\r\n", "\n"))
@@ -370,7 +395,7 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         if args.get("revision") != current["revision"]:
             raise ValueError("The note changed. Reopen it before editing.")
         if op == "update":
-            content = header + args["content"]
+            content = header + note_content(args)[1]
             if "\r\n" in text:
                 content = content.replace("\n", "\r\n")
             return vault.operate(root, {**args, "content": content})

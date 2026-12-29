@@ -199,6 +199,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "active?": bool,
     },
     "/notes": {
+        "draft_id?": str,
         "title?": str,
         "folder?": str,
         "session?": str,
