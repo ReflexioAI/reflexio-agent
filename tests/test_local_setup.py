@@ -136,6 +136,20 @@ def test_preflight(host, monkeypatch):
 
 
 @pytest.mark.unit
+def test_cached_download_and_override(host, monkeypatch):
+    monkeypatch.setattr(local, "inventory", lambda url: None)
+    ollama.release().mkdir(parents=True)
+    folder = ollama.root() / "models/manifests/registry.ollama.ai/library/qwen3.5"
+    folder.mkdir(parents=True)
+    (folder / "0.8b").write_text("downloaded")
+    review = host.request("plan")
+    assert review["download"] == 0 and review["model"] == FAST
+    monkeypatch.setenv("REFLEXIO_MODEL", "fixed")
+    with pytest.raises(ValueError, match="override"):
+        host.request("plan")
+
+
+@pytest.mark.unit
 def test_replay_revoke_cancel_and_switch(host, monkeypatch):
     models = {MODEL: "first"}
     monkeypatch.setattr(
@@ -166,14 +180,17 @@ def test_replay_revoke_cancel_and_switch(host, monkeypatch):
         entered.set()
         release.wait(3)
 
-    monkeypatch.setattr(local, "probe", pause)
+    monkeypatch.setattr(local, "probe", lambda plan: None)
+    monkeypatch.setattr(model_server, "discover", lambda *args: pause(None))
     token = host.request("plan")["token"]
     host.request("start", token)
     assert entered.wait(2)
     with pytest.raises(ValueError, match="expired"):
         host.request("start", "wrong")
+    # Cancellation must reach the worker while final /models is still stalled.
     host.request("cancel", token)
     release.set()
+    monkeypatch.setattr(model_server, "discover", lambda *args: [MODEL])
     assert "canceled" in wait(host, token)["error"]
     assert not read_config()
     monkeypatch.setattr(local, "probe", lambda plan: host.permissions.set_review_mode("ask"))
@@ -271,10 +288,29 @@ def test_runtime_ownership(host, monkeypatch):
         assert ollama.start() is None
         with pytest.raises(ValueError, match="starting"):
             ollama.start()
-        proc.wait.side_effect = subprocess.TimeoutExpired("serve", 5)
+        proc.wait.side_effect = [subprocess.TimeoutExpired("serve", 5), 0]
     finally:
         stop()
     proc.kill.assert_called_once()
+
+
+@pytest.mark.unit
+def test_restart_releases_child_and_dead_owner(host, monkeypatch):
+    ollama.release().mkdir(parents=True)
+    (ollama.release() / "ollama").touch()
+    first, second = Mock(), Mock()
+    first.poll.return_value = second.poll.return_value = None
+    monkeypatch.setattr(ollama.subprocess, "Popen", Mock(side_effect=[first, second]))
+    monkeypatch.setattr(ollama, "listening", Mock(side_effect=[False, True, False, True]))
+    previous = ollama.start()
+    assert previous
+    first.poll.return_value = 1
+    assert ollama.start()
+    previous()
+    second.terminate.assert_not_called()
+    host.close()
+    second.terminate.assert_called_once()
+    assert not ollama._owned
 
 
 @pytest.fixture

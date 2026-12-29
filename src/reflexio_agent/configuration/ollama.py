@@ -8,6 +8,7 @@ import socket
 import subprocess
 import tarfile
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -66,6 +67,21 @@ def release():
     return root() / VERSION
 
 
+def cached(models):
+    """Recognize our downloads with the private server stopped, without launching it."""
+    base = root() / "models/manifests/registry.ollama.ai/library"
+    result = {}
+    for name in models:
+        manifest = base.joinpath(*name.split(":"))
+        if (
+            manifest.is_file()
+            and manifest.resolve() == manifest
+            and manifest.stat().st_size <= 128_000
+        ):
+            result[name] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    return result
+
+
 def install(progress):
     name, size, expected = asset()
     path = root()
@@ -111,8 +127,28 @@ def listening():
         return probe.connect_ex((HOST, PORT)) == 0
 
 
+_lock = threading.RLock()
+_owned = None
+
+
+@atexit.register
+def close():
+    """Release our child before service re-exec as well as on normal CLI exit."""
+    with _lock:
+        if _owned is not None:
+            _owned[1]()
+
+
 def start():
-    """One owner across the web service, CLI and workers sharing this profile."""
+    """Reap a failed server before competing for the per-profile lock again."""
+    with _lock:
+        if _owned is not None and _owned[0].poll() is not None:
+            close()
+        return _start()
+
+
+def _start():
+    global _owned
     path = root()
     binary = release() / ("ollama" if platform.system() == "Darwin" else "bin/ollama")
     if release().is_symlink() or binary.is_symlink() or not binary.is_file():
@@ -127,14 +163,22 @@ def start():
     process = None
 
     def stop():
-        if process is not None and process.poll() is None:
-            process.terminate()
+        global _owned
+        with _lock:
+            if not owner.is_locked:
+                return
             try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-        owner.release()
-        atexit.unregister(stop)
+                if process is not None and process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+            finally:
+                owner.release()
+                if _owned is not None and _owned[1] is stop:
+                    _owned = None
 
     try:
         if listening():
@@ -159,7 +203,8 @@ def start():
             if process.poll() is not None:
                 break
             if listening():
-                return atexit.register(stop)
+                _owned = (process, stop)
+                return stop
             time.sleep(0.1)
         raise ValueError("Ollama could not start. Check the local runtime and available memory.")
     except Exception:

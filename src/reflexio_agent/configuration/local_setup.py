@@ -4,11 +4,12 @@ import json
 import secrets
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import httpx
 
-from . import model_server, ollama, read_config, settings
+from . import model_server, ollama, read_config, settings, setup
 
 STUDIO = "http://127.0.0.1:1234/v1"
 STALE = "Setup changed or expired. Review a fresh plan."
@@ -70,6 +71,8 @@ def propose(preference, choice, policy):
         ollama.ENDPOINT,
     ):
         raise ValueError("Manage your saved server in AI providers before replacing it.")
+    # Fail before offering any downloads when environment overrides block switching.
+    prospective = setup.selection("server")
     info = model_server.guidance()
     ram = info["ram"]
     targets = {"auto": 2, "fast": 0, "balanced": 2, "quality": 3}
@@ -84,12 +87,14 @@ def propose(preference, choice, policy):
         catalog = inventory(endpoint)
         if catalog is not None:
             catalogs[endpoint] = catalog
-    installed = [(url, name) for url, names in catalogs.items() for name in names]
     url = old.get("endpoint") or (
         model_server.OLLAMA if model_server.OLLAMA in catalogs else ollama.ENDPOINT
     )
     if old and url != ollama.ENDPOINT and url not in catalogs:
         raise ValueError("Start your saved local server or disconnect it in AI providers.")
+    if url == ollama.ENDPOINT and url not in catalogs and ollama.release().exists():
+        catalogs[url] = ollama.cached(SIZES)
+    installed = [(url, name) for url, names in catalogs.items() for name in names]
     options = list(installed)
     if url != STUDIO and (url, recommended) not in options:
         options.append((url, recommended))
@@ -108,6 +113,8 @@ def propose(preference, choice, policy):
     else:
         selected = next((i for i, (_, name) in enumerate(options) if name == recommended), 0)
     endpoint, model = options[selected]
+    if settings({**prospective, "model": model})["model"] != model:
+        raise ValueError("Remove the REFLEXIO_MODEL override before choosing a model.")
     digest = catalogs.get(endpoint, {}).get(model)
     runtime = endpoint == ollama.ENDPOINT and not ollama.release().exists()
     download = SIZES[model] if digest is None else 0
@@ -214,6 +221,19 @@ class LocalSetup:
         if self.policy() != self.plan.policy or read_config() != self.plan.config:
             raise ValueError(STALE)
 
+    @contextmanager
+    def commit(self):
+        # Keep cancellation and policy updates available throughout all network I/O.
+        with self.lock, self.permissions.lock:
+            self.check()
+            yield
+            self.state = {"ready": True}
+
+    def close(self):
+        with self.lock:
+            self.cancelled = True
+        ollama.close()
+
     def run(self):
         plan = self.plan
         checked = 0.0
@@ -246,22 +266,24 @@ class LocalSetup:
             if plan.model not in catalog:
                 progress("Downloading model")
                 pull(plan, progress)
-                if plan.model not in (inventory(plan.endpoint) or {}):
+                catalog = inventory(plan.endpoint) or {}
+                if plan.model not in catalog:
                     raise ValueError("The downloaded model was not found. Retry setup.")
+            tested = catalog[plan.model]
             progress("Testing a sample reply")
             probe(plan)
-            with self.lock, self.permissions.lock:
-                self.check()
-                model_server.manage(
-                    "connect",
-                    endpoint=plan.endpoint,
-                    model=plan.model,
-                    previous=plan.config.get("model_server", {}).get("id", ""),
-                    review=self.check,
-                    managed=plan.managed,
-                )
-                stop = None
-                self.state = {"ready": True}
+            progress("Saving local AI settings")
+            if tested != (inventory(plan.endpoint) or {}).get(plan.model):
+                raise ValueError(STALE)
+            model_server.manage(
+                "connect",
+                endpoint=plan.endpoint,
+                model=plan.model,
+                previous=plan.config.get("model_server", {}).get("id", ""),
+                review=self.commit,
+                managed=plan.managed,
+            )
+            stop = None
         except ValueError as exc:
             self.state = {"error": str(exc)}
         except Exception:

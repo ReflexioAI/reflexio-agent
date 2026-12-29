@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+from contextlib import nullcontext
 from time import monotonic
 from uuid import uuid4
 
@@ -161,8 +162,6 @@ def manage(
         raise ValueError("Unknown server action.")
     with FileLock(internal(home(), "accounts.lock")), FileLock(internal(home(), "config.lock")):
         config = read_config()
-        if review:
-            review()
         old = config.get("model_server", {})
         if previous != old.get("id", "") or (not old and action != "connect"):
             raise ValueError("Model server changed. Reopen AI providers.")
@@ -204,7 +203,8 @@ def manage(
         if key:
             setup.credential("set", key, value.strip())
         try:
-            setup.write_config(config)
+            with review() if review else nullcontext():
+                setup.write_config(config)
         except OSError:
             if key:
                 setup.credential("delete", key)

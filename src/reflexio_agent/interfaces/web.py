@@ -3394,6 +3394,7 @@ def serve(
             return tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False), peer
 
     with ExitStack() as stack:
+        stack.callback(local_setup.close)
         stack.callback(chrome.close)
         stack.callback(desktop_control.close)
         try:
