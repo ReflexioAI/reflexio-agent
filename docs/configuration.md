@@ -443,7 +443,8 @@ clients may see shared chat history and the Tasks schedule.
   marking messages read or unread, archiving and moving mail to Trash or
   Deleted Items. A received message's text cannot be edited. Review the
   account and exact change before approving. Discarding a Gmail draft is
-  permanent. Use the mail app to preserve rich formatting and attachments.
+  permanent. Use the mail app for Gmail drafts with a different sender address
+  and for drafts with rich formatting or attachments.
 - Ask for a send card to compose a new message to one recipient. Editing the
   card leaves saved drafts alone. Only the local user can confirm **Send**.
   Outlook can accept a request before delivery completes. Check Sent if the

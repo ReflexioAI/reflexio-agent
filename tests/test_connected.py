@@ -238,7 +238,7 @@ def test_mail_rechecks_and_stops(env, monkeypatch):
     api.write.assert_not_called()
 
 
-def gmail_item(draft=False):
+def gmail_item(draft=False) -> dict:
     return dict(
         id="mid",
         internalDate="1000000000000",
@@ -594,3 +594,48 @@ def test_mail_settings(chat_page):
     q("#mailAccounts").get_by_text("Disconnect", exact=True).click()
     expect(q("#mailAccounts summary")).to_have_count(0)
     assert [x["action"] for x in actions] == ["list", "connect", "connect", "disconnect"]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("op", ["drafts", "search"])
+def test_outlook_continuation_is_bound_to_original_lookup(env, monkeypatch, op):
+    client = mail_api.Client("outlook", "synthetic")
+    monkeypatch.setattr(ma, "client", lambda account: client)
+    key = gog("read")
+    path = "mailFolders/drafts/messages" if op == "drafts" else "messages"
+    url = calendar_api.GRAPH + path + "?%24skiptoken=a%2Bb"
+    calls = []
+
+    def request(method, endpoint, **options):
+        calls.append(endpoint)
+        page: dict = {"value": []}
+        if endpoint == url:
+            page["value"].append(dict(id="older", isDraft=op == "drafts", isRead=True))
+        else:
+            page["@odata.nextLink"] = url
+        return httpx.Response(200, json=page, request=httpx.Request(method, endpoint))
+
+    monkeypatch.setattr(httpx, "request", request)
+    page = run(env, op, account=key, query="topic")["next_page"]
+    assert page and "skiptoken" not in page
+    for cursor, query in [(url, "topic"), (page, "changed")]:
+        assert "error" in run(env, op, account=key, query=query, page=cursor)
+    assert run(env, op, account=key, query="topic", page=page)["matches"][0]["id"] == "older"
+    assert calls == [calendar_api.GRAPH + path, url]
+
+
+@pytest.mark.integration
+def test_alias_draft_cannot_be_replaced_under_primary_address(env, monkeypatch):
+    client = mail_api.Client("google", "synthetic")
+    monkeypatch.setattr(ma, "client", lambda account: client)
+    key = gog()
+    item = gmail_item(True)
+    item["payload"]["headers"].append({"name": "From", "value": "Team <alias@example.org>"})
+    api = Mock(return_value={"message": item})
+    monkeypatch.setattr(client, "api", api)
+    draft = run(env, "read_draft", account=key, id="draft")
+    assert not draft["editable"]
+    change = run(env, "update", account=key, id="draft", reference=draft["reference"], **FIELDS)
+    assert "mail app" in change["error"]
+    env.browser.prompt.assert_not_called()
+    assert all(call.args == ("drafts/draft",) for call in api.call_args_list)

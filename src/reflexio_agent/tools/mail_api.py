@@ -86,10 +86,17 @@ class Client:
             params = {"$top": "8", "$select": SELECT}
             if not drafts:
                 params["$search"] = json.dumps(query, ensure_ascii=False)
-            page = self.api("mailFolders/drafts/messages" if drafts else "messages", params=params)
+            path = "mailFolders/drafts/messages" if drafts else "messages"
+            if cursor:
+                if not cursor.startswith(GRAPH + path + "?"):
+                    raise ValueError("Unexpected Outlook continuation.")
+                # Graph requires the original query string, including its opaque skip token.
+                page = self.api(cursor.removeprefix(GRAPH))
+            else:
+                page = self.api(path, params=params)
             return {
                 "matches": [outlook(m) for m in page["value"]],
-                "more": bool(page.get("@odata.nextLink")),
+                "next_page": page.get("@odata.nextLink", ""),
             }
         if drafts:
             page = (

@@ -782,6 +782,7 @@ def test_primary_calendar_consent_and_revocation(tmp_path, monkeypatch, watch):
             events=[
                 event,
                 dict(event, id="another"),
+                dict(event, id="free", transparency="transparent"),
                 dict(event, id="cancelled", status="cancelled"),
                 dict(event, id="declined", attendees=[dict(self=True, responseStatus="declined")]),
             ]

@@ -5,6 +5,8 @@ import json
 import re
 import time
 from datetime import date, datetime, timedelta
+from email.utils import parseaddr
+from uuid import uuid4
 
 from reflexio_agent.tools import calendar_accounts as calendars
 from reflexio_agent.tools import gmail, mail_accounts
@@ -16,7 +18,7 @@ Use a focused lookup for relevant context. Don't infer lasting preferences from 
 {"tool":"mail","args":{"op":"accounts"}} lists connected Gmail and Outlook mailboxes.
 Use account=key on every operation. search with query (Gmail syntax or Outlook keywords), read
 with id, drafts lists saved drafts, read_draft with draft id. For Gmail match the message_id
-from drafts to the search hit id, then use the draft id. For another Gmail page, pass
+from drafts to the search hit id, then use the draft id. For another page in this turn, pass
 next_page as page with the same search or drafts operation. Use create or update (draft id)
 to SAVE a plain-text draft, delete to discard a draft. Before update or delete, read_draft
 and include its reference. For received mail use mark with id
@@ -59,7 +61,7 @@ def execute(env, tool, args):
     try:
         if tool == "calendar":
             return calendar(args, confirm, before_write)
-        return mail(args, confirm, before_write, env.requests.check)
+        return mail(args, confirm, before_write, env.requests.check, env.mail_pages)
     except InterruptedError:
         raise
     except Exception as exc:
@@ -71,7 +73,7 @@ def execute(env, tool, args):
         raise ValueError("Check the connection, access and item in Settings.") from None
 
 
-def mail(args, confirm, before_write, check):
+def mail(args, confirm, before_write, check, pages):
     op = args["op"]
     if op == "accounts":
         return {"accounts": list(mail_accounts.accounts().values())}
@@ -111,17 +113,22 @@ def mail(args, confirm, before_write, check):
         client = mail_accounts.client(mail_accounts.require(key))
     check()
     version = None
+    result: dict
     page = args.get("page", "")
-    if (
-        not isinstance(page, str)
-        or len(page) > 2048
-        or not page.isprintable()
-        or (page and client.ms)
-    ):
-        raise ValueError("Use a valid Gmail page token.")
+    if not isinstance(page, str) or len(page) > 2048 or not page.isprintable():
+        raise ValueError("Use a valid page token.")
+    # Only a provider-issued continuation for this exact lookup can be followed.
+    lookup = (key, op, query)
+    if client.ms and page:
+        if not isinstance(query, str) or not (page := pages.get((*lookup, page))):
+            raise ValueError("Repeat the original Outlook lookup to get a fresh page token.")
     try:
         if op in ("search", "drafts"):
             result = client.search(query, op == "drafts", page)
+            if client.ms and (link := result.get("next_page")):
+                token = uuid4().hex
+                pages[(*lookup, token)] = link
+                result["next_page"] = token
         elif mid:
             result, version = client.read(mid, draft)
         else:
@@ -131,6 +138,12 @@ def mail(args, confirm, before_write, check):
     check()
     mail_accounts.require(key)
     if draft:
+        if (
+            not client.ms
+            and result.get("from")
+            and parseaddr(result["from"])[1].casefold() != account["label"].casefold()
+        ):
+            result["editable"] = False
         reference = hashlib.sha256(json.dumps([key, mid, version]).encode()).hexdigest()
         if op == "read_draft":
             return {**result, "reference": reference}

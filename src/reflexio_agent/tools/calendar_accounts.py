@@ -199,7 +199,7 @@ def primary_events(login, start, check):
     return [
         dict(segment, occurrence=event["id"])
         for row in rows
-        if (event := api.normalize(row, "read"))
+        if (event := api.normalize(row, "read")) and not event.get("free")
         for segment in event_segments(event, start, 2)
     ]
 
