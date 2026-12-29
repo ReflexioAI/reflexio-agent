@@ -332,7 +332,7 @@ def test_note_row_actions(chat_page, tmp_path, monkeypatch):
     page = chat_page
     q = page.locator
     q("#openNotes").click()
-    more = page.get_by_role("button", name="More options for Plans")
+    more = page.get_by_role("button", name="More options for Saturday")
     menu = q("#noteActions")
     expect(more).to_have_css("opacity", "0")
     q("#noteList strong").hover()
@@ -347,8 +347,9 @@ def test_note_row_actions(chat_page, tmp_path, monkeypatch):
     expect(q("#notePath")).to_be_focused()
     q("#notePath").fill("Trip/Packing")
     q("#noteApply").click()
-    more = page.get_by_role("button", name="More options for Packing")
+    expect(q('#noteList [data-path="Trip/Packing.md"] strong')).to_have_text("Saturday")
     moved = root / "Trip/Packing.md"
+    assert not note.exists()
     more.click()
     menu.get_by_text("Delete").click()
     expect(q(".message-popup")).to_contain_text("Trip/Packing.md")
@@ -361,8 +362,9 @@ def test_note_row_actions(chat_page, tmp_path, monkeypatch):
     expect(q("#notesStatus")).to_contain_text("changed")
     assert moved.read_text() == "Other editor"
     q("#openNotes").click()
-    # Wait for the refreshed revision before requesting deletion again.
+    # Without a heading, the row falls back to the new filename.
     expect(q("#notesStatus")).to_have_text("")
+    more = page.get_by_role("button", name="More options for Packing")
     more.click()
     menu.get_by_text("Delete").click()
     q(".message-popup [value=accept]").click()
