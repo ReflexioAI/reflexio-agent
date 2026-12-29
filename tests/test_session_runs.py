@@ -34,6 +34,9 @@ def test_draft_is_published_read_and_cleared(session):
     assert (session.path / "partial.txt").read_text() == "Hello there"
     assert session.draft() == "Hello there"
     assert not (session.path / "partial.tmp").exists()
+    session.add("first", "assistant", "Hello there!")
+    assert session.draft() is None
+    session.write_draft("Next")
     session.clear_draft()
     session.clear_draft()
     assert session.draft() is None

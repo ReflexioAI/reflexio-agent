@@ -20,6 +20,8 @@ def test_open_page_instructions_without_browser_driver(monkeypatch, companion):
     caps = Capabilities(app_access=True, companion=companion)
     instructions = prompt.build_system_prompt([], caps)
     assert prompt.VISIBLE_PAGE in instructions
+    if companion:
+        assert "mouse-only requests read computer help" in instructions
     assert "install.sh --browser" not in instructions
 
 
@@ -220,6 +222,41 @@ def test_scroll_comparison_is_transient_and_read_only(pad, change):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "point,pixels", [([508, 607], (670, 515)), ([1000, 1000], (1319, 848)), ([0, 0], (0, 0))]
+)
+def test_scaled_click_reviews_and_delivers_the_same_window_pixels(pad, point, pixels):
+    _, _, mac, _, approve = pad
+    mac.identify.return_value = (1, dict(X=20, Y=10, Width=1320, Height=849))
+    tool = Computer()
+    (window,) = tool.execute({"op": "windows", "app": "TextEdit"}, approve, Mock())["windows"]
+    frame = tool.execute({"op": "screenshot", "window": window}, approve, Mock())["frame"]
+    review = Mock()
+    args = {"op": "click", "frame": frame, "point_1000": point}
+    result = tool.execute(args, approve, Mock(), review=review)
+    x, y = pixels
+    assert result["delivered"]
+    assert review.call_args.args[1] == {"op": "click", "frame": frame, "x": x, "y": y}
+    assert mac.quartz.CGEventCreateMouseEvent.call_args.args[2] == (x + 20, y + 10)
+    with pytest.raises(ValueError, match="Window changed"):
+        tool.execute(args, approve, Mock(), review=review)
+    review.assert_called_once()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "point,extra",
+    [([1, 2], {"x": 3}), ([4, 5], {"y": 0}), ([False, 0], {}), ([1001, 0], {}), ([1], {})],
+)
+def test_invalid_or_mixed_click_units_never_send_input(pad, point, extra):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    with pytest.raises(ValueError, match="point_1000"):
+        run("click", frame=frame, point_1000=point, **extra)
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
 def test_visual_pointer_follows_window_and_checks_each_result(pad):
     run, window, mac, _, _ = pad
     q = mac.quartz
@@ -360,6 +397,37 @@ def test_visual_takeover_during_secondary_hold(pad):
     q.CGEventCreateMouseEvent.assert_called_with(
         None, q.kCGEventRightMouseUp, (30, 30), q.kCGMouseButtonRight
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("end", [0, 116])
+def test_companion_reports_the_current_field_without_text_and_rechecks_before_input(pad, end):
+    _, _, mac, attrs, approve = pad
+    tool = Computer(companion=Mock())
+
+    def run(op, **kwargs):
+        return tool.execute({"op": op, **kwargs}, approve, Mock())
+
+    (window,) = run("windows", app="TextEdit")["windows"]
+    attrs["field"].update(NumberOfCharacters=end, Value="private text")
+    mac.selection.return_value = [end, 0]
+    mac.frame.return_value = SimpleNamespace(
+        origin=SimpleNamespace(x=30, y=482), size=SimpleNamespace(width=650, height=59)
+    )
+    state = run("screenshot", window=window)
+    assert ("at the end" if end else "empty") in state["caret"]
+    assert "472–531" in state["caret"] and "private" not in str(state)
+    mac.selection.return_value = [1, 0]
+    with pytest.raises(ValueError, match="Caret moved"):
+        run("key", key="return", frame=state["frame"])
+    mac.quartz.CGEventPostToPid.assert_not_called()
+    assert "caret" not in run("screenshot", window=window)
+    mac.selection.return_value = [end, 0]
+    attrs["field"]["Subrole"] = "AXSecureTextField"
+    assert "caret" not in run("screenshot", window=window)
+    attrs["field"]["Subrole"] = None
+    mac.frame.return_value = None
+    assert "caret" not in run("screenshot", window=window)
 
 
 @pytest.mark.unit
@@ -580,6 +648,54 @@ def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
             q.CGEventPost.assert_not_called()
     with pytest.raises(ValueError):
         run("drag_between", **params)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("case", ["key", "type", "persistent", "redraw", "wide", "moved", "user"])
+def test_keyboard_waits_for_caret_but_requires_exact_frame(pad, monkeypatch, case):
+    import numpy as np
+
+    from reflexio_agent.tools import visual
+
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    before = np.zeros((600, 800), dtype=np.uint32)
+    after = before.copy()
+    after[478:499, 454] = 1
+    if case == "wide":
+        after[478, 472] = 1
+    monkeypatch.setattr(visual, "pixel_arrays", lambda *_: (before, after))
+    now = 0.0
+
+    def wait(seconds):
+        nonlocal now
+        now += seconds
+        if case == "user" and now >= 1:
+            mac.quartz.CGEventSourceCounterForEventType.return_value = 12
+
+    def pixels(_):
+        if now < 1.15 or case == "persistent":
+            return b"blink"
+        if case == "redraw" and now < 1.4:
+            return b"other"
+        return b"image"
+
+    mac.pixels.side_effect = pixels
+    monkeypatch.setattr(visual, "time", SimpleNamespace(sleep=wait, monotonic=lambda: now))
+    if case == "moved":
+        mac.identify.side_effect = lambda *_: mac.identify.return_value if now < 1 else (2, {})
+        with pytest.raises(ValueError):
+            run("type", frame=frame, text="x")
+    elif case == "user":
+        with pytest.raises(InterruptedError):
+            run("key", frame=frame, key="right")
+    elif case == "key":
+        assert run("key", frame=frame, key="right")["delivered"]
+    else:
+        result = run("type", frame=frame, text="x")
+        assert result["delivered"] == (case == "type")
+    assert mac.quartz.CGEventPostToPid.call_count == (2 if case in {"key", "type"} else 0)
+    assert now < 2.5
 
 
 @pytest.mark.unit
@@ -1046,6 +1162,26 @@ def test_computer_approval(chat_page, tmp_path):
 
 
 @pytest.mark.unit
+def test_companion_keeps_visual_target_when_large_tree_omits_editor(desktop):
+    from reflexio_agent.tools.live_window import VoiceFocus
+
+    _, _, attrs, _ = desktop
+    children = [f"control{i}" for i in range(201)]
+    attrs.update({key: {"Title": key, "Role": "AXButton"} for key in children})
+    attrs["editor"].update(
+        Frontmost=True, FocusedWindow="editor", FocusedUIElement="field", Children=children
+    )
+    computer = Computer(True, VoiceFocus("TextEdit", 10, "editor", "field", [0, 0]))
+    approve = Mock(return_value=None)
+    state = computer.execute({"op": "inspect"}, approve, Mock())
+    assert state["truncated"] and state["focused"] is None and not state["elements"]
+    assert state["window"] in computer.windows and "screenshot" in state["next"]
+    assert len(str(state)) < 400
+    result = computer.execute({"op": "inspect", "query": "control54"}, approve, Mock())
+    assert {row["Title"] for row in result["elements"].values()} == {"control54"}
+
+
+@pytest.mark.unit
 def test_companion_edits_verified_selection_and_checks_focus_after_review(desktop):
     from reflexio_agent.tools.live_window import VoiceFocus
 
@@ -1348,18 +1484,26 @@ def test_only_prompt_for_required_access(desktop, monkeypatch):
 @pytest.mark.browser
 @pytest.mark.integration
 @pytest.mark.parametrize("launch_link", ["computer_privacy"], indirect=True)
-def test_chat_permission_guidance(chat_page):
+def test_chat_permission_guidance(chat_page, tmp_path):
     from playwright.sync_api import expect
 
     message = chat_page.get_by_role("textbox", name="Message")
     message.fill("accessibility")
     message.press("Enter")
     expect(
-        chat_page.get_by_text("Enable Accessibility in System Settings", exact=False)
+        chat_page.get_by_text("enable Accessibility in System Settings", exact=False)
     ).to_be_visible()
     expect(chat_page.get_by_text("Reflexio uses the macOS access of Terminal.")).to_be_visible()
     chat_page.get_by_role("button", name="Allow all Mac apps this session").click()
-    expect(chat_page.get_by_text("Opened accessibility", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text("Waiting for Accessibility on the Mac…")).to_be_visible()
+    assert chat_page.evaluate(
+        "async () => (await (await api('/sidebar')).json()).some(s => s.activity === 'attention')"
+    )
+    (tmp_path / "granted").touch()
+    expect(chat_page.get_by_text("Waiting for Screen Recording on the Mac…")).to_be_visible()
+    (tmp_path / "screen").touch()
+    expect(chat_page.get_by_text("Opened accessibility,capture", exact=True)).to_be_visible()
+    (tmp_path / "screen").unlink()
     message.fill("capture")
     message.press("Enter")
     expect(chat_page.get_by_text("Could not open Screen Recording.", exact=False)).to_be_visible()
@@ -1753,6 +1897,27 @@ def test_mouse_focus_requires_exposed_shared_window(pad, case):
 
 
 @pytest.mark.unit
+def test_companion_distinguishes_a_focused_document_from_a_general_question():
+    from reflexio_agent.context.prompt import build_system_prompt
+    from reflexio_agent.context.working import WorkingContext
+
+    target = Mock(app="Private app", document=b"Private document")
+    caps = Capabilities(companion=Mock(), voice_focus=target)
+    prompt = build_system_prompt([], caps)
+    assert 'start with {"tool":"computer","args":{"op":"inspect"}}' in prompt
+    assert "unrelated questions" in prompt
+    context = WorkingContext(caps, None).describe(Mock())
+    assert "Current document" in context
+    assert "Private" not in prompt + context
+    for unavailable in (
+        Capabilities(companion=Mock()),
+        Capabilities(companion=Mock(), locked_voice=True, voice_focus=target),
+    ):
+        assert "ask which app" in build_system_prompt([], unavailable)
+        assert WorkingContext(unavailable, None).describe(Mock()) == ""
+
+
+@pytest.mark.unit
 def test_companion_only_exposes_native_control(tmp_path):
     from reflexio_agent.context.prompt import build_system_prompt
 
@@ -1969,3 +2134,280 @@ def test_no_browser_inspection_without_verified_document(web_desktop, change):
     with pytest.raises(ValueError, match="HTTP|verify"):
         run("inspect", app="Safari")
     mac.capture.assert_not_called()
+
+
+@pytest.fixture
+def browser_launch(monkeypatch, tmp_path):
+    from reflexio_agent.tools import desktop_apps
+
+    browser = tmp_path / "Google Chrome.app"
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    apps = {"Google Chrome": browser}
+    monkeypatch.setattr(desktop_apps, "discover_apps", lambda: apps)
+    monkeypatch.setattr(mac_control, "discover_apps", lambda: apps)
+    monkeypatch.setattr(desktop_apps, "bundle_id", lambda _: "com.google.Chrome")
+    kit = Mock()
+    handler = kit.NSWorkspace.sharedWorkspace.return_value.URLForApplicationToOpenURL_.return_value
+    handler.path.return_value = str(browser)
+    monkeypatch.setattr(mac_control, "importlib", SimpleNamespace(import_module=lambda _: kit))
+    launch = Mock(return_value={"returncode": 0})
+    monkeypatch.setattr(desktop_apps, "command", launch)
+    mac = Mock()
+    monkeypatch.setattr(mac_control, "Mac", lambda: mac)
+    grants = {"computer": Mock(), "website": Mock()}
+    prompt = Mock(side_effect=lambda action, *_: grants[action])
+    env = Environment(
+        SimpleNamespace(path=tmp_path, id="test"),
+        Mock(),
+        Mock(),
+        SimpleNamespace(prompt=prompt),
+        Mock(),
+        capabilities=Capabilities(companion=Mock(), app_access=True),
+        workspace=tmp_path,
+    )
+    return env, browser, grants, launch, mac, handler
+
+
+@pytest.mark.unit
+def test_companion_launch_url_resolves_default_and_verifies(browser_launch, monkeypatch):
+    from reflexio_agent.tools import desktop_apps
+
+    env, browser, grants, launch, mac, handler = browser_launch
+    url = "https://www.example.com/path?q=A%20B"
+    mac.shows_url.side_effect = [ValueError("Transient"), False, True]
+    env.review_action = Mock()
+    assert env.dispatch("open_app", {"url": url}, "") == {
+        "opened": "Google Chrome",
+        "verification": "verified",
+    }
+    details = {"app": "Google Chrome", "operation": "open_url", "site": "https://www.example.com"}
+    env.review_action.assert_called_once_with("open_app", {"url": url}, details)
+    assert [c.args for c in env.browser.prompt.call_args_list] == [
+        ("computer", details, None),
+        ("website", details["site"], None),
+    ]
+    assert all(grant.call_count >= 3 for grant in grants.values())
+    assert launch.call_args.args[0] == ["/usr/bin/open", "-a", str(browser), url]
+    mac.shows_url.assert_called_with("Google Chrome", url)
+    handler.path.return_value = "/Applications/Unknown.app"
+    with pytest.raises(ValueError, match="which web browser"):
+        env.dispatch("open_app", {"url": url}, "")
+    clock = Mock()
+    clock.monotonic.side_effect = [0, 1, 6]
+    monkeypatch.setattr(desktop_apps, "time", clock)
+    mac.shows_url.side_effect = ValueError("other tab")
+    result = env.dispatch("open_app", {"name": "Google Chrome", "url": url}, "")
+    assert result["verification"] == "unverified" and "other tab" not in str(result)
+    assert launch.call_count == 2
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reason", ["correction", "revoked", "cancel", "timeout"])
+def test_website_interruption_during_launch_is_not_a_retry(browser_launch, reason):
+    import sys
+
+    from reflexio_agent.core.capabilities import ActionRedirected
+    from reflexio_agent.tools import shell
+
+    env, _, grants, launch, mac, _ = browser_launch
+    if reason == "timeout":
+        launch.return_value = {"returncode": -1, "exception_info": "Command timed out"}
+    else:
+        # Run a harmless subprocess through the real post-spawn polling loop.
+        launch.side_effect = lambda args, **options: shell.command(
+            [sys.executable, "-c", "pass"], **options
+        )
+        interrupt = {
+            "correction": ActionRedirected,
+            "revoked": ValueError,
+            "cancel": InterruptedError,
+        }
+        grants["website"].side_effect = [None, interrupt[reason](reason)]
+    if reason == "cancel":
+        with pytest.raises(InterruptedError, match="cancel"):
+            env.dispatch("open_app", {"url": "https://example.org"}, "")
+    else:
+        result = env.dispatch("open_app", {"url": "https://example.org"}, "")
+        assert "opened" not in result and result["verification"] == "unverified"
+        assert "may have been sent. Do not open it again" in result["next"]
+    launch.assert_called_once()
+    mac.shows_url.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("when", [1, 2])
+def test_companion_revoke_after_launch_keeps_delivery(browser_launch, when):
+    env, _, grants, launch, mac, _ = browser_launch
+    grants["computer"].side_effect = [None] * when + [ValueError("revoked")]
+    result = env.dispatch("open_app", {"url": "https://example.org"}, "")
+    assert result["verification"] == "unverified"
+    assert "Navigation sent" in result["next"] and "revoked" in result["next"]
+    assert mac.shows_url.call_count == when - 1
+    launch.assert_called_once()
+
+
+@pytest.mark.unit
+def test_companion_website_checks_both_grants_and_scope(browser_launch):
+    env, _, grants, launch, _, _ = browser_launch
+    args = {"url": "https://example.com/"}
+    for bad in (
+        {"url": "file:///tmp/x"},
+        {"url": "https://a b.com"},
+        {"name": "TextEdit"},
+        {"url": "https://example.com/a b"},
+        {"op": "read"},
+        {"url": None},
+    ):
+        with pytest.raises(ValueError):
+            env.dispatch("open_app", {**args, **bad}, "")
+    env.judge.mode = "read"
+    with pytest.raises(ValueError, match="Read-only"):
+        env.dispatch("open_app", args, "")
+    env.browser.prompt.assert_not_called()
+    env.judge.mode = "standard"
+    for guard in grants.values():
+        guard.side_effect = ValueError("revoked")
+        with pytest.raises(ValueError, match="revoked"):
+            env.dispatch("open_app", args, "")
+        guard.side_effect = None
+    env.browser.prompt.side_effect = None
+    env.browser.prompt.return_value = None
+    with pytest.raises(ValueError, match="required"):
+        env.dispatch("open_app", args, "")
+    launch.assert_not_called()
+
+
+@pytest.mark.unit
+def test_check_only_front_browser_address():
+    mac = Mock()
+    mac.ax.AXUIElementCreateApplication.return_value = "browser"
+    requested = "https://example.com"
+
+    def confirmed(name="Safari"):
+        return mac_control.Mac.shows_url(mac, name, requested)
+
+    mac.running.return_value = {}
+    assert not confirmed()
+    mac.running.return_value = {"Safari": 1, "Google Chrome": 2}
+    state = {
+        "browser": {"FocusedWindow": "window", "Frontmost": False},
+        "window": {"Children": ["tabs"]},
+        "tabs": {"Role": "AXTabGroup", "Children": ["tab", "page"]},
+        "tab": {"Role": "AXRadioButton", "Children": ["hidden"]},
+        "page": {"Role": "AXWebArea", "Window": "window", "URL": "https://elsewhere.example/"},
+        "hidden": {"Role": "AXWebArea", "Window": "window", "URL": requested + "/"},
+    }
+    mac.get.side_effect = lambda item, attr: state[item].get(attr)
+    assert not confirmed()
+    state["browser"]["Frontmost"] = True
+    assert not confirmed()
+    state["page"]["URL"] = "https://EXAMPLE.com:443/"
+    assert confirmed()
+    assert not confirmed("Google Chrome")
+    state["window"]["Document"] = requested + "/"
+    assert confirmed("Google Chrome")
+    state["window"]["Document"] = requested + "/other"
+    assert not confirmed("Google Chrome")
+
+
+@pytest.mark.unit
+def test_navigation_url_comparison():
+    address = "https://Example.com:443/wiki/東京?city=東京#東京"
+    encoded = (
+        "https://example.com/wiki/%E6%9D%B1%E4%BA%AC?city=%E6%9D%B1%E4%BA%AC#%E6%9D%B1%E4%BA%AC"
+    )
+    assert mac_control.same_address(encoded, address)
+    for different in (
+        encoded.split("#")[0],
+        encoded + "X",
+        "about:blank",
+        encoded.replace("https:", "http:"),
+        encoded.replace("/wiki/", "/wiki%2F"),
+    ):
+        assert not mac_control.same_address(different, address)
+
+
+@pytest.mark.unit
+def test_companion_document_rename_requires_fresh_frame(pad, monkeypatch):
+    from reflexio_agent.tools import visual
+
+    _, _, mac, attrs, approve = pad
+    computer = Computer(Mock())
+
+    def run(op, **args):
+        return computer.execute(dict(op=op, **args), approve, Mock())
+
+    (window,) = run("windows", app="TextEdit")["windows"]
+    attrs["editor"]["Children"] = ["field"] * 201
+    info = run("inspect", window=window)
+    assert info["truncated"] and "screenshot" in info["next"]
+    with pytest.raises(ValueError, match="Incomplete controls"):
+        computer.require_unique(computer.rows[1])
+    first = run("screenshot", window=window)
+    action = Mock(side_effect=lambda *_: attrs["editor"].update(Title="Renamed"))
+    monkeypatch.setattr(visual.Frame, "perform", action)
+    change = run("type", frame=first["frame"], text="Renamed")
+    assert change["delivered"] and change["title"] == "Renamed"
+    assert "frame" not in change and change["window"] != window
+    with pytest.raises(ValueError, match="fresh screenshot"):
+        run("type", frame=first["frame"], text="Renamed")
+    with pytest.raises(ValueError, match="window ID"):
+        run("screenshot", window=window)
+    assert run("screenshot", window=change["window"])["captured"] == "Renamed"
+    action.assert_called_once()
+    mac.windows.return_value = []
+    computer.refresh_window(mac, Mock(), result := {})
+    assert not result
+    mac.windows.side_effect = OSError()
+    computer.refresh_window(mac, Mock(), result)
+    assert not result
+    from reflexio_agent.core.capabilities import ActionRedirected
+
+    computer.refresh_window(mac, Mock(side_effect=ActionRedirected("redirect")), result)
+    assert "Input sent" in result["observation_error"] and "redirect" in result["observation_error"]
+    with pytest.raises(InterruptedError):
+        computer.refresh_window(mac, Mock(side_effect=InterruptedError()), result)
+
+
+@pytest.mark.unit
+def test_mac_grant_cannot_resume_after_reapproval(tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    rules = PermissionRules(tmp_path)
+    rules._write({"apps": {}, "mac_sessions": ["existing"]})
+    first = rules.mac_grant("existing")
+    assert first is not None
+    rules.approve_mac("other", "Notes", all_sessions=False)
+    rules.forget_session("other")
+    assert rules.mac_grant("existing") == first
+    rules.configure_mac("clear_sessions", True)
+    rules.approve_mac("existing", "Notes", all_sessions=False)
+    assert rules.mac_grant("existing") not in (None, first)
+    rules.configure_mac("mac_all", True)
+    broad = rules.mac_grant("existing")
+    rules.configure_mac("mac_all", True)
+    assert rules.mac_grant("existing") == broad
+    rules.configure_mac("mac_all", False)
+    rules.configure_mac("mac_all", True)
+    assert rules.mac_grant("existing") not in (None, broad)
+
+
+@pytest.mark.browser
+@pytest.mark.integration
+@pytest.mark.parametrize("launch_link", ["computer_privacy"], indirect=True)
+def test_mac_wait_cannot_inherit_a_replacement_grant(chat_page, tmp_path):
+    from playwright.sync_api import expect
+
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    rules = PermissionRules(tmp_path)
+    rules.configure_mac("mac_all", True)
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("accessibility")
+    message.press("Enter")
+    expect(chat_page.get_by_text("Waiting for Accessibility on the Mac…")).to_be_visible()
+    rules.configure_mac("mac_all", False)
+    rules.configure_mac("mac_all", True)
+    (tmp_path / "granted").touch()
+    (tmp_path / "screen").touch()
+    expect(chat_page.get_by_text("Mac app access was revoked.", exact=True)).to_be_visible()

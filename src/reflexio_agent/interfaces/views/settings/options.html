@@ -263,6 +263,12 @@
       </header>
       <section id="providerSummary" class="settings-card">
         <p id="activeConnection" class="settings-summary"></p>
+        <div class="settings-row" id="serverPolicy" hidden>
+          <div><label for="serverOnly">Restrict AI requests to this server</label>
+            <p id="serverPolicyHint" class="settings-hint">Blocks other model providers, external voices and separate embedding servers. Web and tool permissions still apply.</p>
+          </div>
+          <input id="serverOnly" class="settings-switch" type="checkbox" role="switch" aria-describedby="serverPolicyHint">
+        </div>
         <div id="modelSettings" class="settings-row">
           <div><h2>Default model</h2><p id="defaultModelName" class="settings-hint"></p></div>
           <button id="modelSettingsButton">Choose model</button>
@@ -275,6 +281,39 @@
       <p id="keyringHint" class="settings-hint" hidden></p>
       <div id="accountEditor" hidden>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
+      <div id="serverFields" hidden>
+        <button id="automaticServer" hidden>Set up local AI</button>
+        <label for="serverURL">OpenAI-compatible API URL</label>
+        <p class="settings-hint" id="lockedURL" hidden>To change the URL, cancel editing and turn off the server restriction.</p>
+        <input id="serverURL" type="url" autocomplete="off" spellcheck="false" list="serverExamples">
+        <datalist id="serverExamples">
+          <option value="http://127.0.0.1:11434/v1">Ollama</option>
+          <option value="http://127.0.0.1:1234/v1">LM Studio</option>
+        </datalist>
+        <label for="serverKey">Server API key (optional)</label>
+        <input id="serverKey" type="password" autocomplete="off" spellcheck="false">
+        <label for="serverModel">Model ID</label>
+        <div class="server-model-row">
+          <input id="serverModel" maxlength="256" autocomplete="off" spellcheck="false" list="serverModels">
+          <datalist id="serverModels"></datalist>
+          <button id="findModels">Find models</button>
+        </div>
+        <p class="settings-hint" id="modelDiscovery" role="status"></p>
+        <div class="settings-row">
+          <div><label for="serverRestrict">Restrict AI requests to this server</label>
+            <p class="settings-hint" id="serverHint">This server receives messages and relevant history. It can forward requests. Use a local model for offline inference.</p></div>
+          <input id="serverRestrict" class="settings-switch" type="checkbox" role="switch" aria-describedby="serverHint" checked>
+        </div>
+        <details id="serverGuide" class="settings-disclosure">
+          <summary>Manual setup</summary>
+          <p class="settings-hint" id="serverResources"></p>
+          <ol class="settings-steps">
+            <li>Install <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a> on the computer running Reflexio, or start the server in <a href="https://lmstudio.ai/download" target="_blank" rel="noopener noreferrer">LM Studio</a>.</li>
+            <li>Download a local chat model that fits in memory. Leave room for your apps and conversation history.</li>
+            <li>Use port 11434 for Ollama or 1234 for LM Studio. Choose Find models, then select or enter the model ID.</li>
+          </ol>
+        </details>
+      </div>
       <div id="keyField">
         <input id="key" aria-label="New API key" placeholder="New API key" aria-describedby="providerKeyHint" type="password" autocomplete="off" spellcheck="false" />
       </div>
@@ -366,7 +405,7 @@
           </div>
           <div class="settings-inline">
             <select id="speechEngine" aria-describedby="speechHint">
-              <option value="local">Local neural voice · Kokoro</option>
+              <option value="local">Local neural voice</option>
               <option value="system">Device voice</option>
               <option value="elevenlabs">ElevenLabs · cloud voice</option>
             </select>

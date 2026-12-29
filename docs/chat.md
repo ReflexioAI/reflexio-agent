@@ -45,6 +45,47 @@ use **Agent details → Alarms & reminders**. Until the destination
 accepts a change or cancellation, the earlier alert may still ring. Disconnecting
 a device or deleting a chat leaves confirmed alerts in place.
 
+### Settings from chat
+
+On the computer running Reflexio, choose **Set up Reflexio** after connecting
+your AI provider. Later, ask “Help me set up Computer Use” or type `/setup`
+for the same choices without contacting a model. You can start chatting
+without granting extra permissions.
+
+- **[Set up local AI](configuration.md#local-or-self-hosted-models)** works
+  before sign-in. Ask for a fast, balanced or higher-quality local model
+  in a connected chat, or choose the priority yourself without contacting
+  the current provider. Only the host can approve installation and switching.
+- **Computer Use** on Mac shows which app needs Accessibility to click and
+  type, and Screen Recording to see windows. Your provider may receive
+  screenshots. Choose **Open System Settings** for a missing permission.
+  Return to chat to recheck it. You can revoke it in the same macOS pane.
+- **Voice** checks microphone access for dictation and voice chat.
+- **Notifications** lets you choose task alerts, reminders and sounds.
+  Use **Send test notification** in the desktop app to check delivery.
+- **Calendar** offers a review before changing when Reflexio asks to read
+  your calendar. **Proactive assistance** lets you preview sources and timing.
+
+Choices depend on the host and client. Opening the guide sends no
+message, and viewing a previous reply never requests access.
+
+Ask “Mute notification sounds”, “Set quiet hours from 10 PM to 7 AM” or
+“Ask before reading my contacts”. Choose **Review change** to see the
+current and proposed values, scope and any effect on privacy. **Allow and
+apply** saves that one change. **Cancel** leaves the preference alone.
+If the value changes on another device, review it again. Personal data
+rules apply to local chats on the host. The model never receives the
+permission list through a card.
+
+You can also type a command directly in graphical chat, even with no
+model connected. Try `/settings sound off`, `/settings quiet 22:00-07:00`,
+`/settings read.contacts ask` or `/settings assistance`. To open the
+original controls, use `/settings`, `/settings voice` or
+`/settings providers`. Enter credentials only in the account setup flow.
+From a passkey device you can use [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device)
+for host-only steps if you've already enabled access. iPhone system
+permissions stay in **Permissions** on iPhone.
+
 ### Desktop notifications
 
 Keep the desktop client running and connected. Test alerts under **Settings →
@@ -61,7 +102,7 @@ the lock screen.
 | Your tasks | Chat finishes, stops or needs approval. Normally silent while viewing that conversation. |
 | Reminders and watches | Scheduled reminders bypass quiet hours. GitHub watches start paused. The first successful check establishes a baseline. |
 
-On the host, type `/notifications` in desktop or web chat to control delivery
+Type `/notifications` in graphical chat to control delivery
 and enable, pause or remove a schedule. This works with Settings removed and
 without a working model. The same schedules appear in **Settings → Notifications**.
 
@@ -72,6 +113,60 @@ stay on the host.
 
 Quiet hours default to 10 PM–8 AM on the host. Deferred notifications are
 grouped. Missed repeats collapse to one when the app reopens.
+
+### Proactive assistance
+
+On the host or an [authorized device](#workspace-access), choose **Proactive
+assistance** under `/notifications` or **Settings → Notifications**. Select
+sources and a brief time in the host computer's time zone. Choose
+**Preview** or **Allow and preview**. Review the reasons and suggested next steps,
+including the collapsed list of ignored items. **Enable assistance** starts
+regular checks while Reflexio Desktop is running. After that, the review
+opens first. **Edit** changes sources or delivery. Applying changes pauses
+checks until you enable them again. **More options** holds Gmail filters,
+quiet-hour exceptions and calendar management.
+
+| Source | What gets checked |
+| --- | --- |
+| Tasks | Overdue, flagged, high priority or due for review, including prerequisites blocking work due today or tomorrow. |
+| Google Calendar | The primary calendar of a Google account already signed in with `gog` on the host. Read-only, today and tomorrow on the host clock. No Tasks sync. |
+| Connected calendars | Today and tomorrow on calendars selected in [Settings → Tasks](configuration.md#calendar-availability), including Google, Outlook and local iCalendar files. Availability alone provides no meeting details. |
+| [Gmail](#gmail) | Inbox senders and subjects from the last two days. Filter by subject or match authors or topics separated by commas. Filter alarms by name so recoveries match too. |
+
+On the host or a passkey device, turn on **Google Calendar** or **Gmail**.
+Check the displayed address. **Allow and preview** grants read access for
+previews and enabled checks. Chat permissions stay unchanged. **Stop**
+removes assistance-only access. To remove one source, switch it off and
+preview again. Existing all-chat Gmail access has its own
+[revocation control](#privacy-and-delivery). Accounts linked in Tasks
+use **Connected calendars** and keep their selection and privacy settings.
+
+Checks and notifications run on Reflexio Desktop. You can configure
+and review them from the phone.
+
+Checks use local rules. No message bodies or model calls are needed.
+Insurance updates, invitations and topic matches usually go into a single
+daily brief. Production alarm subjects such as `ALARM: "prod-api"` get a
+separate urgent notice. A matching newer `OK` clears that alarm. Verify
+the report in CloudWatch. Mail can be delayed or misleading, so keep your
+existing incident paging. Quiet items appear only in the review.
+
+Checks run about once a minute. Unavailable sources and inbox searches
+over 1,000 results show a warning. The brief waits for a complete check.
+Urgent alerts from available sources continue. Narrow the filter or restore access and
+try **Check now**. **Allow notifications** and **Reminders and watches**
+must both be on. Quiet hours apply unless you allow urgent interruptions. If your chosen
+brief time falls inside quiet hours, the daily brief uses the end of quiet
+hours instead.
+Desktop previews follow your lock-screen preference. A notification attempt
+does not establish that you saw it.
+
+Use **Adjust** to change one decision, snooze for an hour or dismiss.
+Check **Also apply to** only when the displayed group should follow the
+same rule. Remove it under **Saved rules**. These controls leave tasks,
+messages, calendar entries and existing reminders unchanged. Completed
+tasks and canceled events disappear at the next check. **Stop** ends
+regular checks and keeps the other source settings for the next preview.
 
 ### Keep Mac awake
 
@@ -156,7 +251,17 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | --- | --- |
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
+| Full workspace with notification access over HTTPS | Also change desktop alerts, manage schedules and preview or configure proactive assistance with tasks, calendars and Gmail authorized for all chats. Watches with assistance-only Google Calendar or Gmail access require a passkey or the host. |
+| Owner passkey | Includes workspace and notification access. Can change local-chat permissions for the current personal data sources. |
 | Host | Also manage devices, AI credentials, the Files folder, automation and server permissions. |
+
+To manage notifications on a Wi-Fi pairing, match the code on the host
+under **Settings → Devices**, grant workspace access over HTTPS, then
+choose **Allow notifications and assistance**. Refresh **Notifications**
+on the paired device. Choose **Revoke notification access** to keep chat
+and workspace access. Revoking the workspace or restarting the service
+also clears this paired grant. Previously saved settings keep working.
+For a passkey device, use **Disconnect** to remove the device.
 
 ### Control Mac apps from a trusted device
 
@@ -357,11 +462,54 @@ Select it to hear just that example. Select it again to pause or resume.
 Simple US English words use the English pack when Local is selected.
 Otherwise they require a matching on-device voice. Playback starts only when you select the example.
 
-Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline. Reflexio selects an English or Mandarin speaker for each passage and spells out unfamiliar abbreviations that the voice would otherwise skip.
+Click the speaker beneath a reply to listen, pause, or resume. Desktop and web use the connected agent host’s local neural voice by default. English uses [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) ([model terms](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), 129 MB). Mandarin and mixed English–Mandarin passages use the bilingual Kokoro pack (132 MB). The host downloads and verifies each pack on first playback and reuses it offline.
 
 Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. On Linux it needs speech-dispatcher and a voice such as espeak-ng. Without them, Settings marks **Device voice** as not installed. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
 
 ## Visual answers
+
+Ask for the outcome you need. For example, try “Which pass costs less at
+12 rides?” or “Let me vary the ride count and see where the pass breaks
+even.” You can request a specific format in the same message. To reuse
+one, give a [standing preference](learning.md#give-feedback) such as
+“On my phone, always compare fares in short rows.”
+
+Ask for photos directly in chat to compare them side by side. Tap a photo to
+see it uncropped, then swipe or use the arrows to browse the set. A gallery
+shows up to four previews and a count of any additional photos. **Source**
+opens the original link. Captions and credit links can appear below each photo.
+
+When a gallery comes into view, your device requests public JPEG, PNG or
+WebP images directly from Wikimedia Commons, Pexels or Unsplash. A standalone
+Commons file or category link can show the file or the category's representative
+image. Tap the caption for the original page or **Source** in the viewer for
+the image credit. A standalone photo link marked with an emoji can also preview
+the image. These hosts see your network address. Reflexio sends no cookies
+or referrer and doesn't follow redirects. Unsupported sources and unavailable
+previews stay links. Links in prose, notes, code examples and unfinished
+replies don't load photos.
+
+Tap a recording's title or play icon to listen inside chat. Tap again to
+pause or resume. The arrow opens the original source. Short clips up to 4 MB
+from Wikimedia Commons and Freesound MP3 previews can play inline. Only
+pressing Play contacts the recording site, which sees your network address.
+Requests omit cookies and referrers.
+
+When a paper includes several recordings, ask for the sample by name or
+describe what you want to hear. For example, “Play Audio S1 from this paper
+and explain how it was processed.” Include the paper link. For supported
+PLOS WAV supplements, tapping Play asks the agent host to retrieve that
+file anonymously from the publisher and its public storage. The host checks
+website blocks again. A recording above 4 MB or an unavailable file may
+require opening the source. Other public audio examples from MDN use the
+same inline player.
+
+Selected product photos from Shopify's file CDN and NASA images can appear
+in the gallery. Tap Play on a supported video from MDN, NASA or Wikimedia
+to load it in chat (up to 12 MB). These previews use your device's network.
+Document links can include the file type, publisher and a short description
+before you open them. Private, unsupported or inaccessible files can remain
+ordinary links.
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 
@@ -469,10 +617,19 @@ In isolated browsing mode on a host with a graphical display the agent uses a de
 
 ## Personal data
 
+On iPhone, ask for local information such as “What’s the weather now?”
+over a secure connection. Tap **Share nearby city** in chat and allow
+location access if iOS asks. The phone matches one location against the
+public city list described below. Only the city label goes to the service
+and your AI provider. It can appear in the reply. This choice applies to
+one request and leaves your saved home unchanged. If you decline, use an
+HTTP connection or have no nearby match, type the city instead. Asking
+about a named place or **at home** uses that place directly.
+
 Open **Settings → Personal data** in a local chat on the Mac or Linux
 computer running the service. Host commands must be enabled. These controls
-apply to the personal data tool in local, top-level chats. Paired clients,
-delegated runs and background jobs cannot request this tool.
+apply to host sources in local, top-level chats. Paired clients,
+delegated runs and background jobs cannot request these sources.
 
 New sources start off. Existing Mac permissions still apply to the same
 shortcuts. Switching sources resets both permissions for that category.
@@ -640,7 +797,9 @@ or implement multi-recipient, scheduled or automatic sending.
   A new or branched chat needs its own approval unless you chose all sessions.
   Deleting a chat clears its session approval. To ask again for an account,
   open **Settings → Personal data → Gmail read access** and choose **Revoke access**.
-  This clears all saved approvals for that account. Sending always requires confirmation.
+  This clears all saved approvals and removes this account from proactive
+  assistance. Selected task and calendar sources keep their settings and
+  corrections. Sending always requires confirmation.
 - Narrow the query to find older messages. The model receives excerpts. Replies, draft proposals and
   submitted fields can appear in shared chat history.
 - Manual edits stay in the current tab and may disappear when it closes.
@@ -651,8 +810,21 @@ or implement multi-recipient, scheduled or automatic sending.
 
 ## Mac Companion
 
-Select **Companion** to start hands-free voice control in your current chat.
-Pausing sends your words to the agent. Replies play aloud. Say the app and
+Select the waveform in the top right of the Mac app or press **⌘⇧J**.
+Change the shortcut in **Settings → Shortcuts**. Companion floats above your work.
+Your current chat keeps the conversation and any unsent draft stays separate.
+
+When you pause, the agent receives your words and a reference to the active view.
+On Tasks, open a task and ask “Why did we choose this?” Companion can look up
+matching messages in the linked chat when recall is available. Ask it to move
+the due date, create a task, or delete the selected task. On Files, discuss a
+saved note or ask for an edit. Finish unsaved changes first. Other file views
+share a short listing. Dashboard provides visible statistics or the open item's
+name. Settings provides the section and switch states. Supported settings
+changes require your review. The AI provider may receive this context and
+records read for the request.
+
+Replies play aloud. For work outside Reflexio, say the app and
 what you want done, including any correction. For example, “In TextEdit,
 write Let’s meet Thursday at three, actually make that four.” With Computer
 Use enabled, the agent can edit the draft directly and check the result.
@@ -666,7 +838,7 @@ Some apps don't expose editable controls. Name the app and ask to use the
 mouse and keyboard if needed. Check the result before repeating an edit.
 
 Interrupt a reply by speaking. Say “Stop” during a task or click **Stop**
-to cancel it. To end voice, click the waveform or say “End voice”. A change
+to cancel it. To end voice, close the bar, press the shortcut again or say “End voice”. A change
 already made in another app can remain there. Ask to undo the specific change
 and verify the result. **⌘D** still dictates into a draft for review.
 

@@ -210,6 +210,8 @@ def dispatch(p, a):
                 print(warning)
     elif a.mode == "key":
         config = settings()
+        if config["provider"] == "server":
+            p.error("Use reflexio-agent setup to manage your server key.")
         if config["provider"] == "chatgpt":
             p.error("Use reflexio-agent chatgpt login or reflexio-agent chatgpt logout")
         endpoint = config["base_url"]

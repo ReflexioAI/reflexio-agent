@@ -1,4 +1,5 @@
 import Combine
+import Network
 import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
@@ -71,11 +72,53 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         willSet { if let activeNavigation { retired.add(activeNavigation) } }
     }
     private var deadline: Task<Void, Never>?
+    private let monitor = NWPathMonitor()
+    private var reachable: Bool?
+    private var foreground = false
+    private var retry: Task<Void, Never>?
+    private var failures = 0
+    private var outage = Date()
+
+    // Only the native shell can recover before the first page has loaded.
+    // Once loaded, let the page keep the current chat and its unsent work.
+    func observeNetwork() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let available = path.status != .unsatisfied
+            Task { @MainActor in self?.networkChanged(available) }
+        }
+        monitor.start(queue: .main)
+    }
+
+    deinit { monitor.cancel() }
+
+    func networkChanged(_ available: Bool) {
+        reachable = available
+        retry?.cancel()
+        if !available { return }
+        if foreground && ready {
+            browser.evaluateJavaScript("window.dispatchEvent(new Event('reflexio-network'))")
+        }
+        recover()
+    }
+
+    func setForeground(_ active: Bool) {
+        foreground = active
+        if active { recover() } else { retry?.cancel() }
+    }
+
+    private func recover() {
+        if foreground, reachable != false, failures > 0, failure != nil {
+            resumeOwner()
+        }
+    }
+
     private static let timeoutMessage = String(localized: "The server took too long to load.")
 
     init(_ server: Server) {
         self.server = server
         let config = WKWebViewConfiguration()
+        // Honor playsinline on chat clips and keep WebKit's user gesture policy.
+        config.allowsInlineMediaPlayback = true
         config.websiteDataStore = server == .owner ? .default() : .nonPersistent()
         // Seed the chat preference before its first render, without persisting the paired session.
         // LAN web views have ephemeral storage. Keep only the per-server alert installation
@@ -130,7 +173,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) delete window.phoneDraft;
         });
-        const draft = document.querySelector('#chat textarea');
+        const chat = document.querySelector('#chat');
+        const draft = chat?.querySelector('textarea');
         if (draft?.placeholder === 'Message reflexio agent') draft.placeholder = 'Message';
         // WebKit blurs the field before activating a tapped footer control.
         // Keep the expanded footer in place until the user leaves the composer.
@@ -185,6 +229,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 target.addEventListener('resize', schedule);
                 target.addEventListener('scroll', schedule);
             }
+            // On short screens the empty chat can scroll the form itself.
+            chat.addEventListener('scroll', schedule);
             draft.addEventListener('input', schedule);
             document.addEventListener('transitionend', schedule);
             schedule();
@@ -383,6 +429,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func begin(_ navigation: WKNavigation, timeout: Duration = .seconds(20)) {
         if activeNavigation === navigation || retired.contains(navigation) { return }
         deadline?.cancel()
+        retry?.cancel()
         activeNavigation = navigation
         failure = nil
         loading = true
@@ -393,7 +440,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         deadline = Task { [weak self] in
             do { try await Task.sleep(for: timeout) } catch { return }
             guard let self, self.activeNavigation === navigation else { return }
-            self.fail(Self.timeoutMessage)
+            self.fail(Self.timeoutMessage, transient: true)
             self.browser.stopLoading()
         }
     }
@@ -405,12 +452,24 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         loading = false
     }
 
-    private func fail(_ message: String) {
+    private func fail(_ message: String, transient: Bool = false) {
         finishLoading()
         ready = false
         dictating = false
         microphone.isHidden = true
         failure = message
+        retry?.cancel()
+        guard transient, server == .owner else { failures = 0; return }
+        if failures == 0 { outage = Date() }
+        failures += 1
+        guard foreground, reachable != false else { return }
+        let age = Date().timeIntervalSince(outage)
+        let seconds = age >= 1800 ? 300 : age >= 300 ? 120 : min(30, 1 << min(5, failures - 1))
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(Double(seconds) * Double.random(in: 0.9...1.1))) }
+            catch { return }
+            self?.recover()
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -462,7 +521,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let http = response.response as? HTTPURLResponse,
               let url = http.url, server.permits(url), (200...299).contains(http.statusCode),
               http.mimeType == "text/html" else {
-            fail(String(localized: "The server did not return a Reflexio page."))
+            let status = (response.response as? HTTPURLResponse)?.statusCode ?? 0
+            fail(String(localized: "The server did not return a Reflexio page."), transient: [502, 503, 504].contains(status))
             decisionHandler(.cancel)
             return
         }
@@ -484,6 +544,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                     self.fail(String(localized: "Couldn’t load sign-in. Try again."))
                     return
                 }
+                self.failures = 0
                 self.ready = true
                 self.finishLoading()
             }
@@ -499,6 +560,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 return
             }
             // Keep the native exit available on pairing and unfamiliar pages.
+            self.failures = 0
             self.ready = !pairing && found as? Bool == true
             self.finishLoading()
             if self.ready { Task { await self.flushAlerts() } }
@@ -578,7 +640,11 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func webViewFailed(_ navigation: WKNavigation?, _ error: Error) {
         guard let navigation, navigation === activeNavigation else { return }
-        fail((error as? URLError)?.code == .timedOut ? Self.timeoutMessage : error.localizedDescription)
+        let code = (error as? URLError)?.code
+        let temporary: [URLError.Code] = [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost,
+                                          .cannotFindHost, .dnsLookupFailed, .timedOut]
+        fail(code == .timedOut ? Self.timeoutMessage : error.localizedDescription,
+             transient: code.map(temporary.contains) ?? false)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

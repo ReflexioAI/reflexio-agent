@@ -1,6 +1,7 @@
 import json
 import time
 import unicodedata
+from collections.abc import Callable
 from contextlib import contextmanager
 from itertools import groupby
 from queue import Empty, Full, Queue
@@ -11,7 +12,7 @@ from pydantic_core import from_json
 
 from reflexio_agent.configuration import official_endpoint
 from reflexio_agent.configuration.providers import PROVIDERS, check_key
-from reflexio_agent.models import anthropic, chatgpt
+from reflexio_agent.models import anthropic, chatgpt, compatible
 from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
 from reflexio_agent.observability import span
@@ -22,20 +23,21 @@ class InvalidProviderReply(ValueError):
 
 
 _stream_slots = BoundedSemaphore(16)
+_REWRITE_SECONDS = 3
 
 
 @contextmanager
-def _interruptible(stream, check):
+def _interruptible(open_stream, check):
     """Keep Stop responsive during a silent provider connection or stream."""
+    stopped = Event()
     if not check:
-        with stream as response:
+        with open_stream(stopped) as response:
             yield response, response.iter_lines()
         return
 
     # Only the HTTP reader can outlive a cancelled turn. It owns the response
     # until close and never receives a callback into the conversation.
     messages = Queue(maxsize=32)
-    stopped = Event()
 
     def send(value):
         while not stopped.is_set():
@@ -48,7 +50,7 @@ def _interruptible(stream, check):
 
     def read():
         try:
-            with stream as response:
+            with open_stream(stopped) as response:
                 if response.status_code in (400, 413, 422):
                     response.read()
                 if send(response) and response.is_success:
@@ -126,6 +128,10 @@ def _learning_format(shape):
         "required": [field],
         "additionalProperties": False,
     }
+    if shape == "extract":
+        # Let constrained local models choose no durable lesson before drafting a change.
+        schema["properties"] = {"reference_only": {"type": "boolean"}, **schema["properties"]}
+        schema["required"] = ["reference_only", field]
     return {"type": "json_schema", "json_schema": {"name": "learning", "schema": schema}}
 
 
@@ -142,6 +148,8 @@ class Requests:
         plan_identity=None,
     ):
         self.config = config
+        self.compatibility = {}
+        self.before_last_chat: Callable[[], None] | None = None
         self.usage_connection = provider_usage.connection_id(
             config["provider"], config["base_url"], plan_identity or secret
         )
@@ -160,7 +168,9 @@ class Requests:
         provider = self.config["provider"]
         if provider in PROVIDERS:
             model = PROVIDERS[provider].title
-        elif provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
+        elif provider in {"server", "openai"} and not official_endpoint(
+            provider, self.config["base_url"]
+        ):
             model = self.config.get("title_model")
         else:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
@@ -255,8 +265,11 @@ class Requests:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
             self.secret = self.refresh()
-        if purpose == "chat" and self.left == 1 and not self.demo:
-            messages = [
+
+        def final_messages():
+            if self.before_last_chat:
+                self.before_last_chat()
+            return [
                 *messages,
                 {
                     "role": "user",
@@ -267,6 +280,9 @@ class Requests:
                     ),
                 },
             ]
+
+        if purpose == "chat" and self.left == 1 and not self.demo:
+            messages = final_messages()
 
         def charge():
             self.left -= 1
@@ -346,12 +362,22 @@ class Requests:
         if purpose == "chat" and not plan:
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
-        if purpose != "chat":
-            if endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"} and (
-                purpose in LEARNING or purpose == "host_review"
+        ollama = endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
+        ollama = ollama or (
+            provider == "server" and self.config.get("model_server", {}).get("managed")
+        )
+        auxiliary = purpose in LEARNING or purpose in {"host_review", "session_note"}
+        if ollama and (auxiliary or (provider == "server" and purpose == "chat")):
+            # Long reasoning can starve voice turns or exhaust the chat
+            # generation budget before the first reply token.
+            if model.startswith("qwen3:") or (
+                purpose != "host_review" and model.startswith("qwen3.5:")
             ):
-                if model.startswith("qwen3:"):
-                    payload["reasoning_effort"] = "none"
+                payload["reasoning_effort"] = "none"
+        if purpose != "chat":
+            if ollama and auxiliary:
+                if purpose == "session_note":
+                    payload["temperature"] = 0
                 if purpose == "host_review":
                     payload["temperature"] = 0
                     payload["response_format"] = {
@@ -373,7 +399,7 @@ class Requests:
                     }
                 if purpose in {"tune", "extract", "capability_review"}:
                     payload["response_format"] = _learning_format(
-                        "review" if purpose == "capability_review" else shape
+                        {"capability_review": "review", "extract": "extract"}.get(purpose, shape)
                     )
                     payload["temperature"] = 0
             check_request({**self.config, "model": model}, messages, purpose, payload, self.event)
@@ -382,20 +408,43 @@ class Requests:
             operation.set_attribute("gen_ai.request.model", model)
             if purpose in {"session_note", "task_parse"}:
                 self.check()
-            timeout = 8 if purpose in {"title", "host_review", "search_rewrite"} else 60
-            stream = httpx.stream(
-                "POST",
-                endpoint + path,
-                headers=headers,
-                timeout=httpx.Timeout(timeout, connect=5)
+            timeout = 8 if purpose in {"title", "host_review"} else 60
+            # HTTP read timeouts reset on every chunk. An optional rewrite must
+            # also yield to the actual answer when the stream keeps trickling.
+            deadline = None
+            if purpose == "search_rewrite":
+                timeout = _REWRITE_SECONDS
+                deadline = time.monotonic() + timeout
+
+            def check_stream():
+                self.check()
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise httpx.ReadTimeout("Search rewrite exceeded its time budget.")
+
+            def retry():
+                self.check()
+                if self.left <= 0:
+                    return False
+                if self.left == 1 and purpose == "chat":
+                    payload["messages"] = final_messages()
+                charge()
+                return True
+
+            interrupt = check_stream if purpose in {"chat", "search_rewrite"} else None
+            with compatible.response(
+                self.config,
+                endpoint,
+                path,
+                payload,
+                headers,
+                httpx.Timeout(timeout, connect=5)
                 if purpose in {"chat", "host_review"}
                 else timeout,
-                json=payload,
-            )
-            with _interruptible(stream, self.check if purpose == "chat" else None) as (
-                response,
-                lines,
-            ):
+                _interruptible,
+                interrupt,
+                retry,
+                self.compatibility,
+            ) as (response, lines):
                 observed = time.time()
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
@@ -425,7 +474,7 @@ class Requests:
                 finish = None
                 done = False
                 for line in lines:
-                    self.check()
+                    check_stream()
                     if not line.startswith("data:"):
                         continue
                     value = line[5:].strip()
@@ -438,7 +487,7 @@ class Requests:
                         raise ValueError(
                             f"Invalid provider event for {purpose}. Action was not dispatched."
                         ) from exc
-                    if provider in PROVIDERS and data.get("error"):
+                    if (provider in PROVIDERS or provider == "server") and data.get("error"):
                         raise ValueError(
                             "The provider interrupted the response. Check your key and quota."
                         )
@@ -519,6 +568,17 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
+                if provider == "server" and not completed and not (done and finish is None):
+                    if purpose == "chat":
+                        reason = (
+                            "hit its generation limit" if finish == "length" else "stopped early"
+                        )
+                        raise ValueError(
+                            f"The model {reason}. Try a shorter request or a different model."
+                        )
+                    raise CapacityError(
+                        "generation limit" if finish == "length" else "incomplete response"
+                    )
                 if purpose in LEARNING and not completed:
                     # Some compatible streams report only [DONE]. Never accept explicit
                     # truncation, even when the visible prefix happens to be valid JSON.

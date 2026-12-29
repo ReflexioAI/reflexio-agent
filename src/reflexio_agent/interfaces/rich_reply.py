@@ -158,6 +158,24 @@ def render_tool_source(source: str, *, generated: bool) -> str:
 
 
 class ReplyRenderer(RendererHTML):
+    def link_open(self, tokens, idx, options, env):
+        env["in_link"] = True
+        return self.renderToken(tokens, idx, options, env)
+
+    def link_close(self, tokens, idx, options, env):
+        env["in_link"] = False
+        return self.renderToken(tokens, idx, options, env)
+
+    def image(self, tokens, idx, options, env):
+        # The same HTML serves notes and partial replies. Never let Markdown
+        # initiate a fetch. A completed chat can enhance eligible links.
+        token = tokens[idx]
+        url = escape(str(token.attrs["src"]))
+        label = escape(self.renderInlineAsText(token.children, options, env).strip()) or url
+        if env.get("in_link"):
+            return f'<span data-photo="{url}">{label}</span>'
+        return f'<a data-photo="{url}" href="{url}">{label}</a>'
+
     def fence(self, tokens, idx, options, env):
         token = tokens[idx]
         language = next(iter(token.info.split()), "").lower()
@@ -230,7 +248,7 @@ class ChatMarkdown(MarkdownIt):
 
 _preview_markdown = ChatMarkdown("commonmark", {"html": False}).disable("image")
 _markdown = ChatMarkdown("commonmark", {"html": False}, renderer_cls=ReplyRenderer)
-_markdown.enable(["table", "strikethrough"]).disable("image")
+_markdown.enable(["table", "strikethrough"])
 
 
 @lru_cache(maxsize=64)

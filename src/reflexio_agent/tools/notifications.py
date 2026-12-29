@@ -381,16 +381,19 @@ def decision_id(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def handle(args, task_access, pending_decision=None, *, audience="all"):
+def handle(args, task_access, pending_decision=None, *, audience="all", authorize=lambda: None):
     action = args["action"]
     now = datetime.now()
     if action == "poll" and audience != "active":
         tick(now, task_access)
     with store() as state:
+        authorize()
         prefs = state["prefs"]
         if audience == "active" and prefs["enabled"]:
             daily(state, now, task_access)
         if action == "save":
+            if "base" in args and args["base"] != prefs:
+                raise ValueError("Notifications changed. Review the current settings.")
             update(prefs, args["changes"])
             if args["changes"].keys() & {"enabled", "checks", "brief", "quiet", "start", "end"}:
                 state["retry"] = ""
@@ -461,5 +464,12 @@ def handle(args, task_access, pending_decision=None, *, audience="all"):
             state["pending"] = [item for item in pending if item not in ready]
             if len(ready) > 1:
                 ready = [dict(kind="digest", body=f"{len(ready)} updates", session="")]
-            return dict(alerts=ready, prefs=prefs)
+            result = dict(alerts=ready, prefs=prefs)
+            if (
+                audience != "active"
+                and action == "poll"
+                and state.get("assistance", {}).get("mode") == "live"
+            ):
+                result["watching"] = prefs["enabled"] and prefs["reminders"]
+            return result
         return dict(prefs=prefs, jobs=state["jobs"], recent=state["recent"])

@@ -4,13 +4,26 @@
 
 ## Profile
 
-In **Settings → Profile**, enter a **Home address** or **Work address** and
-choose **Save profile**. Both fields are optional and accept multiple lines.
-Clear either field and save again to remove that address.
+**Settings → Profile** shows what Reflexio remembers about you. Topics appear
+as you chat when [learning](learning.md) is available. You can always choose
+**Add a memory**, change your name or upload a photo. No setup is required.
+The name saves automatically when you pause typing or leave Profile.
+Wait for **Profile saved** before closing the app on a slow connection.
+Use **Save profile** to apply photo changes.
+The same name and photo appear on your other devices. Without a photo,
+Reflexio draws a colored badge locally using your initials or **Me**.
 
-The service computer stores your profile. Paired devices can view and edit
-it, so use HTTPS when connecting over Wi-Fi. Reflexio includes only **Name**
-and **About you** from your profile in chat prompts.
+Select a statement to correct it. Open **…** to see a source chat when
+available, hide the statement or forget it. **Hide from profile** changes
+only the display. **Other memories** lets you show it again. **Forget**
+removes the active memory from Profile, Dashboard and future memory retrieval.
+The original conversation and local revision history remain. Use **Undo**
+to recover a mistaken edit or removal.
+
+Viewing and editing require full workspace access. Opening Profile reads
+local memories without a model call. With memory enabled, the chat model
+receives your saved name in workspace chats and other memories when relevant.
+Your photo stays out of chat prompts.
 
 On Mac, **Settings → Personal data → Profile location** is local to the
 desktop installation. The app stores only the chosen mode in
@@ -59,6 +72,86 @@ Replace `service start` with `chat` for terminal chat. ChatGPT sign-in requires 
 
 Claude subscription login inside reflexio agent is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
 
+## Local or self-hosted models
+
+On the computer running Reflexio, choose **Set up local AI** in an empty
+chat or type `/setup` and choose **Set up local AI**. Both work before sign-in
+and without the Settings page. When already connected, you can also ask for
+a fast local model or higher quality. The current provider receives that
+chat request. Use the controls directly to avoid sending it.
+
+1. On request, Reflexio checks memory, free disk, and the local Ollama and
+   LM Studio server catalogs. An existing saved server limits discovery to
+   that address. Use **AI providers** to manage a custom or authenticated
+   server. No scan runs when you open the app.
+2. Pick an installed model or change the priority. Speed favors a smaller
+   model. Quality uses a larger one when memory permits. The Qwen suggestions
+   are starting points. Model sizes are estimates and the server can load a
+   model into memory during the test.
+3. Review the destination and downloads. **Test and use** reuses an existing
+   model. **Install and use** can download the verified Ollama runtime from
+   GitHub and fetch the selected model from Ollama. A running Ollama uses its
+   own model store. Otherwise, Reflexio runs a private copy on loopback port
+   11439 with cloud features disabled. This requires host commands and
+   Apple Silicon macOS or x86-64/ARM64 Linux with zstd. No administrator
+   password, login item or system-wide installation is required.
+4. Reflexio sends a synthetic JSON test and switches only on success.
+   The server restriction turns on for chat and background AI, including
+   requests from your iPhone. This checks basic replies. Try your own tasks
+   to assess tools, images, language quality and speed.
+
+Cancel before saving to keep the previous provider. Downloads can remain for
+retry. Disconnecting the server or removing Settings preserves the profile's
+`.internal/runtimes/ollama/` folder, including its versioned binaries, model
+store and runtime state. A saved private server starts on demand. To reclaim
+space, disconnect it and quit Reflexio before removing only that folder.
+Manage externally installed models in their own app.
+
+To customize how a connected assistant gathers requirements, adapt the
+[optional setup skill](skills/local-ai-setup/SKILL.md) in your profile's
+`skills/local-ai-setup/SKILL.md`. It uses normal skill discovery. Removing
+that file leaves the built-in review and your model connection intact.
+
+For manual setup, select **Choose provider → Local or self-hosted** in the
+first chat or **Settings → AI providers → Add provider** later.
+
+1. Start an OpenAI-compatible server. Expand **Manual setup** for
+   the steps and available memory and disk space.
+2. Enter the API base URL. Use `http://127.0.0.1:11434/v1` for
+   [Ollama](https://docs.ollama.com/api/openai-compatibility),
+   `http://127.0.0.1:1234/v1` for [LM Studio](https://lmstudio.ai/docs/developer/openai-compat)
+   or your server’s HTTPS base URL. Use the separate key field if required.
+3. Choose **Find models**, then select or enter a model ID. Servers without a
+   model list can return 404 or 405. Choose **Use model**. This checks the server
+   without sending a sample conversation. Your first message tests inference.
+
+Terminal users can choose **Local or self-hosted** in `reflexio-agent setup`.
+Enter `?` for the installation guide. Remove conflicting provider, model and
+base URL overrides first. Existing custom OpenAI configurations still work.
+
+**Restrict AI requests to this server** starts on. The host checks the saved
+API base for chat and background inference, including learning and notes.
+A different embedding server is skipped and keyword search remains available.
+Use a device or local voice instead of ElevenLabs. Turn the switch off before
+selecting a different provider. No failure switches providers automatically.
+
+This restricts where Reflexio sends built-in inference requests. A server can
+forward them, including a local server offering cloud models. For local-only
+Ollama, see [disable cloud features](https://docs.ollama.com/faq).
+Tools, websites, device services and external programs have separate permissions
+and network behavior. This switch does not provide network isolation.
+
+A server must support Chat Completions and the model must produce Reflexio’s
+JSON reply or action format. Explicit format or streaming rejections can use
+another call within the turn budget. A listing alone cannot establish model
+quality, vision support or context size. See [Working context](#working-context).
+
+Reflexio remembers one server alongside saved online accounts. Under **Manage
+account**, use **Edit server** to replace it or **Disconnect** to forget it.
+The address, model and restriction live in `config.yaml`. A key, if supplied,
+goes in the OS credential store. Disconnecting leaves your chats, installed
+runtime, model files and other provider accounts on the host.
+
 ## Provider usage
 
 Click the usage bar to see quota windows, local request counts and the latest
@@ -73,11 +166,12 @@ open the account usage link in the ChatGPT details panel.
 
 ## Personal settings
 
-Use **Settings → General → Language** to set the desktop or browser interface to
-English, Simplified Chinese, Traditional Chinese, Korean, Japanese, Spanish, or
-French. **System** follows your device’s language preferences. Your manual choice
-is saved in the client and applies to the interface. Chat replies can use the
-language of the conversation independently.
+Use **Settings → General → Language** to change the interface on desktop, the
+web or a connected iPhone. Choose Chinese (Simplified or Traditional), English,
+French, German, Italian, Japanese, Korean, Portuguese (Brazil) or Spanish.
+**System** follows your device’s language preferences. A manual choice applies
+to this client. On iPhone, a new local Wi-Fi connection starts with **System**
+again. Chat replies can follow the language of the conversation independently.
 
 The data directory defaults to `~/.reflexio-agent/`. Override it with the process variable `REFLEXIO_HOME`. Put preferences in `config.yaml` there. For example:
 
@@ -138,17 +232,20 @@ command that opens the profile migrates it automatically. Use
 | --- | --- |
 | `AGENTS.md`, `config.yaml`, `.env` | Instructions, preferences and overrides |
 | `sessions/`, `memory/`, `skills/`, `tools/`, `workflows/`, `subagents/` | Conversations and reusable components |
+| `sessions/<id>/artifacts/*.patch` | Verified coding patches for host review. They stay with the original conversation. |
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
-| `.internal/state/` | Profile, permissions, notifications, usage, task metadata, pins, connection and desktop preferences |
+| `memory/*.md` | Personal and other facts, including the optional `display-name.md`. Profile and Dashboard read the same files. |
+| `.internal/state/profile-view.json` | Optional photo and keys shown or hidden on Profile. An older `profile.json` is ignored and left in place. |
+| `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/mail-accounts.json` | Local mailbox labels, provider, grant keys and access levels. Mail content stays with the provider. Native refresh credentials use the OS credential store. |
 | `.internal/state/calendar-accounts.json` | Selected calendars and the planning window, including permitted event titles. The mail and calendar locks coordinate changes in this same folder. |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
-| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |
+| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates, `.internal/learning/jobs/` recovery records and chat working files |
 | `.internal/trash/` | Previous and removed task files |
-| `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
+| `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop and optional local AI runtimes, model weights and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
 
 The connected Notes folder holds Markdown, including optional `Inbox/`,
@@ -214,17 +311,25 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
 
 1. Sign in on your phone with your Reflexio passkey. On the Mac, open
    **Devices** or type `/devices`. The older `/remote` shortcut also works
-   and opens a separate access manager if you removed Settings. Check **Permissions** if Accessibility or
-   Screen Recording is missing. Confirm any system requests yourself.
+   and opens a separate access manager if you removed Settings. For missing
+   Accessibility or Screen Recording access, choose **Open settings** in Devices.
+   Without Devices, open **System Settings → Privacy & Security** on the Mac
+   and select the missing permission. Confirm any system requests yourself.
 2. Open **Remote desktop** in the phone sidebar. Match the code shown there
    with the iPhone row on the Mac. Switch on **Remote desktop** for that
    device. Access is effective immediately. Switch it off to revoke access.
 3. On the phone, open **Remote desktop** in the sidebar or type `/remote`
-   in chat. Choose **Start remote desktop** and verify your passkey again.
+   in chat. Verify your passkey. If you left setup open while granting
+   access, choose **Start remote desktop** to begin verification.
    Tap to click, swipe vertically to scroll, or select **Double-click**
-   before tapping. Use **Zoom** to pan around the screen and **Keyboard**
-   for short text. Check the focused field before typing.
-4. Choose **Disconnect** to return to chat. Moving the pointer, clicking,
+   before tapping. Pinch in or out from 1× to 12×. Keyboard and screen reader users can toggle **Zoom** between fit and 4×. Drag to pan.
+   Check the focused field before typing. The eye shows only what you type
+   next. The preview stays visible through pauses. Backspace updates it.
+   Return, navigation, leaving the field or losing control clears it and
+   restores masking. Check the Mac for the actual result.
+4. Choose **Chat** to pause, then **Return to desktop** before the countdown
+   ends to continue without signing in again. The Mac can end control earlier.
+   Choose **Disconnect** to end control. Moving the pointer, clicking,
    scrolling or typing on the Mac ends remote control immediately. Changing
    displays also stops it. Chat stays signed in. Choose **Reconnect** and
    verify your passkey to start a new desktop session. The desktop view and input are
@@ -232,8 +337,63 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    can still see the display. Avoid capturing sensitive content in chat.
 
 Brief connection failures pause input while the phone requests a fresh
-image. A lost reply to a tap or keystroke stops control. Check the result
-before repeating the action. Leaving the app ends the private view.
+image. Pinch to zoom in for sharper text. On slow connections the viewer
+can switch to smaller images. When the desktop settles, it tries a sharper
+picture without changing your zoom or position.
+If the Mac rejects input because the picture expired, the phone
+discards that action and any queued input, then refreshes the picture.
+Check the focused field and its contents before continuing.
+A lost reply to a tap or keystroke stops control. Check the result
+before repeating the action.
+
+Switching apps hides the picture and sign-in form and cancels queued input.
+After the first picture, **Pause limit** sets how long you can switch apps
+or return to chat on this device. Choose 10 seconds or 1, 3 (default) or
+5 minutes. The timer under the display name shows the time left in the five-minute
+session. Pausing cannot extend it.
+During sign-in or a task handoff the app switch limit stays at 10 seconds.
+Control waits for a fresh picture. An interrupted system prompt may need
+another attempt. Leaving for longer, closing the page or choosing
+**Disconnect** ends the connection. The five-minute limit still applies.
+**Disconnect ends remote control. macOS controls screen locking.** This also
+applies when you unlock the Mac remotely. Apple Screen Sharing may lock
+the Mac immediately when the connection ends, including after a network
+failure or pause expiry. Use **Chat** for a temporary switch. Anyone nearby
+can use an unlocked Mac. To secure it immediately, choose **Apple menu → Lock Screen** on the
+Mac before disconnecting.
+
+#### Sign in when the Mac is locked
+
+This optional feature is for a running Mac with your user session still
+logged in. Keep the Mac awake, connected to power and online. It cannot
+start a sleeping or powered-off Mac, or unlock FileVault after a restart.
+
+1. On a trusted network, open **System Settings → General → Sharing** on
+   your Mac. Enable **Screen Sharing** for **Only these users** and select
+   just your own account. This also enables network access to Apple's
+   service. Leave guest requests and the separate VNC password off.
+   Don't forward the Screen Sharing port on your router.
+2. In Reflexio **Devices**, enable **Remote desktop** for the matching
+   phone. Choose **Allow Mac sign-in**. Existing
+   device grants don't include this permission.
+3. When the Mac is locked, open **Remote desktop** on your phone and
+   verify your passkey. **Mac sign-in** shows the Mac account name. On
+   iPhone, tap the password field, then **Passwords** above the keyboard.
+   Choose your saved Mac login, check the account and tap **Sign in**.
+   You can also enter the password manually. Never enter credentials in chat.
+4. **Mac · Screen Sharing** shows the session Apple provides. If you see
+   the Mac lock screen, sign in there yourself. These are separate checks.
+   Reflexio doesn't store your password or replay it on the remote screen.
+   Screen Sharing can wake the display and Reflexio keeps it awake during
+   the connection. People nearby may see it. If no picture arrives, control
+   stops. The agent cannot see the session or send it input.
+5. **Disconnect** when finished. If the network drops, the Mac can take up
+   to 12 seconds to detect the loss after sign-in.
+
+To revoke, choose **Remove Mac sign-in** on the Mac or turn off **Remote
+desktop** for that device. Turning either off ends its active connection.
+Apple's Screen Sharing setting is independent. Turn it off separately if
+you no longer need it.
 
 #### Resume a chat waiting for provider access
 
@@ -260,7 +420,7 @@ Test the connection before leaving home. Keep the Mac on, logged in,
 unlocked, awake and connected, with Reflexio running. **Settings → General
 → Start at login** helps after you sign in. The device grant survives an
 app restart. The first frame has a 30-second connection window. A live session ends
-after five minutes or twelve seconds without contact. Reconnect with your
+after five minutes or twelve seconds without contact outside a confirmed pause. Reconnect with your
 passkey. Other active chats, terminals and window sharing can prevent
 a connection. A locked screen or a protected
 system dialog may require someone at the Mac. Never put passwords in chat.
@@ -325,6 +485,11 @@ credentials and sign-in codes out of chat.
 ## Calendar availability
 
 ### Connected accounts
+
+For [proactive assistance](chat.md#proactive-assistance) alone, an owner
+can preview a signed-in Google primary calendar for today and tomorrow.
+This stores the selected address with the watch and creates no calendar
+mirror. Use Tasks for calendar selection, availability limits or planning.
 
 On the host, open **Settings → Tasks → Connected calendars**. For another
 account, expand **Add account**. Pick a source if several are available,

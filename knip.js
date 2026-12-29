@@ -14,6 +14,7 @@ export default {
     `${ui}/views/*/view.js`,
     `${ui}/desktop_window.cjs`,
     `${ui}/desktop_preload.cjs`,
+    `${ui}/companion_panel.cjs`,
     "packaging/macos/mac.cjs",
     "packaging/macos/update-preload.cjs",
     "cloud/apps/relay/owner.cjs",

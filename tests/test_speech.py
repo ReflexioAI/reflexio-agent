@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 def test_download_verification_and_cached_install(tmp_path, monkeypatch):
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:bz2") as bundle:
-        entry = tarfile.TarInfo(f"{speech.MODEL}/tokens.txt")
+        entry = tarfile.TarInfo(f"{speech.SUPERTONIC}/tokens.txt")
         entry.size = 3
         bundle.addfile(entry, io.BytesIO(b"abc"))
     data = archive.getvalue()
@@ -26,12 +26,12 @@ def test_download_verification_and_cached_install(tmp_path, monkeypatch):
     stream = Mock(return_value=nullcontext(response))
     monkeypatch.setattr(httpx, "stream", stream)
     with pytest.raises(ValueError, match="verification"):
-        speech.model_files(tmp_path)
-    assert not (tmp_path / speech.MODEL).exists()
-    monkeypatch.setattr(speech, "ARCHIVE_SHA256", hashlib.sha256(data).hexdigest())
-    folder = speech.model_files(tmp_path)
+        speech.model_files(tmp_path, speech.SUPERTONIC)
+    assert not (tmp_path / speech.SUPERTONIC).exists()
+    monkeypatch.setitem(speech.ARCHIVE_SHA256, speech.SUPERTONIC, hashlib.sha256(data).hexdigest())
+    folder = speech.model_files(tmp_path, speech.SUPERTONIC)
     assert (folder / "tokens.txt").read_bytes() == b"abc"
-    assert speech.model_files(tmp_path) == folder and stream.call_count == 2
+    assert speech.model_files(tmp_path, speech.SUPERTONIC) == folder and stream.call_count == 2
 
 
 def test_preparation_only_loads_an_installed_idle_voice(tmp_path, monkeypatch):
@@ -41,7 +41,7 @@ def test_preparation_only_loads_an_installed_idle_voice(tmp_path, monkeypatch):
     monkeypatch.setattr(speech, "model_files", Mock(side_effect=AssertionError("download")))
     speech.prepare_local()
     load.assert_not_called()
-    folder = speech.internal(speech.home(), "voices") / speech.MODEL
+    folder = speech.internal(speech.home(), "voices") / speech.SUPERTONIC
     folder.mkdir(parents=True)
     with speech._lock:
         speech.prepare_local()
@@ -56,7 +56,7 @@ def test_first_reply_joins_voice_warmup(tmp_path, monkeypatch):
     from threading import Event
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    folder = speech.internal(speech.home(), "voices") / speech.MODEL
+    folder = speech.internal(speech.home(), "voices") / speech.SUPERTONIC
     folder.mkdir(parents=True)
     warming, playback = Event(), Event()
     voice = Mock()
@@ -70,9 +70,9 @@ def test_first_reply_joins_voice_warmup(tmp_path, monkeypatch):
         assert playback.wait(5)
         return voice, {"hello"}
 
-    def join(root):
+    def join(root, model):
         playback.set()
-        return local_voice(root)
+        return local_voice(root, model)
 
     monkeypatch.setattr(speech, "_load_voice", load)
     monkeypatch.setattr(speech, "local_voice", join)
@@ -88,42 +88,32 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     voice = Mock()
     voice.generate.return_value = SimpleNamespace(sample_rate=24000, samples=[0.1, -0.1])
-    monkeypatch.setattr(
-        speech,
-        "local_voice",
-        lambda _: (
-            voice,
-            set(
-                (
-                    "hello answer code total count from to and one two three four five six "
-                    "seven eight nine ten fourteen "
-                    "hundred fifty thousand billion point zero minus plus"
-                ).split()
-            ),
-        ),
-    )
+    load = Mock(return_value=(voice, set()))
+    monkeypatch.setattr(speech, "local_voice", load)
     assert speech._pronounce("twenty-one", {"twenty", "one"}, example=True) == "twenty one"
     with pytest.raises(ValueError, match="numbers"):
         speech.synthesize("local", "1/2", example=True)
     with pytest.raises(ValueError, match="spell this out"):
-        speech.synthesize("local", "unknown", example=True)
+        speech.synthesize("local", "你好 unknown", example=True)
     clip, mime = speech.synthesize("local", "hello", example=True)
     with wave.open(io.BytesIO(clip)) as audio:
         assert mime == "audio/wav" and audio.getnframes() == 2 and audio.getframerate() == 24000
     speech.synthesize("local", "Answer 114. Code 007. Total 1,250.65. Count 2000000000.")
-    voice.generate.assert_called_with(
+    assert voice.generate.call_args.args[0] == (
         "Answer one hundred fourteen. Code zero zero seven. "
-        "Total one thousand two hundred fifty point six five. Count two billion.",
-        sid=2,
-        speed=0.96,
+        "Total one thousand two hundred fifty point six five. Count two billion."
     )
     speech.synthesize("local", "From -3.5 to +.25 and −0.02.")
-    voice.generate.assert_called_with(
-        "From minus three point five to plus zero point two five and minus zero point zero two.",
-        sid=2,
-        speed=0.96,
+    assert voice.generate.call_args.args[0] == (
+        "From minus three point five to plus zero point two five and minus zero point zero two."
     )
+    speech.synthesize("local", "Xinyi Chen, I couldn’t find Dvořák. I couldn't open example.com.")
+    text, config = voice.generate.call_args.args
+    assert text == "Xinyi Chen, I couldn't find Dvořák. I couldn't open example.com."
+    assert config.extra["lang"] == "en"
+    assert load.call_args.args[1] == speech.SUPERTONIC
     speech.synthesize("local", "你有三份笔记。下午三点见。")
+    assert load.call_args.args[1] == speech.KOKORO
     voice.generate.assert_called_with("你有三份笔记。下午三点见。", sid=47, speed=0.96)
     voice.generate.return_value.samples = []
     with pytest.raises(ValueError, match="could not read"):
@@ -157,3 +147,26 @@ def test_pronunciation_keeps_unknown_names_and_times():
         speech._spoken_numbers("3:15 PM, 9:05 and 2:00")
         == "three fifteen PM, nine oh five and two o'clock"
     )
+
+
+def test_installed_local_models_and_sentence_padding(tmp_path, monkeypatch):
+    import sherpa_onnx as sherpa
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = speech.internal(tmp_path, "voices")
+    kokoro = root / speech.KOKORO
+    kokoro.mkdir(parents=True)
+    (kokoro / "lexicon-us-en.txt").write_text("hello phonemes\n")
+    speaker = Mock()
+    monkeypatch.setattr(sherpa, "OfflineTts", speaker)
+    assert speech._load_voice(kokoro) == (speaker.return_value, {"hello"})
+    archive = Mock(return_value=root / speech.SUPERTONIC)
+    monkeypatch.setattr(speech, "model_files", archive)
+    speaker.return_value.generate.return_value = SimpleNamespace(
+        sample_rate=1000, samples=[0] * 500 + [0.25] + [0] * 300 + [0.5] + [0] * 500
+    )
+    data, _ = speech.synthesize("local", "Hello. Ready?")
+    archive.assert_called_once_with(root, speech.SUPERTONIC)
+    assert speaker.call_args.args[0].model.supertonic.vocoder.endswith("vocoder.int8.onnx")
+    with wave.open(io.BytesIO(data)) as clip:
+        assert clip.getnframes() == 60 + 1 + 300 + 160

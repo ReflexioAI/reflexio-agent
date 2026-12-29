@@ -102,7 +102,7 @@ async function reconstruct(base, patch, output, expected, signal) {
   } finally { await Promise.all(files.map(file => file.close())); }
 }
 
-async function prepare({dir, base, installed, tag, assets, url, request, signal, report}) {
+async function prepare({dir, base, installed, tag, assets, url, request, signal = new AbortController().signal, report}) {
   const full = assets.find(a => a.name === base + ".zip");
   const patch = assets.find(a => a.name === base + ".from-" + installed + ".rxd");
   const path = version => join(dir, base + "-" + version + ".zip");

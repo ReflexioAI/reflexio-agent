@@ -155,6 +155,39 @@ def test_search_rewrite_requires_successful_provider_finish(
 
 
 @pytest.mark.integration
+def test_slow_search_rewrite_falls_back_even_while_streaming(tmp_path, monkeypatch):
+    from threading import Event
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr("reflexio_agent.models._REWRITE_SECONDS", 0.15)
+    release, closed = Event(), Event()
+
+    def chunks():
+        for _ in range(200):
+            if release.wait(0.01):
+                break
+            yield b": still connected\n\n"
+        else:
+            pytest.fail("The optional lookup never yielded to the main request")
+
+    @contextmanager
+    def stream(method, url, **kwargs):
+        try:
+            yield httpx.Response(200, request=httpx.Request(method, url), content=chunks())
+        finally:
+            closed.set()
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    requests = Requests(settings(), lambda *_: None, lambda: None)
+    catalog = Catalog({("memory", "example"): "Use metric units."}, {})
+    try:
+        assert "Use metric units." in search_catalog(catalog, requests, "metric")
+    finally:
+        release.set()
+    assert closed.wait(2)
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("purpose", ["chat", "host_review"])
 def test_reconnect_before_sending_a_model_request(tmp_path, monkeypatch, purpose):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

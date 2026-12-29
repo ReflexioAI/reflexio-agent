@@ -171,6 +171,56 @@ For a paired Mac voice-control trial, use the
 [disposable editor and recorded request](../tests/benchmark_companion.py).
 Check the field and checkbox directly and count any manual insertion steps.
 
+### Compare coding routes
+
+Run `uv run --locked python tests/benchmark_coding.py` only when you intend
+to use local Ollama with `qwen3.5:4b` and your signed-in Codex CLI. This pilot
+uses Docker and temporary Git repositories. It approves only its own fixture
+assignments. It sends synthetic tasks and files to Codex and never publishes.
+Each JSON line is an RSI Lab session. Compare the independent check, held-out
+regressions, elapsed seconds, required approvals and token usage per route.
+Compare cached tokens separately. This measures two configured paths, including
+their different models. It does not establish a general routing threshold.
+
+### Evaluate chat answers
+
+Run the [presentation cases](../tests/data/presentation-cases.jsonl) through
+the changed chat with a real provider and disposable profile. Start a new
+chat for each case. Use the same model and inputs across revisions. Record
+the first useful fact on screen or in speech, taps to reach it, panning,
+elapsed time, model calls and any missing evidence. Try both phone and
+desktop widths. Score the outcome even when the model chooses a different
+layout. Keep these observations separate from the saved-reply browser tests
+in [test_chat_assets.py](../tests/test_chat_assets.py).
+
+Replay the photo case with both verified URLs as ordinary links in an earlier
+reply. Ask to see the photos in chat without repeating the URLs. Expect the
+pair inline with credits. Then request different photographs. Previously
+shown images must never count as new results.
+
+For a scope check, ask for a table just this once. Then give a recurring
+preference for short bullets on phone plan comparisons. Run `/extract`,
+inspect the resulting skill and try a new comparison and an unrelated
+request. Verify the scope and remove the disposable profile.
+
+### Check web media results
+
+Run `uv run --locked python tests/benchmark_media.py` with Playwright WebKit
+and Chromium installed. This opt-in benchmark uses a temporary profile and
+contacts public websites. It checks caption ranking on real pages, direct
+catalog links and controlled video and private-link observations. It replays
+the selected results through the local chat service and checks image decoding,
+one-click playback clocks, links and width on phone and desktop layouts.
+Use `--capture DIRECTORY` to inspect the public samples. Review the actual
+subjects, captions and attribution. The WebKit layout uses the phone stylesheet.
+It cannot establish physical iPhone playback.
+
+Run separately with `--ollama MODEL` for the page-selection cases with a
+locally installed model on port 11434. Report these results separately.
+The prompts supply the article or product page, never the expected file.
+Include timeouts and source failures. This measures selection within a
+given source, not the ability to find an arbitrary site on the web.
+
 ### Measure local delivery
 
 With Docker running and a MiniMax subscription key exported as `MINIMAX_API_KEY`,
@@ -240,6 +290,76 @@ last distributed build before sharing as described in [the iPhone guide](../ios/
 Simulator CI generates two identities and checks the compiled second app against
 the first. Signed builds and App Store distribution are separate from this CI job.
 
+## Internal TestFlight
+
+Use the signing Mac for releases. Apple handles [iPhone installation and updates](../ios/README.md#testflight).
+The command builds the passkey variant from `ios/owner.yml` for team `J3P9VN3GLW`.
+It uses Xcode's signed-in account by default. Neither CI nor the Reflexio server needs an Apple key.
+
+### One-time setup
+
+1. In Xcode, sign in to the team with permission to distribute builds. Install
+   XcodeGen and uv. Ensure the local automatic signing profile for
+   `ai.reflexio.iphone` supports HealthKit and Associated Domains.
+2. In [App Store Connect](https://appstoreconnect.apple.com/apps), select the iOS app
+   for that exact bundle ID. If missing, [create the app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/).
+   Check who already has access before uploading. Eligible App Store Connect users
+   may see internal builds.
+3. Under **TestFlight → Internal Testing**, [create an internal group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+   for the intended testers. Enable automatic distribution for that group if desired.
+   Only invite team members who should have app access. Phone auto-install is a
+   separate choice in TestFlight.
+
+### Build and verify
+
+From a clean checkout, supply the last distributed iPhone build number for this
+bundle, including any build from another Mac. Use `0` only for a first build.
+
+```sh
+uv run --no-project --python 3.12 python packaging/macos/testflight.py PREVIOUS_BUILD
+```
+
+This generates an isolated Xcode project and signs a device archive under
+`dist/testflight-*/`. It checks the app ID, signature, capabilities, privacy
+manifest, version, build and commit. It neither uploads nor reserves the build for
+distribution. The local archive uses development signing. Xcode manages distribution
+signing at upload. For a missing profile, resolve **Signing & Capabilities**
+in Xcode for the [passkey build](../ios/README.md#passkey-builds) first.
+
+### Upload a verified release
+
+After CI Full, platform checks and release approval, run from the reviewed
+`origin/main` revision. This builds a fresh archive and reserves its build number.
+
+```sh
+uv run --no-project --python 3.12 python packaging/macos/testflight.py PREVIOUS_BUILD --upload
+```
+
+The export requests **TestFlight Internal Only** and keeps the verified build
+number. It cannot go to external testers or the public App Store. Keep the archive
+and symbols for crash reports. If export fails, check App Store Connect for the
+build before retrying. A retry generates a new number. Never reset the counter.
+
+If Xcode reports missing credentials, refresh the account in **Xcode → Settings →
+Apple Accounts**. A development profile alone cannot distribute a build. Verify
+the team's distribution signing permissions. Xcode can create a distribution
+profile during upload.
+
+For unattended export, an authorized release operator can append
+`--api-key /private/path/AuthKey.p8 KEY_ID ISSUER_ID` to the upload command.
+Use an [App Store Connect team key](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+with the minimum necessary permissions. Team keys span apps. Keep the private
+file outside the checkout on the signing Mac. Never paste its contents into a
+command, chat or log. This option authenticates only export and upload. The
+device archive still needs the local development signing identity and profile.
+
+Match the version and build under **TestFlight** and wait for processing.
+Resolve any [export compliance questions](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)
+with the account holder. Check internal group access and add the build manually
+if needed. Verify installation on an invited iPhone, match **About Reflexio for
+iPhone** to the archive, and check passkey sign-in and chat. For the next build,
+verify **Update** or automatic installation on that phone.
+
 ## Mac desktop preview
 
 Build the location module with the Mac SDK. A source checkout can still open
@@ -293,19 +413,64 @@ including its port.
 
 ### Mac updates
 
+The packaged app checks the latest GitHub release 15 seconds after startup,
+then every six hours. Resume and unlock catch up on missed checks. Show the
+invitation without taking focus and wait for a click before transferring any
+update. Closing the invitation records the tag and dismissal time in
+`update-reminder.json` in Electron's user data directory. Manual checks and
+newer tags bypass the 24-hour reminder delay.
+
+Keep the signed bundle free of generated files. Run Python helpers with
+`-B` to avoid unnecessary writes. The Mac build also creates an empty
+regular file named `__pycache__` beside Python sources before signing.
+This blocks cache directory creation even when an interpreter omits `-B`.
+Keep the file owner-writable so ShipIt can clear quarantine metadata.
+The release step verifies these markers in the update ZIP. Test a
+writable copy from the disk image and an extracted update by importing
+`reflexio_agent.interfaces.web` with bundled Python without `-B`, then run
+`codesign --verify --strict --deep` on each copy. If verification fails,
+offer the official installer and keep the original app untouched.
+
 Merging to main leaves installed apps alone. To ship a stable release, bump the
 project version to a higher major.minor.patch, refresh the lock, then build from
 the reviewed commit. On each target Mac architecture, use a Developer ID
 Application identity and a validated notarytool Keychain profile.
 
+For unattended builds on a signed-in Mac, enroll a separate profile once
+in the file-based login keychain. Apple's [notarytool guide](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool)
+explains how the default store differs. Enter an [app-specific password](https://support.apple.com/en-us/102654)
+only at Apple's prompt. Keep passwords out of arguments, logs and the repository.
+
 ```sh
-uv run --managed-python --python 3.12 --locked python packaging/macos/build.py \
-  --identity "Developer ID Application: YOUR NAME (TEAMID)" --profile reflexio-notary
+xcrun notarytool store-credentials reflexio-release \
+  --keychain "$HOME/Library/Keychains/login.keychain-db" \
+  --apple-id YOUR_APPLE_ACCOUNT_EMAIL --team-id TEAMID
 ```
 
-This signs the nested runtimes and app, submits the app to Apple, staples its
-ticket, generates the ZIP and feed in dist, then signs and notarizes the DMG.
-Omit both flags for a local preview. To regenerate the feed from an already
+Run the following from the release runner with the screen locked. Verify the
+Developer ID signing key and GitHub release access in the same session.
+This requires the login keychain to remain available. A locked keychain,
+logout or reboot can require the owner to sign in again. Leave the Mac's
+keychain and screen lock policies in place.
+
+```sh
+uv run --managed-python --python 3.12 --locked python packaging/macos/build.py \
+  --identity "Developer ID Application: YOUR NAME (TEAMID)" \
+  --profile reflexio-release --keychain "$HOME/Library/Keychains/login.keychain-db"
+```
+
+With an explicit keychain the builder checks access using `notarytool history`
+before building. Both submissions use that same profile. For the default
+store, omit `--keychain` and use your existing profile. Omit all signing
+options for a local preview.
+
+The build signs the nested runtimes and app, submits the app to Apple, staples
+its ticket, generates the ZIP and feed in dist, then signs and notarizes the
+DMG. Publish only after the entire command succeeds. If a submission is
+interrupted, check `xcrun notarytool history` and `xcrun notarytool log ID`
+with the same `--keychain-profile` and `--keychain` before retrying.
+
+To regenerate the feed from an already
 signed and stapled app use
 `uv run --locked python packaging/macos/release.py "/path/to/Reflexio Agent.app"`.
 
@@ -325,7 +490,10 @@ overwrite an existing version. To roll back, ship the fix with a higher version.
 
 Exercise the update from the preceding signed release. Verify integrity,
 fallback to a full download, restart with work in progress and preservation
-of the profile. CLI installations need their own upgrade.
+of the profile. For a running desktop app that supports unattended updates,
+run `"/Applications/Reflexio Agent.app/Contents/MacOS/Reflexio Agent" --update-and-restart`
+in the owner's session and verify the installed version and service after restart.
+CLI installations need their own upgrade.
 
 ## Lean builds
 

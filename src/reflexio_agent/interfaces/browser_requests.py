@@ -6,10 +6,11 @@ from uuid import uuid4
 
 @dataclass(frozen=True)
 class OriginDecision:
-    """One requesting client can decide one isolated origin for this turn."""
+    """Bind one approval to the requesting client and connection."""
 
     viewer: str
     connection: str
+    grant: str | None = None
 
 
 class BrowserRequests:
@@ -74,7 +75,7 @@ class BrowserRequests:
             if not item or item["request"]["token"] != token or item["answer"] is not None:
                 return False
             if persist is not None:
-                persist(item["request"])
+                item["result"] = persist(item["request"])
             item["answer"] = allow
             item["signal"].set()
             return True
@@ -92,6 +93,7 @@ class BrowserRequests:
             "computer": "Computer use",
             "app": "Desktop app",
             "personal": "Personal data",
+            "phone_city": "Nearby city",
             "gmail": "Gmail",
             "review": "Action",
         }.get(details.get("action"), "Browser" if "site" in details else "Command")
@@ -106,6 +108,7 @@ class BrowserRequests:
             check()
             if not item["answer"]:
                 raise ValueError(f"{kind} request declined.")
+            return item.get("result")
         finally:
             with self.lock:
                 self.pending.pop(session, None)

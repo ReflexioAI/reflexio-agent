@@ -24,6 +24,39 @@ def mac(monkeypatch, tmp_path):
 
 
 @pytest.mark.unit
+def test_iphone_nearby_city_never_exposes_host_sources_or_delegates(tmp_path, mac):
+    city = Mock(return_value="Las Cruces, NM, USA")
+    caps = Capabilities(phone_time="2026-12-24T11:00", phone_city=city)
+    assert "Never assume a saved home" in build_system_prompt([], caps)
+    assert "request the nearby city" in build_system_prompt([], caps)
+    assert "request the nearby city" not in build_system_prompt([], caps.delegated())
+    event = Mock(return_value={"id": "call"})
+    env = Environment(
+        Mock(path=tmp_path),
+        event,
+        Mock(config={"otlp_endpoint": ""}),
+        Mock(),
+        Mock(),
+        workspace=tmp_path,
+        capabilities=caps,
+    )
+    action = {"tool": "personal", "args": {"op": "read", "source": "location"}}
+    for args in (
+        {"op": "read", "source": "region"},
+        {"op": "update", "source": "location"},
+        {**action["args"], "text": "extra"},
+    ):
+        assert "error" in env.execute({**action, "args": args})["result"]
+    city.assert_not_called()
+    mac.assert_not_called()
+    assert env.execute(action)["result"] == {"nearby_city": city.return_value}
+    assert "Las Cruces" not in str(event.call_args_list)
+    env.capabilities = caps.delegated()
+    assert "error" in env.execute(action)["result"]
+    city.assert_called_once()
+
+
+@pytest.mark.unit
 def test_region_only_after_approval_in_local_turn(mac, tmp_path):
     browser = Mock()
     event = Mock(return_value={"id": "call"})

@@ -17,6 +17,7 @@ class CompanionCall:
         self.session = ""
         self.last_seen = self.deadline = 0.0
         self.version = 0
+        self.document = None
 
     def request(self, action, key=""):
         with self.lock:
@@ -26,6 +27,7 @@ class CompanionCall:
                 rules = self.permissions.read()
                 self.key = secrets.token_urlsafe(24)
                 self.session = key
+                self.document = None
                 self.version = rules.get("mac_voice_locked_version", 0)
                 self.last_seen = time.monotonic()
                 self.deadline = 0.0
@@ -33,6 +35,7 @@ class CompanionCall:
             if action == "voice-end":
                 if key == self.key:
                     self.key = ""
+                    self.document = None
                 return {}
             locked = self.verify(key)
             self.last_seen = time.monotonic()
@@ -45,6 +48,7 @@ class CompanionCall:
         state = desktop_state()
         if state == "locked" and not self.deadline:
             self.deadline = now + 900
+            self.document = None
         rules = self.permissions.read()
         if (
             now - self.last_seen > 6
@@ -60,8 +64,23 @@ class CompanionCall:
             )
         ):
             self.key = ""
+            self.document = None
             raise InterruptedError("Voice session ended. Restart Companion on the unlocked Mac.")
         return state == "locked"
+
+    def target(self, key, focus):
+        """A fresh observation per turn. Never carry a stale editable field forward."""
+        with self.lock:
+            if self.verify(key):
+                raise InterruptedError("Unlock your Mac to continue.")
+            current = (focus.pid, focus.window, focus.document) if focus else None
+            if self.document and self.document != current:
+                self.document = None
+                raise InterruptedError(
+                    "The focused document changed. Select the intended document and ask again."
+                )
+
+            self.document = current
 
     def bind(self, key, session, locked):
         def check():

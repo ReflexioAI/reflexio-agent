@@ -3,6 +3,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
+from reflexio_agent.components.access import ComponentAccess
+
 SPEECH_LINE_LIMIT = 160
 
 if TYPE_CHECKING:
@@ -85,6 +87,7 @@ class Capabilities:
     file_access: bool = False
     interface_commands: bool = False
     manage_tools: bool = False
+    components: ComponentAccess = ComponentAccess()
     # Asks the user to approve browser origins, private handoffs and apps.
     remote_browser: bool = False
     control_signed_in: bool = False
@@ -97,6 +100,7 @@ class Capabilities:
     host_prompt: Callable[..., Any] | None = None
     # A model reviewer screens host command batches before asking the user.
     review_host: bool = False
+    host_check: Callable[[], None] | None = None
     terminals: "Terminals | None" = None
     # The local chat can request host data through source-specific permissions.
     personal_access: bool = False
@@ -110,12 +114,15 @@ class Capabilities:
     spoken_reply: bool = False
     # A local, voice-only turn. Restricts tools without granting any Mac access.
     companion: "PermissionRules | None" = None
+    working_context: dict | None = None
     locked_voice: bool = False
     background_browser: bool = False
     continuity_check: Callable[[], None] | None = None
     voice_focus: "VoiceFocus | None" = None
     endpoint: "Endpoint | None" = None
     phone_time: str = ""
+    # A foreground request to this turn's phone. No access to host personal data.
+    phone_city: Callable[[Callable[[], None]], str] | None = None
     # Only the root turn's initial provider reads, before any model-directed tools.
     provider_wait: "ProviderRecovery | None" = None
     desktop_access: str = ""  # Human-only viewer status, never an agent tool.
@@ -142,14 +149,17 @@ class Capabilities:
             host_prompt=None,
             terminals=None,
             review_host=False,
+            host_check=None,
             app_access=False,
             before_mac=None,
             personal_access=False,
             voice_task=None,
             voice_focus=None,
+            working_context=None,
             spoken_reply=False,
             endpoint=None,
             phone_time="",
+            phone_city=None,
             notifications=False,
             desktop_access="",
             provider_wait=None,

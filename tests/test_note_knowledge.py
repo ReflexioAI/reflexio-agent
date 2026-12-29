@@ -255,9 +255,9 @@ def test_review_and_link_controls(library, chat_page):
     q("#sidebarToggle").click()
     q("#openNotes").click()
     q("#reviewNotes").click()
-    p.get_by_text("Dismiss", exact=True).first.click()
-    p.get_by_text("Undo", exact=True).first.click()
-    p.get_by_text("Repair link", exact=True).click()
+    q("#flowBody").get_by_text("Dismiss", exact=True).first.click()
+    q("#flowBody").get_by_text("Undo", exact=True).first.click()
+    q("#flowBody").get_by_text("Repair link", exact=True).click()
     expect(q("#flowBody")).to_contain_text("Saved")
     assert (
         library / "Update.md"

@@ -89,10 +89,17 @@ Obsidian can open the same folder as a vault. Disconnecting leaves files intact.
 
 | Goal | Action |
 | --- | --- |
-| Write | Create `Projects/Launch.md`. Edit in place or choose **⋯ → Markdown** for source. Edits save automatically. |
+| Write | Choose **New note**, type or paste, then tap the checkmark to save. Later edits save automatically. |
+| Format | Select text for bold, italics or a link. Use **+** for lists, headings, quotes and code. **⋯ → Markdown** opens the source. |
+| Attach | With file access enabled, use the photo button or **+ → Take photo** or **Add file**. The file is copied into the note’s folder immediately, even if you discard the draft. |
 | Capture | Use **Save to Notes** on a reply or selection. Review suggested tags and links before saving. |
 | Link a chat | Run `/summarize`. Repeating it appends to the linked file in `Reflexio Sessions`. Keep it there to preserve navigation. |
 | Recover | Copy unsaved text before reopening an externally changed file. Look in the vault’s hidden `.trash` for deleted notes and earlier versions. |
+
+The title becomes the filename. Leave it blank to use the first line of the
+body. Reflexio removes unsupported filename characters and adds a number
+if the name is taken. Choose a folder before writing or use **⋯ → Rename or
+move** after saving. Keep relative attachments with the note if you move it.
 
 Link notes with `[[name]]` and images with `![[photo.png]]` or relative
 Markdown paths. The reader skips remote images. **Review** finds duplicates,
@@ -130,15 +137,25 @@ the last hour, including text-only chats. Only new turns started with Notes
 access and suggestions enabled for the same folder and provider qualify.
 Demo chats and earlier unmarked messages stay out of this review. It can send up to eight turns, two
 attachments, excerpts from six candidate notes, recent dismissed titles and
-category counts to your AI provider. Provider usage may incur charges.
+category counts to your AI provider. Counts include how often you add or
+remove headings, checklists and tables when correcting suggestions. Provider usage may incur charges.
 
 Disconnecting a folder stops review. Choosing a different folder resets
 automatic saves and updates. Older profiles without a connected folder and
 pre-existing `notes/` folders require an explicit folder choice.
 
-Choose **Review note** below the message box. Check the destination and
-files, edit the proposal, then create, append or dismiss. Each chat holds
-one pending proposal at a time. Related chats can contribute to the same
+Choose **Review note** below the message box to edit the suggestion in
+the Notes editor. Expand the title to check the destination and read any
+existing note. Only the proposed addition is editable. Check the listed
+files before saving. **Create note** or **Append to note** opens the saved
+note. Back keeps your edits while you stay in the chat. To reject the
+suggestion, choose **More options** then **Dismiss**. Each chat holds
+one pending proposal at a time. While it is pending, eligible follow-ups
+can add corrections to that draft. The same provider and account can
+receive the draft title and up to 4,000 characters of its proposed text.
+Your unsaved edits stay in the editor. Check the updated draft before
+saving. An older open copy cannot approve a newer revision.
+Related chats can contribute to the same
 document. Review, dismissal and Undo stay available in chat if you remove
 the optional Files page. Proposals, history and saved documents survive
 removal. Restore the page with `/interface restore notes` to reopen the editor.
@@ -149,8 +166,12 @@ a reply yourself.
 With **Suggest and keep updated**, the reviewer may append clear,
 non-sensitive additions to an unchanged topic already accepted in this
 chat. Cross-chat matches, files and changed notes require review.
-**Note history** lists recent changes for this chat. Undo requires the
-saved revision. Earlier file versions are also in `.trash/`. Keep linked
+The row below the message box shows **Review note** or the most recently
+linked note. Tap **+N** to choose from all linked notes, including the
+session summary. **Back to chat** returns to your conversation and draft.
+The clock icon opens **Note history**, which lists recent changes for this chat. Undo requires the
+saved revision. After Undo, the next update to that note in this chat
+requires review. Earlier file versions are also in `.trash/`. Keep linked
 files at their original paths. Deleting a chat removes its source history
 and feedback while leaving saved notes and files in the vault.
 

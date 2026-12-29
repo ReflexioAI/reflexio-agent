@@ -11,6 +11,7 @@ import os
 import platform
 import socket
 import subprocess
+import time
 from pathlib import Path
 
 from reflexio_agent.tools import mac_control
@@ -105,14 +106,17 @@ def local_network_privacy():
     return bool(version) and int(version.split(".")[0]) >= 15
 
 
+def computer_status():
+    """Check Computer Use without probing Reminders or protected files."""
+    return {
+        **{k: "granted" if v else "denied" for k, v in mac_control.access().items()},
+        "app": responsible_app(),
+    }
+
+
 def status(reminders=True):
     return {
-        **(
-            {k: "granted" if v else "denied" for k, v in mac_control.access().items()}
-            if reminders
-            else {}
-        ),
-        "app": responsible_app(),
+        **(computer_status() if reminders else {"app": responsible_app()}),
         "automation": automation() if reminders else "unsupported",
         "files": full_disk_access(),
         "local_network": "unknown" if local_network_privacy() else "unsupported",
@@ -165,3 +169,30 @@ def open_settings(kind):
     subprocess.run(
         ["/usr/bin/open", "x-apple.systempreferences:" + PANES[kind]], check=True, timeout=10
     )
+
+
+def wait_for_access(kind, check, *, timeout=60):
+    """Wait only for the OS prerequisite of an already approved operation."""
+    if kind not in ("accessibility", "capture"):
+        raise ValueError("Choose a Computer Use permission.")
+    label = "Accessibility" if kind == "accessibility" else "Screen Recording"
+    check()
+    if mac_control.access().get(kind):
+        return
+    try:
+        open_settings(kind)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError(
+            f"Could not open {label}. Open System Settings "
+            f"→ Privacy & Security → {label}, then retry."
+        ) from None
+    deadline = time.monotonic() + timeout
+    while True:
+        check()
+        if mac_control.access().get(kind):
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            hint = " If already enabled, restart the service." if kind == "capture" else ""
+            raise ValueError(f"macOS {label} access is still missing. Enable it and retry.{hint}")
+        time.sleep(min(0.5, remaining))

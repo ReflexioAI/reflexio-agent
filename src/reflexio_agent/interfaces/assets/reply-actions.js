@@ -94,12 +94,14 @@ function legacyPhrase(card) {
   return phrase;
 }
 
-function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
+function createReplyActions(retry, engineSelect, voiceService, insertQuote, api) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
+  const media = window.chatMedia(stop, api);
   let reading = null;
   function updateButtons(root = document) {
+    media.check();
     for (const button of root.querySelectorAll("button[data-speech]")) {
       const phrase = button.closest(".spoken-phrase");
       if (phrase) button.disabled = !!document.querySelector("#voiceStage:not([hidden])");
@@ -115,6 +117,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     }
   }
   function stop() {
+    media.stop();
     if (!reading) { updateButtons(); return; }
     const current = reading;
     reading = null;
@@ -271,6 +274,7 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
     if (event.kind === "finished") {
       row.replaceChildren(again);
     } else {
+      media.enhance(section, event.media);
       const feedback = row.querySelector('[role="status"]');
       const quote = row.querySelector("[data-quote]");
       quote.onmousedown = mouse => { if (mouse.button === 0) mouse.preventDefault(); };
@@ -295,13 +299,17 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
+        for (const grid of content.querySelectorAll(".photo-grid")) grid.replaceWith(grid.dataset.descriptions + "\n");
         for (const card of content.querySelectorAll(".code-card.previewing:has(.document-preview)")) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
         for (const controls of content.querySelectorAll(
-          ".reply-actions, .spoken-phrase small, .code-toolbar, .previewing > pre, template"
+          ".reply-actions, .spoken-phrase small, .audio-clip small, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
+        for (const row of content.querySelectorAll("tr")) {
+          row.replaceWith(Array.from(row.cells, cell => cell.textContent.trim()).join(", ") + ".\n");
+        }
         const text = content.textContent.trim();
         if (text || reading?.id === event.id) speak(event.id, text, feedback);
         else feedback.textContent = localize("Read aloud unavailable");

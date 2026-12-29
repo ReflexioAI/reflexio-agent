@@ -224,9 +224,15 @@ web.send = scripted_turn
         setup = """
 web.operating_system = lambda: "macOS"
 web.mac_privacy.responsible_app = lambda: "Terminal"
+import os
+from pathlib import Path
+permission = Path(os.environ["REFLEXIO_HOME"]) / "granted"
+web.mac_privacy.mac_control.access = lambda: {
+    "accessibility": permission.exists(), "capture": permission.with_name("screen").exists()
+}
 opened = []
 def open_pane(kind):
-    if kind == "capture":
+    if kind in opened:
         raise OSError()
     opened.append(kind)
 web.mac_privacy.open_settings = open_pane
@@ -234,7 +240,7 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     session.add("fixture", "started", {})
     session.add("fixture", "user", text)
     try:
-        capabilities.browser_prompt("computer", {"operation": "windows", "app": "TextEdit",
+        capabilities.browser_prompt("computer", {"operation": "screenshot", "app": "TextEdit",
                                     "permission": text}, lambda: None, None)
     except ValueError as exc:
         result = str(exc)
@@ -258,6 +264,15 @@ def wait_for_reply(self, *args, **kwargs):
         time.sleep(.05)
     return answer(self, *args, **kwargs)
 Requests.ask = wait_for_reply
+# The voice browser fixture supplies this handle in its /window-share response.
+# Expired and unrecognized handles must still go through normal validation.
+from types import SimpleNamespace
+take_focus = web.live_window.Windows.take_focus
+def voice_focus(self, key, session):
+    if key == "opaque":
+        return SimpleNamespace(app="Example-Pad", pid=10, window="editor", document=b"draft")
+    return take_focus(self, key, session)
+web.live_window.Windows.take_focus = voice_focus
 desktop_wait.desktop_state = web.desktop_state = lambda: (
     "locked" if (home() / "test-lock").exists() else "unlocked"
 )
@@ -267,6 +282,7 @@ state = {"app": "Wave", "accessibility": "denied", "capture": "granted",
          "automation": "not-determined", "files": "denied",
          "local_network": "unknown"}
 mac_privacy.status = lambda reminders=True: dict(state)
+mac_privacy.computer_status = lambda: {k: state[k] for k in ("app", "capture", "accessibility")}
 def privacy_request(kind, reminders=True):
     if kind == "automation":
         state["automation"] = "granted"
@@ -295,6 +311,23 @@ setup.chatgpt.grant = lambda expected=None, account=None: (("fixture","test"), "
 def scripted(self, messages, purpose, **kw):
     return {"reply": "First reply"} if purpose == "chat" else {"changes": []}
 Requests.ask = scripted
+"""
+    if getattr(request, "param", None) == "assistance":
+        first_run = True
+        setup = """
+from reflexio_agent.tools import gmail, calendar_accounts, calendar_api
+def run(*args, **kwargs):
+    if args == ("auth", "list"):
+        return dict(accounts=[dict(email="owner@example.org", services=["gmail"]),
+             dict(email="a-very-long-personal-calendar-address@example.org",services=["calendar"]),
+             dict(email="other@example.org",services=["calendar"])])
+    assert args[-1].endswith('subject:"policy"')
+    return dict(messages=[dict(id="1", subject="Insurance policy", **{"from":"me"})])
+gmail._run = run
+calendar_api.local_accounts = lambda: ["other@example.org"]
+calendar_api.gog = lambda *args: dict(events=[])
+calendar_accounts.accounts = lambda: dict(test=dict(provider="google", error=True,
+    primary="linked", label="linked", mode="busy", calendars={"secret":dict(selected=True)}))
 """
     if getattr(request, "param", None) == "launcher":
         # Native lookups and launches only use synthetic results on CI.

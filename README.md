@@ -17,6 +17,9 @@ leaves it running. Use the menu bar icon to reopen or quit.
 To open Reflexio automatically when you sign in to your Mac, turn on
 **Settings → General → Start at login**.
 
+**iPhone** · Invited testers can [install and update with TestFlight](ios/README.md#testflight)
+without connecting the phone to a Mac. The host still supplies the shared interface.
+
 **Mac or Linux terminal** · With Git installed, run
 
 ```sh
@@ -44,6 +47,15 @@ Choose your account type and sign in or save your API key. Reflexio returns
 to chat automatically. Already connected? Just type your first message.
 You can also select **What can you help me with?** to try an editable example.
 
+For help with permissions and preferences, choose **Set up Reflexio** in
+the first chat or type `/setup` later. Pick a feature to see what it needs.
+You can skip every optional step. [Set up features in chat](docs/chat.md#settings-from-chat)
+
+For a private first chat, choose [Set up local AI](docs/configuration.md#local-or-self-hosted-models).
+Review the suggested model and download size. Reflexio tests the model before
+switching. You can also connect your own HTTPS server. No model or chat
+runtime ships with Reflexio.
+
 On iPhone, connect to the same computer. Your phone uses its AI account.
 If prompted for a passkey, open Reflexio in the desktop app or a local browser
 on the computer running the agent. Choose **Settings → Devices → Create passkey**,
@@ -64,14 +76,39 @@ On Mac, use [Companion](docs/chat.md#mac-companion) for voice control or
 
 ## Update an installation
 
-Finish running tasks, quit older clients and stop the service. [Back up the
+Finish running tasks and [back up the
 entire profile](docs/configuration.md#profile-storage) before upgrading.
 
-**Installed Mac app** · Choose **Reflexio Agent → Check for Updates**.
-Review the release before downloading. The CLI installation is independent
-of the Mac app.
+**Installed Mac app** · Reflexio checks for a new stable release shortly after
+launch and every six hours while running. Review the release notes, download
+the update or choose **Remind Me Later** to silence that version for 24 hours.
+Use **Reflexio Agent → Check for Updates** anytime, even if you've turned off
+**Settings → General → Automatic updates**. The CLI updates separately.
 
-**Source checkout** · From the original checkout, run
+**From a terminal on the Mac** · With the app already running its bundled
+server, run this as the signed-in Mac user. The screen can stay locked.
+
+```sh
+"/Applications/Reflexio Agent.app/Contents/MacOS/Reflexio Agent" --update-and-restart
+```
+
+This requests the latest stable update for both the app and its bundled
+server. Remote access will briefly disconnect during restart. Keep another
+way to reach the Mac until you verify it reopened. Exit zero means the app
+is current or accepted the restart. Check the installed version afterward
+with `defaults read "/Applications/Reflexio Agent.app/Contents/Info" CFBundleShortVersionString`.
+If the service is busy, retry when it finishes. If administrator approval
+is required, use the app menu. A separately started service or CLI needs
+its own update. Older versions need a menu update before this command works.
+
+If the Mac app says it can't verify your copy or requires a manual update,
+choose **Download Installer** or get the latest
+[Mac disk image](https://github.com/ReflexioAI/reflexio-agent/releases/latest).
+Quit Reflexio, open the disk image and drag **Reflexio Agent** into
+**Applications**. Choose **Replace** and reopen the app. Your chats and
+settings live outside the app. Leave the files inside the app alone.
+
+**Source checkout** · Quit older clients, stop the service and from the original checkout run
 
 ```sh
 git fetch origin
@@ -89,6 +126,7 @@ Restart the service with the same sharing options. Use the newly printed links.
 | Use files, speech or a second device | [Chat](docs/chat.md) · [Mac Companion](docs/chat.md#mac-companion) · [iPhone](ios/README.md) |
 | Plan work or organize documents | [Tasks](docs/workspace.md#tasks) · [Files](docs/workspace.md#files) · [Notes](docs/workspace.md#notes) · [Calendars](docs/configuration.md#calendar-availability) |
 | Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail and Outlook](docs/configuration.md#mail-and-events) |
+| Delegate a code change | [Codex assignments and patch review](docs/tools-and-memory.md#assign-a-code-change-to-codex) |
 | Customize behavior | [Instructions](docs/configuration.md#personal-instructions) · [Learning and recovery](docs/learning.md) · [Optional pages](docs/workspace.md#optional-pages) |
 | Update or recover a profile | [Updates](#update-an-installation) · [Backup and migration](docs/configuration.md#profile-storage) |
 | Find code and tests | [Repository map](docs/design.md#repository-map) · [Development](docs/development.md) · [Agent instructions](AGENTS.md) |

@@ -1,4 +1,4 @@
-/* exported setupProfile, devicePosition */
+/* exported setupProfile, devicePosition, deviceCity */
 /* global showMessagePopup */
 function devicePosition() {
   return new Promise((resolve, reject) =>
@@ -19,6 +19,19 @@ function nearbyCity({latitude, longitude}, cities) {
     }
   }
   return result;
+}
+
+// Only the public list of city centers is shared between lookups. Always
+// match a new position on the device, including after a change of city.
+let cityIndex;
+async function deviceCity(api, coords) {
+  if (coords.accuracy > 10000) return "";
+  if (!cityIndex) {
+    const response = await api("/profile-cities", {signal: AbortSignal.timeout(12000)});
+    if (!response.ok) return "";
+    cityIndex = await response.json();
+  }
+  return nearbyCity(coords, cityIndex);
 }
 
 function setupProfileWeather(el) {
@@ -77,7 +90,7 @@ function setupProfileRegion(el, api, menu, available) {
   const showWeather = setupProfileWeather(el);
   const lifetime = 30 * 60000;
   let country, city = "", expires = 0, timer, request = 0, opened = false;
-  let cities, pending, permission;
+  let pending, permission;
 
   function draw() {
     clearTimeout(timer);
@@ -101,14 +114,7 @@ function setupProfileRegion(el, api, menu, available) {
     const position = nativePosition ? await nativePosition(locationMode.value) : await devicePosition();
     if (current !== request) return "";
     if (!position.coords) throw position;
-    const {coords} = position;
-    if (coords.accuracy > 10000) return "";
-    if (!cities) {
-      const response = await api("/profile-cities");
-      if (!response.ok) return "";
-      cities = await response.json();
-    }
-    return nearbyCity(coords, cities);
+    return deviceCity(api, position.coords);
   }
   async function refresh() {
     if (!locationMode.value || locationMode.value === "off" || pending || (city && Date.now() < expires)) return;
@@ -236,12 +242,14 @@ function setupProfileRegion(el, api, menu, available) {
   });
 }
 
-function setupProfile(el, api, post, showProfile, available) {
+function setupProfile(el, api, post, showProfile, available, renderMemories, workspace = true) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");
   const status = el("#profileStatus");
   const save = el("#profileForm button[type=submit]");
+  const nameField = el("#profileName");
   let saved, avatar = "", loading = 0, busy = false;
+  let nameTimer, composing = false, pendingName = false;
 
   let clockTimer;
   function updateClock() {
@@ -266,6 +274,10 @@ function setupProfile(el, api, post, showProfile, available) {
 
   function paintAvatar(badge, name, photo) {
     badge.replaceChildren();
+    // Stable across devices. The host supplies an opaque color seed.
+    const hue = parseInt(saved.seed || "54", 16) % 360;
+    badge.style.background = `linear-gradient(135deg, hsl(${hue} 42% 90%), hsl(${hue + 45} 52% 73%))`;
+    badge.style.color = `hsl(${hue} 28% 19%)`;
     if (photo) {
       const img = document.createElement("img");
       img.alt = "";
@@ -284,75 +296,146 @@ function setupProfile(el, api, post, showProfile, available) {
     el(".sidebar-account .account-name").textContent = name;
     el("#greeting").textContent = firstName ? localize("Hey {name}, what’s on your mind?").replace("{name}", () => firstName) : localize("What’s on your mind?");
     el("#editProfile strong").textContent = name;
-    el("#editProfile small").textContent = saved.email || localize("Edit profile");
+    el("#editProfile small").textContent = localize("Edit profile");
   }
   document.addEventListener("interface-language-change", () => { if (saved) drawLabels(); });
-  function draw() {
+  function draw(badge = false, keepDraft = false) {
     drawLabels();
-    for (const badge of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
-      paintAvatar(badge, saved.name, saved.avatar);
+    for (const image of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
+      paintAvatar(image, saved.name, saved.avatar);
     }
-    if (!fields) return;
-    el("#profileName").value = saved.name;
-    el("#profileEmail").value = saved.email;
-    el("#profileHomeAddress").value = saved.home_address ?? "";
-    el("#profileWorkAddress").value = saved.work_address ?? "";
-    el("#profileAbout").value = saved.about;
-    avatar = saved.avatar;
+    if (!fields || badge) return;
+    if (!keepDraft) {
+      nameField.value = saved.name;
+      avatar = saved.avatar;
+    }
+    el("#profileReload").hidden = true;
+    const undo = el("#profileUndo");
+    undo.onclick = () => commit({ action: "undo", ...saved.undo });
     preview();
+    renderMemories?.(saved, commit);
   }
   function preview() {
-    paintAvatar(el(".avatar-editor .avatar"), el("#profileName").value, avatar);
+    const name = nameField.value;
+    paintAvatar(el(".avatar-editor .avatar"), name, avatar);
     el("#removeAvatar").hidden = !avatar;
-    save.hidden = !Object.keys(profileChanges()).length;
+    const clean = name.trim() === saved.name && avatar === saved.avatar;
+    save.hidden = el("#profileCancel").hidden = clean;
+    syncMemoryAccess();
+    el("#profileUndo").hidden = !clean || !saved.undo;
   }
-  function profileChanges() {
-    const values = {
-      name: el("#profileName").value, email: el("#profileEmail").value,
-      home_address: el("#profileHomeAddress").value, work_address: el("#profileWorkAddress").value,
-      about: el("#profileAbout").value, avatar,
-    };
-    return Object.fromEntries(Object.entries(values).filter(([key, value]) => (saved?.[key] ?? "") !== value));
-  }
-  async function load() {
+  async function load(badge = false) {
     const request = ++loading;
-    if (fields) fields.disabled = save.hidden = true;
+    if (fields) fields.disabled = true;
     try {
-      const response = await api("/profile");
+      const response = await api(badge ? "/profile?badge=1" : "/profile");
+      if (fields && request === loading && response.status === 403) {
+        status.textContent = localize("Full workspace access required.");
+        return;
+      }
       if (!response.ok) throw Error("Could not load profile.");
       const profile = await response.json();
       if (request !== loading) return;
       saved = profile;
-      draw();
-      if (fields) fields.disabled = false;
+      draw(badge);
+      if (fields && !badge) {
+        fields.disabled = false;
+        status.textContent = "";
+      }
     } catch {
       if (fields && request === loading) status.textContent = localize("Could not load profile. Reopen it to retry.");
     }
   }
   function open() {
-    if (!el("#profilePage").hidden) return;
+    if (!workspace || !el("#profilePage").hidden) return;
     showProfile();
-    if (!busy) {
+    if (!busy && save.hidden && !el("#profileEditor")) {
       status.textContent = "";
       void load();
+    }
+  }
+  function cancelName() {
+    clearTimeout(nameTimer);
+    pendingName = false;
+  }
+  function flushName() {
+    if (!pendingName || composing || busy || fields.disabled || !workspace) return;
+    cancelName();
+    const name = nameField.value.trim();
+    if (name !== saved.name) void commit({action:"identity", revision:saved.revision, name}, true);
+  }
+  function syncMemoryAccess() {
+    // Saving redraws this list. Do not open an editor until the last response.
+    el("#profileMemories").inert = busy || !save.hidden;
+  }
+  function lockEditor(locked, autosave = false) {
+    busy = locked;
+    syncMemoryAccess();
+    // A background save must not dismiss the keyboard or move the caret.
+    fields.disabled = locked && !autosave;
+    for (const control of fields.querySelectorAll("#profileActions button, #avatarFile, #removeAvatar")) {
+      control.disabled = locked && autosave;
+    }
+  }
+  async function commit(changes, autosave = false) {
+    if (busy || fields.disabled || !workspace) return;
+    const request = ++loading;
+    lockEditor(true, autosave);
+    status.textContent = localize("Saving…");
+    try {
+      const result = await post("/profile", changes);
+      if (request !== loading) return;
+      if (autosave && avatar === saved.avatar) avatar = result.avatar;
+      saved = result;
+      draw(false, autosave);
+      status.textContent = save.hidden ? localize("Profile saved.") : "";
+    } catch (err) {
+      if (request !== loading) return;
+      cancelName();
+      el("#profileReload").hidden = err.status !== 409;
+      status.textContent = localize(err.status === 409 ?
+        "Memory changed. Reload to see the latest version." : "Could not save profile. Please try again.");
+      status.scrollIntoView?.({block:"nearest"});
+    } finally {
+      if (request === loading) {
+        lockEditor(false);
+        if (autosave) flushName();
+      }
     }
   }
   if (fields) bindEditor();
   function bindEditor() {
     el("#editProfile").onclick = el("#profileNav").onclick = open;
-    fields.oninput = () => { status.textContent = ""; preview(); };
+    function queueName() {
+      status.textContent = "";
+      preview();
+      clearTimeout(nameTimer);
+      pendingName = true;
+      if (!composing) nameTimer = setTimeout(flushName, 750);
+    }
+    nameField.oninput = queueName;
+    nameField.addEventListener("compositionstart", () => { composing = true; clearTimeout(nameTimer); });
+    nameField.addEventListener("compositionend", () => { composing = false; queueName(); });
+    const page = el("#profilePage");
+    new MutationObserver(() => { if (page.hidden) flushName(); }).observe(page, {attributes:true, attributeFilter:["hidden"]});
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushName(); });
+    window.addEventListener("pagehide", flushName);
+    el("#profileCancel").onclick = () => { cancelName(); status.textContent = ""; draw(); };
+    el("#profileReload").onclick = () => { cancelName(); status.textContent = ""; void load(); };
     el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
     el("#avatarFile").onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
       event.target.value = "";
-      busy = fields.disabled = true;
+      const request = ++loading;
+      lockEditor(true);
       try {
         if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
           throw Error("Choose a PNG, JPEG or WebP photo under 8 MB.");
         }
         const bitmap = await createImageBitmap(file);
         try {
+          if (request !== loading) return;
           const size = Math.min(bitmap.width, bitmap.height);
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = 160;
@@ -364,26 +447,22 @@ function setupProfile(el, api, post, showProfile, available) {
         preview();
         status.textContent = "";
       } catch (err) {
-        status.textContent = err.message || localize("Could not read photo.");
+        if (request === loading) status.textContent = err.message || localize("Could not read photo.");
       } finally {
-        busy = fields.disabled = false;
+        if (request === loading) {
+          lockEditor(false);
+          flushName();
+        }
       }
     };
     el("#profileForm").onsubmit = async event => {
       event.preventDefault();
-      if (fields.disabled) return;
-      const changes = profileChanges();
-      if (!Object.keys(changes).length) return;
-      busy = fields.disabled = true;
-      try {
-        saved = await post("/profile", changes);
-        draw();
-        status.textContent = localize("Profile saved.");
-      } catch {
-        status.textContent = localize("Could not save profile. Please try again.");
-      } finally {
-        busy = fields.disabled = false;
-      }
+      if (fields.disabled || busy || composing) return;
+      if (save.hidden) return;
+      cancelName();
+      const name = nameField.value.trim();
+      await commit({action:"identity", revision:saved.revision,
+        ...(name !== saved.name && {name}), ...(avatar !== saved.avatar && {avatar, photoRevision:saved.photoRevision})});
     };
   }
   const themes = Array.from(menu.querySelectorAll("[data-theme]"));
@@ -407,5 +486,23 @@ function setupProfile(el, api, post, showProfile, available) {
     };
   }
   markTheme();
-  void load();
+  function access(enabled) {
+    workspace = enabled;
+    if (fields) el("#profileNav").hidden = el("#editProfile").hidden = !enabled;
+    if (enabled) return void load(!fields || el("#profilePage").hidden);
+    // Invalidate in-flight reads, photo decodes and writes before clearing the UI.
+    loading++;
+    cancelName();
+    composing = false;
+    if (fields) lockEditor(false);
+    saved = {name: "", avatar: ""};
+    draw();
+    if (fields) {
+      fields.disabled = true;
+      status.textContent = "";
+      el("#profileMemories").replaceChildren();
+    }
+  }
+  document.addEventListener("workspace-access", event => access(event.detail));
+  access(workspace);
 }

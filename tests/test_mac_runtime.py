@@ -2,13 +2,90 @@
 
 import os
 import runpy
+import stat
 import subprocess
 import sys
 from pathlib import Path
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "packaging/macos/runtime.py"
+
+
+@pytest.mark.unit
+def test_bundled_sources_resist_imports_without_launcher_flags(tmp_path):
+    protect = runpy.run_path(str(SCRIPT))["protect_bytecode"]
+    resources = tmp_path / "Resources"
+    modules = {"app": "host", "agent/example": "agent", "python/lib/vendor": "dependency"}
+    for folder, module in modules.items():
+        directory = resources / folder
+        directory.mkdir(parents=True)
+        (directory / f"{module}.py").write_text("value = 42")
+    protect(resources)
+    for folder in modules:
+        cache = resources / folder / "__pycache__"
+        assert cache.read_bytes() == b""
+        assert cache.stat().st_mode & stat.S_IWUSR
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            """
+import sys
+assert not sys.dont_write_bytecode
+sys.path[:0] = sys.argv[1:]
+import host, agent, dependency
+assert host.value == agent.value == dependency.value == 42
+""",
+            *(resources / folder for folder in modules),
+        ],
+        check=True,
+    )
+    assert not list(resources.rglob("*.pyc"))
+    # An installer must still be able to remove the old app.
+    for folder in modules:
+        (resources / folder / "__pycache__").unlink()
+
+
+@pytest.mark.unit
+def test_protection_rejects_existing_cache_content_and_symlinks(tmp_path):
+    protect = runpy.run_path(str(SCRIPT))["protect_bytecode"]
+    (tmp_path / "module.py").touch()
+    cache = tmp_path / "__pycache__"
+    target = tmp_path / "other"
+    target.mkdir()
+    cache.symlink_to(target)
+    with pytest.raises(ValueError, match="symlink"):
+        protect(tmp_path)
+    assert target.stat().st_mode & 0o200
+    cache.unlink()
+    cache.mkdir()
+    (cache / "old.pyc").touch()
+    with pytest.raises(ValueError, match="bytecode"):
+        protect(tmp_path)
+    assert (cache / "old.pyc").exists()
+
+
+@pytest.mark.unit
+def test_release_inspects_cache_permissions_in_the_zip(tmp_path):
+    verify = runpy.run_path(str(SCRIPT.with_name("release.py")))["verify_bytecode_protection"]
+    archive = tmp_path / "update.zip"
+    directory = "Reflexio Agent.app/Contents/Resources/agent/"
+    for mode in (None, stat.S_IFDIR | 0o555, stat.S_IFREG | 0o444, stat.S_IFREG | 0o644):
+        with ZipFile(archive, "w") as package:
+            package.writestr(directory + "module.py", "")
+            if mode:
+                marker = ZipInfo(directory + "__pycache__")
+                marker.external_attr = mode << 16
+                package.writestr(marker, b"")
+        if mode == stat.S_IFREG | 0o644:
+            verify(archive)
+        else:
+            with pytest.raises(ValueError, match="bytecode protection"):
+                verify(archive)
 
 
 @pytest.mark.unit

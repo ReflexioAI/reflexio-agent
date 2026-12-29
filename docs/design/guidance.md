@@ -54,6 +54,27 @@ parts that change independently. Switching task views should preserve the
 same records. If only the colors vary, a shared theme may give people
 the same choice with less upkeep.
 
+For replaceable services, support a documented protocol and accept unfamiliar
+identifiers. Check the resolved destination at the point of use, including
+background work. A catalog entry establishes availability only. Adapt to an
+explicit rejection within the original budget and validate the result before
+acting. A timeout cannot establish incompatibility. Keep evidence for the
+shortest useful lifetime. Consider a longer-lived record only if repeated
+negotiation measurably hurts real tasks and stale results can be invalidated.
+
+### Present the outcome first
+
+*From [Minimalism] and [User sovereignty].* Choose the simplest form that
+lets the person understand, decide or act on their current device. A fare
+comparison can lead with the cheaper option and show the totals together.
+If the person wants to try different trip counts, an inline control can
+save repeated questions. One fixed calculation usually needs only a sentence.
+
+Respect the requested format. Keep uncertainty and decisive evidence visible.
+Leave presentation preferences with the person's [local rules](../learning.md).
+Keep deliberate steps that protect a private result or authorize an action.
+See [chat answers](../ui-conventions.md#chat-answers).
+
 ### On-demand capabilities
 
 *From [Minimalism] and [Evidence].* Create or acquire a capability when a
@@ -97,6 +118,36 @@ deliberate erasure. For irreversible actions such as sending a message,
 check before acting and [verify the outcome](invariants.md#actions-and-permissions)
 before retrying.
 
+### Proactive assistance
+
+*From [User sovereignty], [Evidence] and [Minimalism].* When a person
+authorizes continuing help, five decisions remain separate.
+
+1. **What to watch.** Name the sources, scope, timing and destination. Use
+   changes, upcoming times or periodic review to reconsider the situation.
+   Connecting an account alone gives no instruction to monitor it.
+2. **When to interrupt.** Importance is the consequence for this person.
+   Urgency is the cost of waiting until the next useful opportunity. Alert
+   for both, batch important items, keep low-impact time pressure quiet,
+   and omit the rest. Weak evidence calls for a smaller intervention.
+3. **How to help.** Prepare the smallest useful next step with the source,
+   reason and relevant time. A reported outage warrants a check. An
+   invitation can wait for a brief with the RSVP date when known.
+4. **What still needs attention.** Recheck authority, current intent and
+   the occurrence before handoff. Retire resolved suggestions. Keep
+   explicit reminders, personal commitments and delegated work with their
+   existing owners. Delivery, acknowledgement and completion are distinct.
+5. **What to learn.** Let the person inspect skipped items and correct one
+   decision. Show the scope before changing future behavior and provide
+   a way to reverse it. Measure missed, stale and duplicate prompts as
+   well as timely help and the effort of reviewing it.
+
+For example, a recovery can cancel a pending incident alert while a task
+to write the postmortem stays open. Muting a staging test must leave an
+independent production failure eligible to interrupt. Reconsider a
+separate tracker only when source references and minimal delivery state
+cannot support an observed need for continuity or recovery.
+
 ## Engineering decisions
 
 Start with the outcome the person needs. Eliminate unnecessary work before
@@ -104,6 +155,35 @@ optimizing or automating what remains. Apply [Minimalism] and [User sovereignty]
 to defaults. Make a useful path immediate when it fits the user's intent
 and existing grants. Ask where the user needs a choice or the action needs
 new authority.
+
+### Respect existing choices
+
+Before adding a default or taking an action, ask who owns the decision and
+what the person has already chosen. Follow the applicable setting in the
+operating system or other app. Leave enforcement with its owner so later
+changes take effect too. A shadow preference or an extra action can defeat
+a choice even when the original setting stays untouched.
+
+- **Act** when the request and current authority cover the outcome. Carry
+  out delegated work without asking the person to repeat a decision.
+- **Advise** when a choice carries a material risk. Explain who could be
+  affected and offer an alternative. Disagreement alone gives Reflexio
+  no authority to override the choice or demand another confirmation.
+- **Ask** when conflicting instructions or a gap in authority leave a
+  consequential decision open. Ask only for the missing decision. Keep
+  a one-time exception limited to that task. If a required permission is
+  missing, stop the affected action until it is granted.
+
+A preference can guide how to act. Only an [applicable grant](invariants.md#actions-and-permissions)
+can authorize the action. For example, letting an app capture the screen
+does not give a new device permission to view it.
+
+When remote control ends, end the connection and discard pending input.
+Leave screen locking to the operating system unless the user requests a lock.
+If the screen could stay unlocked, tell the user before they sign in.
+If the system itself locks on disconnect, explain that behavior. Changing
+a system setting for every client is a separate decision from ending one
+session.
 
 ### Extend an existing capability first
 
@@ -124,6 +204,26 @@ new authority.
 For a simplification, [compare the same task before and after](../development.md#live-testing).
 Removing a button might force someone to memorize a command or rely on a
 working model. Can the user still stop a scheduled watch without Settings?
+
+### Consolidate within a capability
+
+Choose between reuse, extension and a separate entry during extraction.
+Compare facts within their time and scope, skills within their trigger and
+rule type, specialists within their responsibility, and workflows within
+their execution guarantees. Keep different permissions separate. Tuning
+needs fresh evidence about a particular revision. Similar names or low
+usage alone do not justify rewriting or retiring entries.
+
+Prefer grouping at discovery when existing calls can supply every behavior.
+For saved GET tools, require a shared destination, related names and common
+inputs. Reconstruct every supported input set and check that each selects
+the original operation. If names collide or routing is ambiguous, keep the
+separate listings. Resolve the actual definition before permission review.
+Never replay live effects to evaluate a proposed change.
+
+Compare successful first calls, retries, search results and context size
+on the same requests. Revisit grouping if it costs more effort to select
+a variant or obscures a previously reachable action.
 
 ### Follow the user's evolving intent
 
@@ -152,6 +252,11 @@ Keep history searchable until the user deletes it. Most conversations need
 no note. Consider what would be lost, how long the information matters and
 whether organizing it would help reuse it.
 
+- Give each fact one owner. Memory owns durable personal facts. Profile
+  groups current revisions for the person to inspect and correct. Keep only
+  presentation choices such as visibility and a photo in the view. Use the
+  existing learning pass for summarization and the existing revision check
+  for corrections. Opening a page should never start another learning pass.
 - Find related passages across authorized chats. Review ambiguous matches.
   Preserve source links and distinguish decisions, hypotheses and open questions.
 - Open linked documents in the shared [Notes editor](../workspace.md#notes).

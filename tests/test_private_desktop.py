@@ -91,6 +91,27 @@ def test_grant_is_persistent_and_device_specific(tmp_path):
     assert not owner.desktop_grant("one")
 
 
+@pytest.mark.parametrize("reason", ["expired", "revoked", "replaced", "closed"])
+def test_setup_receipt_is_bound_to_live_grant(mac, reason):
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    start = control.begin(owner, "device", "grant")
+    receipt = "r" * 36
+    control.remember_start(start["lease"], receipt, start)
+    assert control.progress(owner, "device", receipt) == start
+    if reason == "expired":
+        control.expires = 0
+    elif reason == "revoked":
+        owner.desktop_grant.return_value = "another"
+    elif reason == "replaced":
+        control.begin(owner, "device", "grant")
+        control.remember_start(start["lease"], receipt, start)
+    else:
+        control.close()
+    assert control.progress(owner, "device", receipt) == {"state": "ended"}
+
+
 def test_lease(mac, monkeypatch):
     now = 100
     monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
@@ -170,6 +191,57 @@ def test_lease(mac, monkeypatch):
     assert not control.screen
 
 
+@pytest.mark.parametrize(
+    "ending", ["wake", "revoke", "expired", "lock", "physical", "end", "invalid"]
+)
+def test_pause_only_same_viewer_without_input(mac, monkeypatch, ending):
+    now = 100
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+
+    def act(action, **args):
+        return control.update(owner, "phone", dict(lease=lease, action=action, **args))
+
+    assert act("frame", sequence=0)["image"]
+    if ending == "invalid":
+        assert act("pause", seconds=301)["state"] == "interrupted"
+        assert not control.active(owner)
+        return
+    assert act("pause", seconds=180) == {"state": "paused", "remaining": 180}
+    now += 90
+    assert act("input", sequence=1, input={"kind": "return"})["state"] == "paused"
+    assert act("frame", sequence=1)["state"] == "paused"
+    assert act("pause", seconds=300)["state"] == "paused"
+    assert control.expires == 280
+    assert control.update(owner, "other", dict(action="wake", lease=lease))["state"] == "ended"
+    assert (
+        control.update(owner, "phone", dict(action="wake", lease=lease), busy=True)["state"]
+        == "busy"
+    )
+    assert control.paused
+    if ending == "wake":
+        assert act("wake")["state"] == "connected"
+        assert not control.frame_times
+        assert act("frame", sequence=1, refresh=True)["image"]
+        assert act("input", sequence=2, frame=1, input={"kind": "return"})["state"] == "interrupted"
+    elif ending == "revoke":
+        owner.desktop_grant.return_value = "replacement"
+    elif ending == "expired":
+        now += 90
+    elif ending == "lock":
+        monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+    elif ending == "physical":
+        monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+    else:
+        assert act("end")["state"] == "ended"
+    assert not control.active(owner)
+    assert act("wake")["state"] == "ended"
+    mac.CGEventPost.assert_not_called()
+
+
 def test_refresh_recovers_only_an_unacknowledged_read(mac):
     owner = MagicMock()
     owner.desktop_grant.return_value = "grant"
@@ -243,6 +315,34 @@ def test_adaptive_capture_and_input_without_screen_read(mac, monkeypatch):
     monkeypatch.setattr(desktop.time, "monotonic", lambda: original + 3.5)
     assert update("input", 3, frame=1, input={"kind": "return"})["state"] == "interrupted"
     assert mac.CGEventPost.call_count == 2
+
+
+def test_phone_text_detail(mac):
+    control = desktop.PrivateDesktop()
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    mac.CGImageGetWidth.return_value = 3200
+    mac.CGImageGetHeight.return_value = 2000
+
+    def capture(**options):
+        result = control.update(
+            owner, "phone", dict(action="frame", lease=lease, sequence=control.sequence, **options)
+        )
+        assert result["state"] == "connected"
+        return mac.CGWindowListCreateImage.call_args.args[-1]
+
+    assert capture(compact=True, detail=True) == mac.kCGWindowImageNominalResolution
+    mac.CGRectMake.assert_called_once_with(0, 0, 1440, 900)
+    mac.CGContextSetInterpolationQuality.assert_called_with(
+        mac.CGBitmapContextCreate.return_value, mac.kCGInterpolationHigh
+    )
+    assert capture(zoomed=True, compact=True, detail=True) == mac.kCGWindowImageBestResolution
+    mac.CGRectMake.assert_called_with(0, 0, 2048, 1280)
+    assert capture(zoomed=True) == mac.kCGWindowImageBestResolution
+    assert mac.CGRectMake.call_count == 2
+    assert capture(zoomed=True, compact=True) == mac.kCGWindowImageNominalResolution
+    mac.CGRectMake.assert_called_with(0, 0, 960, 600)
 
 
 def test_only_intended_phone_can_resume(mac):
@@ -355,3 +455,291 @@ def test_second_provider_prompt_shares_the_first_deadline(monkeypatch):
         provider_lookup("chat", lambda: None, wait, lookup)
     lookup.assert_not_called()
     assert control.provider_status("chat", "phone") == (False, None)
+
+
+def test_explicit_sign_in_grant(tmp_path):
+    owner = Owner(tmp_path / "owner", "https://example.com", DevicePresence())
+    owner.save(devices={"phone": {"name": "Phone", "seen": 0}})
+    owner.sessions["key"] = ("phone", float("inf"))
+    owner.viewers["phone"] = owner.devices.owner_session()
+    with pytest.raises(PermissionError):
+        owner.set_desktop("phone", True, sign_in=True)
+    owner.set_desktop("phone", True)
+    first = owner.desktop_grant("key")
+    # The authentication-only preview did not authorize using Apple's display.
+    owner.record["devices"]["phone"]["signIn"] = first
+    assert not owner.allows_sign_in("key")
+    owner.set_desktop("phone", True, sign_in=True)
+    assert owner.allows_sign_in("key") and owner.desktop_grant("key") != first
+    owner.set_desktop("phone", False)
+    owner.set_desktop("phone", True)
+    assert not owner.allows_sign_in("key")
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "end",
+        "expiry",
+        "revoke",
+        "takeover",
+        "error",
+        "resume",
+        "relocked",
+        "locked",
+        "lost",
+        "stale",
+        "expired_key",
+        "unsupported_text",
+    ],
+)
+def test_sign_in_lifetime(mac, monkeypatch, ending):
+    sharing = desktop.screen_sharing
+    state = "locked"
+    monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: state)
+    monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: state == "locked")
+    login = MagicMock(offer="sample", submitted=False)
+
+    def accept(packet):
+        nonlocal state
+        assert packet == "sample"
+        if ending not in ("locked", "lost"):
+            state = "unlocked"
+        login.submitted = True
+        return True
+
+    login.submit.side_effect = accept
+    login.poll.return_value = True
+    display = login.open_display.return_value
+    captured = desktop.time.monotonic()
+    display.snapshot.side_effect = [None, (captured, b"pixels"), (captured, b"pixels")]
+    monkeypatch.setattr(sharing, "SignIn", lambda: login)
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    owner.allows_sign_in.return_value = False
+    with pytest.raises(PermissionError):
+        control.begin(owner, "device", "grant", sign_in=True)
+    assert control.begin(owner, "device", "grant") == {"state": "locked"}
+    owner.allows_sign_in.return_value = True
+    begin = control.begin(owner, "device", "grant", sign_in=True)
+    assert control.open_login(owner, begin["lease"])["offer"] == "sample"
+
+    def update(action, sequence, **fields):
+        return control.update(
+            owner, "device", dict(lease=begin["lease"], action=action, sequence=sequence, **fields)
+        )
+
+    assert update("sign-in", 0)["state"] == "waiting"
+    receipt = "x" * 36
+    opening = update("sign-in", 1, response="sample", receipt=receipt)
+    assert opening["state"] == "opening"
+    expiry = control.expires
+    assert control.progress(owner, "other", receipt)["state"] == "ended"
+    assert control.progress(owner, "device", "wrong")["state"] == "ended"
+    assert control.progress(owner, "device", receipt) == opening
+    assert control.expires == expiry
+    assert update("sign-in", 2)["state"] == "connected"
+    assert control.progress(owner, "device", receipt)["state"] == "ended"
+    if ending in ("stale", "expired_key"):
+        now = captured + 2.9
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+    picture = update("frame", 3)
+    assert picture["image"]
+    if ending in ("stale", "expired_key"):
+        assert 2899 <= picture["ageMs"] <= 2900
+    assert control.frame_times[4] == captured
+    if ending == "expiry":
+        control.expires = 0
+    elif ending == "relocked":
+        state = "locked"
+        assert update("frame", 4) == {"state": "locked"}
+    elif ending == "locked":
+        tap = {"kind": "tap", "x": 0.5, "y": 0.25}
+        assert update("input", 4, input=tap, frame=4)["state"] == "connected"
+        display.perform.assert_called_once_with(tap)
+        # A lost reply must never replay the touch.
+        assert update("input", 4, input=tap, frame=4) == {"state": "interrupted"}
+        display.perform.assert_called_once()
+    elif ending == "lost":
+        now = captured + 0.8
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+        display.snapshot.side_effect = [None] + [(captured + 0.2, b"pixels")] * 2
+        assert update("frame", 4) == {"state": "refreshing"}
+        assert update("frame", 4, refresh=True)["image"]
+        assert update("frame", 5, refresh=True, freshView=1) == {"state": "refreshing"}
+        display.snapshot.side_effect = [(now + 0.1, b"pixels")]
+        now += 0.2
+        assert update("frame", 5, refresh=True, freshView=1)["image"]
+        display.snapshot.side_effect = ConnectionError
+        assert update("frame", 6)["state"] == "interrupted"
+    elif ending == "unsupported_text":
+        key = {"kind": "text", "text": "x\u0378"}
+        assert update("input", 4, input=key, frame=4, reportStale=True) == {
+            "state": "stale",
+            "reason": "unsupportedText",
+            "sequence": 5,
+        }
+        display.perform.assert_not_called()
+        display.snapshot.side_effect = [(captured, b"pixels")]
+        assert update("frame", 5)["image"]
+        assert update("end", 6)["state"] == "ended"
+    elif ending == "expired_key":
+        # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
+        now = captured + 3.1
+        display.snapshot.side_effect = [(now, b"pixels")] * 2
+        # An in-flight refresh completes ahead of the queued key.
+        assert not update("frame", 4)["image"]
+        key = {"kind": "return"}
+        assert update("input", 5, input=key, frame=4, reportStale=True) == {
+            "state": "stale",
+            "sequence": 6,
+        }
+        display.perform.assert_not_called()
+        assert update("frame", 6)["image"]
+        assert update("input", 7, input=key, frame=7)["state"] == "connected"
+        display.perform.assert_called_once_with(key)
+        assert update("end", 8)["state"] == "ended"
+    elif ending == "stale":
+        # A new picture at the server cannot refresh the one still on the phone.
+        now = captured + 5.8
+        display.snapshot.side_effect = [(now, b"new")]
+        tap = {"kind": "tap", "x": 0.5, "y": 0.25}
+        assert update("input", 4, input=tap, frame=4) == {"state": "interrupted"}
+        display.perform.assert_not_called()
+    elif ending == "revoke":
+        owner.desktop_grant.return_value = "replacement"
+    elif ending == "takeover":
+        monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+        assert update("frame", 4)["state"] == "local"
+    elif ending == "error":
+        assert update("sign-in", 4, response="sample")["state"] == "interrupted"
+    elif ending == "resume":
+        control.intervention = desktop.ProviderWait("device", "grant", ready=True)
+        assert update("resume", 4)["state"] == "resumed"
+    else:
+        assert update("end", 4)["state"] == "ended"
+    assert not control.active(owner)
+    control.close()
+    assert update("frame", 4) == {"state": "ended"}
+    mac.CGWindowListCreateImage.assert_not_called()
+    mac.CGEventPost.assert_not_called()
+    login.open_display.assert_called_once()
+    display.close.assert_called_once()
+    login.submit.assert_called_once()
+    login.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "no_pixels",
+        "partial",
+        "partial_closed",
+        "wrong_action",
+        "local_unlock",
+        "expired",
+        "verifying",
+    ],
+)
+def test_no_control_before_shared_display(mac, monkeypatch, failure):
+    sharing = desktop.screen_sharing
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: 1, sleep=lambda _: None))
+    monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "locked")
+    monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+    login = MagicMock(offer="offer", submitted=False)
+
+    def accept(response):
+        login.submitted = True
+        if failure == "expired":
+            control.expires = 0
+        return True
+
+    login.submit.side_effect = accept
+    login.poll.return_value = None if failure == "verifying" else True
+    login.open_display.return_value.snapshot.return_value = None
+    login.open_display.return_value.partial = failure in ("partial", "partial_closed")
+    if failure == "partial_closed":
+        login.open_display.return_value.snapshot.side_effect = ConnectionError
+    create = MagicMock(return_value=login)
+    monkeypatch.setattr(sharing, "SignIn", create)
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "scope"
+    control = desktop.PrivateDesktop()
+    start = control.begin(owner, "phone", "scope", sign_in=True)
+    assert control.open_login(owner, start["lease"])["offer"] == "offer"
+    if failure == "local_unlock":
+        monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "unlocked")
+        monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: False)
+    result = control.update(
+        owner,
+        "phone",
+        dict(
+            action="frame" if failure == "wrong_action" else "sign-in",
+            lease=start["lease"],
+            sequence=0,
+            response="sample",
+        ),
+    )
+    if failure in ("no_pixels", "partial", "verifying"):
+        assert result["state"] == ("verifying" if failure == "verifying" else "opening")
+        if failure != "verifying":
+            assert control.login_deadline == 13
+            desktop.time.monotonic = lambda: 13
+            control.expires = 30
+        else:
+            desktop.time.monotonic = lambda: 26
+            control.expires = 30
+        result = control.update(
+            owner, "phone", dict(action="sign-in", lease=start["lease"], sequence=1)
+        )
+    expected = {
+        "no_pixels": "displayTimeout",
+        "partial": "displayIncomplete",
+        "partial_closed": "displayIncomplete",
+        "verifying": "signInTimeout",
+    }
+    assert result == {"state": expected.get(failure, "interrupted")}
+    mac.quartz.CGWindowListCreateImage.assert_not_called()
+    login.close.assert_called_once()
+    assert not control.active(owner)
+
+
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        (desktop.screen_sharing.ServiceUnavailable, "sharing"),
+        (TimeoutError, "sharingTimeout"),
+        (ConnectionError, "sharingClosed"),
+        ("revoked", "ended"),
+        ("replaced", "ended"),
+        ("unlocked", "interrupted"),
+    ],
+)
+def test_mac_sign_in_startup(mac, monkeypatch, failure, expected):
+    monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "locked")
+    monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "scope"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "scope", sign_in=True)["lease"]
+    login = MagicMock()
+
+    def opening():
+        if failure == "revoked":
+            owner.desktop_grant.return_value = None
+        elif failure == "replaced":
+            control.begin(owner, "phone", "scope", sign_in=True)
+        elif failure == "unlocked":
+            monkeypatch.setattr(desktop.mac_control, "desktop_state", lambda: "unlocked")
+        else:
+            raise failure
+        return login
+
+    monkeypatch.setattr(desktop.screen_sharing, "SignIn", opening)
+    assert control.open_login(owner, lease) == {"state": expected}
+    assert control.active(owner) == (failure == "replaced")
+    assert not control.login
+    if isinstance(failure, str):
+        login.close.assert_called_once()
+    mac.quartz.CGWindowListCreateImage.assert_not_called()

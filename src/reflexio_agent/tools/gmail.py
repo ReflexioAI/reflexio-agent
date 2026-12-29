@@ -45,10 +45,24 @@ def _run(*args, body=None):
         raise ValueError("Check your Gmail connection in gog and try again.") from None
 
 
+def logins():
+    data = _run("auth", "list")
+    if not isinstance(data, dict):
+        raise ValueError("Check your Gmail connection in gog and try again.")
+    rows = data.get("accounts") or []
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict)
+        or not isinstance(row.get("services"), list)
+        or not isinstance(row.get("email"), str)
+        or not row["email"].strip()
+        for row in rows
+    ):
+        raise ValueError("Check your Gmail connection in gog and try again.")
+    return rows
+
+
 def account():
-    accounts = [
-        a["email"] for a in _run("auth", "list").get("accounts") or [] if "gmail" in a["services"]
-    ]
+    accounts = [a["email"] for a in logins() if "gmail" in a["services"]]
     if len(accounts) != 1:
         raise ValueError("Connect one Gmail account with gog auth add and enable Gmail.")
     return accounts[0]
@@ -253,3 +267,28 @@ def recent_context(history, recent, sources):
             "submitted.\n" + json.dumps(visible, ensure_ascii=False)
         )
     return ""
+
+
+def inbox_headers(sender, subject, check):
+    """Bound a watch to recent inbox headers. A partial read cannot establish recovery."""
+    check()
+    if account() != sender:
+        raise ValueError("Check the selected account.")
+    query = "in:inbox newer_than:2d"
+    if subject:
+        query += f' subject:"{subject}"'
+    messages = []
+    page = []
+    for _ in range(10):
+        check()
+        result = _run(
+            "--account", sender, "gmail", "messages", "search", "--max=100", *page, "--", query
+        )
+        if "messages" not in result or not isinstance(result["messages"], list | None):
+            raise ValueError("Could not read Gmail.")
+        messages.extend(result["messages"] or [])
+        token = result.get("nextPageToken")
+        if not token:
+            return messages
+        page = ["--page=" + token]
+    raise ValueError("Narrow the inbox watch.")

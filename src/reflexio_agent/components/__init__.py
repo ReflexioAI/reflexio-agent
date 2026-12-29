@@ -25,6 +25,11 @@ FILES = {
 
 
 def target(kind: str, name: str) -> Path:
+    if kind == "generated":
+        # Internal revision namespace only. Never expose JSON tools as Bash components.
+        from reflexio_agent.tools.reusable import tool_path
+
+        return tool_path(name, existing=True)
     if kind not in FILES or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("Invalid component kind or name")
     base = home() / kind
@@ -249,10 +254,12 @@ def show(identity):
     return (internal(home(), "learning") / "candidates" / str(UUID(identity))).read_text()
 
 
-def undo(identity):
+def undo(identity, *, generation=None, authorize=None):
     if identity.startswith("memory/"):
         name = identity.removeprefix("memory/")
         with FileLock(internal(home(), "changes.lock")):
+            if authorize:
+                authorize()
             path = target("memory", name)
             _recover_history(name, digest(path.read_text() if path.exists() else None))
             marker = _history_file(name, "latest.json")
@@ -267,7 +274,7 @@ def undo(identity):
                 body = _history_file(name, previous + ".md").read_text()
                 if digest(body) != previous:
                     raise ValueError("Saved memory revision has changed.")
-            _write("memory", name, body, change["after"], origin="undo")
+            _write("memory", name, body, change["after"], origin="undo", generation=generation)
             marker.unlink()
             return {"kind": "memory", "name": name}
 
@@ -301,6 +308,7 @@ def _write(
     restore_activity=None,
     learned=False,
     generation=None,
+    journals=(),
     origin=None,
 ):
     path = target(kind, name)
@@ -309,6 +317,10 @@ def _write(
         raise ValueError("Component changed since proposal")
     from reflexio_agent.components import revisions
 
+    if kind == "generated":
+        from reflexio_agent.tools.reusable import check_description_change
+
+        check_description_change(old, body)
     source, evidence = revisions.check(kind, name, old, generation)
     if old == body:
         return
@@ -337,15 +349,17 @@ def _write(
             path.with_name("activity.json").unlink(missing_ok=True)
     else:
         _replace_text(path, body)
-    revisions.published(
+    receipt = revisions.published(
         kind,
         name,
         body,
         origin=origin or ("learned" if learned and source == "manual" else source),
         sources=evidence,
+        journals=journals,
     )
     if backup:
         os.replace(_history_file(name, "pending.json"), _history_file(name, "latest.json"))
+    return receipt
 
 
 def _recover_history(name, current):
@@ -374,8 +388,19 @@ def _replace_text(path, text):
         tmp.unlink(missing_ok=True)
 
 
-def save_memory(name, body, expected):
+def save_memory(name, body, expected, *, generation=None, journals=(), authorize=None):
     if body is not None and (not isinstance(body, str) or not 0 < len(body) <= 50000):
         raise ValueError("Invalid memory text")
     with FileLock(internal(home(), "changes.lock")):
-        _write("memory", name, body, expected, backup=True, learned=True)
+        if authorize:
+            authorize()
+        return _write(
+            "memory",
+            name,
+            body,
+            expected,
+            backup=True,
+            learned=generation is None,
+            generation=generation,
+            journals=journals,
+        )

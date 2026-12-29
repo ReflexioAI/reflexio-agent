@@ -24,4 +24,5 @@ device=$(xcrun simctl list devices available -j | jq -er '[.devices[][] | select
 xcodebuild test -derivedDataPath "$build" -scheme Reflexio \
     -destination "platform=iOS Simulator,id=$device" CODE_SIGNING_ALLOWED=NO
 plist="$build/Build/Products/Debug-iphonesimulator/Reflexio.app/Info.plist"
+plutil -lint "$(dirname "$plist")/PrivacyInfo.xcprivacy"
 uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py "$plist" "$previous"

@@ -23,6 +23,7 @@ and [interruption tests](../development.md#live-testing).
 | Boundary | What must hold |
 | --- | --- |
 | Evidence | Attribute outcomes to the revision actually used. Trace quotations to the user's words. A match, generated summary or successful exit alone cannot justify a correction. |
+| Ownership | Derive discovery, prompt instructions, action checks and learning from the available owners. A disabled owner cannot transfer its responsibility to another kind. A report of one event alone establishes neither a standing instruction nor a personal preference. |
 | Publication | A stale decision must never supersede a newer edit. Preserve unrelated content and offer recovery. Unverified executable changes stay inactive. |
 | Incomplete work | Interruption, refusal or insufficient space cannot count as a completed review. Preserve evidence for a future attempt. |
 
@@ -69,6 +70,20 @@ after system permission prompts. Stop, a correction or a policy change
 invalidates an unused decision. History and requests from another device
 cannot trigger automatic installation. Presence can guide incidental
 updates, never silently move an alarm.
+
+A passkey owner can manage notification settings and the existing personal
+data sources' local-chat permissions. A paired workspace needs a separate
+HTTPS grant to manage notifications and see assistance previews. Check it
+again on source refresh and before saving. A device managing notification
+settings cannot claim a desktop delivery. Only the host or a passkey owner
+can authorize Gmail or a primary Google calendar just for a watch.
+Preserve the selection and busy-only limits of calendars linked in Tasks.
+Bind the decision to the displayed account and watch revision. It grants
+no chat or paired-device read access and expires when that source is
+removed or the watch is stopped.
+
+A suggested setting in a reply confers no authority. Use trusted controls
+for the person's decision.
 
 Ordinary updates preserve trust. Resetting remote access invalidates remote
 credentials and sessions, leaving personal data and tool restrictions intact.

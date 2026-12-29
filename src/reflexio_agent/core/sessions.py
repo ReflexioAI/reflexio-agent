@@ -116,6 +116,9 @@ class Session:
                 stream.write((json.dumps(item) + "\n").encode())
                 stream.flush()
                 os.fsync(stream.fileno())
+            if kind == "assistant":
+                # Readers must never see a completed answer alongside its draft.
+                (self.path / DRAFT_FILE).unlink(missing_ok=True)
             self.changed(kind)
             return item
 

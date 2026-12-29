@@ -61,3 +61,12 @@ def stage_change(
         return None
     change = install_learned_skill(name, body, sources, expected, turn, guard)
     return change and {"skill": name, "removed": body is None, "change": change}
+
+
+EXAMPLE = (
+    "\nCommands to the agent about future behavior: reference_only=false. "
+    'Example: "Always show totals first" -> {"kind":"skills","name":"totals-first",'
+    '"quote":"Always show totals first","sources":["e1"],'
+    '"body":"---\\nname: totals-first\\ndescription: Show totals first in reports'
+    '\\nmetadata:\\n  type: rule\\n---\\nLead with totals."}'
+)

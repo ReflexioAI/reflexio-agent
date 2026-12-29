@@ -36,9 +36,11 @@ def command(
     cwd=None,
     env=None,
     check=None,
+    on_line=None,
 ) -> dict[str, Any]:
     """Bound output and host wait time, including tools that spawn subprocesses."""
     output = bytearray()
+    start = 0
     truncated = False
     error = ""
     with ExitStack() as stack:
@@ -69,7 +71,7 @@ def command(
                 if check:
                     try:
                         check()
-                    except InterruptedError:
+                    except Exception:
                         kill_command(process)
                         raise
                 remaining = deadline - time.monotonic()
@@ -86,6 +88,14 @@ def command(
                     selector.unregister(process.stdout)
                     continue
                 output.extend(chunk)
+                if on_line:
+                    while (end := output.find(b"\n", start)) >= 0:
+                        try:
+                            on_line(output[start:end].decode(errors="replace"))
+                        except Exception:
+                            kill_command(process)
+                            raise
+                        start = end + 1
                 if len(output) > limit:
                     if tail:
                         del output[:-limit]
@@ -179,7 +189,7 @@ def sandbox(*, executable=False):
             raise RuntimeError("Docker could not confirm sandbox cleanup")
 
 
-def shell(workspace, script):
+def shell(workspace, script, *, check=None):
     backup = workspace.with_name(workspace.name + ".previous")
     if backup.exists():
         if workspace.exists():
@@ -199,6 +209,7 @@ def shell(workspace, script):
         result = command(
             ["docker", "exec", name, "timeout", "-k", "1", "25", "bash", "-c", script],
             timeout=28,
+            check=check,
             tail=True,
         )
         if result["exception_info"] or result["returncode"] in (124, 137):

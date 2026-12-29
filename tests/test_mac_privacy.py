@@ -66,6 +66,18 @@ def test_automation_status_maps_apple_event_results(monkeypatch, result, status)
     assert "0x2a2a2a2a, false)" in seen[0]
 
 
+def test_computer_setup_only_checks_window_permissions(monkeypatch):
+    monkeypatch.setattr(mac_privacy, "responsible_app", lambda: "Wave")
+    monkeypatch.setattr(mac_privacy, "automation", lambda: pytest.fail("asked Reminders"))
+    monkeypatch.setattr(mac_privacy, "full_disk_access", lambda: pytest.fail("checked files"))
+    monkeypatch.setattr(
+        mac_privacy.mac_control, "access", lambda: dict(accessibility=True, capture=False)
+    )
+    assert mac_privacy.computer_status() == dict(
+        app="Wave", accessibility="granted", capture="denied"
+    )
+
+
 def test_status_skips_reminders_when_mac_apps_are_off(monkeypatch):
     monkeypatch.setattr(mac_privacy, "automation", lambda: pytest.fail("asked Reminders"))
     monkeypatch.setattr(mac_privacy, "responsible_app", lambda: "Wave")
@@ -236,3 +248,39 @@ def test_requests_and_settings_accept_only_known_permissions(monkeypatch):
             "com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork",
         ]
     ]
+
+
+def test_approved_action_waits_for_only_its_missing_permission(monkeypatch):
+    opened = []
+    granted = {"accessibility": True}
+    monkeypatch.setattr(mac_privacy.mac_control, "access", lambda: granted)
+    monkeypatch.setattr(mac_privacy, "open_settings", opened.append)
+    monkeypatch.setattr(mac_privacy.time, "sleep", lambda _: granted.update(capture=True))
+    mac_privacy.wait_for_access("accessibility", lambda: None)
+    assert not opened
+    mac_privacy.wait_for_access("capture", lambda: None)
+    assert opened == ["capture"]
+    with pytest.raises(ValueError, match="Computer Use"):
+        mac_privacy.wait_for_access("files", lambda: None)
+    assert opened == ["capture"]
+
+
+def test_wait_stops_on_revocation_or_timeout(monkeypatch):
+    opened = []
+    monkeypatch.setattr(mac_privacy.mac_control, "access", lambda: {})
+    monkeypatch.setattr(mac_privacy, "open_settings", opened.append)
+
+    def guard():
+        if opened:
+            raise InterruptedError("Revoked")
+
+    with pytest.raises(InterruptedError, match="Revoked"):
+        mac_privacy.wait_for_access("capture", guard)
+    with pytest.raises(ValueError, match="Accessibility access is still missing"):
+        mac_privacy.wait_for_access("accessibility", lambda: None, timeout=0)
+    assert opened == ["capture", "accessibility"]
+    with pytest.raises(ValueError, match="restart the service"):
+        mac_privacy.wait_for_access("capture", lambda: None, timeout=0)
+    # The pane can grant access even at the deadline.
+    monkeypatch.setattr(mac_privacy.mac_control, "access", iter([{}, {"capture": True}]).__next__)
+    mac_privacy.wait_for_access("capture", lambda: None, timeout=0)

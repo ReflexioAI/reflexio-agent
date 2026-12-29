@@ -712,7 +712,7 @@ def test_visible_website_uses_existing_permissions_without_pairing(host):
             lambda rows: rows and rows[-1]["kind"] == "browser_request",
         )[-1]["data"]
 
-    for allowed in (True, False):
+    for turn, allowed in enumerate((True, False), start=1):
         request = ask()
         assert request["site"] == site and request["native_browser"]
         decision = {"id": session, "token": request["token"], "allow": True, "scope": "turn"}
@@ -723,9 +723,10 @@ def test_visible_website_uses_existing_permissions_without_pairing(host):
             assert host.post("/browser-decision", json=decision).status_code == 409
             decision = {"id": session, "token": request["token"], "allow": False}
         assert host.post("/browser-decision", json=decision).is_success
+        # The prompt can disappear before the worker appends this turn's reply.
         answer = wait_for(
-            lambda: host.get("/" + session).json(),
-            lambda rows: rows and rows[-1]["kind"] == "assistant",
+            lambda: [row for row in host.get("/" + session).json() if row["kind"] == "assistant"],
+            lambda replies, expected=turn: len(replies) == expected,
         )[-1]["data"]
         assert (answer == "Approved " + site) == allowed
 
@@ -1016,6 +1017,7 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
         )
         assert client.post("/context-diagnostics", json={}).status_code == 403
         assert client.post("/context-diagnostics", json={"enabled": True}).status_code == 403
+        assert client.post("/assistance", json={"action": "read"}).status_code == 403
         assert client.post("/notifications", json={"action": "read"}).status_code == 403
         assert (
             client.post(
@@ -1028,6 +1030,26 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
         assert response.status_code == 403
         assert response.json() == {"error": "Manage these settings on the host laptop."}
+    # Managing assistance is a separate, connection-bound decision even for HTTPS.
+    device = phone.post("/device-presence", json={"id": "a" * 32}).json()
+    phone.headers["X-Reflexio-Connection"] = device["connection"]
+    access = {"code": device["code"], "enabled": True}
+    local.post("/device-access", json=access).raise_for_status()
+    assert phone.post("/notifications", json={"action": "read"}).status_code == 403
+    access["alerts"] = True
+    assert phone.post("/device-access", json=access).status_code == 403
+    local.post("/device-access", json=access).raise_for_status()
+    result = phone.post("/notifications", json={"action": "read"}).json()
+    assert "recent" not in result and result["grant"]
+    assert phone.post("/personal-settings", json={}).status_code == 403
+    save = {"action": "save", "changes": {"sound": False}, "grant": result["grant"]}
+    phone.post("/notifications", json=save).raise_for_status()
+    assert not local.post("/notifications", json={"action": "read"}).json()["prefs"]["sound"]
+    local.post("/device-access", json=dict(access, enabled=False)).raise_for_status()
+    local.post("/device-access", json=access).raise_for_status()
+    assert phone.post("/notifications", json=save).status_code == 403
+    local.post("/device-access", json={"code": device["code"], "enabled": False}).raise_for_status()
+    assert phone.post("/notifications", json={"action": "read"}).status_code == 403
     session = remote.post("/new", json={}).json()
     plain = remote.post("/host-decision", json={"id": session, "allow": True})
     assert plain.status_code == 403
@@ -1362,3 +1384,47 @@ def test_local_voice_task_requires_separate_valid_session(host):
     assert any(e["kind"] == "assistant" and "Connect Chrome" in e["data"] for e in rows)
     reply = next(e["id"] for e in rows if e["kind"] == "assistant")
     assert host.post("/retry", json={"id": response.json(), "reply": reply}).status_code == 400
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_page_context_is_local_unlocked_companion_only(host):
+    message = {"text": "Discuss this", "working_context": {"page": "tasks"}}
+    assert host.post("/send", json=message).status_code == 400
+    message["companion"] = True
+    for fields in (
+        {"locked_voice": True},
+        {"voice_focus": "foreign"},
+        {"working_context": {"page": "tasks", "nested": {}}},
+        {"working_context": {"page": "settings", "summary": "x" * 3100}},
+        {"working_context": {"page": "other"}},
+    ):
+        assert host.post("/send", json=message | fields).status_code == 400
+    assert (
+        host.post(
+            "/send", json={"text": "Discuss", "companion": True, "voice_focus": "expired"}
+        ).status_code
+        == 409
+    )
+    assert host.post("/send", json=message).is_success
+
+
+def test_discovery_respects_component_modes_without_erasing_records(host, tmp_path):
+    skill = tmp_path / "skills" / "report" / "SKILL.md"
+    tool = tmp_path / "tools" / "count" / "tool.sh"
+    skill.parent.mkdir(parents=True)
+    tool.parent.mkdir(parents=True)
+    skill.write_text("---\nname: report\ndescription: Weekly report\n---\nInclude the date.")
+    tool.write_text("wc -l report.txt")
+    config = tmp_path / "config.yaml"
+    saved = yaml.safe_load(config.read_text()) if config.exists() else {}
+
+    def choose(**modes):
+        config.write_text(yaml.safe_dump({**saved, "component_modes": modes}))
+
+    choose(skills="use", tools="off")
+    assert host.get("/skills").json() == [{"name": "report", "description": "Weekly report"}]
+    assert host.get("/launcher-sources").json() == []
+    choose(skills="off", tools="use")
+    assert host.get("/skills").json() == []
+    assert host.get("/launcher-sources").json() == [{"kind": "tools", "name": "count"}]
+    assert skill.exists() and tool.exists()

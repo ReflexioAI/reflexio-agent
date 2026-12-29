@@ -7,6 +7,7 @@
   /><title>reflexio agent · Conversations</title>
   <link rel="stylesheet" href="/assets/chat.css" />
   <!-- view styles -->
+<button id="openCompanion" type="button" aria-label="Companion" title="Companion" aria-pressed="false" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg></button>
   <div class="sidebar-toolbar">
     <span>Reflexio</span>
     <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
@@ -17,7 +18,7 @@
     <strong>Remote desktop active</strong><button type="button">Disconnect</button>
   </div>
   <dialog id="privateDesktop" aria-labelledby="privateTitle">
-    <header><strong id="privateTitle">Mac · Main display</strong><button id="exitDesktop" type="button">Close</button></header>
+    <header><button id="desktopChat" hidden type="button">Chat</button><div class="desktop-source"><strong id="privateTitle">Mac · Main display</strong><span id="desktopTime" role="timer" aria-label="Session time left"></span></div><button id="exitDesktop" type="button">Close</button></header>
     <section id="desktopStart">
       <strong id="desktopCode" hidden></strong>
       <p id="desktopNotice" role="status"></p>
@@ -28,12 +29,22 @@
       <span role="status"></span>
       <button type="button" class="primary" hidden>Resume</button>
     </div>
+    <div id="desktopDropped" role="status" hidden>Screen out of date. Input discarded. Check the screen before continuing.</div>
     <div id="desktopControls" hidden>
       <button id="desktopZoom" aria-pressed="false" type="button">Zoom</button>
       <button id="desktopDouble" aria-pressed="false" type="button">Double-click</button>
-      <input id="desktopInput" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Remote keyboard" placeholder="Keyboard">
+      <label id="desktopTimeout"><span>Pause limit</span>
+        <select aria-label="Pause limit">
+          <option value="10">10 s</option><option value="60">1 min</option>
+          <option value="180" selected>3 min</option><option value="300">5 min</option>
+        </select>
+      </label>
+      <div id="desktopKeys">
+      <div id="desktopTyping"><input id="desktopInput" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Remote keyboard" placeholder="Keyboard"><span id="desktopEcho" aria-hidden="true"></span></div>
+      <button id="desktopReveal" type="button" aria-label="Show typing" title="Show typing" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button data-remote-key="backspace" aria-label="Backspace" type="button">⌫</button>
       <button data-remote-key="return" aria-label="Return" type="button">↵</button>
+    </div>
     </div>
   </dialog>
   <aside id="sidebar">
@@ -46,7 +57,6 @@
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
       <button id="openRemote" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg> Remote desktop</button>
-      <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg> Companion</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <div id="recents"></div>
@@ -82,10 +92,10 @@
   <!-- dashboard.page -->
   <main id="sessionNotePage" class="settings-page" aria-labelledby="sessionNoteHeading" hidden>
     <section class="dashboard-content">
+      <button type="button" id="sessionNoteBack">← Back to chat</button>
       <h1 id="sessionNoteHeading" tabindex="-1">Session note</h1>
       <p id="sessionNoteStatus" role="status"></p>
       <div id="sessionNoteBody" class="markdown"></div>
-      <button type="button" id="sessionNoteBack">Open source chat</button>
     </section>
   </main>
   <!-- dashboard.drawer -->
@@ -158,15 +168,20 @@
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2>
       <div id="firstChat" hidden>
         <div id="setupChat" hidden>
-          <p>Connect an AI account to start chatting.</p>
+          <p>Choose how to start chatting.</p>
           <select id="setupProvider" aria-label="Choose provider"></select>
+          <button id="firstLocalAI" hidden>Set up local AI</button>
         </div>
         <div id="hostSetup" hidden>
           <p>On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.</p>
         </div>
         <div id="starter" hidden>
-          <p>Tell me what you’d like to do, or ask me how to get started.</p>
-          <button type="button" id="examplePrompt">What can you help me with?</button>
+          <div id="starterActions">
+            <p>Tell me what you’d like to do, or ask me how to get started.</p>
+            <button type="button" id="examplePrompt">What can you help me with?</button>
+            <button type="button" id="startSetup" hidden>Set up Reflexio</button>
+          </div>
+          <div id="starterGuide"></div>
         </div>
       </div>
     </div>
@@ -190,6 +205,11 @@
       <img alt="Latest task snapshot">
     </dialog>
     <div id="runActivity" role="status" hidden></div>
+    <div id="pausedDesktop" hidden>
+      <button id="returnDesktop" type="button">Return to desktop</button>
+      <span id="desktopRemaining" role="timer"></span>
+      <button id="endPausedDesktop" type="button">Disconnect</button>
+    </div>
     <button id="controlRecovery" type="button" hidden>Remote desktop…</button>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
@@ -247,6 +267,9 @@
         </button>
       </div>
     </form>
+    <div id="connectionStatus" hidden>
+      <span role="status"></span><button type="button" class="text-button" title="Try again" aria-label="Try again">↻</button>
+    </div>
     <div id="modelNotice" role="status" hidden><span></span> <button class="text-button" id="undoModel">Undo</button></div>
     <dialog id="topicFlow" class="popup" aria-labelledby="topicHeading">
       <header><strong id="topicHeading"></strong><button type="button" aria-label="Close">×</button></header>
@@ -255,7 +278,7 @@
     </dialog>
     <div id="sessionLinks">
       <span id="topicBar"></span>
-      <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
+      <button id="assistanceLink" class="text-button" hidden>Proactive assistance</button>
   <!-- tasks.link -->
     </div>
   <!-- tasks.links -->
@@ -305,18 +328,72 @@
     <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
     <div><button value="save" type="submit">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form>
   </dialog>
+  <dialog class="popup" id="settingReview" aria-labelledby="settingTitle" closedby="any">
+    <header><h2 id="settingTitle">Settings</h2><form method="dialog"><button class="close-icon" aria-label="Close" title="Close"></button></form></header>
+    <div id="settingBody"></div>
+  </dialog>
   <dialog class="popup" id="chatAlerts" aria-labelledby="chatAlertsTitle" closedby="any">
     <header><h2 id="chatAlertsTitle">Notifications</h2><form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form></header>
     <p>Keep Reflexio Desktop open or minimized to receive alerts.</p>
     <div role="status"></div>
     <button data-refresh hidden>Refresh</button>
+    <button data-access hidden>Devices</button>
     <section hidden>
       <label>Allow notifications<input class="settings-switch" type="checkbox" role="switch" name="enabled"></label>
       <label>Your tasks<input class="settings-switch" type="checkbox" role="switch" name="tasks"></label>
       <label>Reminders and watches<input class="settings-switch" type="checkbox" role="switch" name="reminders"></label>
+      <label>Play sound<input class="settings-switch" type="checkbox" role="switch" name="sound"></label>
+      <div class="settings-actions" data-delivery hidden>
+        <button type="button" data-test>Send test notification</button>
+        <button type="button" data-system hidden>Open System Settings</button>
+      </div>
       <p>Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
       <div data-jobs></div>
     </section>
+    <button id="chatAssistance" hidden>Proactive assistance</button>
+  </dialog>
+  <dialog class="popup" id="assistance" aria-labelledby="assistanceTitle">
+    <header>
+      <h2 id="assistanceTitle">Proactive assistance</h2>
+      <strong data-mode></strong>
+      <form method="dialog"><button autofocus class="close-icon" aria-label="Close" title="Close"></button></form>
+    </header>
+    <div role="status"></div>
+    <button data-retry hidden>Refresh</button>
+    <div data-review hidden></div>
+    <form data-setup hidden>
+      <fieldset>
+        <legend>Sources</legend>
+        <label class="watchRow">Tasks<input name="tasks" type="checkbox" class="settings-switch"></label>
+        <div data-google></div>
+        <label class="watchRow" data-connected>Connected calendars<input name="calendar" type="checkbox" class="settings-switch" aria-describedby="calendarSources"></label>
+        <div id="calendarSources"></div>
+        <div data-account></div>
+      </fieldset>
+      <fieldset>
+        <legend>Delivery</legend>
+        <label class="watchRow"><span>Daily brief <small data-zone></small></span><input name="brief" type="time" required></label>
+      </fieldset>
+      <details data-options>
+        <summary>More options</summary>
+        <div data-mail hidden>
+          <label>Subject filter<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
+          <label>Authors or topics<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
+          <small>Verify production alarms in CloudWatch.</small>
+        </div>
+        <label class="watchRow" data-quiet>Urgent alerts during quiet hours<input name="interrupt" type="checkbox" class="settings-switch"></label>
+        <small data-hours></small>
+        <div data-other></div>
+      </details>
+      <p data-consent hidden>For previews and enabled checks only. Stop revokes access.</p>
+      <div class="watchBar"><button type="submit" class="primary">Preview</button><button data-cancel type="button" hidden>Cancel</button></div>
+    </form>
+    <div data-controls class="watchBar" hidden>
+      <button data-enable class="primary">Enable assistance</button>
+      <button data-check>Check now</button>
+      <button data-edit>Edit</button>
+      <button type="button" data-stop>Stop</button>
+    </div>
   </dialog>
   <dialog id="keepInterface" class="popup" aria-labelledby="keepTitle">
     <form>
@@ -330,6 +407,11 @@
   <template id="messagePopup">
     <dialog class="popup message-popup" closedby="any"><p></p><form method="dialog"><button value="cancel">Cancel</button><button value="accept">Close</button></form></dialog>
   </template>
+  <template id="audioClip"><span class="audio-clip">
+    <button type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg><span></span></button>
+    <small role="status"></small>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg>
+  </span></template>
   <template id="replyActions"><div class="reply-actions" role="group" aria-label="Reply actions">
     <button type="button" data-copy title="Copy reply" aria-label="Copy reply"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
     <button type="button" data-speech><svg viewBox="0 0 24 24"><path class="read" d="M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="pause" d="M8 5v14m8-14v14"/><path class="resume" d="m7 4 13 8-13 8z"/></svg></button>
@@ -351,6 +433,11 @@
   <dialog id="imageViewer" aria-label="Attached image viewer" closedby="any">
     <button type="button" aria-label="Close image viewer" autofocus>×</button>
     <img alt="Full-size attachment" />
+    <div class="photo-navigation" hidden>
+      <button type="button" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div aria-live="polite" aria-atomic="true"><span></span><small></small> <a target="_blank" rel="noopener noreferrer">Source</a></div>
+      <button type="button" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
   </dialog>
   <!-- Shared by the sidebar and header account buttons, so it must sit outside both views. -->
   <div id="accountMenu" class="popup" popover>
@@ -392,10 +479,16 @@
     <div class="palette-footer" aria-hidden="true"><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span><kbd>↑↓</kbd> Move</span><span><kbd>Tab</kbd> Filter</span></div>
   </dialog>
   <script src="/assets/locales.js"></script>
+  <script src="/assets/assistance.js"></script>
+  <script src="/assets/permissions.js"></script>
+  <script src="/assets/local-setup.js"></script>
+  <script src="/assets/setting-cards.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
+<script src="/assets/connectivity.js"></script>
   <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
+  <script src="/assets/media.js"></script>
   <script src="/assets/popup.js"></script>
   <script src="/assets/mail.js"></script>
   <script src="/assets/weather.js"></script>
@@ -480,7 +573,7 @@
       native_search: "{{native_search}}" === "true",
       semantic_search: "{{semantic_search}}" === "true",
       computer_use: "{{computer_use}}" === "true", mac_permissions: "{{mac_permissions}}" === "true",
-      alert_host: "{{alert_host}}" === "true",
+      alert_host: window.resumeOwner ? sessionStorage.ownerAlerts === "true" : "{{alert_host}}" === "true",
     };
     document.body.toggleAttribute("data-local", local);
     const hostOS = "{{host_os}}";
@@ -587,7 +680,33 @@
     };
     const loginPath = local ? "/local-start" : window.resumeOwner ? "/owner" : "/pair";
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
-    async function api(path, options = {}, renewed = false) {
+    let companion, startingCompanion = false;
+    const connectionBox = document.querySelector("#connectionStatus");
+    const connection = window.connectionRecovery({
+      local,
+      detached: () => startingCompanion || companion?.detached(),
+      async probe() {
+        const response = await api("/models", {signal:AbortSignal.timeout(8000)}, false, true);
+        return response.ok && !!await response.json();
+      },
+      changed(message) {
+        connectionBox.hidden = !message;
+        connectionBox.lastElementChild.hidden = message === "Waiting for a connection";
+        connectionBox.firstElementChild.textContent = localize(message);
+        document.querySelector("#sidebarDevices").toggleAttribute("data-offline", !!message);
+        document.querySelector("#chat button[type=submit]").inert = !!message;
+      },
+      restored() {
+        void refreshDevices();
+        void refreshUsage();
+        void list().catch(() => {});
+        void update();
+        void models.loadModels();
+      },
+    });
+    connectionBox.lastElementChild.onclick = connection.retry;
+    async function api(path, options = {}, renewed = false, probe = false) {
+      if (connection.offline && !probe && !options.keepalive && path !== "/stop") throw TypeError(localize("Connection unavailable"));
       if (launchExchange) await launchExchange;
       const headers = {...options.headers, Authorization: "Bearer " + sessionStorage.access};
       if (["/device-alerts","/send","/retry"].includes(path)) headers["X-Reflexio-Alerts"] = await deviceAlerts.header();
@@ -595,16 +714,36 @@
       if (document.documentElement.hasAttribute("data-phone-alerts") && (path === "/send" || path === "/retry")) {
         const now = new Date();
         headers["X-Reflexio-Phone-Time"] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        if (navigator.geolocation && location.protocol === "https:") headers["X-Reflexio-Phone-City"] = "1";
       }
-      const response = await fetch(path, {...options, headers});
+      // A feature-specific failure (e.g. speech) must not freeze unrelated work.
+      const shared = headers["X-Reflexio-Render"] || ["/sidebar", "/models",
+        "/send", "/retry"].includes(path.split("?")[0]);
+      let response;
+      try {
+        response = await fetch(path, {...options, headers});
+      } catch (error) {
+        if (path === "/send") error.deliveryUncertain = true;
+        // A cancelled long poll or navigation says nothing about host health.
+        if (shared && (!options.signal?.aborted || options.signal.reason?.name === "TimeoutError")) connection.lost();
+        throw error;
+      }
+      if (shared && [502,503,504].includes(response.status) &&
+          !response.headers.get("Content-Type")?.includes("application/json")) {
+        connection.lost();
+        if (path === "/send") throw Object.assign(Error(), {deliveryUncertain:true});
+      }
       // Only replay a request explicitly rejected before dispatch. A transport
       // error can also mean the server accepted a message but the reply was lost.
       if (window.resumeOwner && response.status === 401 && !renewed) {
         try {
           if (headers.Authorization === "Bearer " + sessionStorage.access) await window.resumeOwner();
-          return api(path, options, true);
+          return api(path, options, true, probe);
         } catch (error) {
-          if (error.message !== "Access unavailable") throw error;
+          if (error.message !== "Access unavailable") {
+            connection.lost();
+            throw error;
+          }
           if (sessionStorage.access) {
             sessionStorage.removeItem("access");
             sessionStorage.removeItem("reflexioConnection");
@@ -626,7 +765,7 @@
       ));
     }
     async function checkTask(task) {
-      if (task.checking) return;
+      if (connection.offline || task.checking) return;
       task.checking = true;
       try {
         const response = await api("/" + task.session, {
@@ -677,6 +816,7 @@
       });
       desktopNotifications.onMinimized(minimized => {
         desktopMinimized = minimized;
+        connection.minimize(minimized);
         if (minimized) clearFrame();
         else void update();
       });
@@ -697,6 +837,8 @@
         method: "POST",
         signal,
         ...(path === "/stop" && {signal: AbortSignal.timeout(10000)}),
+        // Finish the small name write even if the phone backgrounds the web view.
+        ...(path === "/profile" && body.action === "identity" && !("avatar" in body) && {keepalive: true}),
         headers: {
           "Content-Type": "application/json",
           ...(path === "/send" && messageHeaders),
@@ -708,7 +850,13 @@
         const detail = await r.json();
         throw Object.assign(Error(detail.error || "Request failed: " + r.status), {status: r.status, detail});
       }
-      const result = await r.json();
+      const result = await r.json().catch(error => {
+        if (path === "/send") {
+          error.deliveryUncertain = true;
+          if (error instanceof TypeError) connection.lost();
+        }
+        throw error;
+      });
       if (window.resumeOwner && path === "/appearance") sessionStorage.ownerTheme = result;
       const after = r.headers.get("X-Reflexio-Task-After");
       onAccepted?.(after === null ? null : Number(after));
@@ -764,17 +912,35 @@
     }
     const attachments = createAttachments();
     let hostCommandsEnabled = window.resumeOwner ? sessionStorage.ownerCommands === "true" : "{{host_commands}}" === "true";
-    const canReviewCommands = local && hostCommandsEnabled;
+    let commandPermission = local;
+    const canReviewCommands = () => hostCommandsEnabled && commandPermission;
     document.addEventListener("owner-renewed", () => {
       hostCommandsEnabled = sessionStorage.ownerCommands === "true";
       features.task_host = sessionStorage.ownerTasks === "true";
+      features.alert_host = sessionStorage.ownerAlerts === "true";
       if (el("#openTasks")) el("#openTasks").hidden = !features.task_host;
       document.documentElement.dataset.theme = sessionStorage.ownerTheme;
     });
-    const terminalPreference = () => {
+    function terminalPreference(chat = id) {
       if (!hostCommandsEnabled || localStorage.terminalMode === "workspace") return "workspace";
-      return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";
-    };
+      if (!canReviewCommands()) return "ask";
+      if (localStorage.terminalMode === "review") return "review";
+      return chat && sessionStorage.getItem("review:" + chat) ? "chat" : "ask";
+    }
+    function setTerminalPreference(mode, chat = id) {
+      if (mode === "chat" && chat) {
+        sessionStorage.setItem("review:" + chat, "true");
+      } else {
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith("review:")) sessionStorage.removeItem(key);
+        }
+      }
+      localStorage.terminalMode = mode === "chat" ? "ask" : mode;
+    }
+    function terminalModeFor(chat) {
+      const preference = terminalPreference(chat);
+      return preference === "chat" ? "review" : preference;
+    }
     const voiceService = createVoiceService(api);
     const composer = createComposer(voiceService, () =>
       !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView,
@@ -788,7 +954,7 @@
     let detailProvider = "", usageNow = 0;
     function providerIcon(provider) {
       if (Object.hasOwn(window.additionalProviders, provider)) {
-        const badge = node("span", {minimax:"M", "minimax-plan":"M+", glm:"G", deepseek:"D", kimi:"K", "kimi-code":"K+"}[provider]);
+        const badge = node("span", {server:"S", minimax:"M", "minimax-plan":"M+", glm:"G", deepseek:"D", kimi:"K", "kimi-code":"K+"}[provider]);
         badge.className = "provider-initial";
         badge.setAttribute("aria-hidden", "true");
         return badge;
@@ -820,6 +986,7 @@
     function usageFallback(entry) {
       if (entry.status === "unconfigured") return localize("Not connected");
       if (entry.status === "unavailable") return localize("Connection unavailable");
+      if (entry.provider === "server") return entry.account_name;
       return localize("Quota unavailable");
     }
     function renderDetail(entry) {
@@ -932,7 +1099,8 @@
       const ready = providerStatus === "ready";
       el("#firstChat").hidden = !noChats || Boolean(id) || !providerStatus;
       el("#starter").hidden = !ready;
-      const manage = local && Boolean(window.mountSettings);
+      const manage = local && (Boolean(window.mountSettings) || Boolean(localSetup));
+      el("#setupProvider").hidden = !window.mountSettings;
       el("#setupChat").hidden = ready || !manage;
       el("#hostSetup").hidden = ready || manage;
     }
@@ -957,7 +1125,7 @@
     }, 15000);
     async function refreshUsage(poll = false, manual = false) {
       const waitingForHost = noChats && !local && providerStatus !== "ready";
-      if (refreshingManually || (!usageSwitch.checked && !waitingForHost && (poll || !noChats))) return;
+      if (connection.offline || refreshingManually || (!usageSwitch.checked && !waitingForHost && (poll || !noChats))) return;
       refreshingManually = manual;
       const request = ++usageRequest;
       const values = el("#usageValues");
@@ -1155,9 +1323,9 @@
       else lastWorkspace.click();
       syncWorkspace();
     }
-    const sessionNoteLink = el("#sessionNoteLink"), sessionNotePage = el("#sessionNotePage");
-    sessionNoteLink.onclick = async () => {
-      if (notesView) return notesView.openLinked("Reflexio Sessions/" + id + ".md");
+    const sessionNotePage = el("#sessionNotePage");
+    async function openSessionNote(opener) {
+      if (notesView) return notesView.openLinked("Reflexio Sessions/" + id + ".md", undefined, opener);
       const target = id;
       if (dashboardView) dashboardView.open("sessions");
       else { showChat(); el("#chat").hidden = true; }
@@ -1177,10 +1345,10 @@
       } catch {
         status.textContent = localize("Could not load the session note.");
       }
-    };
+    }
     el("#sessionNoteBack").onclick = () => {
       showChat();
-      sessionNoteLink.focus();
+      el("#topicBar button")?.focus({preventScroll:true});
     };
     let deviceId = localStorage.reflexioDeviceId;
     if (!/^[a-f0-9]{32}$/.test(deviceId || "")) {
@@ -1209,28 +1377,44 @@
       if (!notesView) el("[data-scope=notes]").hidden = !workspace;
       if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
       if (!workspace && searchDialog.open) searchDialog.close();
+      document.dispatchEvent(new CustomEvent("workspace-access", {detail: workspace}));
       settingsView?.access();
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
       else {
         commands.splice(commands.findIndex(([name]) => name === "/summarize"), 1);
         renderTopics(null);
-        sessionNoteLink.hidden = true;
         el("#sessionNoteBody").replaceChildren();
         if (!sessionNotePage.hidden) showChat();
       }
     }
-    const privateDesktop = window.setupPrivateDesktop({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat});
-    let checkingDevices = false;
-    async function refreshDevices(retry = true) {
-      if (checkingDevices) return;
-      checkingDevices = true;
+    let checkingDevices;
+    const privateDesktop = window.setupPrivateDesktop({
+      el, node, api, local, localize, showMessagePopup, stopChat, showChat,
+      // A heartbeat already in flight may predate the device grant.
+      async refreshDevices() {
+        await checkingDevices;
+        await refreshDevices();
+      }
+    });
+    function refreshDevices(retry = true) {
+      if (connection.offline) return;
+      return checkingDevices ??= readDevices(retry).finally(() => { checkingDevices = null; });
+    }
+    async function readDevices(retry) {
       const version = accessVersion;
       try {
-        const state = await post("/device-presence", {id: deviceId, ipad});
+        const state = await post("/device-presence", {id: deviceId, ipad}, undefined, AbortSignal.timeout(10000));
         if (version !== accessVersion) return;
         if (!local) {
+          commandPermission = state.commands === true;
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
           applyAccess(state.workspace === true);
+          if (alertAccess && !state.alerts) {
+            el("#chatAlerts").close();
+            el("#assistance").close();
+            settingsView?.alertsUnavailable({status:403});
+          }
+          alertAccess = !!state.alerts;
         }
         if (workspace && fileScope !== (state.file_scope || "")) {
           document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
@@ -1239,13 +1423,19 @@
         privateDesktop.presence(state);
         await settingsView?.presence(state);
       } catch (error) {
-        // A missed presence read at launch would otherwise leave the workspace
-        // labels and access stale until the next heartbeat.
-        if (retry && error instanceof TypeError) setTimeout(() => refreshDevices(false), 1000);
+        // Presence alone can fail while files and other services remain available.
+        if (retry && error instanceof TypeError) setTimeout(() => {
+          if (!document.hidden && !desktopMinimized) void refreshDevices(false);
+        }, 1000);
         settingsView?.presenceError();
-      } finally { checkingDevices = false; }
+      }
     }
-    const canManageAlerts = local && features.alert_host;
+    let alertAccess = false;
+    const canManageAlerts = features.alert_host;
+    const assistance = features.task_host && window.setupAssistance({
+      post, el, node, localize, desktop: desktopClient && desktopNotifications,
+      remote: window.resumeOwner && privateDesktop.open,
+    });
     // A dialog can close mid-save. Both surfaces must read after that write settles.
     let alertWrites = Promise.resolve();
     function requestAlerts(request) {
@@ -1254,6 +1444,9 @@
       return result;
     }
     function alertFailure(error, writing = false) {
+      if (!local && error.status === 403) return {reconnect:false, message: localize(
+        window.resumeOwner ? "Reconnect to review notification settings." :
+        "Use your passkey or ask the host to allow notifications and assistance in Devices for this HTTPS workspace connection.")};
       const expired = error.status === 403;
       const reconnect = expired && desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
       const message = expired
@@ -1271,7 +1464,8 @@
       for (const job of jobs) {
         const row = node("div"), info = node("div");
         row.className = "settings-row";
-        const time = new Date(job.next).toLocaleString();
+        // Preserve host wall time even across a daylight-saving gap on the viewing device.
+        const time = new Date(job.next + "Z").toLocaleString(undefined, {timeZone:"UTC"});
         const details = [localize(job.repeat || "hourly")];
         if (!job.repo) details.push(time);
         if (!job.enabled) details.push(localize("Paused"));
@@ -1296,11 +1490,16 @@
     }
     // Keep essential controls available without a provider or the optional Settings page.
     let alertDialog = 0;
+    const accessButton = el("#chatAlerts [data-access]");
+    accessButton.onclick = () => { el("#chatAlerts").close(); el("#devicesNav").click(); };
     function openChatAlerts() {
       const dialog = el("#chatAlerts"), panel = dialog.querySelector("section");
       const status = dialog.querySelector("[role=status]"), retry = dialog.querySelector("[data-refresh]");
       if (!canManageAlerts || dialog.open) return;
       const opening = ++alertDialog;
+      let grant;
+      accessButton.hidden = true;
+      el("#chatAssistance").hidden = true;
       const closed = () => !dialog.open || opening !== alertDialog;
       async function change(request = {action: "read"}) {
         if (closed()) return;
@@ -1308,8 +1507,30 @@
         status.textContent = localize(request.action === "read" ? "Loading…" : "Saving preference…");
         for (const control of panel.querySelectorAll("button,input")) control.disabled = true;
         try {
-          const {prefs, jobs} = await requestAlerts(request);
+          const data = await requestAlerts({...request, grant});
           if (closed()) return;
+          const {prefs, jobs} = data;
+          grant = data.grant;
+          const delivery = panel.querySelector("[data-delivery]");
+          delivery.hidden = !local || !desktopClient || !desktopNotifications || !prefs.enabled;
+          const test = delivery.querySelector("[data-test]");
+          test.disabled = false;
+          test.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
+          const system = delivery.querySelector("[data-system]");
+          system.hidden = !features.mac_permissions;
+          system.disabled = false;
+          system.onclick = async () => {
+            system.disabled = true;
+            try {
+              await post("/mac-permissions", {action:"open", kind:"notifications", refresh:false});
+            } catch {
+              if (!closed()) status.textContent = localize("Could not reach macOS settings.");
+            } finally {
+              if (!closed()) system.disabled = false;
+            }
+          };
+          el("#chatAssistance").hidden = !assistance;
+          accessButton.hidden = true;
           for (const input of panel.querySelectorAll("input")) {
             input.disabled = false;
             input.checked = prefs[input.name];
@@ -1317,12 +1538,14 @@
             input.onchange = () => change({action: "save", changes: {[input.name]: input.checked}});
           }
           renderSchedules(panel.querySelector("[data-jobs]"), {prefs, jobs}, change);
-          status.textContent = "";
+          status.textContent = data.zone ? localize("Host time") + " · " + data.zone : "";
           panel.hidden = false;
         } catch (error) {
           if (closed()) return;
           const {message, reconnect} = alertFailure(error, request.action !== "read");
           status.textContent = message;
+          accessButton.hidden = local || !el("#devicesNav") || error.status !== 403;
+          el("#chatAssistance").hidden = true;
           retry.textContent = localize(reconnect ? "Reconnect" : "Refresh");
           retry.onclick = reconnect ? () => el("#switchAgent").click() : () => change();
           retry.hidden = false;
@@ -1334,7 +1557,8 @@
       void change();
     }
     async function deliverAlerts(request) {
-      const {alerts, prefs} = await post("/notifications", request);
+      const {alerts, prefs, watching} = await post("/notifications", request);
+      if (assistance && request.action === "poll") assistance.poll(watching);
       for (const item of alerts) {
         desktopNotifications.show(item.session, item.kind, {
           preview: prefs.previews ? item.body : "", sound: prefs.sound,
@@ -1477,13 +1701,7 @@
       updateJumpToLatest();
       chatFind.refresh();
     });
-    const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
-    imageViewer.querySelector("button").onclick = () => imageViewer.close();
-    imageViewer.onclick = event => { if (event.target === imageViewer) imageViewer.close(); };
-    imageViewer.onclose = () => {
-      URL.revokeObjectURL(viewerImage.src);
-      viewerImage.removeAttribute("src");
-    };
+    const photos = window.chatPhotos(el("#imageViewer"), attachments.imageDimensions);
     let retryingView = null;
     const speechEngine = el("#speechEngine") || {};
     speechEngine.value = localStorage.speechEngine || "local";
@@ -1506,7 +1724,7 @@
       activity.hidden = false;
       try {
         const original = id, selection = models.selection();
-        const branch = await post("/retry", {id, reply: eventId, selection, terminal_mode: terminalPreference()});
+        const branch = await post("/retry", {id, reply: eventId, selection, terminal_mode: terminalModeFor(id)});
         models.sent(original, branch, selection);
         if (view === chatView) await select(branch, {retry: {prompt, runStart, failed: false}});
         await list();
@@ -1528,7 +1746,7 @@
       draft.dispatchEvent(new Event("input"));
       draft.focus({preventScroll: true});
       draft.setSelectionRange(draft.value.length, draft.value.length);
-    });
+    }, api);
     const transcriptView = el("article"), jumpToLatest = el("#jumpToLatest");
     const chatFind = createChatFind(el("#chat"), transcriptView);
     function openChatFind() {
@@ -1546,25 +1764,38 @@
       }
     }
     function latestInterface() {
-      const frames = transcriptView.lastElementChild?.querySelectorAll(".automatic-preview:has(> .interactive) iframe");
-      return frames?.[frames.length - 1];
+      const previews = transcriptView.lastElementChild?.querySelectorAll(
+        ".automatic-preview:has(> .interactive) iframe, :scope > .rich-reply:has(+ .reply-actions)"
+      );
+      return previews?.[previews.length - 1] ?? transcriptView.lastElementChild?.querySelector(
+        ':scope[data-kind="assistant"] > :is(.photo-grid, .reply-table)'
+      );
     }
     function atLatest() {
       if (transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24) return true;
       // Don't cover the last controls just because the action row is below the fold.
-      const frame = latestInterface();
-      return !!frame?.closest(".code-card").nextElementSibling?.matches(".reply-actions") &&
-        frame.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
+      const preview = latestInterface();
+      return !!preview?.closest(".code-card, .rich-reply, .photo-grid, .reply-table").nextElementSibling?.matches(".reply-actions") &&
+        preview.getBoundingClientRect().bottom <= transcriptView.getBoundingClientRect().bottom;
     }
     function updateJumpToLatest() {
       jumpToLatest.hidden = atLatest();
     }
-    const pinnedToBottom = new WeakSet();
+    let pinnedReply = null;
+    function previewKey(preview) {
+      // Localizing the action row can rebuild a saved reply with a new DOM node.
+      return preview.closest("[data-event-id]")?.dataset.eventId || preview;
+    }
     function scrollToLatest() {
       followLatest = true;
-      const frame = latestInterface();
-      if (frame && !pinnedToBottom.has(frame)) {
-        const rect = frame.getBoundingClientRect();
+      const preview = latestInterface();
+      if (preview && pinnedReply !== previewKey(preview)) {
+        let rect = preview.getBoundingClientRect();
+        // Keep a short verdict in view above a long comparison or gallery.
+        if (preview.matches(".reply-table, .photo-grid")) {
+          const lead = preview.parentElement.getBoundingClientRect();
+          if (rect.top - lead.top < transcriptView.clientHeight / 3) rect = lead;
+        }
         // At the minimum readable scale there may be less than 6px to spare.
         const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
         transcriptView.scrollTop += rect.top - transcriptView.getBoundingClientRect().top - inset;
@@ -1573,7 +1804,14 @@
     }
     transcriptView.addEventListener("scroll", () => {
       // A changing composer or approval bar can resize the viewport without a reader gesture.
-      if (transcriptView.clientHeight === viewportHeight) followLatest = atLatest();
+      if (transcriptView.clientHeight === viewportHeight) {
+        followLatest = atLatest();
+        // Reaching the end by hand should stick there as the composer grows.
+        const preview = followLatest && latestInterface();
+        if (preview && preview.getBoundingClientRect().top < transcriptView.getBoundingClientRect().top - 1) {
+          pinnedReply = previewKey(preview);
+        }
+      }
       updateJumpToLatest();
     });
     transcriptView.addEventListener("toggle", event => {
@@ -1601,8 +1839,8 @@
     }).observe(transcriptView);
     jumpToLatest.onclick = () => {
       transcriptView.focus({preventScroll: true});
-      const frame = latestInterface();
-      if (frame) pinnedToBottom.add(frame);
+      const preview = latestInterface();
+      if (preview) pinnedReply = previewKey(preview);
       scrollToLatest();
     };
     const pendingDrafts = new Map();
@@ -1684,10 +1922,12 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
+        imageLoads.abort();
+        imageLoads = new AbortController();
         if (!sent || id) companion?.end();
         renderTopics(null);
-        sessionNoteLink.hidden = true;
         taskView?.clear();
+        pinnedReply = null;
         followLatest = true;
         chatFind.close();
         jumpToLatest.hidden = true;
@@ -1697,8 +1937,6 @@
       if (!preserveDraft) attachments.clear();
       clearFrame();
       chatView++;
-      waitingForReply?.abort();
-      replyPage = null;
       if (s !== id) {
         el("#modelPicker[open]")?.close();
         renderJobs(null, []);
@@ -1807,12 +2045,28 @@
           step.done = true;
           if (host) hostCalls.delete(run);
         } else {
-          const step = add(kind);
-          step.result = data;
-          step.done = true;
+          const current = steps.findLast(step => !step.done);
+          if (current?.tool === "delegate" && kind === "step" && typeof data === "string" && data.startsWith("Codex · ")) {
+            current.progress = data;
+          } else {
+            const step = add(kind);
+            step.result = data;
+            step.done = true;
+          }
         }
       }
       return turns;
+    }
+    function patchView(body, text) {
+      body.className = "coding-patch";
+      body.translate = false;
+      const lines = text.slice(Math.max(0, text.indexOf("diff --git "))).split("\n");
+      body.replaceChildren(...lines.map((line, i) => {
+        const span = node("span", (i ? "\n" : "") + line);
+        if (line.startsWith("+")) span.className = "addition";
+        if (line.startsWith("-")) span.className = "deletion";
+        return span;
+      }));
     }
     function activityLabel(tool) {
       return toolActivityLabels[tool]?.[1] ||
@@ -1853,7 +2107,7 @@
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
         const worker = step.worker;
-        const title = worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
+        const title = step.progress ? "Codex" : worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
         const state = worker && (done || unresolvedStatus === "In progress")
           ? {waiting: "Waiting", running: "In progress", completed: "Completed", failed: "Failed", skipped: "Skipped"}[worker.status]
           : status;
@@ -1949,6 +2203,18 @@
           input.hidden = Boolean(hostApprovalKey);
           banner.append(input);
         }
+        const future = document.createElement("select");
+        if (!e.data.job && e.data.reviewable && (local ? e.data.local : !e.needsKey) && terminalPreference(active) === "ask") {
+          const label = node("label", localize("After this run") + " ");
+          future.append(new Option(localize("Ask for approval"), "ask"),
+            new Option(localize("AI review for this chat"), "chat"),
+            new Option(localize("AI review for all chats"), "review"));
+          label.append(future);
+          const hint = node("small", localize("AI can run future commands on this device’s behalf without asking. It may also ask or block."));
+          hint.hidden = true;
+          future.onchange = () => { hint.hidden = future.value === "ask"; };
+          banner.append(label, hint);
+        }
         const actions = node("div", "");
         actions.className = "host-actions";
         banner.append(actions);
@@ -1958,14 +2224,18 @@
           button.onclick = async () => {
             try {
               const key = e.needsKey ? hostApprovalKey || input.value : undefined;
+              const preference = future.value;
               await post("/host-decision", {id: active, token: e.data.token, key, allow});
               if (e.needsKey) hostApprovalKey = key;
+              if (allow && preference && preference !== "ask" && terminalPreference(active) === "ask") setTerminalPreference(preference, active);
               await update();
             } catch (error) { hostApprovalKey = ""; input?.removeAttribute("hidden"); alert(error.message); }
           };
           actions.append(button);
         }
-      } else banner.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
+      } else banner.append(node("small", localize(window.resumeOwner
+        ? "Approve on the server. To approve future commands here, enable terminal approvals for this device in the server’s Devices settings."
+        : "Approve on the host or in the paired HTTPS chat.")));
     }
     let transcriptRequest = 0, latestTranscript = 0;
     const dismissedJobs = new Set();
@@ -2211,27 +2481,89 @@
       void refresh();
     }
 
+    // Keep authenticated image downloads with the visible transcript. Drafts,
+    // approvals and the final answer must never wait for an earlier attachment.
+    let imageLoads = new AbortController();
+    function loadTranscriptImages(active, images) {
+      const downloads = new Map();
+      for (const image of transcriptView.querySelectorAll("img")) {
+        if (image.download?.session === active) downloads.set(image.download.artifact, image.download);
+      }
+      for (const {image, artifact, button} of images) {
+        if (!image.isConnected) continue;
+        if (!downloads.has(artifact)) {
+          const blob = api("/" + active + "/" + artifact, {priority: "low", signal: imageLoads.signal})
+            .then(response => response.ok ? response.blob() : null).catch(() => null);
+          downloads.set(artifact, {session: active, artifact, blob});
+        }
+        image.download = downloads.get(artifact);
+        void image.download.blob.then(blob => {
+          if (!image.isConnected || active !== id) return;
+          const guide = image.closest(".location-guide");
+          if (!blob) {
+            if (button) {
+              button.disabled = false;
+              button.setAttribute("aria-label", localize("Try again"));
+              image.alt = localize("Try again");
+              button.onclick = () => {
+                button.disabled = true;
+                button.setAttribute("aria-label", localize("View attached image"));
+                image.alt = "Attached image";
+                const retry = [{image, artifact, button}];
+                for (const photo of transcriptView.querySelectorAll(".location-guide img")) {
+                  if (photo.download === image.download) retry.push({image: photo, artifact});
+                }
+                for (const item of retry) item.image.download = null;
+                loadTranscriptImages(active, retry);
+              };
+            }
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          image.onload = image.onerror = () => URL.revokeObjectURL(url);
+          image.src = url;
+          if (guide) guide.hidden = false;
+          if (button) {
+            button.disabled = false;
+            button.onclick = () => photos.attachment(blob);
+          }
+        });
+      }
+    }
+
     // At most one waiting read for the visible turn. Manual refreshes supersede it.
     let replyPage, waitingForReply;
+    function resetReplyPoll() {
+      replyPage = null;
+      waitingForReply?.abort();
+      waitingForReply = null;
+    }
     async function update(poll = false) {
       const active = id, view = chatView;
-      if (!active) return;
+      if (!poll) resetReplyPoll();
+      if (connection.offline || !active || (poll && waitingForReply)) return;
       const base = poll && replyPage?.view === view ? replyPage : null;
-      if (base && waitingForReply) return;
       const request = ++transcriptRequest;
       const headers = {"X-Reflexio-Render": "markdown"};
+      if (base) headers["X-Reply-Version"] = base.version;
       const controller = base ? new AbortController() : null;
-      if (base) {
-        headers["X-Reply-Version"] = base.version;
-        waitingForReply = controller;
-      }
-      const timeout = controller && setTimeout(() => controller.abort(), 2500);
-      const response = await api("/" + active, {headers, signal: controller?.signal}).catch(() => null);
+      if (controller) waitingForReply = controller;
+      // A missed update can be the final answer. Reset the cursor so the next
+      // poll reads the full chat. A slow snapshot must not block a newer one.
+      const timeout = controller && setTimeout(() => {
+        if (waitingForReply !== controller) return;
+        resetReplyPoll();
+        if (!el("#runActivity").hidden) showProgress("reconnecting", localize("Reconnecting…"));
+      }, 2500);
+      const signal = controller?.signal || (poll ? AbortSignal.timeout(15000) : undefined);
+      const response = await api("/" + active, {headers, signal}).catch(() => null);
       let rows;
       if (response?.ok) rows = await response.json().catch(() => null);
       clearTimeout(timeout);
+      if (controller?.signal.aborted) return;
       if (waitingForReply === controller) waitingForReply = null;
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      replyPage = null;
       if (!response?.ok && frameKey) clearFrame();
       if (!rows && !el("#runActivity").hidden) {
         showProgress("reconnecting", localize("Reconnecting…"));
@@ -2245,7 +2577,6 @@
       }
       if (!response.ok || !rows) return;
       const version = response.headers.get("X-Reply-Version");
-      replyPage = null;
       const prefix = version?.split(".")[0];
       // A proxy may strip either header. A full transcript always replaces the
       // cache, and a delta without its matching version needs a fresh snapshot.
@@ -2276,11 +2607,10 @@
       if (live) rows.splice(rows.indexOf(live), 1);
       const topicIndex = rows.findIndex(e => e.kind === "topic_notes");
       const topics = topicIndex < 0 ? null : rows.splice(topicIndex,1)[0].data;
-      renderTopics(topics);
+      renderTopics(topics, response.headers.get("X-Reflexio-Linked-Note") === "1");
       const jobs = rows.find(e => e.kind === "terminal_jobs");
       renderJobs(active, jobs?.data || []);
       if (jobs) rows.splice(rows.indexOf(jobs), 1);
-      sessionNoteLink.hidden = response.headers.get("X-Reflexio-Linked-Note") !== "1";
       // The approval banner and run status can resize the transcript during this update.
       const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
@@ -2333,7 +2663,10 @@
       companion?.showTurn(lastRun?.run, pending);
       const waiting = response.headers.get("X-Reflexio-Waiting");
       const unlocking = waiting === "unlock";
+      // A site rule can change a player into a link without a new journal event.
+      const mediaVersions = new Map(rows.filter(e => e.media).map(e => [e.id, JSON.stringify(e.media)]));
       const key = JSON.stringify([document.documentElement.lang, active, unlocking, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
+        [...mediaVersions],
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
       const sameTranscript = key === previous;
@@ -2342,6 +2675,7 @@
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
         const [state, label] = unlocking ? ["credentials", "Unlock your Mac to continue Computer Use."] :
           approval ? ["attention", "Waiting for terminal approval…"] : pending ? ["attention", "Waiting for you…"] :
+          current?.progress ? ["tool", current.progress] :
           current?.tool === "browser" && lastRun?.data?.background_browser ? ["tool", "Using the separate browser…"] :
           current ? ["tool", Object.hasOwn(toolActivityLabels, current.tool) ? toolActivityLabels[current.tool][0] : "Using a tool…"] :
           rows.some(e => e.kind === "draft" && e.data) ? ["receiving", "Receiving reply…"] :
@@ -2359,11 +2693,13 @@
       privateDesktop.recover(!stopping && (waitingForAccess || accessFailed), ticket);
       // A retry can be waiting for credentials before its worker journals the prompt.
       const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
-      const progress = stopping ? localize("Stopping…") : ticket ?
+      const macPermission = waiting === "capture" ? "Screen Recording" : waiting === "accessibility" ? "Accessibility" : "";
+      const progress = stopping ? localize("Stopping…") : macPermission ?
+        localize("Waiting for {permission} on the Mac…").replace("{permission}", localize(macPermission)) : ticket ?
         localize("Waiting for provider access. Check the computer running Reflexio, then resume this chat.") : waitingForAccess || waiting === "provider" ?
         localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
         regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
-      if (working) showProgress(stopping ? "stopping" : waitingForAccess || waiting === "provider" ?
+      if (working) showProgress(stopping ? "stopping" : macPermission ? "attention" : waitingForAccess || waiting === "provider" ?
         "credentials" : regenerating && !unlocking ? "reconnecting" : activity.dataset.stage, progress);
       if (!el("#companionBar").hidden) draft.title = working ? progress : "";
       if (regenerating) return;
@@ -2373,7 +2709,7 @@
       if (sameTranscript) return;
       taskView?.update(rows, active, view);
       if (previous && lastRun?.kind === "finished") refreshUsage();
-      previous = key;
+      const images = [];
       const a = el("article");
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
@@ -2410,22 +2746,42 @@
           transcript.append(activitySection(steps, unresolvedStatus, active));
         }
         if (e.kind === "local_result") {
-          if (local && /^[a-f0-9]{32}$/.test(e.data)) {
+          if (local && /^[a-f0-9]{32}(?:\.patch)?$/.test(e.data)) {
+            const patch = e.data.endsWith(".patch");
             const details = node("details", "");
             details.className = "local-result";
             details.dataset.eventId = e.id;
             const body = node("pre", "");
             body.translate = false;
-            details.append(node("summary", localize("Local result")), body);
+            details.append(node("summary", localize(patch ? "Review patch" : "Local result")), body);
+            let source;
+            if (patch) {
+              const download = node("button", localize("Download"));
+              download.onclick = () => {
+                const link = node("a", "");
+                link.download = "reflexio.patch";
+                link.href = URL.createObjectURL(new Blob([source], {type:"text/plain"}));
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+              };
+              details.append(download);
+            }
             const path = "/" + active + "/local-result/" + e.data;
             let version = 0;
             details.ontoggle = async () => {
               const request = ++version;
               body.textContent = "";
+              const download = details.querySelector("button");
+              if (download) download.disabled = true;
               if (!details.open) return;
               const result = await api(path).then(r => r.ok ? r.json() : null).catch(() => null);
               if (request === version && details.open && details.isConnected) {
                 body.textContent = result?.text ?? localize("Unavailable");
+                if (download) {
+                  source = result?.text;
+                  download.disabled = !source;
+                  if (source) patchView(body, source);
+                }
               }
             };
             transcript.append(details);
@@ -2462,6 +2818,49 @@
         s.dataset.kind = e.kind;
         if (e.id && (e.kind === "user" || e.kind === "assistant")) s.dataset.eventId = e.id;
         if (e.kind === "browser_request") {
+          if (e.data.action === "phone_city") {
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            const share = node("button", localize("Share nearby city"));
+            const decline = node("button", localize("Decline"));
+            const current = () => view === chatView && share.isConnected && !stopping;
+            const answer = async allow => {
+              share.disabled = decline.disabled = true;
+              try {
+                let city;
+                if (allow) {
+                  city = "";
+                  share.textContent = localize("Loading…");
+                  try {
+                    const {coords} = await devicePosition();
+                    if (!current()) return;
+                    const nearby = await deviceCity(api, coords);
+                    if (nearby) city = nearby.name;
+                  } catch { /* No fix. Let the agent ask which city to use. */ }
+                  // The user may have stopped the turn or revoked this phone
+                  // while iOS was asking for permission. Recheck before sending.
+                  if (!current()) return;
+                  const pending = await api("/" + active + "/pending-city", {signal: AbortSignal.timeout(10000)});
+                  if (!pending.ok || (await pending.json()).token !== e.data.token) return;
+                  if (document.hidden || el("#chat").hidden) return;
+                }
+                if (!current()) return;
+                await post("/phone-city", {id: active, token: e.data.token, city});
+                await update();
+              } catch (error) {
+                if (current() && error.status !== 403) alert(error.message);
+              } finally {
+                share.disabled = decline.disabled = false;
+                share.textContent = localize("Share nearby city");
+              }
+            };
+            share.onclick = () => answer(true);
+            decline.onclick = () => answer(false);
+            actions.append(share, decline);
+            s.append(node("p", localize("Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.")), actions);
+            transcript.append(s);
+            continue;
+          }
           if (["offer", "requested"].includes(e.data.action)) {
             const ask = node("button", localize("Request control"));
             ask.disabled = e.data.action === "requested";
@@ -2491,7 +2890,10 @@
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
+          const coding = review && target.tool === "delegate" && target.arguments.agent === "codex";
+          const publish = coding && target.target.operation === "publish";
+          const prompt = coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
+            : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
             : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
@@ -2503,7 +2905,22 @@
             : chrome ? (e.data.personal_browser ? "Allow Reflexio to use {site} in the personal browser?" : "Allow Reflexio to use {site} in Chrome?")
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
-          if (review) {
+          if (coding) {
+            const {arguments: args, target: dest} = target;
+            s.append(node("strong", publish ? dest.destination : dest.repository),
+              node("p", args.task), node("pre", args.test));
+            if (publish) {
+              const diff = node("pre", "");
+              patchView(diff, target.patch);
+              s.append(node("strong", dest.branch + " → main"), node("pre", dest.commit), diff);
+            } else {
+              const info = node("details", "");
+              info.append(node("summary", localize("Details")), node("pre", dest.commit + "\n" + dest.executable));
+              s.append(info);
+              s.append(node("small", localize("Codex can read all committed files in this copy. Your checkout stays unchanged.")));
+              if (args.github) s.append(node("p", "GitHub · " + args.github));
+            }
+          } else if (review) {
             const {tool, arguments: args, target: destination} = target;
             s.append(node("strong", [tool, args.op || args.action].filter(Boolean).join(" · ")));
             if (destination) s.append(node("pre", JSON.stringify(destination, null, 2)));
@@ -2529,14 +2946,17 @@
             };
             if (target.permission) {
               const permission = localize(target.permission === "accessibility" ? "Accessibility" : "Screen Recording");
-              s.append(node("p", localize("Enable {permission} in System Settings, then return here to approve this action.").replace("{permission}", permission)),
+              s.append(node("p", localize("After approval, enable {permission} in System Settings. Reflexio will continue automatically.").replace("{permission}", permission)),
                 node("p", target.responsible
                   ? localize("Reflexio uses the macOS access of {app}.").replace("{app}", () => target.responsible)
                   : localize("Reflexio uses the macOS access of the app that started it.")));
             }
             const control = target.control;
             const replacing = target.operation === "insert_text" && control.selection[1] > 0;
-            s.append(node("strong", localize(replacing ? "Replace selection" : labels[target.operation])));
+            const label = target.operation === "open_url"
+              ? localize("Open {site}").replace("{site}", () => target.site)
+              : localize(replacing ? "Replace selection" : labels[target.operation]);
+            s.append(node("strong", label));
             const details = [target.app, target.window, target.container, control?.Subrole || control?.Role,
               control?.Title, control?.Description, control?.Value, target.query && JSON.stringify(target.query)];
             if (details.some(Boolean)) s.append(node("pre", details.filter(Boolean).join("\n")));
@@ -2583,7 +3003,7 @@
               {label: gmail ? "Allow for all sessions" : "Allow all Mac apps for all sessions", allow: true, scope: gmail ? "gmail_all" : "mac_all"},
               {label: "Decline", allow: false}
             ] : [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
+              {label: publish ? "Publish draft" : handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
               ...(chrome ? [
                 {label: "Allow for this conversation", allow: true, scope: "conversation"},
                 {label: "Always allow this site", allow: true, remember: true}
@@ -2622,11 +3042,23 @@
           } else if (!verify) s.append(node("small", localize("Respond in chat on the agent host.")));
         } else if (forecast) {
           s.setAttribute("aria-label", localize("Weather forecast"));
-          s.append(await renderForecast(forecast));
+          void renderForecast(forecast).then(card => {
+            if (!s.isConnected) return;
+            s.append(card);
+            if (followLatest) scrollToLatest();
+            else updateJumpToLatest();
+          });
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
           s.className = "markdown";
           s.setAttribute("aria-label", localize("Assistant reply"));
           s.innerHTML = e.markdown_html;
+          // Pan a wide comparison independently of the surrounding answer.
+          for (const table of s.querySelectorAll("table")) {
+            const frame = node("div", "");
+            frame.className = "reply-table";
+            table.replaceWith(frame);
+            frame.append(table);
+          }
           for (const card of s.querySelectorAll(".code-card")) {
             const toolbar = el("#codeToolbar").content.cloneNode(true);
             toolbar.querySelector(".code-language").textContent = card.dataset.language;
@@ -2710,9 +3142,8 @@
           figure.setAttribute("aria-expanded", "false");
           figure.onclick = () => figure.setAttribute("aria-expanded", String(figure.getAttribute("aria-expanded") !== "true"));
           guide = {run: e.run, section: s};
-          const url = URL.createObjectURL(latestImage);
-          photo.onload = photo.onerror = () => URL.revokeObjectURL(url);
-          photo.src = url;
+          figure.hidden = true;
+          images.push({image: photo, artifact: latestImage});
           marker.style.left = e.data[0] + "%";
           marker.style.top = e.data[1] + "%";
           if (e.data.length === 4) {
@@ -2743,38 +3174,45 @@
         if (artifact) {
           const image = node("img", "");
           image.alt = e.kind === "attachment" ? "Attached image" : "Tool result image";
-          const response = await api("/" + active + "/" + artifact);
-          const blob = response.ok ? await response.blob() : null;
-          if (blob) {
-            const url = URL.createObjectURL(blob);
-            image.onload = image.onerror = () => URL.revokeObjectURL(url);
-            image.src = url;
-          }
           if (e.kind === "attachment") {
-            latestImage = blob;
+            latestImage = artifact;
             const button = node("button", "");
             button.type = "button";
             button.className = "sent-image";
             button.setAttribute("aria-label", localize("View attached image"));
             button.setAttribute("aria-haspopup", "dialog");
-            button.disabled = !blob;
+            button.disabled = true;
+            button.dataset.artifact = active + "/" + artifact;
             button.append(image);
-            button.onclick = () => {
-              viewerImage.src = URL.createObjectURL(blob);
-              imageViewer.showModal();
-            };
+            images.push({image, artifact, button});
             const turn = userTurns.get(e.run);
             (turn || s).prepend(button);
             if (turn) continue;
           } else {
             s.append(image);
+            images.push({image, artifact});
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
-          // Only a standalone paragraph is actionable. Code examples stay inert.
+          // Only a standalone paragraph can propose a change. Code examples stay inert.
           latestPreview = previewSource(s) ?? latestPreview;
           const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
+          for (const paragraph of s.querySelectorAll(":scope > p")) {
+            if (paragraph.childElementCount) continue;
+            // Some assistants echo the example separator before a setup link.
+            const command = paragraph.textContent.trim()
+              .replace(/^.*→\s*(?=\/settings setup local(?:-(?:fast|balanced|quality))?$)/, "")
+              .replace(/^→\s*(?=\/settings setup\b)/, "");
+            if (!command.startsWith("/settings ") && command !== "/setup") continue;
+            const card = settingCards.card(command);
+            if (card) paragraph.replaceWith(card);
+          }
+          if (!s.querySelector(".setting-card")) {
+            const question = userTurns.get(e.run)?.querySelector("p")?.textContent || "";
+            const hint = settingCards.setupHint(question, paragraphs);
+            if (hint) s.append(hint);
+          }
           const proposal = paragraphs.find(text => pageCommand.test(text));
           if (proposal && (local || (workspace && proposal.startsWith("/interface open ")))) {
             const apply = node("button", proposal.slice(11));
@@ -2791,6 +3229,7 @@
             s.append(action);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
+          s.replyMedia = mediaVersions.get(e.id);
           replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
           notesView?.addCapture(s, e);
         }
@@ -2799,11 +3238,6 @@
         const mail = e.kind === "assistant" && drafts.get(e.run);
         if (mail) transcript.append(window.emailCard(mail, deliveries.get(mail.id), active,
           {post, node, lineIcon, localize, showMessagePopup, canSend: features.personal_access}));
-      }
-      if (previous !== key) return;
-      if (view !== chatView || sendingView === view) {
-        if (view === chatView) previous = "";
-        return;
       }
       const sameSession = a.dataset.sessionId === active;
       const existingActivity = new Map();
@@ -2859,6 +3293,7 @@
       if (connected.size || pendingPrompt) {
         const desired = Array.from(transcript.children, fresh => {
           const old = connected.get(fresh.dataset.eventId);
+          if (old && old.replyMedia !== fresh.replyMedia) return fresh;
           if (!old || fresh.dataset.kind !== "user") return old || fresh;
           const attachment = fresh.querySelector(".sent-image");
           const prior = old.querySelector(".sent-image");
@@ -2866,7 +3301,7 @@
           if (old.interfaceSource?.name !== fresh.interfaceSource?.name ||
               old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
               old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
-              (!awaitingAttachment && prior?.disabled !== attachment?.disabled)) return fresh;
+              (!awaitingAttachment && prior?.dataset.artifact !== attachment?.dataset.artifact)) return fresh;
           return old;
         });
         // A provider can fail before it records the prompt. Keep it above the failure.
@@ -2888,6 +3323,9 @@
       } else {
         a.replaceChildren(transcript);
       }
+      previous = key;
+      loadTranscriptImages(active, images);
+      photos.enhance(a);
       if (!a.querySelector(".previewing:not(.automatic-preview)")) {
         if (keepScroll) a.scrollTop = scrollTop;
         else scrollToLatest();
@@ -3030,9 +3468,10 @@
       const watched = sidebarLinks;
       const path = pollTitles ? "/sidebar?title_revision=" + encodeURIComponent(knownRevision) +
         "&watch=" + [...watched.keys()].join(",") : "/sidebar";
-      const response = await api(path);
-      if (!response.ok || request !== listRequest) return;
-      const sessions = await response.json();
+      // A failed sidebar refresh must not fail an already completed chat action.
+      const response = await api(path, {signal:AbortSignal.timeout(10000)}).catch(() => null);
+      if (!response?.ok || request !== listRequest) return;
+      const sessions = await response.json().catch(() => null);
       if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
       if (sessions.activity) {
         // Leave the menu anchor, keyboard focus, scroll position and unchanged icons alone.
@@ -3268,6 +3707,8 @@
     }, true);
     new MutationObserver(() => {
       if (!quickBar.hidden && el("#chat").hidden) endQuick(false);
+      if (el("#chat").hidden) document.body.append(connectionBox);
+      else el("#modelNotice").before(connectionBox);
     }).observe(el("#chat"), {attributes:true,attributeFilter:["hidden"]});
     el("#searchMic").append(el("#dictate svg").cloneNode(true));
     const launcher = {
@@ -3341,7 +3782,7 @@
         draft.focus();
         if (noChats && providerStatus && providerStatus !== "ready") {
           endQuick(false);
-          el("#setupProvider").focus();
+          el(window.mountSettings ? "#setupProvider" : "#firstLocalAI").focus();
         } else if (!el("#chat button[type=submit]").disabled) draft.form.requestSubmit();
       },
     };
@@ -3537,22 +3978,22 @@
         else void showMessagePopup("Change saved. Reopen chat after finishing your draft.");
       } catch (error) { void showMessagePopup(error.message); }
     }
-    el("#chat form").onsubmit = async (e) => {
-      e.preventDefault();
-      const command = draft.value.trim();
-      if (navigateFromDraft(command)) return;
-      if (el("#chat button[type=submit]").disabled) return;
-      if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
+    el("#chat form").onsubmit = e => { e.preventDefault(); return sendMessage(); };
+    async function sendMessage(spoken) {
+      const command = (spoken || draft.value).trim();
+      if (!spoken && navigateFromDraft(command)) return;
+      if (connection.offline || (!spoken && el("#chat button[type=submit]").disabled)) return;
+      if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn(spoken);
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       if ((local || (workspace && command.startsWith("/interface open "))) && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
-      if (models.command(draft.value)) { closeCommands(); return; }
+      if (!spoken && models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
       sendingDrafts.set(target, view);
       const input = el("#chat form textarea");
-      const text = input.value;
-      const voiceError = companion?.submissionError();
-      const terminal_mode = terminalPreference();
+      const text = spoken || input.value;
+      const voiceError = companion?.submissionError(spoken);
+      const terminal_mode = terminalModeFor(target);
       const pending = el("#commandPending");
       if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
         closeCommands();
@@ -3573,12 +4014,15 @@
         scrollToLatest();
       }
       try {
+        showProgress("sending", localize("Sending…"));
+        el("#runActivity").hidden = false;
         const messageHeaders = deviceAlerts.forMessage();
         const voiceTask = companion?.task();
         const computerOnly = companion?.computerOnly();
         const call = companion?.call();
         const focus = companion?.focusKey();
-        const message = await attachments.message(text, sent);
+        const message = spoken ? {text} : await attachments.message(text, sent);
+        if (spoken) message.working_context = companion.workingContext();
         if (computerOnly) Object.assign(message, call, {companion: true});
         if (focus && computerOnly) message.voice_focus = focus;
         if (voiceTask) message.voice_task = voiceTask;
@@ -3586,31 +4030,33 @@
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
-        showProgress("sending", localize("Sending…"));
-        el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined, undefined, messageHeaders);
         // Admin commands can create a session without making a model request.
         const admin = ["/candidates", "/library", "/show", "/apply", "/undo"].includes(text.split(" ")[0]);
         models.sent(target, session, selection, !admin);
         sendingDrafts.delete(target);
-        if (savedDraft(target) === text) {
+        if (!spoken && savedDraft(target) === text) {
           saveDraft(target, "");
           if (view !== chatView && id === target && input.value === text) restoreDraft();
         }
         if (view === chatView) {
-          const nextDraft = input.value === text ? "" : input.value;
+          const nextDraft = !spoken && input.value === text ? "" : input.value;
           if (!target && session && nextDraft) {
             saveDraft(session, nextDraft);
             if (savedDraft(target) === nextDraft) saveDraft(target, "");
           }
-          await select(session, {reveal: true, sent, draftText: nextDraft});
+          await select(session, {reveal: !spoken, sent, draftText: nextDraft, stay:!!spoken, preserveDraft:!!spoken});
         }
       } catch (err) {
         if (view === chatView) {
           sent?.section.remove();
           el("#runActivity").hidden = true;
           if (err?.status === 404 && target) void resetDeletedConversation();
+          if (err.deliveryUncertain) {
+            void showMessagePopup(localize("Delivery uncertain. Check the conversation before sending again."));
+            return;
+          }
           await models.loadModels();
           void showMessagePopup(voiceError ? voiceError(String(err)) : String(err));
         }
@@ -3618,6 +4064,7 @@
       } finally {
         if (sendingDrafts.get(target) === view) sendingDrafts.delete(target);
         if (chatView === view) {
+          el("#runActivity").hidden = true;
           if (pendingPrompt === sent) {
             sent?.section.remove();
             pendingPrompt = null;
@@ -3629,15 +4076,15 @@
       await list();
     };
     const draft = el("#chat form textarea"), commandMenu = el("#commandMenu");
-    async function redirectTurn() {
-      const button = el("#redirect"), text = draft.value, view = chatView;
-      if (button.hidden || button.disabled || !text.trim() || el("#stop").hidden) return;
+    async function redirectTurn(spoken) {
+      const button = el("#redirect"), text = spoken || draft.value, view = chatView;
+      if (button.hidden || (!spoken && button.disabled) || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
-      const voiceError = companion?.submissionError();
+      const voiceError = companion?.submissionError(spoken);
       button.disabled = true;
       try {
         await post("/steer", { id, run: el("#stop").dataset.run, text });
-        if (view === chatView && draft.value === text) {
+        if (!spoken && view === chatView && draft.value === text) {
           draft.value = "";
           draft.dispatchEvent(new Event("input"));
           el("#companionHint").textContent = localize("Correction queued");
@@ -3648,11 +4095,39 @@
         button.disabled = false;
       }
     }
-    let companion, captureForVoice, voiceChat, voiceControl, floatingChat;
+    let captureForVoice, voiceChat, voiceControl, floatingChat;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
-        stopReading: replyActions.stop, voiceService, session: () => id,
+        stopReading: replyActions.stop, voiceService, session: () => id, sendSpeech:sendMessage,
+        pageLabel() {
+          if (el("#settingsSidebar:not([hidden])")) return localize("Settings");
+          if (el("#dashboardPage:not([hidden])")) return localize("Dashboard");
+          if (el("#tasks:not([hidden])")) return localize("Tasks");
+          if (el("#notesPage:not([hidden])")) return localize("Files");
+          return localize("Companion");
+        },
+        workingContext() {
+          if (!document.hasFocus()) return;
+          const settings = el('#settingsSidebar:not([hidden]) [aria-current=page]');
+          if (settings) {
+            const view = settings.getAttribute("aria-controls");
+            const toggles = document.getElementById(view)?.querySelectorAll("input.settings-switch[type=checkbox]") || [];
+            const summary = [...toggles].filter(input => input.id && input.getClientRects().length)
+              .map(input => input.id + "=" + input.checked).join(", ").slice(0,600);
+            return {page:"settings", view, summary};
+          }
+          return taskView?.workingContext() || notesView?.workingContext() || dashboardView?.workingContext();
+        },
+        finishSpeech(ref, text) {
+          if (ref?.page === "tasks") void taskView?.refreshWorking(ref);
+          if (ref?.page === "files") void notesView?.refreshWorking(ref);
+          if (ref?.page !== "settings" || !text.startsWith("/settings ") || document.querySelector(":modal") ||
+              el('#settingsSidebar:not([hidden]) [aria-current=page]')?.getAttribute("aria-controls") !== ref.view) return;
+          const card = settingCards.card(text.trim());
+          if (card) settingCards.show(card);
+          return !!card;
+        },
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
@@ -3672,14 +4147,22 @@
       }
       let launching = false;
       floatingChat = togglePanel;
-      function toggleCompanion() {
+      async function toggleCompanion() {
+        if (startingCompanion) return;
         if (companion.listening()) return companion.end();
-        if (launching || resizing || companion.dialogOpen()) return;
+        if (launching || resizing || companion.dialogOpen(true)) return;
         if (!bar.hidden) return togglePanel();
         if (!features.computer_use || el("#liveVoice").hidden) return;
-        showChat();
         if (!el("#stop").hidden || pendingPrompt || sendingView === chatView) {
           return showMessagePopup(localize("Finish the current task, recording or attachment first."));
+        }
+        if (connection.offline) {
+          startingCompanion = true;
+          try { await connection.retry(); }
+          finally { startingCompanion = false; }
+          if (connection.offline) return showMessagePopup(localize("Connection unavailable"));
+          if (launching || resizing || companion.dialogOpen(true) || !bar.hidden ||
+              !el("#stop").hidden || pendingPrompt || sendingView === chatView) return;
         }
         targetBounds = "";
         return companion.startCompanion();
@@ -3705,7 +4188,7 @@
           launching = false;
         }
       };
-      el("#redirect").onclick = redirectTurn;
+      el("#redirect").onclick = () => redirectTurn();
       el("#openCompanion").hidden = false;
       el("#expandChat").onclick = togglePanel;
       if (features.computer_use && !el("#liveVoice").hidden) voiceControl = toggleCompanion;
@@ -3713,7 +4196,7 @@
       if (voiceControl) el("#openCompanion").title = localize("Start voice control") + " · " +
         localize("Pausing sends your words to chat. Replies play aloud.");
       bridge.onToggle(toggleCompanion);
-      void bridge.request("register");
+      if (!window.reflexioShortcuts?.setCompanion) void bridge.request("register");
       capture.onclick = () => { el("#livePicker").close(); void captureArea(false); };
       el('#livePicker [value="file"]').onclick = () => { el("#livePicker").close(); el("#attach").click(); };
       el('#livePicker [value="dictate"]').onclick = () => { el("#livePicker").close(); composer.toggleDictation(); };
@@ -3762,7 +4245,7 @@
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
-        voiceChat,
+        voiceChat, companion: voiceControl,
         search: openSearch,
         launcher: openLauncher,
         find: openChatFind,
@@ -3790,7 +4273,46 @@
     const hasDevices = !!el("#devicesNav");
     const hasRemote = window.resumeOwner || features.computer_use;
     const remoteAlias = local && hasDevices && hasRemote;
+    const devicePermissions = window.setupDevicePermissions({
+      api, post, node, localize, hostOS, desktopClient, desktopNotifications, bindRefresh,
+    });
+    const canSetUpLocalAI = "{{local_setup}}" === "true";
+    const localSetup = canSetUpLocalAI && window.localAISetup({
+      el, node, localize, post, show:row => settingCards.show(row),
+      allowed:() => terminalPreference() !== "workspace",
+      connected() {
+        showChat();
+        providerStatus = "ready";
+        firstChat();
+        void refreshUsage();
+        void models.loadModels();
+        draft.focus();
+      },
+    });
+    el("#firstLocalAI").hidden = !localSetup;
+    el("#firstLocalAI").onclick = () => localSetup();
+    const settingCards = window.setupSettingCards({
+      localSetup,
+      el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
+      privateDesktop, devicePermissions, settings:() => settingsView,
+    });
+    const startSetup = el("#startSetup");
+    startSetup.hidden = !settingCards.available;
+    startSetup.onclick = () => {
+      const guide = settingCards.card("/settings setup");
+      const done = node("button", localize("Done"));
+      done.onclick = () => {
+        el("#starterGuide").replaceChildren();
+        el("#starterActions").hidden = false;
+        startSetup.focus();
+      };
+      guide.append(done);
+      el("#starterActions").hidden = true;
+      el("#starterGuide").replaceChildren(guide);
+      guide.querySelector("button").focus();
+    };
     const destinations = new Map();
+    if (el("#sidebarSettings")) destinations.set("/settings", {label:"Settings", open:() => el("#sidebarSettings").click()});
     if (hasDevices) destinations.set("/devices", {label: "Devices", open: () => el("#devicesNav").click()});
     if (hasRemote && !remoteAlias) destinations.set("/remote", {label: "Remote desktop", open: privateDesktop.open});
     if (canManageAlerts) destinations.set("/notifications", {label: "Notifications", open: openChatAlerts});
@@ -3799,9 +4321,10 @@
     }
     function navigateFromDraft(command) {
       const destination = canonicalCommand(command);
-      const open = destinations.get(destination)?.open;
+      const card = (destination === "/setup" || destination.startsWith("/settings ")) && settingCards.card(destination);
+      const open = card ? () => settingCards.show(card) : destinations.get(destination)?.open;
       if (!open) return false;
-      if (destination === "/devices" && session.captureBlocked()) return true;
+      if ((card || destination === "/devices" || destination === "/settings") && session.captureBlocked()) return true;
       closeCommands();
       draft.value = "";
       draft.dispatchEvent(new Event("input"));
@@ -3812,16 +4335,19 @@
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
       ["/model", "Choose model"],
-      ...Array.from(destinations, ([command, {label}]) => [command, label]),
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
       ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
+      ...(settingCards.available ? [["/setup", "Set up Reflexio"]] : []),
+      ...Array.from(destinations, ([command, {label}]) => [command, label]),
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/setup": "M4 12l5 5L20 6",
+      "/settings": "M3 6h18M3 18h18M8 3v6m8 6v6",
       "/devices": "M12 17H3V5h14v2M2 19h10m3-10h7v12h-7z",
       "/remote": "M2 4h20v13H2zM12 17v4m-5 0h10",
       "/notifications": "M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21h4",
@@ -3943,7 +4469,7 @@
         const skills = await response.json();
         if (request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
-          const collision = commands.some(([label]) => label.split(" ")[0] === canonicalCommand("/" + name));
+          const collision = name === "setup" || commands.some(([label]) => label.split(" ")[0] === canonicalCommand("/" + name));
           return [(collision ? "/skill:" : "/") + name, description, "skill"];
         });
         return true;
@@ -4018,6 +4544,7 @@
     const session = {
       get id() { return id; },
       get view() { return chatView; },
+      get offline() { return connection.offline; },
       get workspace() { return workspace; },
       get accessVersion() { return accessVersion; },
       get capturing() { return !el("#voiceBar").hidden || !el("#liveStrip").hidden || !!companion?.listening(); },
@@ -4039,17 +4566,44 @@
     const dashboardView = window.mountDashboard?.({ openNote: window.mountNotes && ((name, scope) => notesView.openLinked(name,scope)), restoreWorkspace, api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ activityIcon, applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
     // Review belongs to chat so removing the optional editor cannot strand a proposal.
-    let topicKey;
-    function renderTopics(data) {
+    let topicKey, reviewDraft;
+    function renderTopics(data, linked = false) {
       const active = session.id;
-      const key = JSON.stringify([active,data]);
+      const key = JSON.stringify([active,data,linked,document.documentElement.lang]);
       if (key === topicKey) return;
-      topicKey = key;
       const bar = el("#topicBar"), flow = el("#topicFlow"), body = el("#topicBody");
+      const pending = data?.pending;
+      // An append changes the approval revision, but keeps the same draft.
+      const sameDraft = pending && reviewDraft && reviewDraft.session === active &&
+        reviewDraft.scope === data.scope && reviewDraft.draft === (pending.draft || pending.id);
+      if (sameDraft && pending.content.startsWith(reviewDraft.original)) {
+        const input = flow.open && body.querySelector("textarea");
+        if (reviewDraft.id !== pending.id) {
+          const addition = pending.content.slice(reviewDraft.original.length);
+          const addedFiles = pending.names.slice(reviewDraft.files);
+          reviewDraft.content += addition;
+          reviewDraft.original = pending.content;
+          reviewDraft.files = pending.names.length;
+          reviewDraft.id = pending.id;
+          if (input) {
+            input.setRangeText(addition,input.value.length,input.value.length,"preserve");
+            for (const file of addedFiles) body.lastElementChild.before(node("small",file));
+          } else {
+            notesView?.extendReview?.(reviewDraft,addition,addedFiles);
+          }
+        }
+        if (input) return;
+      } else {
+        notesView?.endReview?.(reviewDraft);
+        reviewDraft = pending && {id:pending.id, draft:pending.draft || pending.id,
+          session:active, scope:data.scope, content:pending.content,
+          original:pending.content, files:pending.names.length};
+      }
+      topicKey = key;
       if (flow.open) flow.close();
       bar.replaceChildren();
       body.replaceChildren();
-      if (!data) return;
+      if (!data && !linked) return;
       const error = el("#topicError");
       const button = (label, action) => {
         const control = node("button",label);
@@ -4077,32 +4631,64 @@
           if (topicKey === key && generation === version) error.textContent = localize(err.message);
         } finally { controls.forEach(control => control.disabled = false); }
       }
-      const pending = data.pending;
+      // One primary target, even for chats with a summary and many topic notes.
+      const notes = notesView && data ? data.links.slice().reverse().map(name => ({
+        title:name.split("/").pop().replace(/\.md$/i,""),
+        show:opener => notesView.openLinked(name,data.scope,opener)
+      })) : [];
+      if (linked) notes.push({title:localize("View session note ↗"), show:openSessionNote});
+      function primary(label, action) {
+        const control = button("",action);
+        control.className = "topic-primary";
+        control.title = label;
+        control.append(lineIcon("M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3"),node("span",label));
+        bar.append(control);
+        return control;
+      }
       if (pending) {
-        let edited = pending.content;
-        bar.append(button(localize("Review note") + " · " + pending.title, () => {
+        primary(localize("Review note") + " · " + pending.title, () => {
+          if (notesView?.review?.(pending,reviewDraft,update)) return;
           open(pending.revision ? "Update note" : "Create note");
           const label = node("label",pending.destination);
           const input = node("textarea","");
-          input.value = edited;
-          input.oninput = () => { edited = input.value; };
+          input.value = reviewDraft.content;
+          input.oninput = () => { reviewDraft.content = input.value; };
           input.rows = 10;
           label.append(input);
           body.append(label);
           for (const name of pending.names) body.append(node("small",name));
           const actions = node("div","");
           const save = button(localize(pending.revision ? "Append to note" : "Create note"),
-            () => decide("topic_save",pending,input.value));
+            () => decide("topic_save",reviewDraft,input.value));
           save.className = "primary";
-          actions.append(button(localize("Dismiss"),() => decide("topic_dismiss",pending)),save);
+          actions.append(button(localize("Dismiss"),() => decide("topic_dismiss",reviewDraft)),save);
           body.append(actions);
-        }));
+        });
+      } else if (notes.length) {
+        const note = notes[0];
+        const link = primary(note.title, () => note.show(link));
+        if (note.show === openSessionNote) link.id = "sessionNoteLink";
       }
-      if (notesView) for (const name of data.links) {
-        bar.append(button(name.split("/").pop().replace(/\.md$/i,""),() => notesView.openLinked(name,data.scope)));
+      const extra = notes.length - (pending ? 0 : 1);
+      if (extra > 0) {
+        const more = button("+" + extra, () => {
+          open("Linked notes");
+          for (const note of notes) {
+            body.append(button(note.title, () => {
+              flow.close();
+              return note.show(more);
+            }));
+          }
+        });
+        more.className = "topic-more";
+        more.title = localize("Linked notes") + " · " + notes.length;
+        more.setAttribute("aria-label",more.title);
+        more.setAttribute("aria-haspopup","dialog");
+        bar.append(more);
       }
-      if (data.history.length) {
-        bar.append(button(localize(data.history.at(-1).action === "automatic" ? "Note updated · Undo" : "Note history"),() => {
+      if (data?.history.length) {
+        const updated = data.history.at(-1).action === "automatic";
+        const history = button("", () => {
           open("Note history");
           for (const item of data.history.slice().reverse()) {
             const row = node("div","");
@@ -4110,22 +4696,27 @@
               button(localize("Undo"),() => decide("topic_undo",item)));
             body.append(row);
           }
-        }));
+        });
+        history.title = localize(updated ? "Note updated · Undo" : "Note history");
+        history.setAttribute("aria-label",history.title);
+        history.append(lineIcon("M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6m3-4v5l3 2"));
+        if (updated || !bar.childElementCount) history.append(node("span",history.title));
+        bar.append(history);
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ select, settingCards, devicePermissions, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;
-      setupProfile(el, api, post, null, false);
+      setupProfile(el, api, post, null, false, null, workspace);
       el("#greeting").textContent = localize("What’s on your mind?");
     }
     let pollingSidebar = false;
     function refreshSidebar() {
-      if (titleRevision === "" || pollingSidebar) return;
+      if (connection.offline || titleRevision === "" || pollingSidebar) return;
       pollingSidebar = true;
       void list(undefined, titleRevision !== null).catch(() => {}).finally(() => { pollingSidebar = false; });
     }
@@ -4134,10 +4725,10 @@
     void refreshDevices();
     setInterval(() => { if (!desktopMinimized && !document.hidden) void refreshDevices(); }, 25000);
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) waitingForReply?.abort();
+      if (document.hidden) resetReplyPoll();
       else { void refreshDevices(); void update(true); }
     });
-    setInterval(() => { if (!desktopMinimized && !document.hidden) void update(true); }, 600);
+    setInterval(() => { if (companion?.detached() || (!desktopMinimized && !document.hidden)) void update(true); }, 600);
     setInterval(() => {
       if (!desktopMinimized && !document.hidden) refreshSidebar();
     }, 1500);

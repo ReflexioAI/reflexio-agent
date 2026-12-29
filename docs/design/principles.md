@@ -9,8 +9,15 @@ what follows under specific conditions.
 ## User sovereignty
 
 People decide what Reflexio may do with their information and on their behalf.
+Reflexio advises them, explains material consequences and acts within the
+authority they delegate. Decisions outside that scope stay with the user.
+
 Preserve their ability to understand, correct, revoke, recover and leave.
 Respect deliberate erasure.
+
+People make choices across their devices and apps. Honor those choices
+[where they apply](guidance.md#respect-existing-choices), even when the
+person made them outside Reflexio.
 
 ## Minimalism
 

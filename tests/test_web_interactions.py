@@ -186,6 +186,7 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
         lambda route: route.fulfill(
             json=[
                 {"name": "devices", "description": "Inventory"},
+                {"name": "setup", "description": "Configure my toolkit"},
                 {"name": "dev", "description": "Development"},
             ]
         ),
@@ -221,6 +222,7 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     draft.fill("/")
     menu = page.get_by_role("listbox", name="Chat commands")
     expect(menu.get_by_role("option", name="/skill:devices", exact=True)).to_be_visible()
+    expect(menu.get_by_role("option", name="/skill:setup", exact=True)).to_be_visible()
     menu.get_by_role("option", name="/devices", exact=True).click()
     expect(page.locator("#devicesPage")).to_be_visible()
     page.locator("#back").click()
@@ -1816,6 +1818,8 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
         draft.fill("First reply")
         draft.press("Enter")
     assert first.value.status == 503
+    # Response headers arrive before the body has been read and the retry scheduled.
+    page.wait_for_function("retryAfter > Date.now()")
     invitation = page.get_by_role("region", name="Support Reflexio Agent")
     expect(invitation).to_be_hidden()
     page.clock.fast_forward(5000)
@@ -1835,7 +1839,9 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(11)
+    expect(menu.get_by_role("option")).to_have_count(13)
+    expect(menu.get_by_role("option", name="/setup", exact=True)).to_be_visible()
+    expect(menu.get_by_role("option", name="/settings", exact=True)).to_be_visible()
     expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
     expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
@@ -2201,6 +2207,97 @@ def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, mo
     expect(card.locator(".forecast-high")).to_have_text("25°F")
     expect(card).to_contain_text("Open-Meteo")
     assert card.locator("img").first.evaluate("el => el.complete && el.naturalWidth > 0")
+
+
+def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "user", "id": "first", "run": "a", "data": "An earlier photo"},
+        {"kind": "attachment", "run": "a", "data": {"artifact": "old.jpg"}},
+        {"kind": "guide", "run": "a", "data": [25, 50]},
+        {"kind": "started", "run": "b", "data": {}},
+        {"kind": "user", "id": "second", "run": "b", "data": "Describe the logo"},
+    ]
+    pending = []
+    working = "1"
+    page.route("**/old.jpg", pending.append)
+    page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
+    )
+    page.evaluate("(id) => localStorage.session = id", session)
+    with page.expect_request("**/old.jpg"):
+        page.reload()
+    expect(page.locator("#runActivity")).to_be_visible()
+    expect(page.locator("#stop")).to_be_visible()
+    rows.append({"kind": "draft", "data": "Orange", "markdown_html": "<p>Orange</p>"})
+    expect(page.locator("article")).to_contain_text("Orange")
+    expect(page.locator("#runActivity")).to_have_text("Receiving reply…")
+    rows[-1] = {
+        "kind": "assistant",
+        "id": "third",
+        "run": "b",
+        "data": "Orange square",
+        "markdown_html": "<p>Orange square</p>",
+    }
+    rows.append({"kind": "finished", "run": "b", "data": "complete"})
+    working = "0"
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("article")).to_contain_text("Orange square")
+    expect(page.locator("[data-kind=draft]")).to_have_count(0)
+    assert len(pending) == 1
+    pending[0].abort()
+    retry = page.locator(".sent-image")
+    expect(retry).to_have_accessible_name("Try again")
+    with page.expect_request("**/old.jpg"):
+        retry.click()
+    import base64
+
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    pending[1].fulfill(content_type="image/png", body=base64.b64decode(data))
+    expect(page.locator(".location-guide img")).to_be_visible()
+    expect(retry).to_be_enabled()
+    expect(retry).to_have_accessible_name("View attached image")
+    expect(page.locator("article")).to_contain_text("Orange square")
+
+
+@pytest.mark.parametrize("interrupted", ["failed", "stalled"])
+def test_open_chat_recovers_missed_final_answer(chat_page, interrupted):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "started", "run": "a", "data": {}},
+        {"kind": "user", "id": "one", "run": "a", "data": "Describe the logo"},
+    ]
+    polls = []
+
+    def transcript(route):
+        if route.request.headers.get("x-reply-version"):
+            polls.append(route)
+            if interrupted == "failed":
+                route.abort()
+        elif not polls:
+            route.fulfill(
+                json=rows, headers={"X-Reflexio-Working": "1", "X-Reply-Version": "2-a.b"}
+            )
+        else:
+            answer = {"kind": "assistant", "id": "two", "run": "a", "data": "White letters"}
+            finished = {"kind": "finished", "run": "a", "data": "complete"}
+            route.fulfill(json=[*rows, answer, finished], headers={"X-Reflexio-Working": "0"})
+
+    page.route("**/" + session, transcript)
+    page.evaluate("(id) => localStorage.session = id", session)
+    page.reload()
+    expect(page.locator("article")).to_contain_text("Describe the logo")
+    editor = page.get_by_role("textbox", name="Message")
+    editor.fill("My next question")
+    expect(page.locator("article")).to_contain_text("White letters", timeout=8000)
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("#stop")).to_be_hidden()
+    expect(editor).to_have_value("My next question")
+    assert len(polls) == 1
 
 
 def test_chat_activity_follows_host_across_polls(chat_page):
@@ -2696,6 +2793,94 @@ def test_rich_reply_preserves_segment_geometry_and_fill(chat_page, theme, width)
     assert left.evaluate("el => el.offsetWidth") == pytest.approx(
         3 * right.evaluate("el => el.offsetWidth"), abs=2
     )
+
+
+def test_phone_rich_reply_scrolls_with_the_conversation(
+    shared_chat_browser, launch_link, tmp_path, monkeypatch
+):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Show my connection")
+    rows = "".join(
+        f"<tr><td>10:{i:02}</td><td>Boarding at the connecting gate {i}</td></tr>"
+        for i in range(24)
+    )
+    session.add(
+        run,
+        "assistant",
+        f"```rich-html\n<section><h2>Itinerary</h2><table>{rows}</table>"
+        "<p>End of timeline</p></section>\n```",
+    )
+    with shared_chat_browser.new_context(
+        viewport={"width": 390, "height": 780}, is_mobile=True, has_touch=True
+    ) as context:
+        page = context.new_page()
+        page.add_init_script(f"localStorage.session = '{session.id}'")
+        page.goto(launch_link)
+        card = page.locator(".rich-reply")
+        expect(card.get_by_text("Itinerary")).to_be_in_viewport()
+        assert card.evaluate("c => c.scrollHeight <= c.clientHeight + 1")
+        # End the swipe before scrolling in the opposite direction.
+        prompt = page.locator("article [data-kind=user]")
+        expect(prompt).not_to_be_in_viewport()
+        # Anchor the swipe inside a visible table cell after the first paint.
+        # Deliver each move even on runners that skip animation frames.
+        cell = card.locator("td").nth(3)
+        expect(cell).to_be_in_viewport()
+        cell.tap(trial=True)
+        expect(prompt).not_to_be_in_viewport()
+        rect = cell.bounding_box()
+        assert rect
+        touch = context.new_cdp_session(page)
+        for offset in range(0, 261, 20):
+            touch.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove" if offset else "touchStart",
+                    "touchPoints": [
+                        {
+                            "x": rect["x"] + rect["width"] / 2,
+                            "y": rect["y"] + rect["height"] / 2 + offset,
+                        }
+                    ],
+                },
+            )
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        expect(prompt).to_be_in_viewport()
+        assert card.evaluate("c => c.scrollTop") == 0
+        jump = page.get_by_role("button", name="Jump to latest")
+        transcript = page.locator("article")
+        height = transcript.evaluate("a => a.clientHeight")
+        transcript.evaluate("a => a.scrollTop = a.scrollHeight")
+        expect(jump).to_be_hidden()
+        page.get_by_role("textbox", name="Message").fill("One\nTwo\nThree\nFour")
+        page.wait_for_function(
+            "h => document.querySelector('article').clientHeight < h", arg=height
+        )
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+
+        transcript.evaluate("a => a.scrollTop = 0")
+        jump.tap()
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+        expect(jump).to_be_hidden()
+        read = page.get_by_role("button", name="Read aloud")
+        read.dispatch_event("pointerenter", {"pointerType": "touch"})
+        expect(read.locator(".reply-tip")).to_be_hidden()
+
+        # Rebuilding the same reply with localized actions must keep its end visible.
+        page.evaluate("""() => {
+            Object.defineProperty(navigator, 'language', {value: 'es-MX', configurable: true});
+            window.dispatchEvent(new Event('languagechange'));
+        }""")
+        expect(page.locator("article .markdown")).to_have_attribute("data-reply-language", "es")
+        expect(card.get_by_text("End of timeline")).to_be_in_viewport()
+        page.set_viewport_size({"width": 844, "height": 390})
+        expect(card).to_have_css("max-height", "none")
 
 
 def test_saved_rich_reply_grid_spacing_and_disclosure(chat_page, tmp_path, monkeypatch):
@@ -3440,6 +3625,12 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     expect(page.locator("html")).to_have_attribute("lang", "es")
     language = page.get_by_role("combobox", name="Idioma", exact=True)
     language.select_option("system")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'language', {value: 'nl-NL'});
+        Object.defineProperty(navigator, 'languages', {value: ['nl-NL']});
+        window.dispatchEvent(new Event('languagechange'));
+    }""")
     expect(page.locator("html")).to_have_attribute("lang", "en")
 
 
@@ -3460,16 +3651,23 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
     language = page.locator("#interfaceLanguage")
     for tag, label in [
         ("system", "System"),
+        ("de", "Deutsch"),
         ("en", "English"),
         ("es", "Español"),
         ("fr", "Français"),
+        ("it", "Italiano"),
         ("ja", "日本語"),
         ("ko", "한국어"),
+        ("pt", "Português"),
         ("zh-Hans", "中文（简体）"),
         ("zh-Hant", "繁體中文（台灣）"),
     ]:
         expect(language.locator(f'option[value="{tag}"]')).to_have_text(label)
     for locale, tag, label, terminal in [
+        ("de-AT", "de", "Sprache", "Terminalberechtigungen"),
+        ("it-IT", "it", "Lingua", "Autorizzazioni del terminale"),
+        ("pt-BR", "pt", "Idioma", "Permissões do terminal"),
+        ("pt-PT", "pt", "Idioma", "Permissões do terminal"),
         ("zh-CN", "zh-Hans", "语言", "终端权限"),
         ("zh-HK", "zh-Hant", "語言", "終端機權限"),
         ("ja-JP", "ja", "言語", "ターミナルの権限"),
@@ -5385,15 +5583,21 @@ def test_locked_companion_is_conversation_only(chat_page: Page, tmp_path, allow)
             expect(control).to_be_enabled()
             expect(control).to_be_checked()
         page.get_by_role("button", name="Back to chat").click()
-    page.locator("#openCompanion").click()
-    page.wait_for_function("voiceState === 'listening'")
-    (tmp_path / "test-lock").touch()
-    with page.expect_response(
-        lambda r: (
-            r.url.endswith("/window-share")
-            and (r.request.post_data_json or {}).get("action") == "voice-check"
+
+    def voice_check(response):
+        return (
+            response.url.endswith("/window-share")
+            and (response.request.post_data_json or {}).get("action") == "voice-check"
         )
-    ):
+
+    # The initial heartbeat can detect the simulated lock and stop the call
+    # before the test starts watching for the lock response.
+    with page.expect_response(voice_check) as initial:
+        page.locator("#openCompanion").click()
+    assert initial.value.json()["locked"] is False
+    page.wait_for_function("voiceState === 'listening'")
+    with page.expect_response(voice_check):
+        (tmp_path / "test-lock").touch()
         page.evaluate("lockNow()")
     if allow:
         hold = tmp_path / "hold-voice-reply"
@@ -5921,3 +6125,272 @@ def test_local_result_disclosure(chat_page, tmp_path, monkeypatch):
     file.unlink()
     summary.click()
     expect(report).to_have_text("Unavailable")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_stream_waits_for_partial_domains_but_flushes_on_pause(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read it."}))
+    page.evaluate("""() => {
+      document.addEventListener("submit",e=>{
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        window.stream = (data,kind="draft")=>companion.reply([
+          {kind:"started",run:"voice"}, {kind:"user",run:"voice",data:"Read it."},
+          {kind,run:"voice",data}]);
+      },{capture:true,once:true});
+      void voiceShortcut();
+    }""")
+    page.wait_for_function("voiceState === 'listening'")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    page.wait_for_function("!!window.stream")
+    page.evaluate("""() => {
+      stream("See example.");
+      stream("See example.com for 1.");
+      stream("See example.com for 1.5 seconds.");
+      stream("See example.com for 1.5 seconds.");
+    }""")
+    page.wait_for_function("spoken.length === 1")
+    assert page.evaluate("spoken") == ["See example.com for 1.5 seconds."]
+    page.evaluate("""() => {
+      utterance.onend();
+      stream("See example.com for 1.5 seconds. Done.");
+      stream("See example.com for 1.5 seconds. Done.", "assistant");
+    }""")
+    page.wait_for_function("spoken.length === 2")
+    assert page.evaluate("spoken.at(-1)") == "Done."
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_detached_companion_preserves_open_page_and_unsent_draft(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      window.statuses = [];
+      reflexioCompanion.request = async (action, value) => {
+        if (action === "status") statuses.push(value);
+        return action === "present" && value === "companion" ? "detached" : true;
+      };
+      reflexioCompanion.onPanelAction = () => {};
+    }""")
+    draft = page.locator("#chat form textarea")
+    draft.fill("Unsent notes to myself")
+    page.locator("#openTasks").click()
+    page.evaluate("connection.minimize(true); connection.lost()")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss these tasks."}))
+    page.locator("#openCompanion").click()
+    page.wait_for_function('statuses.at(-1)?.state==="listening"')
+    assert page.evaluate("statuses.at(-1).target") == "Tasks"
+    page.evaluate("connection.lost()")
+    page.wait_for_function("!connection.offline")
+    page.evaluate("connection.minimize(false)")
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    msg = sent.value.post_data_json or {}
+    assert msg["text"] == "Discuss these tasks." and msg["working_context"]["page"] == "tasks"
+    assert "Unsent" not in str(msg)
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Discuss these tasks.")
+    expect(page.locator("#tasks")).to_be_visible()
+    expect(draft).to_have_value("Unsent notes to myself")
+    for control, target in [
+        ("#openNotes", "Files"),
+        ("#sidebarDashboard", "Dashboard"),
+        ("#sidebarSettings", "Settings"),
+    ]:
+        page.locator(control).click()
+        page.wait_for_function("target => statuses.at(-1)?.target===target", arg=target)
+        expect(page.locator("#chat")).to_be_hidden()
+    page.locator("#alertsNav").click()
+    expect(page.locator("#alert-sound")).to_be_checked()
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    ref = (sent.value.post_data_json or {})["working_context"]
+    assert ref["view"] == "alertsPage" and "alert-sound=true" in ref["summary"]
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
+    page.locator("#sidebarDashboard").click()
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    nav.get_by_role("button", name="Tools", exact=True).click()
+    expect(page.locator("#dashboardStats")).to_contain_text("Updated this week")
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    ref = (sent.value.post_data_json or {})["working_context"]
+    assert ref["view"] == "tools" and "Updated this week" in ref["summary"]
+    page.locator("#openCompanion").click()
+    page.wait_for_function("window.stopped")
+    expect(draft).to_have_value("Unsent notes to myself")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_follows_selected_record_not_draft_text(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import tasks, vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    item = tasks.execute(
+        {
+            "op": "create",
+            "title": "Book Kyoto hotel",
+            "subtasks": [{"title": "Ask about breakfast"}],
+        }
+    )
+    root = vault.configure("create")
+    assert root
+    note = vault.execute(
+        root, {"op": "create", "path": "Garden.md", "content": "Private draft content"}
+    )
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      reflexioCompanion.onPanelAction=()=>{};
+      reflexioCompanion.request=async(action, arg) =>
+        action==="present" && arg==="companion" ? "detached":true;
+    }""")
+    q = page.locator
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss this."}))
+
+    def ask():
+        page.wait_for_function(
+            'window.proc && document.querySelector("#voiceStage").dataset.state==="listening"'
+        )
+        with page.expect_request("**/send") as sent:
+            page.evaluate("blocks(3,.3);blocks(7,0)")
+        return (sent.value.post_data_json or {})["working_context"]
+
+    q("#openTasks").click()
+    q(".task-body").filter(has_text="Kyoto").click()
+    expect(q("#taskName")).to_have_value("Book Kyoto hotel")
+    q("#openCompanion").click()
+    ref = ask()
+    assert ref["id"] == item["created"] and ref["revision"] == item["revision"]
+    assert not ref["dirty"]
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    q("#openCompanion").click()
+    q("#taskChips").get_by_text("Details").click()
+    q("#taskSteps").get_by_label("Remove subtask").click()
+    q("#openCompanion").click()
+    assert ask()["dirty"] is True
+    expect(q("section[data-kind=assistant]")).to_have_count(2)
+    expect(q("#taskSteps input")).to_have_count(0)
+    q("#openCompanion").click()
+    q("#taskCancel").click()
+    q("#openNotes").click()
+    q('#noteList [data-path="Garden.md"]').first.click()
+    expect(q("#noteReader")).to_contain_text("Private draft content")
+    q("#openCompanion").click()
+    hold = tmp_path / "hold-voice-reply"
+    hold.touch()
+    ref = ask()
+    assert ref["path"] == "Garden.md" and ref["revision"] == note["revision"]
+    assert "Private draft" not in str(ref)
+    updated = vault.execute(
+        root,
+        dict(op="update", path="Garden.md", revision=note["revision"], content="Choose rosemary."),
+    )
+    hold.unlink()
+    expect(q("section[data-kind=assistant]")).to_have_count(3)
+    expect(q("#noteReader")).to_contain_text("Choose rosemary.")
+    page.evaluate("utterance.onend()")
+    hold.touch()
+    assert ask()["revision"] == updated["revision"]
+    vault.execute(root, dict(op="delete", path="Garden.md", revision=updated["revision"]))
+    hold.unlink()
+    expect(q("#noteEditor")).to_be_hidden()
+    expect(q("#notesPage")).to_be_visible()
+    q("#openCompanion").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_protects_task_details_draft(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import tasks
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    tasks.sidebar("create", "Review trip", fields={"owner": "reflexio", "review": True})
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      reflexioCompanion.onPanelAction=()=>{};
+      reflexioCompanion.request=async(action, arg) =>
+        action==="present" && arg==="companion" ? "detached":true;
+    }""")
+    q = page.locator
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss this."}))
+    q("#openTasks").click()
+    q("#taskLayouts [data-layout=details]").click()
+    q("#taskGroups summary").first.click()
+    child = q("#taskGroups").get_by_label("New child task")
+    child.fill("Read terms")
+    q("#openCompanion").click()
+    page.wait_for_function(
+        'window.proc && document.querySelector("#voiceStage").dataset.state==="listening"'
+    )
+    with page.expect_request("**/send") as sent:
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    message = sent.value.post_data_json or {}
+    assert message["working_context"]["dirty"] is True
+    assert "Read terms" not in str(message)
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    expect(child).to_have_value("Read terms")
+    q("#openCompanion").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_detached_companion_review_and_failed_correction(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    prepare_voice(page)
+    q = page.locator
+    page.evaluate("""() => {
+      window.statuses = [];
+      reflexioCompanion.onPanelAction = () => {};
+      reflexioCompanion.request = async (action, arg) => {
+        if (action === "status") statuses.push(arg);
+        return action === "present" && arg === "companion" ? "detached" : true;
+      };
+    }""")
+    draft = q("#chat form textarea")
+    draft.fill("Keep my draft")
+    q("#openTasks").click()
+    q("#openCompanion").click()
+    page.wait_for_function('window.proc && statuses.at(-1)?.state==="listening"')
+    q("#openCompanion").focus()
+    review = q("dialog.companion-review")
+    approval = q("#hostApproval")
+    approval.evaluate("""el => {
+      el.replaceChildren(document.createElement('button'));
+      el.hidden = false;
+    }""")
+    expect(review).to_be_visible()
+    expect(approval).to_be_focused()
+    page.keyboard.press("Tab")
+    q("#openTasks").evaluate("el => el.focus()")
+    assert review.evaluate("el => el.contains(document.activeElement)")
+    approval.evaluate("el => el.hidden = true")
+    expect(review).to_be_hidden()
+    expect(q("#openCompanion")).to_be_focused()
+    page.wait_for_function('statuses.at(-1)?.state==="listening" && mic.enabled')
+    page.route("**/dictation", lambda r: r.fulfill(status=503, json={"error": "Try again"}))
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    page.wait_for_function("statuses.some(s => s.notice)", timeout=4000)
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Review this list."}))
+    page.route("**/send", lambda r: r.fulfill(status=409, json={"error": "Focus lost"}), times=1)
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("dialog[open]")).to_contain_text("Review this list.")
+    expect(draft).to_have_value("Keep my draft")
+    q("dialog[open] button").last.click()
+    page.wait_for_function('statuses.at(-1)?.state==="listening" && mic.enabled')
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Discuss this."}))
+    page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("section[data-kind=assistant]")).to_have_count(1)
+    page.evaluate("utterance.onend()")
+    session = Session(page.evaluate("localStorage.session"))
+    session.add("later", "started", {"companion": True})
+    session.add("later", "user", "Please edit")
+    expect(q("#stop")).to_have_attribute("data-run", "later")
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": "Change course."}))
+    page.route("**/steer", lambda r: r.fulfill(status=503, json={"error": "Offline"}))
+    with page.expect_request("**/steer", timeout=5000):
+        page.evaluate("blocks(3,.3);blocks(7,0)")
+    expect(q("dialog[open]")).to_contain_text("Change course.")
+    expect(draft).to_have_value("Keep my draft")

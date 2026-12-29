@@ -9,6 +9,18 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ARCHIVED = ("markdown_it", "prompt_toolkit", "pygments", "pytz", "rich", "tzdata")
 
 
+def protect_bytecode(resources: Path) -> None:
+    """Keep even external Python imports from adding files to the signed app."""
+    # A regular file blocks creation of the cache directory. ShipIt needs
+    # owner write access to remove quarantine metadata during installation.
+    for directory in {source.parent for source in resources.rglob("*.py")}:
+        cache = directory / "__pycache__"
+        try:
+            cache.touch(mode=0o644, exist_ok=False)
+        except FileExistsError:
+            raise ValueError(f"Unexpected bytecode cache or symlink: {cache}") from None
+
+
 def archive(package: Path) -> Path:
     """Write a reproducible per-package archive with no build-machine timestamps."""
     target = package.with_suffix(".zip")

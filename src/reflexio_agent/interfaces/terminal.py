@@ -151,6 +151,20 @@ def terminal_host_prompt():
 
     def approve(details, check):
         nonlocal granted
+        if details.get("tool") == "delegate":
+            review = {k: v for k, v in details.items() if k != "patch"}
+            print(json.dumps(review, indent=2), file=sys.stderr)
+            if "patch" in details:
+                print(display_text(details["patch"]), file=sys.stderr)
+                warning = "Push this branch and open a draft on GitHub?"
+            else:
+                warning = "Codex may receive all files at this commit."
+            print(warning, "Type once to allow: ", end="", file=sys.stderr, flush=True)
+            while not select.select([sys.stdin], [], [], 0.2)[0]:
+                check()
+            if sys.stdin.readline().strip() != "once":
+                raise ValueError("Coding assignment declined.")
+            return
         sending = "input" in details
         if granted and not sending:
             return

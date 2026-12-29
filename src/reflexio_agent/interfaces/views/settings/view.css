@@ -6,7 +6,7 @@
 .settings-disclosure summary { width: fit-content; color: var(--subtle); font-size: .875rem; }
 #vaultOptions .vault-actions { margin: 10px 0; }
 .settings-connected { margin-bottom: 4px; }
-#chromeHeading + .settings-hint, #profilePrivacy { margin-block-end: 12px; }
+#chromeHeading + .settings-hint { margin-block-end: 12px; }
 .settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .settings-connected .settings-actions { margin-top: 14px; }
 .settings-connected:not([hidden]) + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--divider); }
@@ -74,12 +74,18 @@
 
 #providerSummary:has(#activeConnection:empty):has(#modelSettings[hidden]) { display: none; }
 #providerSummary :is(#activeConnection, #modelSettings) { margin: 0; padding-block: 0; }
-#providerSummary #activeConnection:not(:empty) + #modelSettings { padding-top: 10px; }
+#providerSummary #activeConnection:not(:empty) ~ #modelSettings { padding-top: 10px; }
 #chromeSetup .settings-steps { margin-top: 8px; }
 #newConnection:not([hidden]), .provider-card #accountEditor:not([hidden]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
 }
 #newConnection #accountEditor:not([hidden]) { display: contents; }
+#serverFields { flex: 1 1 100%; min-width: 0; }
+#serverFields .settings-hint, #serverGuide { margin: 4px 0; }
+#serverGuide[open] { margin-bottom: 12px; }
+#serverFields input:not(.settings-switch) { width: 100%; min-width: 0; }
+.server-model-row { display: flex; gap: 8px; align-items: center; }
+.server-model-row button { flex: none; }
 #newProvider, #nameField, #keyField { flex: 1 1 12rem; min-width: 0; }
 #nameField, #manageConnection, #providerKeyHint, #accountFeedback { flex-basis: 100%; }
 #connectionActions, #providerKeyHint { margin: 0; }
@@ -88,26 +94,9 @@
 #nameField label { margin-top: 0; }
 #sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--divider); }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
-.status-badge { padding: 1px 8px; border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); border-radius: 999px; background: color-mix(in srgb, #16a34a 12%, transparent); color: light-dark(#15803d, #4ade80); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.status-badge.neutral { border-color: var(--line); background: transparent; color: var(--subtle); }
-.status-badge.attention { border-color: color-mix(in srgb, #dc2626 45%, transparent); background: color-mix(in srgb, #dc2626 12%, transparent); color: light-dark(#b91c1c, #f87171); }
 .permission-toolbar { display: flex; align-items: center; gap: 12px; }
 .permission-toolbar .settings-status { min-width: 0; overflow-wrap: anywhere; }
 #refreshMacPermissions { margin-inline-start: auto; }
-/* Rows stack by the pane's own width, which a wide settings sidebar can narrow. */
-#macPermissionList { display: grid; list-style: none; padding: 0 14px; margin: 0; container-type: inline-size; }
-#macPermissionList:empty { display: none; }
-.permission-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
-.permission-row + .permission-row { border-top: 1px solid var(--divider); }
-.permission-row > div:first-child { min-width: 0; }
-.permission-row .settings-hint { margin: 2px 0 0; }
-.permission-title strong { overflow-wrap: anywhere; }
-.permission-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.permission-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-@container (max-width: 600px) {
-  .permission-row { flex-direction: column; align-items: stretch; }
-  .permission-actions { justify-content: flex-start; }
-}
 .settings-page .app-rule > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .settings-page .app-rule small { color: var(--subtle); font-size: .8125rem; font-weight: 400; }
 :is(#shortcutsPage, #searchSettingsPage) .settings-content { container-type: inline-size; }
@@ -207,7 +196,7 @@
 #machineStatus[data-state="unavailable"] { color: var(--danger); }
 #showDeviceAlerts { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; border: none; padding: 4px 0; color: var(--subtle); background: none; }
 #showDeviceAlerts:hover { text-decoration: underline; color: var(--ink); }
-#passkeyLink p { user-select: text; }
+#passkeyCopyStatus:empty { display: none; }
 #passkeyLink button, .owner-device summary {
   flex: none; display: grid; place-items: center; height: 36px; width: 36px;
   border: 0; padding: 0; border-radius: 8px; color: var(--subtle); background: transparent;
@@ -220,21 +209,67 @@
 .owner-device code { display: inline-block; margin-inline-start: 8px; user-select: text; }
 .owner-device .settings-disclosure { margin: 0; }
 .owner-device .desktop-grant { min-height: 44px; cursor: pointer; }
-#devicesPage .owner-device { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; row-gap: 6px; }
-.owner-device summary { grid-column: 4; }
+#devicesPage .owner-device { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 6px; }
+.owner-device summary { grid-column: 3; }
+.device-shortcuts { display: flex; gap: 6px; flex-wrap: wrap; }
+.device-shortcuts:has(button:not([hidden])) { margin-top: 8px; }
+#devicesPage .device-shortcuts button { font-size: .875rem; padding: 5px 10px; }
+.device-permissions { grid-column: 2 / -1; }
+.device-permissions > * {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 6px 16px; padding-block: 8px;
+}
+.device-permissions > * + * { border-top: 1px solid var(--divider); }
+#ownerDevices .desktop-signin { max-width: none; }
+#ownerDevices .device-permissions p { flex: 1 1 16rem; margin: 0; font-size: .875rem; color: var(--subtle); }
+#ownerDevices .device-permissions button { margin-inline-start: auto; max-width: 100%; white-space: normal; }
+#ownerDevices .desktop-grant { padding-inline-end: 2px; }
 .owner-device details { display: contents; }
 .owner-device details::details-content { grid-column: 1 / -1; justify-self: end; }
-.owner-device details button { color: var(--danger); grid-column: 1 / -1; justify-self: end; }
+.owner-device details > button { color: var(--danger); grid-column: 1 / -1; justify-self: end; }
 @container (max-width: 440px) {
   #agentRow { flex-wrap: wrap; }
   #agentRow .device-info { flex-basis: calc(100% - 36px); }
   #agentRow #switchAgent { margin-inline-start: 32px; }
   #ownerDevices .settings-row:not(.owner-device) { flex-wrap: wrap; }
   #devicesPage .owner-device { gap: 6px; }
+  .device-permissions { grid-column: 1 / -1; }
   .owner-device code { display: table; margin: 3px 0 0; }
 }
 @media (pointer: coarse) {
   #agentDetails summary, #showDeviceAlerts, #devicesPage button { min-height: 44px; }
-  .owner-device .desktop-grant { min-width: 44px; justify-content: center; }
+  .owner-device .desktop-grant { min-height: 44px; }
   #passkeyLink button, .owner-device summary { height: 44px; width: 44px; }
+}
+
+/* Profile reads like a short document. Editing stays in the same column. */
+#profilePage .avatar-editor { gap: 14px; }
+#profilePage #profileName { min-width: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; border: 0; padding-inline: 0; background: transparent; }
+#profileName::placeholder { font-weight: 500; }
+#profileActions:not(:has(button:not([hidden]), .settings-status:not(:empty))) { display: none; }
+#profileMemories { margin-top: 18px; overflow-wrap: anywhere; }
+#profileMemories h2 { margin: 24px 0 6px; font-size: .9375rem; font-weight: 600; }
+#profileMemories p, #profileEditor small, #profileMemories details { color: var(--subtle); font-size: .875rem; line-height: 1.55; }
+#profileMemories details { margin-top: 20px; border-top: 1px solid var(--divider); padding-top: 12px; }
+#profileMemories summary { cursor: pointer; }
+.profile-fact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: start; }
+#profileMemories :is(.profile-copy, .profile-link, .profile-add, .profile-more) { border: 0; background: transparent; text-align: start; padding: 6px 0; min-height: 34px; }
+#profileMemories .profile-copy { white-space: pre-line; line-height: 1.55; font-size: .9375rem; font-weight: 400; overflow-wrap: anywhere; }
+#profileMemories .profile-more { text-align: center; width: 34px; color: var(--subtle); }
+#profileMemories .profile-more:hover, #profileMemories .profile-more[aria-expanded=true] { background: var(--surface-hover); }
+.profile-options, .profile-extra { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; }
+.profile-options { grid-column: 1/-1; }
+.profile-extra { justify-content: space-between; border-bottom: 1px solid var(--divider); padding: 8px 0; }
+.profile-extra span { flex: 1 1 220px; }
+#profileMemories .profile-link { color: var(--subtle); font-size: .8125rem; }
+#profileMemories .profile-link.danger { color: var(--danger); }
+#profileMemories .profile-add { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; margin-top: 12px; }
+#profileMemories .profile-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#profileMemories :is(.profile-link, .profile-add):hover { text-decoration: underline; }
+#profileEditor { margin-block: 12px; }
+#profileEditor textarea { display: block; margin: 8px 0; resize: vertical; line-height: 1.5; }
+#profileEditor .settings-actions { margin: 8px 0; }
+@media (pointer: coarse) {
+  #profileMemories button { min-height: 44px; }
+  #profileMemories .profile-more { width: 44px; }
 }

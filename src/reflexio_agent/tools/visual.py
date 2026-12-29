@@ -181,6 +181,20 @@ def pixel_arrays(mac, bounds, images):
     return frames
 
 
+def caret_change(mac, bounds, before, after):
+    """A narrow vertical change can warrant waiting, never sending input."""
+    import numpy as np
+
+    frames = pixel_arrays(mac, bounds, (before, after))
+    if not frames:
+        return False
+    changed = frames[0] != frames[1]
+    if not 8 <= changed.sum() <= 3 * 64:
+        return False
+    rows, cols = np.nonzero(changed)
+    return bool(np.ptp(cols) < 3 and 8 <= np.ptp(rows) + 1 <= 64)
+
+
 def distant_animation(mac, bounds, point, images):
     """Three distinct frames must differ only in one small area far from the click."""
     import numpy as np
@@ -239,6 +253,7 @@ class Frame:
     image: bytes
     focused: object
     user_input: tuple
+    caret_end: int | None = None
 
     @classmethod
     def capture(cls, mac, pid, window, check):
@@ -262,6 +277,58 @@ class Frame:
     def describe(self):
         _, b = self.identity
         return {"frame": self.token, "width": b["Width"], "height": b["Height"]}
+
+    def caret_hint(self, mac, window):
+        """Locate an insertion point even during the invisible part of a blink."""
+        field = self.focused
+        if (
+            not field
+            or mac.get(field, "Window") != window
+            or mac.get(field, "Subrole") == "AXSecureTextField"
+            or mac.get(field, "Role") not in {"AXTextArea", "AXTextField"}
+        ):
+            return None
+        end = mac.get(field, "NumberOfCharacters")
+        if not isinstance(end, int) or end < 0 or mac.selection(field) != [end, 0]:
+            return None
+        rect = mac.frame(field)
+        if not rect:
+            return None
+        bounds = self.identity[1]
+        top = rect.origin.y - bounds["Y"]
+        bottom = top + rect.size.height
+        left = rect.origin.x - bounds["X"]
+        if not (
+            0 <= top < bottom <= bounds["Height"]
+            and 0 <= left < left + rect.size.width <= bounds["Width"]
+        ):
+            return None
+        self.caret_end = int(end)
+        rows = f"Focused field at rows {int(top)}–{int(bottom)} px. "
+        if end:
+            return (
+                rows + "Caret at the end of existing text. Typing continues the SAME line. "
+                'For a new list item here use {"op":"key","key":"return"} with this frame first.'
+            )
+        return rows + "Caret in an empty field. Use type for text here without clicking."
+
+    def resolve_click(self, args):
+        """Resolve an explicitly scaled point to window pixels before action review."""
+        args = args.copy()
+        point = args.pop("point_1000")
+        if (
+            args["op"] != "click"
+            or "x" in args
+            or "y" in args
+            or not isinstance(point, list)
+            or len(point) != 2
+            or not all(type(n) is int and 0 <= n <= 1000 for n in point)
+        ):
+            raise ValueError("For click use point_1000: [x, y] from 0 to 1000 or pixel x,y.")
+        bounds = self.identity[1]
+        for key, size, n in zip(("x", "y"), ("Width", "Height"), point, strict=True):
+            args[key] = min(int(bounds[size]) - 1, int(n * bounds[size] / 1000))
+        return args
 
     def point(self, args, prefix=""):
         _, b = self.identity
@@ -414,8 +481,10 @@ class Frame:
             and not args.get("hold_ms")
             and not live
         )
-        deadline = time.monotonic() + (2 if plain_click else 0.75)
+        start = time.monotonic()
+        deadline = start + (2 if plain_click else 0.75)
         different = None
+        caret = None
         while True:
             check()
             if inputs(mac) != self.user_input:
@@ -427,6 +496,7 @@ class Frame:
                 if live.share.sample()[1] != expected:
                     raise ChangedPixels(STALE)
                 break
+            current = None
             if live:
                 if live.unchanged():
                     break
@@ -434,14 +504,26 @@ class Frame:
                 current = mac.pixels(self.identity[0])
                 if current == self.image:
                     break
+                if caret is not None and current != caret:
+                    raise ChangedPixels(STALE)
                 if plain_click and current != different:
                     if different is not None and distant_animation(
                         mac, self.identity[1], self.point(args), (self.image, different, current)
                     ):
                         break
                     different = current
-            if time.monotonic() >= deadline:
-                raise ChangedPixels(STALE)
+            now = time.monotonic()
+            if now >= deadline:
+                # Wait through a longer blink only for the exact original frame.
+                if (
+                    current is None
+                    or op not in {"key", "type"}
+                    or now >= start + 2
+                    or not caret_change(mac, self.identity[1], self.image, current)
+                ):
+                    raise ChangedPixels(STALE)
+                caret = current
+                deadline = start + 2
             time.sleep(0.08)
         if op == "drag_between":
             if live or not destination or destination.window == window:
@@ -450,6 +532,11 @@ class Frame:
         elif op in POINTER:
             self.pointer(q, args, guard)
         else:
+            if self.caret_end is not None and (
+                mac.selection(self.focused) != [self.caret_end, 0]
+                or mac.get(self.focused, "NumberOfCharacters") != self.caret_end
+            ):
+                raise ValueError("Caret moved. Check the field before typing.")
             for index, (code, flags, text) in enumerate(keyboard(args)):
                 down, up = (
                     q.CGEventCreateKeyboardEvent(None, code, pressed) for pressed in (True, False)

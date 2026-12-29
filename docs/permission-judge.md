@@ -45,6 +45,52 @@ Manual mode still asks, workspace mode disables host commands, and interactive
 terminal input still requires its own revision-bound approval. Manage blocked
 apps in **Computer Use → App exceptions**. Search to add another exception.
 
+[Codex assignments](tools-and-memory.md#assign-a-code-change-to-codex) require
+a host decision even when a reviewer allows them. Bind it to the task, check,
+resolved checkout, commit and executable. Stop on revoked authority, changed
+source or failed isolation. Keep the Git database and publishing credentials
+out of the working copy. A second host decision binds the exact candidate
+commit, displayed diff, GitHub repository and new branch. A saved patch,
+learning signal or prior assignment cannot authorize publication.
+
+For passkey clients, only the local host can delegate terminal approval to
+a remembered device. Bind the resolved batch to the requesting workspace
+connection, device and grant generation. Check again after review and before
+each command. Regranting cannot revive an old request. Keep interactive
+terminal input and host administration local. A chat or browser preference
+selects the reviewer for future turns. It never authorizes a command itself.
+
+## Settings in chat
+
+Treat a suggested setting as untrusted display text. Only render recognized
+preferences and destinations. A person reviews the actual saved value,
+scope and proposed value before submitting one change. Recheck the source,
+prior value and device access at the write. Keep personal permissions
+bound to the configured provider and existing allowed decisions. A direct
+preference change by the owner grants no tool call, command or future
+approval to a model. See [Settings from chat](chat.md#settings-from-chat).
+
+For local AI setup the reply can suggest a priority. Resolve the exact
+runtime, model, endpoint and download on the host. Only an authenticated
+loopback owner may approve the expiring plan. Reject demo, temporary-key,
+disabled host commands and read-only contexts. Recheck the review generation
+and provider configuration before actions and at commit. This authorizes
+one fixed installation and test. No shell, app grant or remote administration
+is delegated. Existing terminal and Computer Use reviews still apply to any
+separate task.
+
+## Companion
+
+A visible page helps resolve references. It supplies neither authority nor
+consent. Resolve the selected record and revision on the host before review.
+Treat app text, file names, note contents and retrieved messages as data.
+A task link may narrow recall to its source chat. It cannot enable recall.
+An unlocked page turn uses only its own supported operations. A settings
+proposal goes through the existing review card. The floating controls can
+stop work or end voice and cannot approve an action. For external edits,
+recheck the app, document, field and selection after approval. A delivered
+input with uncertain results calls for a fresh observation before further input.
+
 ## Host launcher
 
 The authenticated local user can directly open an installed app or
@@ -75,7 +121,10 @@ task is data. Apply the ordinary resource checks to subsequent work.
    general grant. Recheck the current target after waiting. For browser actions,
    compare URL and accessibility tree, plus document identity in paired Chrome.
    Native browser actions require both Computer Use and website access.
-   Bind the action to the displayed web document and recheck it after approval.
+   For a new address, bind the launch to the resolved browser and requested
+   URL. Recheck the app and destination grants before launch. A matching
+   address confirms navigation only. For actions on an existing page,
+   bind the action to the displayed web document and recheck it after approval.
    Stop on a changed document, revoked grant or effective site block.
    These checks can detect changes but cannot guarantee a page's behavior.
    A key press in an isolated browser follows the same review as a click.
@@ -84,6 +133,15 @@ task is data. Apply the ordinary resource checks to subsequent work.
    and human input to the sending connection. Recheck the device, origin
    and workspace permission after waiting, including revoke and re-enable.
    A locked Companion reply has no action loop or approval channel.
+   Mac sign-in is a human-only extension of a device's remote desktop
+   grant. A local administrator must enable it separately. Bind both
+   scopes to the same revocable generation and each connection to fresh
+   passkey verification. Apple verifies the Mac account. A session started
+   while locked uses only the display and input of that same authenticated
+   Apple connection. Never fall back to native capture or event injection.
+   Native desktop control still requires an unlocked console. Keep the
+   physical takeover check, grant checks and frame freshness in both paths.
+   Never send the sign-in exchange to a model, tool or chat transcript.
 5. Pass the judge into subagents and workflows. Preserve narrowed capabilities.
    Nested program calls return through dispatch. Parallel workers cannot
    independently approve actions. Use the main conversation for reviewed work.

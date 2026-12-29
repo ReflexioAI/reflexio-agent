@@ -232,6 +232,14 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     expect(drawer).to_be_visible()
     page.keyboard.press("Escape")
     expect(drawer).to_be_hidden()
+    # Move to the next result before the browser dispatches the queued close event.
+    rows.first.press("Enter")
+    drawer.evaluate("""dialog => new Promise(resolve => {
+        dialog.addEventListener("close", () => resolve(true), {once: true});
+        dialog.close();
+        document.querySelectorAll("#dashboardTable tbody tr")[1].focus();
+    })""")
+    expect(rows.nth(1)).to_be_focused()
     rows.nth(1).press(" ")
     expect(page.get_by_role("dialog", name="Chat 00")).to_be_visible()
     page.mouse.click(10, 400)  # The backdrop closes the drawer.
@@ -709,18 +717,81 @@ def test_dashboard_reopens_filtered_collection_at_reading_position(chat_page: Pa
     assert pane.evaluate("el => el.scrollTop") == 130
 
 
-def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page):
+def test_settings_saves_name_on_exit_and_restores_profile(chat_page: Page, tmp_path):
     page = chat_page
     page.set_viewport_size({"width": 1100, "height": 470})
+    folder = tmp_path / "memory"
+    folder.mkdir(exist_ok=True)
+    for n in range(15):
+        (folder / f"hobby-{n}.md").write_text(f"# Hobbies\nInterest {n}")
     page.locator("#sidebarSettings").click()
     page.locator("#profileNav").click()
-    page.locator("#profileName").fill("Unsaved")
+    page.locator("#profileName").fill("Avery Lane")
     pane = page.locator("#profilePage")
     pane.evaluate("el => el.scrollTop = 90")
     page.locator("#back").click()
     page.locator("#sidebarSettings").click()
 
     expect(pane).to_be_visible()
-    expect(page.locator("#profileName")).to_have_value("Unsaved")
-    expect(page.get_by_role("button", name="Save profile")).to_be_visible()
+    expect(page.locator("#profileName")).to_have_value("Avery Lane")
+    expect(page.get_by_role("button", name="Save profile")).to_be_hidden()
+    assert (folder / "display-name.md").read_text() == "Avery Lane"
     assert pane.evaluate("el => el.scrollTop") == 90
+
+
+def test_generated_tool_variants(chat_page: Page, tmp_path):
+    tools = tmp_path / "tools"
+    tools.mkdir(exist_ok=True)
+    for name, fields in (("current", ["now"]), ("daily", ["day", "unit"])):
+        (tools / f"local-{name}.json").write_text(
+            json.dumps(dict(endpoint="https://example.org/v1", parameters=["id", *fields]))
+        )
+    page = chat_page
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Tools", exact=True
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text("2 variants")
+    page.set_viewport_size({"width": 390, "height": 820})
+    assert page.locator("#dashboardTable").evaluate("t=>t.scrollWidth<=t.parentElement.clientWidth")
+    expect(page.locator("#dashboardMenuButton")).to_be_hidden()
+    page.locator("#dashboardSearch").fill("local-daily")
+    expect(page.locator("#dashboardDeleteFiltered")).to_be_hidden()
+    rows.first.press("Enter")
+    expect(page.locator("#drawerActions button")).to_have_count(0)
+    page.get_by_role("button", name="local-daily", exact=True).click()
+    expect(page.locator("#drawerBody pre")).to_contain_text("unit")
+    page.locator("#drawerActions button").first.click()
+    page.get_by_role("button", name="local-current", exact=True).click()
+    expect(page.locator("#drawerBody pre")).to_contain_text("now")
+    expect(page.locator("#drawerActions .danger")).to_have_count(1)
+
+
+def test_overview_shows_provider_recovery_before_charts(chat_page: Page, tmp_path):
+    folder = tmp_path / ".internal" / "learning" / "jobs" / "title"
+    folder.mkdir(parents=True, exist_ok=True)
+    for state in ("waiting", "credentials", "uncertain"):
+        run = str(uuid.uuid4())
+        (folder / f"{run}.json").write_text(
+            json.dumps(
+                dict(
+                    run=run,
+                    session=str(uuid.uuid4()),
+                    attempts=1,
+                    due=time.time() + 3600,
+                    scope="test",
+                    state=state,
+                )
+            )
+        )
+    page = chat_page
+    page.get_by_role("button", name="Open dashboard").click()
+    status = page.locator("#overviewStatus")
+    expect(status).to_contain_text("Background work will retry automatically (1)")
+    expect(status).to_contain_text("Check provider access (1)")
+    expect(status).to_contain_text("Background work stopped for review (1)")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(status).to_be_in_viewport()
+    assert status.evaluate("el => el.scrollWidth <= el.clientWidth")

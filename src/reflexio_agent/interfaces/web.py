@@ -26,14 +26,14 @@ from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES, digest, undo
-from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.components.access import ComponentAccess
+from reflexio_agent.configuration import credential_slot, home, model_server, settings
 from reflexio_agent.configuration.permissions import (
     RULE_GROUPS,
     SUPPORTED_APPS,
     PermissionRules,
     installed_apps,
 )
-from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import (
     configure,
     context_diagnostics,
@@ -42,7 +42,7 @@ from reflexio_agent.configuration.setup import (
 )
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
-from reflexio_agent.core import session_notes, topic_notes
+from reflexio_agent.core import jobs, session_notes, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities, Steering
 from reflexio_agent.core.documents import (
@@ -71,6 +71,7 @@ from reflexio_agent.interfaces import (
     pages,
     places,
     private_desktop,
+    profile,
     workspace_files,
 )
 from reflexio_agent.interfaces.browser_requests import BrowserRequests, OriginDecision
@@ -89,6 +90,8 @@ from reflexio_agent.models.choices import choices, options, resolve, save_defaul
 from reflexio_agent.secrets import credential, waiting_for_credentials
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
+    assistance,
+    computer,
     device_alerts,
     gmail,
     live_window,
@@ -100,6 +103,7 @@ from reflexio_agent.tools import (
     tasks,
     vault,
     voice_mail,
+    web_media,
 )
 from reflexio_agent.tools.chromium import BROWSER_AVAILABLE, BROWSER_INSTALL
 from reflexio_agent.tools.host import operating_system
@@ -123,6 +127,8 @@ HOST_ONLY_POSTS = frozenset(
         "/terminal",
         "/model-default",
         "/dictation-settings",
+        "/local-setup",
+        "/model-server",
         "/settings",
         "/credential",
         "/star-prompt",
@@ -131,7 +137,6 @@ HOST_ONLY_POSTS = frozenset(
         "/access-rules",
         "/launcher",
         "/vault",
-        "/notifications",
         "/calendars",
         "/mail-accounts",
         "/mac-permissions",
@@ -171,8 +176,21 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/sharing": {"action": str, "code?": str},
     "/device-computer": {"code": str, "enabled": bool},
-    "/device-access": {"code": str, "enabled": bool, "browser?": bool},
+    "/device-access": {"code": str, "enabled": bool, "browser?": bool, "alerts?": bool},
+    "/personal-settings": {"target?": str, "decision?": str, "provider?": str, "previous?": str},
+    "/assistance": {
+        "grant?": str,
+        "action": str,
+        "revision?": str,
+        "changes?": dict,
+        "id?": str,
+        "kind?": str,
+        "similar?": bool,
+        "scope?": str,
+    },
     "/notifications": {
+        "grant?": str,
+        "base?": dict,
         "action": str,
         "changes?": dict,
         "id?": str,
@@ -182,6 +200,8 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "active?": bool,
     },
     "/notes": {
+        "title?": str,
+        "folder?": str,
         "session?": str,
         "sources?": dict,
         "op": str,
@@ -197,7 +217,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/calendars": {"action": str},
     "/mail-accounts": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
-    "/mac-permissions": {"action": str, "kind": str},
+    "/mac-permissions": {"action": str, "kind": str, "refresh?": bool},
     "/vault": {
         "action": str,
         "mode?": str,
@@ -209,6 +229,15 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
+    "/local-setup": {"action": str, "token?": str, "choice?": str, "preference?": str},
+    "/model-server": {
+        "action": str,
+        "endpoint?": str,
+        "model?": str,
+        "value?": str,
+        "restricted?": bool,
+        "previous?": str,
+    },
     "/settings": {
         "provider": str,
         "action": str,
@@ -224,6 +253,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/keep-awake": {"mode": str},
     "/context-diagnostics": {"enabled?": bool},
     "/credential": {"action": str, "value?": str},
+    "/phone-city": {"id": str, "token": str, "city?": str},
     "/browser-handoff": {
         "id": str,
         "token": str,
@@ -248,6 +278,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "voice_call?": str,
         "locked_voice?": bool,
         "voice_focus?": str,
+        "working_context?": dict,
         "share?": str,
         "text": str,
         "document?": str,
@@ -335,6 +366,8 @@ def perform_task(identity, item, secret, *, turn_activity=None):
         secret=secret,
         capabilities=Capabilities(turn_activity=turn_activity),
     )
+    if session.retry_delay:
+        return "Retry", session.retry_delay
     events = session.events()[before:]
     answer = next((e["data"] for e in reversed(events) if e["kind"] == "assistant"), "")
     return task_progress.outcome(answer, bool(events and run_completed(events[-1])), item)
@@ -411,6 +444,7 @@ def serve(
     active_chats: dict[str, str] = {}
     replies: dict[str, ReplyUpdates] = {}
     waiting_unlock: set[str] = set()
+    waiting_permission: dict[str, str] = {}
     steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
     frames: dict[str, LiveFrame] = {}
@@ -421,6 +455,8 @@ def serve(
     terminal_requests = BrowserRequests()
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
+    # Phone replies can never answer a host permission or browser decision.
+    city_requests = BrowserRequests()
 
     def pending_host(session, local):
         return host_requests.current(session) or (
@@ -447,10 +483,10 @@ def serve(
         # Take a snapshot before consulting the independent prompt and job locks.
         with activity_lock:
             active = active_chats.copy()
-            locked = waiting_unlock.copy()
+            waiting = waiting_unlock.union(waiting_permission)
             generation = sidebar_generation
         for sid in active:
-            if pending_decision(sid, administer) or sid in locked:
+            if pending_decision(sid, administer) or city_requests.current(sid) or sid in waiting:
                 active[sid] = "attention"
             elif desktop_control.provider_status(sid, None)[0] or waiting_for_credentials(sid):
                 active[sid] = "credentials"
@@ -505,7 +541,10 @@ def serve(
         os.environ.get("REFLEXIO_OWNER_ORIGIN") if lan is not False or manage_sharing else None
     )
     chrome = Chrome(root)
+    from reflexio_agent.configuration.local_setup import LocalSetup
+
     permissions = PermissionRules(root)
+    local_setup = LocalSetup(permissions)
     shortcuts = launcher.Launcher(permissions)
     windows = live_window.Windows(permissions)
     call = CompanionCall(permissions)
@@ -514,14 +553,24 @@ def serve(
 
     def working():
         with activity_lock:
-            return bool(active_chats) or terminals.working() or desktop_control.active(owner)
+            return (
+                bool(active_chats)
+                or terminals.working()
+                or (desktop_control.active(owner) and not desktop_control.paused)
+            )
 
     awake = KeepAwake(preference.parent, working) if mac_host else None
 
     class LocalServer(ThreadingHTTPServer):
+        # A browser opening the UI can burst past the default five pending
+        # connections while the local server is still accepting asset requests.
+        request_queue_size = 32
+
         def service_actions(self):
             # Reconcile completed background jobs and restart a lost helper even
             # when no desktop window or browser is connected.
+            if desktop_control.lease:
+                desktop_control.active(owner)
             if awake:
                 awake.refresh()
 
@@ -535,10 +584,16 @@ def serve(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
     ).encode()
     assets = {
+        "/assets/connectivity.js": "text/javascript",
+        "/assets/assistance.js": "text/javascript",
+        "/assets/permissions.js": "text/javascript",
+        "/assets/local-setup.js": "text/javascript",
+        "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
+        "/assets/media.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/voice.js": "text/javascript",
         "/assets/remote-desktop.js": "text/javascript",
@@ -629,6 +684,8 @@ def serve(
             if reply_version:
                 self.send_header("X-Reply-Version", reply_version)
             if desktop_frame:
+                self.send_header("X-Reflexio-Remaining", str(desktop_frame["remaining"]))
+                self.send_header("X-Reflexio-Frame-Age-Ms", str(desktop_frame["ageMs"]))
                 self.send_header("X-Reflexio-Sequence", str(desktop_frame["sequence"]))
                 self.send_header("X-Reflexio-Ready", "1" if desktop_frame["ready"] else "0")
             if waiting:
@@ -681,7 +738,7 @@ def serve(
                 self.headers.get("X-Reflexio-Alerts", ""),
                 (lambda: None)
                 if self.local()
-                else self.registry.alert_check(
+                else self.registry.access_check(
                     self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
                 ),
                 self.headers.get("X-Reflexio-Alert-Request", "") if self.path == "/send" else "",
@@ -786,6 +843,12 @@ def serve(
                         b"{{owner_script}}",
                         b'<script src="/owner.js"></script>' if self.remote else b"",
                     )
+                    .replace(
+                        b"{{local_setup}}",
+                        str(self.local() and host_commands and not demo and not secret)
+                        .lower()
+                        .encode(),
+                    )
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(
                         b"{{host_name}}",
@@ -843,6 +906,10 @@ def serve(
             if path == "/mac-permissions":
                 if not access.administer or not mac_host:
                     return self.reply(403, {})
+                if urlsplit(self.path).query == "scope=computer":
+                    if not mac_apps:
+                        return self.reply(403, {})
+                    return self.reply(200, mac_privacy.computer_status())
                 return self.reply(200, mac_privacy.status(reminders=mac_apps))
             if path == "/sharing" and owner_origin and not owner and self.local():
                 return self.reply(200, {"owner": {"unavailable": True}})
@@ -855,6 +922,8 @@ def serve(
                     # Do not load macOS capture frameworks on the passkey enrollment path.
                     if mac_apps and info["owner"]["devices"]:
                         info["owner"]["desktop"] = private_desktop.readiness()
+                        if any(d.get("desktop") for d in info["owner"]["devices"]):
+                            info["owner"]["sharing"] = private_desktop.screen_sharing.available()
                 return self.reply(200, info)
             if path == "/devices":
                 if not access.administer:
@@ -899,7 +968,10 @@ def serve(
                 query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 kind = query.get("kind", "")
                 if kind == "overview":
-                    return self.reply(200, dashboard.overview())
+                    stats = dashboard.overview()
+                    if access.administer and (pending := jobs.health()):
+                        stats["background"] = pending
+                    return self.reply(200, stats)
                 if kind != "sessions" and kind not in FILES:
                     return self.reply(400, {"error": "Unknown dashboard page."})
                 if "name" not in query or kind == "sessions":
@@ -926,7 +998,9 @@ def serve(
                 # Only publish names. No connector or user code runs during discovery.
                 sources = [
                     {"kind": kind, "name": name}
-                    for kind, name in Catalog.load(("tools", "workflows")).descriptions
+                    for kind, name in Catalog.load(
+                        sorted(ComponentAccess.current().use.intersection({"tools", "workflows"}))
+                    ).descriptions
                 ]
                 if personal_host:
                     for key in personal.enabled():
@@ -936,6 +1010,8 @@ def serve(
                         sources.append({"kind": "personal", "name": "gmail"})
                 return self.reply(200, sources)
             if path == "/skills":
+                if "skills" not in ComponentAccess.current().use:
+                    return self.reply(200, [])
                 return self.reply(
                     200,
                     [
@@ -943,10 +1019,17 @@ def serve(
                         for (_, name), description in Catalog.load(("skills",)).descriptions.items()
                     ],
                 )
-            if path == "/profile-cities" and access.administer and personal_host:
+            if path == "/profile-cities":
+                if "gzip" in self.headers.get("Accept-Encoding", "").replace(" ", "").split(","):
+                    return self.reply(200, places.compressed_index(), encoding="gzip")
                 return self.reply(200, places.city_index())
             if path == "/profile":
-                return self.reply(200, read_profile())
+                if not access.workspace:
+                    return self.reply(403, {})
+                data = profile.read(badge="badge" in parse_qs(urlsplit(self.path).query))
+                if not self.access().workspace:
+                    return self.reply(403, {})
+                return self.reply(200, data)
             if path == "/vault":
                 if not access.workspace:
                     return self.reply(403, {})
@@ -1071,6 +1154,11 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                if len(parts) == 4 and parts[1] == "audio":
+                    audio = web_media.supplement(s.events(), parts[2], parts[3], permissions)
+                    return self.reply(200, audio, "audio/wav")
+                if parts[1:] == ["pending-city"]:
+                    return self.reply(200, self.pending_city(s.id) or {})
                 render = len(parts) == 1 and self.headers.get("X-Reflexio-Render") == "markdown"
                 previous = self.headers.get("X-Reply-Version", "") if render else ""
                 if previous:
@@ -1085,7 +1173,7 @@ def serve(
                     updates = replies.get(s.id)
                     version = updates.version if updates and render else ""
                     working = s.id in active_chats
-                    waiting = "unlock" if s.id in waiting_unlock else None
+                    waiting = "unlock" if s.id in waiting_unlock else waiting_permission.get(s.id)
                     if working:
                         paused, ticket = desktop_control.provider_status(
                             s.id, self.owner_viewer if self.remote else None
@@ -1157,6 +1245,8 @@ def serve(
                             "cache_read",
                         }:
                             row["data"] = None
+                    if render:
+                        web_media.previews(rows, s.id, permissions)
                     # Only reuse the exact public journal. Always regenerate drafts, approvals,
                     # frames and other viewer-specific rows, even with unchanged history.
                     reply_version = None
@@ -1184,10 +1274,13 @@ def serve(
                                     "kind": "host_request",
                                     "data": pending,
                                     "canApprove": access.administer
+                                    or self.controls_command(s.id, pending["token"])
                                     or (not self.remote and self.scheme() == "https"),
-                                    "needsKey": not access.administer,
+                                    "needsKey": not access.administer and not self.remote,
                                 }
                             )
+                        if city := self.pending_city(s.id):
+                            rows.append({"kind": "browser_request", "data": city})
                         if offer := browser_requests.available(
                             s.id, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
                         ):
@@ -1222,8 +1315,8 @@ def serve(
                                     },
                                 }
                             )
-                        if access.administer and (jobs := terminals.snapshots(s)):
-                            rows.append({"kind": "terminal_jobs", "data": jobs})
+                        if access.administer and (terminal_jobs := terminals.snapshots(s)):
+                            rows.append({"kind": "terminal_jobs", "data": terminal_jobs})
                         linked_note = False
                         if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
@@ -1247,6 +1340,13 @@ def serve(
             except (ValueError, OSError):
                 pass
             self.reply(404, {})
+
+        def pending_city(self, session):
+            city = city_requests.current(session)
+            if city and city_requests.control(
+                session, city["token"], self.bearer(), self.headers.get("X-Reflexio-Connection", "")
+            ):
+                return city
 
         def decide_browser(self, s, args):
             if (
@@ -1295,7 +1395,7 @@ def serve(
                         raise ValueError()
                     site = request["site"]
                     app = site if action == "app" else site.get("app")
-                    permissions.approve_mac(s.id, app, all_sessions=scope == "mac_all")
+                    return permissions.approve_mac(s.id, app, all_sessions=scope == "mac_all")
                 elif scope in {"mac_session", "mac_all"}:
                     raise ValueError()
                 elif action == "personal" and request["site"]["name"] == "browser":
@@ -1335,13 +1435,36 @@ def serve(
                 return self.reply(409, {"error": "This browser request has ended."})
             return self.reply(200, {})
 
+        def controls_command(self, session_id, token):
+            return bool(
+                self.remote
+                and owner
+                and self.access().workspace
+                and (
+                    control := host_requests.control(
+                        session_id,
+                        token,
+                        self.bearer(),
+                        self.headers.get("X-Reflexio-Connection", ""),
+                    )
+                )
+                and control.grant
+                and control.grant == owner.command_grant(self.bearer())
+            )
+
         def decide_host(self, session_id, args):
-            if self.remote or not (self.local() or self.scheme() == "https") or not approval_key:
+            if self.remote and not self.controls_command(session_id, args.get("token")):
+                return self.reply(403, {})
+            if not (self.local() or self.scheme() == "https") or not approval_key:
                 return self.reply(403, {"error": "Use local chat or the paired HTTPS link."})
             key = args.get("key")
-            if not self.local() and (
-                not isinstance(key, str)
-                or not secrets.compare_digest(key.encode(), approval_key.encode())
+            if (
+                not self.remote
+                and not self.local()
+                and (
+                    not isinstance(key, str)
+                    or not secrets.compare_digest(key.encode(), approval_key.encode())
+                )
             ):
                 return self.reply(
                     403, {"error": "Enter the host command key from the service terminal."}
@@ -1570,6 +1693,17 @@ def serve(
             ):
                 return self.reply(403, {})
             locked_voice = args.get("locked_voice", False)
+            view = args.get("working_context")
+            if view is not None and (
+                not companion
+                or locked_voice
+                or "voice_focus" in args
+                or self.path != "/send"
+                or view.get("page") not in ("tasks", "files", "dashboard", "settings")
+                or len(json.dumps(view, ensure_ascii=False)) > 3000
+                or any(not isinstance(value, (str, bool)) for value in view.values())
+            ):
+                return self.reply(400, {"error": "Reopen the page and ask again."})
             voice_check = None
             if "voice_call" in args or locked_voice:
                 if not companion or self.path != "/send":
@@ -1584,6 +1718,20 @@ def serve(
                 and desktop_state() != "unlocked"
             ):
                 return self.reply(403, {"error": "Unlock your Mac to start voice."})
+            focus = None
+            if companion and not locked_voice:
+                if args.get("voice_focus"):
+                    focus = windows.take_focus(args["voice_focus"], args.get("id", ""))
+                    if not focus:
+                        return self.reply(
+                            409,
+                            {"error": "Focus expired. Select the intended field and ask again."},
+                        )
+                if "voice_call" in args and not view:
+                    try:
+                        call.target(args["voice_call"], focus)
+                    except InterruptedError as exc:
+                        return self.reply(409, {"error": str(exc)})
             mode, _, nonce = voice_task.partition(":")
             handlers = {"gmail": voice_mail.bind}
             if voice_task and (
@@ -1624,17 +1772,29 @@ def serve(
             def request_host(details, check):
                 show_frame("", "", b"")
                 queue = terminal_requests if "job" in details else host_requests
-                queue.request(s.id, details, check)
+                control = OriginDecision(viewer, key, command_grant) if command_grant else None
+                queue.request(
+                    s.id,
+                    {
+                        **details,
+                        "local": not viewer,
+                        "reviewable": permissions.review_mode() != "ask",
+                    },
+                    check,
+                    control=control,
+                )
 
             opened_panes = set()
             native_sites: set[str] = set()
             native_pairing = chrome.pairing
 
             def approve_mac(action, target, check, pump):
-                if not permissions.mac_allowed(s.id):
+                grant = permissions.mac_grant(s.id)
+                if grant is None:
                     if action == "computer" and target.get("requires_grant"):
                         raise ValueError("Mac app access was revoked.")
-                    browser_requests.ask(s.id, action, target, check, pump)
+                    grant = browser_requests.ask(s.id, action, target, check, pump)
+                return grant
 
             viewer = "" if self.local() else self.bearer()
 
@@ -1767,29 +1927,25 @@ def serve(
                     check_control()
                     if kind := target.get("permission"):
                         target["responsible"] = mac_privacy.responsible_app()
-                        if kind not in opened_panes:
-                            try:
-                                mac_privacy.open_settings(kind)
-                            except (OSError, subprocess.SubprocessError):
-                                label = (
-                                    "Accessibility"
-                                    if kind == "accessibility"
-                                    else "Screen Recording"
-                                )
-                                raise ValueError(
-                                    f"Could not open {label}. Open System Settings "
-                                    f"→ Privacy & Security → {label}, then retry."
-                                ) from None
-                            opened_panes.add(kind)
-                    approve_mac(action, target, check_control, pump)
+                    grant = approve_mac(action, target, check_control, pump)
                     if target.get("can_preview") and permissions.read().get("mac_preview"):
                         target["preview"] = True
 
                     def check_approved():
                         check_control()
-                        if not permissions.mac_allowed(s.id):
+                        if grant is None or permissions.mac_grant(s.id) != grant:
                             raise ValueError("Mac app access was revoked.")
 
+                    while kind and kind not in opened_panes:
+                        opened_panes.add(kind)
+                        with activity_lock:
+                            waiting_permission[s.id] = kind
+                        try:
+                            mac_privacy.wait_for_access(kind, check_approved)
+                        finally:
+                            with activity_lock:
+                                waiting_permission.pop(s.id, None)
+                        kind = computer.missing_permission(target["operation"])
                     return check_approved
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
@@ -1797,9 +1953,9 @@ def serve(
                         raise ValueError(f"{target} is blocked in Computer Use settings.")
                     if decision == "allow":
                         return
-                    approve_mac(action, target, check, pump)
+                    grant = approve_mac(action, target, check, pump)
                     desktop.guard()
-                    if not permissions.mac_allowed(s.id):
+                    if grant is None or permissions.mac_grant(s.id) != grant:
                         raise ValueError("Mac app access was revoked.")
                     if permissions.read()["apps"].get(target) == "block":
                         raise ValueError(f"{target} is blocked in Computer Use settings.")
@@ -1814,9 +1970,10 @@ def serve(
                     )
                 browser_requests.ask(s.id, action, target, check, pump)
 
-            access = self.access()
             key = self.headers.get("X-Reflexio-Connection", "")
             scheme = self.scheme()
+            check_access = self.registry.access_check(scheme, key, viewer)
+            access = self.access()
             grant = self.registry.computer_grant(scheme, key, viewer)
             tab_grant = self.registry.computer_grant(scheme, key, viewer, browser=True)
 
@@ -1827,6 +1984,20 @@ def serve(
                     and self.registry.computer_grant(scheme, key, viewer, browser=browser)
                     is original
                 )
+
+            command_grant = (
+                owner.command_grant(viewer)
+                if owner and self.remote and access.workspace and key and host_commands
+                else None
+            )
+
+            def check_command():
+                try:
+                    check_access()
+                except ValueError as exc:
+                    raise InterruptedError(str(exc)) from exc
+                if not owner or owner.command_grant(viewer) != command_grant:
+                    raise InterruptedError("Terminal approval access was revoked.")
 
             def report_wait(waiting):
                 with activity_lock:
@@ -1887,6 +2058,29 @@ def serve(
                 ):
                     raise InterruptedError("Background browser access revoked.")
 
+            city_requested = False
+
+            def request_city(check):
+                nonlocal city_requested
+                if city_requested:
+                    raise ValueError("City already requested. Ask the user which city to use.")
+                city_requested = True
+
+                def still_paired():
+                    check()
+                    check_access()
+
+                still_paired()
+                city = city_requests.request(
+                    s.id,
+                    {"action": "phone_city"},
+                    still_paired,
+                    control=OriginDecision(viewer, key),
+                )
+                if not city:
+                    raise ValueError("Nearby city unavailable. Ask which city to use.")
+                return city
+
             capabilities = Capabilities(
                 locked_voice=locked_voice,
                 background_browser=background,
@@ -1900,14 +2094,19 @@ def serve(
                 else None,
                 desktop_access=desktop_access,
                 phone_time=phone_time,
+                phone_city=request_city
+                if viewer
+                and scheme == "https"
+                and phone_time
+                and self.headers.get("X-Reflexio-Phone-City") == "1"
+                else None,
                 html_preview=True,
                 live=live,
                 voice_task=handlers[mode](nonce) if voice_task else None,
                 spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
                 companion=permissions if companion else None,
-                voice_focus=windows.take_focus(args["voice_focus"], args.get("id", ""))
-                if companion and not locked_voice and args.get("voice_focus")
-                else None,
+                working_context=view,
+                voice_focus=focus,
                 steering=Steering(s.clear_draft)
                 if not voice_task and not locked_voice and access.administer and self.local()
                 else None,
@@ -1927,7 +2126,8 @@ def serve(
                 terminals=terminals
                 if access.administer and host_commands and terminal_mode != "workspace"
                 else None,
-                review_host=access.administer and terminal_mode == "review",
+                host_check=check_command if command_grant else None,
+                review_host=bool(access.administer or command_grant) and terminal_mode == "review",
                 app_access=apps,
                 before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
@@ -1966,6 +2166,10 @@ def serve(
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
                     finish_chat(s.id, reservation)
+                    if isinstance(learning_worker, jobs.Worker):
+                        learning_worker.wake.set()
+                    if isinstance(title_worker, jobs.Worker):
+                        title_worker.wake.set()
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
                 if not demo and not locked_voice and capabilities.task_access and access.administer:
@@ -1975,7 +2179,7 @@ def serve(
                         )
 
             with activity_lock:
-                private = desktop_control.active(owner)
+                private = desktop_control.active(owner) and not desktop_control.paused
                 stopping = bool(shutdown_action) or private
                 if not stopping:
                     # The first sidebar read may precede the user event. Its arrival
@@ -2067,6 +2271,7 @@ def serve(
                     if len(args) != 2 or not isinstance(args["revoke_gmail"], str):
                         raise ValueError()
                     permissions.revoke_gmail(args["revoke_gmail"])
+                    assistance.revoke(args["revoke_gmail"])
                 elif "provider" in args:
                     source = args["source"]
                     options = (
@@ -2314,6 +2519,16 @@ def serve(
                 return self.reply(200, {})
             if self.path == "/host-decision":
                 return self.decide_host(s.id, args)
+            if self.path == "/phone-city":
+                token, city = args["token"], args.get("city")
+                if (self.pending_city(s.id) or {}).get("token") != token:
+                    return self.reply(403, {})
+                if city and city not in places.city_names():
+                    return self.reply(400, {})
+                accepted = city_requests.answer(
+                    s.id, token, city is not None, persist=lambda _: city
+                )
+                return self.reply(200 if accepted else 409, {})
             if self.path == "/browser-handoff":
                 token = args["token"]
                 if args["action"] == "request":
@@ -2411,27 +2626,61 @@ def serve(
                 self.close_connection = True
                 return self.reply(403, {})
             args = self.read_owner_body(size)
-            action = args["action"]
+            action = args.get("action")
             if self.local():
                 if action == "end":
                     desktop_control.close()
-                elif action == "grant" and type(args["enabled"]) is bool:
-                    owner.set_desktop(args["id"], args["enabled"])
+                elif action in ("grant", "sign-in-grant") and type(args.get("enabled")) is bool:
+                    enabled = args["enabled"]
+                    if (
+                        action == "sign-in-grant"
+                        and enabled
+                        and (
+                            private_desktop.readiness() != "ready"
+                            or not private_desktop.screen_sharing.available()
+                        )
+                    ):
+                        return self.reply(403, {})
+                    try:
+                        if action == "grant":
+                            owner.set_desktop(args["id"], enabled)
+                        else:
+                            owner.set_desktop(args["id"], True, sign_in=enabled)
+                    except (KeyError, TypeError, PermissionError):
+                        return self.reply(400, {})
                 elif action != "status":
                     return self.reply(400, {})
-                return self.reply(200, {"active": desktop_control.active(owner)})
+                return self.reply(
+                    200,
+                    {
+                        "active": desktop_control.active(owner),
+                    },
+                )
             if not self.remote:
                 return self.reply(403, {})
             access = self.presented_token()
             try:
                 if action in {"challenge", "start"}:
-                    verified = owner.verify_desktop(access, args, duration=desktop_control.duration)
+                    sign_in = args.get("signIn") is True
+                    state = None
+                    if action == "challenge":
+                        state = private_desktop.readiness()
+                        sign_in = (
+                            state == "locked"
+                            # An older page can survive a service restart. Only offer
+                            # this scope to a viewer that identifies the shared display.
+                            and args.get("sharedDisplay") is True
+                            and owner.allows_sign_in(access)
+                            and desktop_state() == "locked"
+                        )
+                    verified = owner.verify_desktop(
+                        access, args, duration=desktop_control.duration, sign_in=sign_in
+                    )
                     if action == "challenge":
                         if verified is None:
                             return self.reply(401, {})
                         # Warn before asking for a passkey. Admission repeats this check.
-                        state = private_desktop.readiness()
-                        result = verified if state == "ready" else {"state": state}
+                        result = verified if state == "ready" or sign_in else {"state": state}
                     else:
                         # Serialize admission with chat, window sharing and scheduled work.
                         with activity_lock:
@@ -2450,8 +2699,32 @@ def serve(
                                     chats=active_chats,
                                     ticket=args.get("ticket"),
                                     viewer=self.owner_viewer,
+                                    sign_in=sign_in,
                                 )
-                elif action in {"end", "frame", "input", "resume"}:
+                        if "lease" in result:
+                            if sign_in:
+                                result = desktop_control.open_login(owner, result["lease"])
+                            desktop_control.remember_start(
+                                result.get("lease"), args.get("receipt"), result
+                            )
+                elif action == "progress":
+                    result = desktop_control.progress(owner, access, args.get("receipt"))
+                elif action in {"pause", "wake"}:
+                    # Returning to the viewer must serialize with chat admission.
+                    with activity_lock:
+                        result = desktop_control.update(
+                            owner,
+                            access,
+                            args,
+                            busy=bool(
+                                active_chats
+                                or checking_tasks
+                                or terminals.working()
+                                or windows.active
+                                or shutdown_action
+                            ),
+                        )
+                elif action in {"end", "frame", "input", "resume", "sign-in"}:
                     result = desktop_control.update(owner, access, args)
                 else:
                     return self.reply(403, {})
@@ -2475,7 +2748,10 @@ def serve(
                     )
                     if self.path == "/owner/finish":
                         result.update(
-                            tasks=personal_host, commands=host_commands, theme=saved_theme()
+                            tasks=personal_host,
+                            alerts=alert_host,
+                            commands=host_commands,
+                            theme=saved_theme(),
                         )
                 except OSError:
                     return self.reply(503, {})
@@ -2492,6 +2768,14 @@ def serve(
                         return self.reply(400, {})
                 if self.path == "/owner/setup":
                     return self.reply(200, owner.setup())
+                if self.path == "/owner/commands" and host_commands:
+                    if type(args.get("enabled")) is not bool:
+                        return self.reply(400, {})
+                    try:
+                        owner.set_commands(args["id"], args["enabled"])
+                    except (KeyError, TypeError):
+                        return self.reply(400, {})
+                    return self.reply(200, {})
                 if self.path == "/owner/remove":
                     owner.remove(args["id"])
                     return self.reply(200, {})
@@ -2535,7 +2819,9 @@ def serve(
                 self.registry.set_computer(args["code"], args["enabled"])
                 return self.reply(200, {})
             if self.path == "/device-access":
-                if args.get("browser"):
+                if args.get("alerts"):
+                    self.registry.set_alert_settings(args["code"], args["enabled"])
+                elif args.get("browser"):
                     self.registry.set_computer(args["code"], args["enabled"], browser=True)
                 else:
                     self.registry.approve(args["code"], args["enabled"])
@@ -2557,11 +2843,110 @@ def serve(
                 if self.remote:
                     state.pop("code", None)
                     state["owner"] = self.owner_label
+                    state["commands"] = bool(
+                        host_commands and owner and owner.command_grant(self.bearer())
+                    )
                     if owner and mac_apps:
                         state["desktop"] = bool(owner.desktop_grant(self.presented_token()))
                 elif self.local() and owner and mac_apps:
                     state["desktopActive"] = desktop_control.active(owner)
                 return self.reply(200, state)
+
+        def personal_settings(self, args):
+            # Only local clients and authenticated owner sessions may set the existing
+            # provider's rules. Pairing and delegated notification access never qualify.
+            def authorized():
+                return self.local() or (
+                    self.remote and self.authenticated() and self.access().workspace
+                )
+
+            if not personal_host or not authorized():
+                return self.reply(403, {"error": "Open Personal data on an owner device."})
+            with permissions.lock:
+                data = personal.settings(mac_host)
+                if args:
+                    op, source = args["target"].split(":")
+                    selected = data["sources"][source]
+                    provider = selected["provider"]
+                    if (
+                        op not in selected["operations"]
+                        or provider != args["provider"]
+                        or data["rules"].get(args["target"], "block") != args["previous"]
+                        or (args["decision"] == "allow" and provider not in {"system", "files"})
+                    ):
+                        raise BadRequest("Personal data settings changed. Review them again.")
+                    if not authorized():
+                        return self.reply(403, {})
+                    data["rules"] = permissions.set("personal", args["target"], args["decision"])
+            return self.reply(200, {"rules": data["rules"], "sources": data["sources"]})
+
+        def notification_settings(self, args):
+            watch = self.path == "/assistance"
+            action = args["action"]
+            if watch and not personal_host:
+                return self.reply(
+                    403, {"error": "Proactive assistance is unavailable on this host."}
+                )
+            key = self.headers.get("X-Reflexio-Connection", "")
+
+            def grant():
+                return self.registry.alert_grant(self.scheme(), key, self.bearer())
+
+            current = None
+            if not self.local():
+                allowed = (
+                    {
+                        "read",
+                        "sources",
+                        "allow",
+                        "preview",
+                        "review",
+                        "enable",
+                        "stop",
+                        "correct",
+                        "forget",
+                    }
+                    if watch
+                    else {"read", "save", "toggle", "remove"}
+                )
+                current = grant()
+                if (
+                    not current
+                    or action not in allowed
+                    or (action != "read" and current != args.get("grant"))
+                ):
+                    return self.reply(403, {"error": "Review notification access in Devices."})
+
+            def authorize():
+                if current and (not self.authenticated() or current != grant()):
+                    raise PermissionError
+
+            try:
+                if watch:
+                    result = assistance.handle(
+                        args,
+                        None if demo else permissions,
+                        authorize=authorize,
+                        owner=self.local() or (self.remote and self.access().workspace),
+                    )
+                else:
+                    result = notifications.handle(
+                        args,
+                        personal_host,
+                        pending_decision,
+                        audience="host" if attention.current() else "all",
+                        authorize=authorize,
+                    )
+                if current:
+                    authorize()
+                    result.pop("recent", None)
+                    result["grant"] = current
+                    result["zone"] = time.strftime("%Z")
+                return self.reply(200, result)
+            except PermissionError:
+                return self.reply(403, {"error": "Review notification access in Devices."})
+            except ValueError as exc:
+                return self.reply(400, {"error": str(exc)})
 
         def device_alert_action(self, args):
             endpoint = self.alert_endpoint()
@@ -2613,6 +2998,61 @@ def serve(
                 return self.reply(409, {"error": "Unavailable. Search again or check permissions."})
             return self.reply(200, result)
 
+        def model_settings(self, args):
+            if self.path == "/model-default":
+                if secret:
+                    return self.reply(
+                        409, {"error": "Temporary connections cannot change defaults."}
+                    )
+                try:
+                    return self.reply(200, save_default(args["base"], args["selection"]))
+                except OSError:
+                    return self.reply(500, {"error": "Could not save the default model."})
+                except ValueError as exc:
+                    return self.reply(400, {"error": str(exc)})
+            if secret:
+                return self.reply(
+                    409,
+                    {"error": "Restart without --session-key to manage saved connections."},
+                )
+            try:
+                if self.path == "/local-setup":
+                    if not self.local() or not host_commands or demo:
+                        return self.reply(
+                            403,
+                            {"error": "Set up local AI on the host with host commands enabled."},
+                        )
+                    if args.keys() - {"action", "token", "choice", "preference"}:
+                        return self.reply(400, {"error": "Invalid setup request."})
+                    return self.reply(200, local_setup.request(**args))
+                if self.path == "/model-server":
+                    return self.reply(
+                        200,
+                        model_server.manage(
+                            args["action"],
+                            endpoint=args.get("endpoint", ""),
+                            model=args.get("model", ""),
+                            value=args.get("value", ""),
+                            restricted=args.get("restricted", True),
+                            previous=args.get("previous", ""),
+                        ),
+                    )
+                warning = configure(
+                    args["provider"],
+                    args["action"],
+                    args.get("value", ""),
+                    args.get("account_id"),
+                    args.get("name", ""),
+                )
+            except (ValueError, RuntimeError) as exc:
+                return self.reply(400, {"error": str(exc)})
+            except Exception:
+                return self.reply(
+                    409,
+                    {"error": "Check your OS keychain and provider connection."},
+                )
+            return self.reply(200, {"saved": True, "warning": warning})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -2631,6 +3071,7 @@ def serve(
                     "/owner/setup",
                     "/owner/native",
                     "/owner/remove",
+                    "/owner/commands",
                     "/owner/disconnect",
                 }:
                     return self.owner_action(size)
@@ -2715,16 +3156,10 @@ def serve(
                     "/device-presence",
                 }:
                     return self.device_action(args)
-                if self.path == "/notifications":
-                    return self.reply(
-                        200,
-                        notifications.handle(
-                            args,
-                            personal_host,
-                            pending_decision,
-                            audience="host" if attention.current() else "all",
-                        ),
-                    )
+                if self.path == "/personal-settings":
+                    return self.personal_settings(args)
+                if self.path in {"/notifications", "/assistance"}:
+                    return self.notification_settings(args)
                 if self.path == "/notes":
                     if not self.access().workspace:
                         return self.reply(403, {"error": "Full workspace access required."})
@@ -2791,6 +3226,8 @@ def serve(
                         return self.reply(503, {"error": str(exc)})
                     except (OSError, subprocess.SubprocessError):
                         return self.reply(503, {"error": "Could not reach macOS settings."})
+                    if not args.get("refresh", True):
+                        return self.reply(200, {"opened": opened})
                     return self.reply(
                         200, {**mac_privacy.status(reminders=mac_apps), "opened": opened}
                     )
@@ -2831,41 +3268,39 @@ def serve(
                         except OSError:
                             pass
                     return self.reply(200, True)
-                if self.path == "/model-default":
-                    if secret:
-                        return self.reply(
-                            409, {"error": "Temporary connections cannot change defaults."}
-                        )
-                    try:
-                        return self.reply(200, save_default(args["base"], args["selection"]))
-                    except OSError:
-                        return self.reply(500, {"error": "Could not save the default model."})
-                    except ValueError as exc:
-                        return self.reply(400, {"error": str(exc)})
-                if self.path == "/settings":
-                    if secret:
-                        return self.reply(
-                            409,
-                            {"error": "Restart without --session-key to manage saved connections."},
-                        )
-                    try:
-                        warning = configure(
-                            args["provider"],
-                            args["action"],
-                            args.get("value", ""),
-                            args.get("account_id"),
-                            args.get("name", ""),
-                        )
-                    except (ValueError, RuntimeError) as exc:
-                        return self.reply(400, {"error": str(exc)})
-                    except Exception:
-                        return self.reply(
-                            409,
-                            {"error": "Check your OS keychain and provider connection."},
-                        )
-                    return self.reply(200, {"saved": True, "warning": warning})
+                if self.path in {"/model-default", "/model-server", "/local-setup", "/settings"}:
+                    return self.model_settings(args)
                 if self.path == "/profile":
-                    return self.reply(200, update_profile(args))
+                    check_grant = (
+                        None
+                        if self.local()
+                        else self.registry.access_check(
+                            self.scheme(),
+                            self.headers.get("X-Reflexio-Connection", ""),
+                            self.bearer(),
+                        )
+                    )
+
+                    def authorize_profile():
+                        if not self.access().workspace:
+                            raise PermissionError
+                        if check_grant:
+                            try:
+                                check_grant()
+                            except ValueError as exc:
+                                raise PermissionError from exc
+
+                    try:
+                        authorize_profile()
+                        data = profile.update(args, authorize=authorize_profile)
+                        authorize_profile()
+                        return self.reply(200, data)
+                    except PermissionError:
+                        return self.reply(403, {})
+                    except profile.Conflict:
+                        return self.reply(
+                            409, {"error": "Memory changed. Reload to see the latest version."}
+                        )
                 if self.path == "/session-action":
                     try:
                         change_session(args["id"], args["action"], args.get("title"))
@@ -2899,6 +3334,10 @@ def serve(
                 if self.path == "/credential":
                     with FileLock(internal(home(), "accounts.lock")):
                         config = settings()
+                        if config["provider"] == "server":
+                            return self.reply(
+                                409, {"status": "Use AI providers to manage server keys."}
+                            )
                         if config["provider"] == "chatgpt":
                             return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
                         action = args.get("action")
@@ -2964,16 +3403,22 @@ def serve(
             return tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False), peer
 
     with ExitStack() as stack:
+        stack.callback(local_setup.close)
         stack.callback(chrome.close)
+        stack.callback(desktop_control.close)
         try:
             stack.enter_context(FileLock(internal(root, "service.lock"), timeout=0))
         except Timeout as exc:
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         learning_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory")
+            if demo
+            else jobs.Worker("memory", secret)
         )
         title_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title")
+            if demo
+            else jobs.Worker("title", secret)
         )
         resume_deletions()
         reap_scratch()

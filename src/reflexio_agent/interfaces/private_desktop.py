@@ -1,12 +1,14 @@
 """Human-only desktop access. Frames and input stay out of agent sessions."""
 
 import base64
+import getpass
 import hashlib
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
 
+from reflexio_agent.interfaces import screen_sharing
 from reflexio_agent.secrets import ProviderRecovery
 from reflexio_agent.tools import mac_control, visual
 from reflexio_agent.tools.live_window import inputs
@@ -33,6 +35,8 @@ class MacDisplay:
         self.bounds = self.display()
         self.last_input = inputs(self.mac)
         self.compact = False
+        self.detail = False
+        self.zoomed = False
 
     def display(self):
         display = self.q.CGMainDisplayID()
@@ -50,25 +54,59 @@ class MacDisplay:
             self.bounds[1],
             q.kCGWindowListOptionOnScreenOnly,
             q.kCGNullWindowID,
-            q.kCGWindowImageNominalResolution,
+            q.kCGWindowImageBestResolution
+            if self.zoomed and (not self.compact or self.detail)
+            else q.kCGWindowImageNominalResolution,
         )
         if not image:
             raise InterruptedError
+        return self.jpeg(image)
+
+    def render_shared(self, display):
+        # These are Apple's session pixels. Never capture the console as a fallback.
+        frame = display.snapshot()
+        if not frame:
+            # The last picture expired or was discarded during a pause.
+            return 0.0, b""
+        captured, pixels = frame
+        q = self.q
+        image = q.CGImageCreate(
+            display.width,
+            display.height,
+            8,
+            32,
+            display.width * 4,
+            q.CGColorSpaceCreateDeviceRGB(),
+            q.kCGImageAlphaNoneSkipFirst | q.kCGBitmapByteOrder32Little,
+            q.CGDataProviderCreateWithCFData(pixels),
+            None,
+            False,
+            q.kCGRenderingIntentDefault,
+        )
+        return captured, self.jpeg(image)
+
+    def jpeg(self, image):
+        q = self.q
         if self.compact:
             width, height = q.CGImageGetWidth(image), q.CGImageGetHeight(image)
-            if max(width, height) > 960:
-                scale = 960 / max(width, height)
+            # Keep the old compact size for older viewers and very slow transfers.
+            limit = (2048 if self.zoomed else 1440) if self.detail else 960
+            if max(width, height) > limit:
+                scale = limit / max(width, height)
                 w, h = max(1, round(width * scale)), max(1, round(height * scale))
                 ctx = q.CGBitmapContextCreate(
                     None, w, h, 8, 0, q.CGColorSpaceCreateDeviceRGB(), q.kCGImageAlphaNoneSkipLast
                 )
+                q.CGContextSetInterpolationQuality(ctx, q.kCGInterpolationHigh)
                 q.CGContextDrawImage(ctx, q.CGRectMake(0, 0, w, h), image)
                 image = q.CGBitmapContextCreateImage(ctx)
         kit = self.mac.kit
         bitmap = kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
+        quality = 0.88 if self.zoomed else 0.78 if self.detail else 0.64
         return bytes(
             bitmap.representationUsingType_properties_(
-                kit.NSBitmapImageFileTypeJPEG, {kit.NSImageCompressionFactor: 0.64}
+                kit.NSBitmapImageFileTypeJPEG,
+                {kit.NSImageCompressionFactor: quality},
             )
         )
 
@@ -133,11 +171,23 @@ class PrivateDesktop:
     def __init__(self):
         self.lock = threading.RLock()
         self.waiting: dict[str, ProviderWait] = {}
+        self.login: screen_sharing.SignIn | None = None
+        self.shared = None
         self.close()
 
     def close(self):
         with self.lock:
+            if self.shared:
+                self.shared.close()
+                self.shared = None
+            if self.login:
+                self.login.close()
+                self.login = None
+            self.paused = False
+            self.awaiting_login = False
+            self.saw_unlocked = False
             self.intervention: ProviderWait | None = None
+            self.checkpoint = None
             self.lease = ""
             self.screen = None
             self.access = ""
@@ -147,6 +197,7 @@ class PrivateDesktop:
             self.last_poll = False
             self.retry_sequence = None
             self.frame_times: dict[int, float] = {}
+            self.refresh_view, self.refresh_after = 0, 0.0
 
     def active(self, owner):
         with self.lock:
@@ -154,6 +205,15 @@ class PrivateDesktop:
                 time.monotonic() >= self.expires or owner.desktop_grant(self.access) != self.grant
             ):
                 self.close()
+            if self.paused:
+                # Observe a lock or local takeover even if the console is unlocked again
+                # before the phone returns.
+                try:
+                    if self.screen is None or not self.display_allowed(readiness()):
+                        raise InterruptedError
+                    self.screen.check()
+                except Exception:
+                    self.close()
             return bool(self.lease)
 
     def provider_wait(self, owner, session, viewer, grant, notify):
@@ -199,7 +259,7 @@ class PrivateDesktop:
                 return False, None
             return True, pending.ticket if pending.viewer == viewer else None
 
-    def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None):
+    def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None, sign_in=False):
         with self.lock:
             # A lost start reply leaves the phone without a lease. Fresh passkey
             # verification may replace only its own still-unused connection.
@@ -217,11 +277,18 @@ class PrivateDesktop:
                 ):
                     return {"state": "busy"}
             state = readiness()
-            if state != "ready":
-                return {"state": state}
             if not grant or owner.desktop_grant(access) != grant:
                 raise PermissionError
+            if sign_in:
+                if not owner.allows_sign_in(access):
+                    raise PermissionError
+                if state != "locked" or mac_control.desktop_state() != "locked":
+                    return {"state": "interrupted"}
+            elif state != "ready":
+                return {"state": state}
+            self.close()
             self.screen = MacDisplay()
+            self.awaiting_login = sign_in
             self.intervention = pending
             if pending:
                 pending.held = True
@@ -233,10 +300,118 @@ class PrivateDesktop:
             self.expires = time.monotonic() + 30
             return {"state": "connected", "lease": self.lease}
 
-    def update(self, owner, access, args):
+    def remember_start(self, lease, receipt, result):
+        # Only the latest successful setup reply. Never store request bodies,
+        # credentials, input or pixels. Reads cannot renew the lease.
+        with self.lock:
+            if lease == self.lease and lease and isinstance(receipt, str) and len(receipt) == 36:
+                self.checkpoint = (receipt, result)
+
+    def progress(self, owner, access, receipt):
+        with self.lock:
+            if (
+                self.active(owner)
+                and access == self.access
+                and self.checkpoint
+                and receipt == self.checkpoint[0]
+            ):
+                return self.checkpoint[1]
+            return {"state": "ended"}
+
+    def open_login(self, owner, lease):
+        """Wait for Apple outside both locks. Never attach to a replacement lease."""
+        try:
+            viewer = screen_sharing.viewer()
+            account = getpass.getuser()
+            login = screen_sharing.SignIn()
+        except OSError as error:
+            with self.lock:
+                if lease != self.lease:
+                    return {"state": "ended"}
+                self.close()
+            if isinstance(error, screen_sharing.ServiceUnavailable):
+                return {"state": "sharing"}
+            return {
+                "state": "sharingTimeout" if isinstance(error, TimeoutError) else "sharingClosed"
+            }
+        with self.lock:
+            if lease != self.lease or not self.active(owner):
+                login.close()
+                return {"state": "ended"}
+            if not owner.allows_sign_in(self.access) or mac_control.desktop_state() != "locked":
+                login.close()
+                self.close()
+                return {"state": "interrupted"}
+            self.login = login
+            return {
+                "state": "connected",
+                "lease": lease,
+                "viewer": viewer,
+                "account": account,
+                "offer": login.offer,
+            }
+
+    def sign_in(self, owner, args, state):
+        login = self.login
+        if (
+            not login
+            or args["action"] != "sign-in"
+            or type(args.get("sequence")) is not int
+            or args["sequence"] != self.sequence
+            or state not in ("ready", "locked")
+            or mac_control.desktop_state() == "unavailable"
+            or (not login.submitted and state != "locked")
+        ):
+            raise InterruptedError
+        self.sequence += 1
+        self.expires = min(self.deadline, time.monotonic() + 12)
+        if not login.submitted and "response" not in args:
+            return {"state": "waiting", "sequence": self.sequence}
+        try:
+            if "response" in args:
+                login.submit(args["response"])
+                self.login_deadline = time.monotonic() + 25
+            accepted = login.poll()
+            if accepted and not self.shared:
+                self.shared = login.open_display()
+                self.login_deadline = time.monotonic() + 12
+            ready = self.shared and self.shared.snapshot() is not None
+        except OSError:
+            partial = self.shared and self.shared.partial
+            self.close()
+            return {"state": "displayIncomplete" if partial else "sharingClosed"}
+        if accepted is False:
+            self.close()
+            return {"state": "rejected"}
+        if not self.active(owner):
+            raise InterruptedError
+        if time.monotonic() >= self.login_deadline:
+            partial = self.shared and self.shared.partial
+            self.close()
+            if partial:
+                return {"state": "displayIncomplete"}
+            return {"state": "displayTimeout" if accepted else "signInTimeout"}
+        # A Screen Sharing session can show a different display from the local console.
+        if ready:
+            self.saw_unlocked = state == "ready"
+            self.awaiting_login = False
+            return {"state": "connected", "sequence": self.sequence}
+        return {"state": "opening" if accepted else "verifying", "sequence": self.sequence}
+
+    def display_allowed(self, state):
+        if not self.shared:
+            return state == "ready"
+        if state == "ready":
+            self.saw_unlocked = True
+        elif state != "locked" or self.saw_unlocked:
+            return False
+        return mac_control.desktop_state() != "unavailable"
+
+    def update(self, owner, access, args, *, busy=False):
         with self.lock:
             if not self.active(owner) or access != self.access or args.get("lease") != self.lease:
                 return {"state": "ended"}
+            self.checkpoint = None
             if args["action"] == "end":
                 self.close()
                 return {"state": "ended"}
@@ -245,15 +420,47 @@ class PrivateDesktop:
                 if not screen:
                     raise InterruptedError
                 state = readiness()
-                if state != "ready":
+                action = args["action"]
+                if self.paused:
+                    if action != "wake":
+                        return {"state": "paused"}
+                    if busy:
+                        return {"state": "busy"}
+                    self.paused = False
+                    self.expires = min(self.deadline, time.monotonic() + 12)
+                    if self.shared:
+                        self.refresh_after = time.monotonic()
+                        self.shared.set_paused(False)
+                    return {"state": "connected"}
+                if action == "pause":
+                    seconds = args.get("seconds")
+                    if type(seconds) is not int or seconds not in (10, 60, 180, 300):
+                        raise ValueError
+                    if self.awaiting_login or not self.frame_times or self.intervention:
+                        raise InterruptedError
+                    screen.check()
+                    if not self.display_allowed(state):
+                        raise InterruptedError
+                    self.paused = True
+                    self.frame_times.clear()
+                    self.digest = b""
+                    if self.shared:
+                        self.shared.set_paused(True)
+                    self.expires = min(self.deadline, time.monotonic() + seconds)
+                    return {"state": "paused", "remaining": max(0, self.expires - time.monotonic())}
+                if self.awaiting_login:
+                    screen.check()
+                    result = self.sign_in(owner, args, state)
+                    self.remember_start(args["lease"], args.get("receipt"), result)
+                    return result
+                if not self.display_allowed(state):
                     self.close()
-                    return {"state": state}
+                    return {"state": state if state != "ready" else "interrupted"}
                 screen.check()
                 # A lost read may have reached the Mac. Allow one missing reply
                 # only for a fresh, input-free capture after another read.
                 sequence = args.get("sequence")
                 refresh = args.get("refresh") is True
-                action = args["action"]
                 if type(sequence) is not int or action not in ("frame", "input", "resume"):
                     raise ValueError
                 if refresh and ("input" in args or action != "frame"):
@@ -283,27 +490,71 @@ class PrivateDesktop:
                     # picture's deadline. Older combined requests target the last frame.
                     target = args.get("frame") if action == "input" else sequence
                     captured = self.frame_times.get(target) if type(target) is int else None
-                    if captured is None or time.monotonic() - captured > 3:
+                    if captured is None:
                         raise InterruptedError
-                    screen.perform(command)
+                    rejection = None
+                    if time.monotonic() - captured > 3:
+                        rejection = "stale"
+                    elif command.get("kind") == "text":
+                        # Browser and host Unicode versions can differ. Reject before dispatch.
+                        text = command.get("text")
+                        if isinstance(text, str) and not text.isprintable():
+                            rejection = "unsupportedText"
+                    if rejection:
+                        # Only a known, undelivered input can be discarded safely.
+                        # Consume its sequence and require a new picture even if unchanged.
+                        if action != "input" or args.get("reportStale") is not True:
+                            raise InterruptedError
+                        self.sequence += 1
+                        self.last_poll = False
+                        self.frame_times.clear()
+                        self.digest = b""
+                        # Older viewers recognize only the stale/undelivered response.
+                        result = {"state": "stale", "sequence": self.sequence}
+                        if rejection != "stale":
+                            result["reason"] = rejection
+                        return result
+                    if self.shared:
+                        self.shared.perform(command)
+                    else:
+                        screen.perform(command)
                     if action == "input":
                         # Acknowledge input independently of JPEG capture. It never grants more
                         # time to act on an old frame. Require a new frame before Resume.
                         self.sequence += 1
                         self.last_poll = False
                         return {"state": "connected", "sequence": self.sequence}
+                sampled = time.monotonic()
                 screen.compact = args.get("compact") is True
-                captured = time.monotonic()
-                image = screen.capture()
+                screen.detail = args.get("detail") is True
+                screen.zoomed = args.get("zoomed") is True
+                if self.shared:
+                    # Only a viewer requesting a post-switch capture can retry
+                    # this state. Keep the same boundary throughout its retries.
+                    view = args.get("freshView")
+                    if refresh and type(view) is int and view > self.refresh_view:
+                        self.refresh_view, self.refresh_after = view, time.monotonic()
+                    captured, image = screen.render_shared(self.shared)
+                    if not image and "input" not in args:
+                        return {"state": "refreshing"}
+                    if self.refresh_after and captured <= self.refresh_after:
+                        return {"state": "refreshing"}
+                    self.refresh_after = 0.0
+                else:
+                    captured = time.monotonic()
+                    image = screen.capture()
                 screen.check()
-                if not image or not self.active(owner) or mac_control.desktop_locked():
+                if not image or not self.active(owner) or not self.display_allowed(readiness()):
                     raise InterruptedError
                 self.sequence += 1
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence
                 self.last_frame = captured
+                # A shared picture may already be nearly three seconds old when
+                # requested. Remember its timestamp through the phone's own
+                # three-second window solely to identify rejected inputs.
                 self.frame_times = {
-                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 3
+                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 6
                 }
                 self.frame_times[self.sequence] = captured
                 self.expires = min(self.deadline, time.monotonic() + 12)
@@ -316,6 +567,10 @@ class PrivateDesktop:
                     "state": "connected",
                     "sequence": self.sequence,
                     "image": frame,
+                    # The viewer already counts the entire request, including JPEG encoding.
+                    # Include only time the shared picture predates this read.
+                    "ageMs": max(0, int((sampled - captured) * 1000)),
+                    "remaining": max(0, self.deadline - sampled),
                     "ready": bool(self.intervention and self.intervention.ready),
                 }
             except ControlStopped as stopped:

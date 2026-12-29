@@ -43,10 +43,11 @@ def settings(config: dict | None = None, *, model_override: bool = True) -> dict
         or env.get("REFLEXIO_PROVIDER")
         or config.get("provider", "openai")
     )
-    if provider not in {*OFFICIAL_ENDPOINTS, "chatgpt"}:
+    if provider not in {*OFFICIAL_ENDPOINTS, "chatgpt", "server"}:
         raise ValueError("Unknown provider. Run reflexio-agent setup to list connections.")
     values = {
         "model": {
+            "server": "",
             "openai": "gpt-4o-mini",
             "anthropic": "claude-sonnet-4-6",
             "chatgpt": "gpt-6.2-sol",
@@ -65,6 +66,15 @@ def settings(config: dict | None = None, *, model_override: bool = True) -> dict
             continue
         name = "REFLEXIO_" + key.upper()
         values[key] = os.getenv(name, env.get(name) or values[key])
+    server = config.get("model_server", {})
+    if provider == "server":
+        if values["endpoint_override"]:
+            raise ValueError("Remove REFLEXIO_BASE_URL before using a saved model server.")
+        values["base_url"] = server.get("endpoint", "")
+    elif server.get("restricted"):
+        from .model_server import RESTRICTED
+
+        raise ValueError(RESTRICTED)
     if provider in PROVIDERS and not official_endpoint(provider, values["base_url"]):
         raise ValueError("Remove the base_url override for this provider.")
     if provider == "anthropic" and values["base_url"].rstrip("/") != "https://api.anthropic.com/v1":
@@ -89,6 +99,14 @@ def official_endpoint(provider, key):
     return key.rstrip("/") == OFFICIAL_ENDPOINTS.get(provider)
 
 
+def connection_identity(config):
+    """Keep queued work scoped to the saved account even at the same URL."""
+    provider = config.get("provider")
+    if provider == "server":
+        return config.get("model_server", {}).get("id")
+    return config.get("selected_accounts", {}).get(provider)
+
+
 def selected_slot(config, provider, key):
     slot = config.get("selected_accounts", {}).get(provider)
     if slot and (provider == "chatgpt" or official_endpoint(provider, key)):
@@ -97,6 +115,8 @@ def selected_slot(config, provider, key):
 
 
 def credential_slot(config, provider, key):
+    if provider == "server":
+        return f"server:{config['model_server']['slot']}:{key}"
     slot = selected_slot(config, provider, key)
     if provider in PROVIDERS:
         key = f"{provider}:{key.rstrip('/')}"

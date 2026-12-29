@@ -1,7 +1,8 @@
 """Render current connector results and legacy forecast events."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from math import isfinite
+from re import fullmatch
 
 SOURCE = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max"
@@ -98,3 +99,39 @@ def connector_card(event) -> dict | None:
     except (TypeError, ValueError, KeyError):
         pass
     return None
+
+
+def for_model(result):
+    """Keep each hourly reading beside its local time, leaving tools and replay untouched."""
+    if not isinstance(result, dict) or result.get("source") != SOURCE:
+        return result
+    data = result.get("data")
+    if not isinstance(data, dict):
+        return result
+    series = data.get("hourly")
+    if not isinstance(series, dict) or not isinstance(series.get("time"), list):
+        return result
+    times = series["time"]
+    fields = [k for k in series if k != "time"]
+    if (
+        not times
+        or not fields
+        or not all(isinstance(series[k], list) and len(series[k]) == len(times) for k in fields)
+    ):
+        return result
+    offset = data.get("utc_offset_seconds")
+    relative = {}
+    if type(offset) is int and abs(offset) < 86400:
+        today = (datetime.now(UTC) + timedelta(seconds=offset)).date()
+        relative = {str(today): "today", str(today + timedelta(days=1)): "tomorrow"}
+    dates = []
+    for i, stamp in enumerate(times):
+        if not isinstance(stamp, str) or not fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", stamp):
+            return result
+        if not dates or dates[-1]["date"] != stamp[:10]:
+            dates.append({"date": stamp[:10], "rows": []})
+            if stamp[:10] in relative:
+                dates[-1]["local_day"] = relative[stamp[:10]]
+        dates[-1]["rows"].append([stamp[11:], *(series[k][i] for k in fields)])
+    hourly = {"columns": ["time", *fields], "dates": dates}
+    return {**result, "data": {**data, "hourly": hourly}}

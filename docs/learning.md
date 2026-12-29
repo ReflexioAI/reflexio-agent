@@ -2,10 +2,26 @@
 
 Reflexio can remember a preference, save a procedure, reuse a command, coordinate checked steps or refine a specialist. Tell it what went wrong in the chat where you used the capability. Specific feedback gives it a correction it can check.
 
+## Personal memory across chats
+
+A lasting fact can surface in [Profile](configuration.md#profile). The model
+can give its Markdown note a short first-level heading such as `# Interests`.
+Related notes with the same heading appear together. A new correction should
+update the matching topic across sessions. Keep a trip-specific preference
+scoped to that trip. Leave technical notes, precise private details and
+temporary context outside the personal summary. Check **Other memories** if a
+model omitted the heading. The model may combine facts or miss a distinction.
+
+The optional `display-name` memory holds just the name. Automatic learning
+requires the name to appear in a cited user message. Source links identify
+the chats used for the current learned revision. Manual edits have no source
+chat. Deleting a chat removes its link and leaves the memory in place.
+
 ## What to expect
 
 | Example message | Possible result |
 | --- | --- |
+| “We used the east gate because staff recommended it that day.” | A correction to a related note draft. No standing procedure or personal preference follows from this event alone. |
 | “My garden inventory uses CSV.” Later, “I now use TSV.” | One updated memory |
 | “Always compare the labels and count the packets twice.” | A skill describing how to check an inventory |
 | “Count the CSV files in this workspace.” Repeat in a later turn. | A reusable workspace tool if the operation repeats successfully |
@@ -13,6 +29,58 @@ Reflexio can remember a preference, save a procedure, reuse a command, coordinat
 | “Save an invoice checker that compares quantity times price with the total.” | A specialist that can take similar assignments |
 
 These are examples. The model can decline to save a one-off task or produce an invalid proposal. A single successful command does not create a learned executable.
+
+## Choose which components participate
+
+The host can set these optional modes in its profile's `config.yaml`. Omitted
+kinds use `learn`. For example, to keep using existing skills without changing
+them and leave personal memory out of agent operations, use
+
+```yaml
+component_modes:
+  skills: use
+  memory: "off"
+```
+
+The keys are `memory`, `skills` (including standing rules), `tools` (including
+generated tools), `workflows` and `subagents`. Quote `"off"` in YAML.
+
+| Mode | What the agent can do |
+| --- | --- |
+| `learn` | Discover and use entries, propose changes, extract new lessons and tune eligible revisions |
+| `use` | Discover and use entries without learning, tuning or proposing changes to that kind |
+| `"off"` | Omit that kind from discovery and agent calls. Keep the files and revision history. |
+
+These settings govern component operations. The host can still inspect,
+manage and undo changes. Built-in commands, file permissions, earlier chat
+text and [note suggestions](workspace.md#automatic-note-suggestions) have
+their own controls. Removing a page only removes that interface. Turning
+off an owner does not give another kind responsibility for its records.
+Start a fresh turn after changing modes. A revocation can interrupt work
+in progress. Restoring a mode makes existing records available again.
+
+## Related tools
+
+**Dashboard → Tools** shows compatible saved JSON lookups together. Select
+the row to see its variants, then choose an original name to inspect or
+delete that definition. Search also finds the original names. For the full
+list of individual definitions, choose **More filters → Source → Generated**.
+The `/library` command continues to list the files.
+
+For example, a current reading and a daily forecast can share one search
+result. Looking up a city uses a separate address and stays separate. The
+agent can call the group with one supported set of inputs. Existing names
+still work. A group is computed from the files each time, so keep using the
+original names in saved programs.
+
+Extraction skips suggesting a tested lookup already covered by a saved
+destination and input set. It can still suggest keeping a new variant.
+After a successful lookup, you can tell the agent how to find it next time.
+For example, “The description should say overnight forecast.” Tuning can
+update only the description of the exact variant used. It checks for newer
+edits and provides an undo ID. The connector's destination, inputs and
+access checks stay the same. A description change also applies to older
+definitions loaded from `~/.reflexio/tools/`.
 
 ## Give feedback
 
@@ -30,6 +98,8 @@ improvements. Keep backups for edits between observations. A copy at another
 path is independent. To stop using an entry move it out of the managed folder.
 
 ## Inspect or reverse a change
+
+See [background recovery](background-jobs.md) for delayed work, interrupted writes and retry limits.
 
 | Command | Action |
 | --- | --- |

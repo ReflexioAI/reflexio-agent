@@ -14,7 +14,7 @@ from reflexio_agent.components import FILES, digest, revisions, save_memory, tar
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.sessions import TITLE_FILE, change_session, run_failed
-from reflexio_agent.tools.reusable import inventory, tool_path
+from reflexio_agent.tools.reusable import families, inventory, tool_path
 
 MAX_BODY = 200_000
 PAGE_SIZE = 50
@@ -40,13 +40,30 @@ _journals: dict[str, tuple[tuple[int, int], dict | None]] = {}
 _journals_lock = Lock()
 
 
-def entries(kind):
+def entries(kind, *, grouped=False):
     folder = home() / kind
     paths = folder.glob("*.md" if kind == "memory" else "*/" + FILES[kind])
     names = [(path.stem if kind == "memory" else path.parent.name, "installed") for path in paths]
     if kind == "tools":
         names.extend((name, "generated") for name in inventory())
     items = [item for name, source in names if (item := entry(kind, name, source, detail=False))]
+    if grouped and kind == "tools":
+        by_name = {item["name"]: item for item in items if item["source"] == "generated"}
+        for family in families().values():
+            if not family.members.keys() <= by_name.keys():
+                continue
+            members = [by_name[name] for name in family.members]
+            latest = max(members, key=lambda m: m["updated"])
+            items = [i for i in items if i not in members]
+            items.append(
+                dict(
+                    latest,
+                    id="family/" + family.name,
+                    name=family.name,
+                    variants=members,
+                    size=sum(m["size"] for m in members),
+                )
+            )
     return sorted(items, key=lambda item: (-item["updated"], item["name"], item["source"]))
 
 
@@ -195,7 +212,7 @@ def _choice(value, choices):
     return value if value in choices else choices[0]
 
 
-def matches(kind, params):
+def matches(kind, params, *, every=None):
     """Rows of one dashboard page that pass its filters, in the requested order."""
     needle = str(params.get("q") or "").strip().casefold()
     start, end = _number(params.get("from")), _number(params.get("to"))
@@ -205,7 +222,7 @@ def matches(kind, params):
         model = params.get("model") or ""
         rows = [
             row
-            for row in session_rows()
+            for row in (every if every is not None else session_rows())
             if (
                 status == "all"
                 or (status == "archived") == row["archived"]
@@ -218,9 +235,15 @@ def matches(kind, params):
         source = _choice(params.get("source"), SOURCES)
         rows = [
             row
-            for row in entries(kind)
+            for row in (
+                every if every is not None else entries(kind, grouped=params.get("grouped") == "1")
+            )
             if (source == "all" or row["source"] == source)
-            and (not needle or needle in row["name"].casefold())
+            and (
+                not needle
+                or needle in row["name"].casefold()
+                or any(needle in m["name"].casefold() for m in row.get("variants", ()))
+            )
         ]
     if start is not None:
         rows = [row for row in rows if row["updated_ms"] >= start]
@@ -237,12 +260,16 @@ def matches(kind, params):
 
 def page(kind, params):
     """One page of filtered rows, how many match, and totals for the stat cards."""
-    rows = matches(kind, params)
+    every = (
+        session_rows()
+        if kind == "sessions"
+        else entries(kind, grouped=params.get("grouped") == "1")
+    )
+    rows = matches(kind, params, every=every)
     offset = max(0, int(_number(params.get("offset")) or 0))
     limit = min(MAX_PAGE, max(1, int(_number(params.get("limit")) or PAGE_SIZE)))
     week_ago = time.time() * 1000 - 7 * DAY_MS
     if kind == "sessions":
-        every = session_rows()
         stats = {
             "sessions": len(every),
             "turns": sum(row["turns"] for row in every),
@@ -254,7 +281,6 @@ def page(kind, params):
             for row in rows[offset : offset + limit]
         ]
     else:
-        every = entries(kind)
         stats = {
             "total": len(every),
             "recent": sum(row["updated_ms"] >= week_ago for row in every),
@@ -262,6 +288,8 @@ def page(kind, params):
         }
         models = []
         items = rows[offset : offset + limit]
+        if any("variants" in row for row in every):
+            stats["grouped"] = True
     return {"matched": len(rows), "items": items, "stats": stats, "models": models}
 
 
@@ -274,7 +302,7 @@ def overview():
         "messages": [moment for row in rows for moment in row["messages"] if moment >= since],
         "tools": [moment for row in rows for moment in row["tool_times"] if moment >= since],
         "components": {
-            kind: [row["updated_ms"] for row in entries(kind)]
+            kind: [row["updated_ms"] for row in entries(kind, grouped=kind == "tools")]
             for kind in ("tools", "skills", "memory", "subagents", "workflows")
         },
     }
@@ -288,6 +316,8 @@ def delete(kind, ids=None, params=None, expected=None):
     """
     if ids is None:
         ids = [row["id"] for row in matches(kind, params or {})]
+        if any(identity.startswith("family/") for identity in ids):
+            raise StaleSelection("Choose an individual tool to delete.")
         if expected is not None and len(ids) != expected:
             raise StaleSelection("The list changed. Review it and try again.")
     deleted, skipped = [], []
@@ -317,6 +347,7 @@ def _delete_component(kind, identity):
     with FileLock(internal(home(), "changes.lock"), timeout=5):
         if source == "generated":
             path.unlink()
+            revisions.published("generated", name, None, origin="manual")
             return
         folder = path.parent
         if folder.parent != home() / kind or folder.is_symlink():

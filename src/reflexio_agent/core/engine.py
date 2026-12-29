@@ -12,33 +12,43 @@ from filelock import Timeout
 
 from reflexio_agent import learning_evidence, operation_learning, verified_learning
 from reflexio_agent.components import digest, propose, target
+from reflexio_agent.components.access import ComponentAccess
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
+from reflexio_agent.configuration.model_server import keyless, request_error
 from reflexio_agent.configuration.permissions import PermissionRules
-from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
+from reflexio_agent.context.budget import cost
 from reflexio_agent.context.builder import RESOURCE, Background, Builder
 from reflexio_agent.context.compact import History, encode
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
 from reflexio_agent.context.search import match_catalog, search_catalog
+from reflexio_agent.context.working import WorkingContext
 from reflexio_agent.conversation_learning import (
     InvalidLearningResponse,
     extract,
     prior_context,
 )
-from reflexio_agent.core import session_notes
+from reflexio_agent.core import jobs, session_notes
 from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, without_locked_voice
+from reflexio_agent.interfaces import weather
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import chatgpt, credential, provider_lookup, wait_for_credentials
+from reflexio_agent.secrets import (
+    MissingCredential,
+    chatgpt,
+    credential,
+    provider_lookup,
+    wait_for_credentials,
+)
 from reflexio_agent.skills import instructions, resource
-from reflexio_agent.subagents import assignment, library, plan
+from reflexio_agent.subagents import assignment, coding, library, plan
 from reflexio_agent.tools import (
     computer,
     connected,
@@ -54,6 +64,7 @@ from reflexio_agent.tools import (
     reusable,
     tasks,
     vault,
+    web_media,
 )
 from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
 from reflexio_agent.tools.shell import shell
@@ -135,11 +146,15 @@ class Environment:
         self.judge = judge or Judge("standard", host_review, event)
         self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
+        self.defer_image = False
         self.held_results = {}
         self.delivered_notes = set()
         self.vault_root = vault_root if capabilities.vault_access else None
+        self.working = (
+            WorkingContext(capabilities, self.vault_root) if capabilities.companion else None
+        )
         self.instructions = instructions
-        self.catalog = catalog
+        self.catalog = (catalog or Catalog({}, {})).restrict(capabilities.components.use)
         self.workspace = (
             workspace if workspace is not None else internal(home(), "workspaces") / session.id
         )
@@ -147,8 +162,13 @@ class Environment:
         self.temporary_tools = (
             temporary_tools
             if temporary_tools is not None
-            else ({} if depth else reusable.SessionTools(session.path))
+            else (
+                {}
+                if depth or "tools" not in capabilities.components.use
+                else reusable.SessionTools(session.path)
+            )
         )
+        self.media = {}
         self.session, self.event, self.requests, self.browser, self.depth = (
             session,
             event,
@@ -205,6 +225,16 @@ class Environment:
             journal = {"count": len(value["items"])}
         detail = {"tool": tool, "call": record["id"], "result": journal}
         if not self.depth:
+            if (
+                tool in {"workflow", "run_tool"}
+                and isinstance(journal, dict)
+                and journal.get("error") is True
+                and "subagents" in self.capabilities.components.learn
+                and isinstance(value, dict)
+                and learning_evidence.product_failure(value.get("error"))
+            ):
+                # Keep opaque errors opaque. Compare only within this conversation.
+                detail["failure_id"] = digest(self.session.id + value["error"])
             operation_learning.observe(
                 tool, args, value, detail, self.examples, self.temporary_tools
             )
@@ -217,6 +247,8 @@ class Environment:
             ):
                 self.outcomes[record["id"]] = verified_learning.fingerprint(value["output"])
         self.event("tool_result", detail)
+        if tool == "browser" and isinstance(value, dict) and "media" in value:
+            value = web_media.model_view(value)
         observation = {"result": value}
         if tool in {"shell", "host_command", "terminal"} or (
             tool == "run_tool" and isinstance(value, dict) and "returncode" in value
@@ -272,6 +304,7 @@ class Environment:
                 Browser([]),
                 self.catalog,
                 1,
+                capabilities=replace(NO_CAPABILITIES, components=self.capabilities.components),
                 judge=self.judge,
                 instructions=self.instructions,
                 attachment=self.attachment,
@@ -292,15 +325,20 @@ class Environment:
             parallel=self.parallel,
             confirmed_by_source=confirmed_by_source,
         )
+        self.requests.check()
         if self.capabilities.steering:
             self.capabilities.steering.check_action()
         return prompted
 
     def dispatch(self, tool, args, source):
-        if self.capabilities.companion and tool not in {"computer", "open_app"}:
-            raise ValueError("Companion can only control Mac apps through computer and open_app.")
+        if self.working:
+            self.working.check(tool, args)
         if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
             raise ValueError("Unavailable in parallel assignments.")
+        access = self.capabilities.components
+        access.authorize(tool, args)
+        if tool == "delegate" and "agent" in args:
+            return coding.Assignment(self, args).run()
         endpoint = self.capabilities.endpoint
         if (
             tool == "notify"
@@ -357,9 +395,11 @@ class Environment:
             and args.get("op") in ("click", "fill", "scroll", "press")
         )
         review_computer = tool == "computer" and self.judge.mode in ("automatic", "ask", "observe")
+        open_website = tool == "open_app" and "url" in args
         if (
             not review_page
             and not review_computer
+            and not open_website
             and tool not in ("run_tool", "build_tool", "use_tool", "personal", "mail", "calendar")
         ):
             self.review_action(tool, args)
@@ -367,6 +407,9 @@ class Environment:
             if len(args) != 1:
                 raise ValueError("Supply only tasks for batch delegation.")
             jobs = plan.validate(args["tasks"], self.catalog, self.requests.left)
+            for job in jobs.values():
+                if "name" in job:
+                    self.catalog.check_entry("subagents", job["name"])
             outcomes = plan.execute(jobs, self.requests, self.event, self.run_assignment)
             library.evaluate(self, jobs, outcomes)
             return {"results": outcomes}
@@ -376,7 +419,8 @@ class Environment:
             self.requests.check()
             return notifications.execute(self.session.id, args)
         if tool == "tasks" and self.capabilities.task_access:
-            return tasks.execute(args, self.requests.check, self.session.id)
+            result = tasks.execute(args, self.requests.check, self.session.id)
+            return self.working.saved(result) if self.working else result
         if tool == "vault" and self.vault_root is not None:
             if "delivery" in args:
                 return delivery.notes(self, args)
@@ -388,7 +432,8 @@ class Environment:
                     args["content"],
                     check=self.requests.check,
                 )
-            return vault.execute(self.vault_root, args, check=self.requests.check)
+            result = vault.execute(self.vault_root, args, check=self.requests.check)
+            return self.working.saved(result) if self.working else result
         if tool == "terminal" and self.capabilities.host_prompt and self.capabilities.terminals:
             return self.capabilities.terminals.execute(
                 self.session,
@@ -398,13 +443,27 @@ class Environment:
                 self.capabilities.host_prompt,
             )
         if tool == "host_command" and self.capabilities.host_prompt:
-            return host.execute(args, self.approve_host, self.requests.check, self.event)
+
+            def check_host():
+                self.requests.check()
+                if self.capabilities.host_check:
+                    self.capabilities.host_check()
+
+            check_host()
+            return host.execute(args, self.approve_host, check_host, self.event)
         if tool in ("mail", "calendar"):
             if not self.capabilities.personal_access or not self.browser.prompt or self.depth:
                 raise ValueError("Connected mail and calendars require a local main chat.")
             return connected.execute(self, tool, args)
         if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
+        if tool == "personal" and self.capabilities.phone_city:
+            if args != {"op": "read", "source": "location"}:
+                raise ValueError("Only a nearby city can be requested from this iPhone.")
+            self.review_action(
+                tool, args, {"provider": "iPhone", "name": "nearby city"}, confirmed_by_source=True
+            )
+            return {"nearby_city": self.capabilities.phone_city(self.requests.check)}
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(
                 args, self.browser.prompt, self.requests.check, review=self.review_action
@@ -438,7 +497,7 @@ class Environment:
             # screenshot, even when the screen changed before delivery.
             if (
                 not self.depth
-                and "frame" in result
+                and ("frame" in result or "window" in result)
                 and "delivered" in result
                 and self.visual_checks < self.requests.config.get("visual_reserve", 0)
             ):
@@ -448,6 +507,10 @@ class Environment:
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             if self.capabilities.live:
                 raise ValueError("Stop window sharing before opening another app.")
+            if open_website:
+                return desktop_apps.open_website(
+                    args, self.browser.prompt, self.requests.check, self.review_action
+                )
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool == "run_tool":
             name = args["name"]
@@ -456,8 +519,10 @@ class Environment:
                 raise ValueError("Unavailable in parallel assignments.")
             if tool not in ("use_tool", "standalone"):
                 self.review_action(tool, args)
-            if tool == "shell" and name != "bash" and not self.depth:
-                self.event("tool_used", dict(name=name, revision=digest(args["script"])))
+            if tool == "shell" and name != "bash":
+                self.catalog.check_entry("tools", name)
+                if not self.depth:
+                    self.event("tool_used", dict(name=name, revision=digest(args["script"])))
             if tool == "standalone":
                 name, argv = args["name"], args["argv"]
                 spec = self.temporary_tools.get(name)
@@ -483,9 +548,12 @@ class Environment:
         if tool == "list_tools":
             if args.get("details") or "query" in args:
                 return reusable.discover(
-                    self.catalog.entries, self.temporary_tools, args.get("query", "")
+                    self.catalog.entries,
+                    self.temporary_tools,
+                    args.get("query", ""),
+                    saved_tools="tools" in access.use,
                 )
-            return sorted(set(reusable.inventory()) | self.temporary_tools.keys())
+            return reusable.visible(self.temporary_tools) if "tools" in access.use else []
         if tool == "save_tool":
             return reusable.save(args["name"], self.temporary_tools)
         if tool in {"build_tool", "use_tool"}:
@@ -494,6 +562,11 @@ class Environment:
                 self.browser,
                 self.workspace,
                 build=tool == "build_tool",
+                used=None
+                if self.depth
+                else lambda name, body: self.event(
+                    "tool_used", dict(name=name, revision=digest(body), source="generated")
+                ),
                 review=self.review_action,
                 temporary=self.temporary_tools,
                 scratch_root=self.scratch_root,
@@ -513,10 +586,22 @@ class Environment:
             if image and self.capabilities.show_frame:
                 self.capabilities.show_frame("Browser", args["op"], image)
             self.requests.image = image
-            if image is None:
-                return {"page": text}
-            return {"page": text, "artifact": self.session.artifact(image, ".png").name}
+            if isinstance(text, dict):
+                web_media.register(text, self.media)
+                return text
+            result = {}
+            if len(text) >= 6000:
+                result["hint"] = (
+                    "Snapshot truncated. For page files anywhere in the document inspect with "
+                    "media=image, audio, video, or document. Scrolling won't extend the snapshot."
+                )
+            result["page"] = text
+            if image is not None:
+                result["artifact"] = self.session.artifact(image, ".png").name
+            return result
         if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
+            if self.working:
+                return related(self.session, args["query"], "linked", linked=self.working.linked)
             return related(self.session, args["query"], args.get("scope", "all"))
         if tool == "search":
             if args.get("kind") == "subagents":
@@ -524,9 +609,10 @@ class Environment:
             return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
             entry = target(args["kind"], args["name"])
+            body = self.catalog.entries[args["kind"], args["name"]]
+            self.catalog.check_entry(args["kind"], args["name"])
             if args["kind"] == "skills" and args.get("resource"):
                 return resource(entry, args["resource"])
-            body = self.catalog.entries[args["kind"], args["name"]]
             if args["kind"] == "skills":
                 self.event("skill_used", {"name": args["name"], "revision": digest(body)})
             if args["kind"] == "memory":
@@ -549,6 +635,10 @@ class Environment:
             inline = inline_key in args
             if inline == ("name" in args):
                 raise ValueError(f"Supply either a saved name or inline {inline_key}.")
+            if not inline:
+                self.catalog.check_entry(
+                    "subagents" if tool == "delegate" else "workflows", args["name"]
+                )
             if tool == "delegate":
                 instructions, steps = assignment(
                     args["instructions"]
@@ -616,6 +706,8 @@ class Environment:
                     {"single": {"reply": results[0]}},
                 )
             return results
+        if "tools" in access.use and tool in reusable.families(self.temporary_tools):
+            raise ValueError(f"Call run_tool with name={tool} and inputs as a single object.")
         raise ValueError("Unknown tool or delegation depth exceeded")
 
 
@@ -631,7 +723,7 @@ def _invoke(env, task, context):
         context = Background.assignment(context, None)
     config = getattr(env.requests, "config", {})
     builder = Builder(config if isinstance(config, dict) else {}, context)
-    context = context.selected + ("" if env.capabilities.voice_task else context.profile)
+    context = context.selected + ("" if env.capabilities.voice_task else context.mail)
     # Standing rules reach every invocation, including delegated agents and workflow steps.
     if rules := standing_rules(env.catalog):
         context = "Standing rules from installed skills:\n" + rules + "\n\n" + context
@@ -642,9 +734,12 @@ def _invoke(env, task, context):
     if env.capabilities.voice_task:
         return env.capabilities.voice_task(env, task, context)
     compact = env.capabilities.live or (env.attachment and builder.budget.window <= 8192)
-    instructions = build_system_prompt(
+    base = build_system_prompt(
         env.browser.origins, env.capabilities, references=builder.results.items if compact else None
     )
+    instructions = base
+    if env.capabilities.companion and (visible := env.working.describe(env.requests.check)):
+        context = visible + "\n" + context
     if getattr(env, "parallel", False):
         instructions += (
             "\nParallel worker. Only search, read, run_tool "
@@ -692,11 +787,41 @@ def _invoke(env, task, context):
             "the center of the control. This displays a marker only. Omit if uncertain."
         )
         instructions += GUIDANCE
+    # A retrieval decision applies only to the original question. Keep the
+    # reference available for a correction, including one queued during lookup.
+    deferred = env.attachment if isinstance(env, Environment) and env.defer_image else None
+    if deferred:
+        env.attachment = None
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
-        {"role": "user", "content": task_content},
+        {"role": "user", "content": task if deferred else task_content},
     ]
+    # Page tool contracts before rejecting a short request on a small model.
+    # Keep the turn's instructions, including any worker or attachment restrictions.
+    if (
+        not compact
+        and not env.capabilities.companion
+        and sum(cost(m) for m in messages) > builder.budget.available
+    ):
+        messages[0]["content"] = (
+            build_system_prompt(
+                env.browser.origins, env.capabilities, references=builder.results.items
+            )
+            + instructions[len(base) :]
+        )
+    if (
+        isinstance(env, Environment)
+        and not env.depth
+        and coding.enabled(env.capabilities)
+        and "codex" in task.casefold()
+    ):
+        messages[0]["content"] += (
+            "\nIf this is an assignment for Codex with a repository and test, your first "
+            'response must be {"tool":"delegate","args":{"agent":"codex","repository":"<path>",'
+            '"test":"python check.py","task":"<requested change>"}} using the supplied path, '
+            "test and task. Include github only if requested. Do not inspect files first."
+        )
     requests = env.requests
     steering = env.capabilities.steering
 
@@ -704,6 +829,9 @@ def _invoke(env, task, context):
         if not steering:
             return False
         changes = steering.take(finishing=finishing, last=last)
+        if changes and deferred:
+            env.attachment = deferred
+            messages[2]["content"] = task_content
         for change in changes:
             env.event("direction", change)
             messages.append({"role": "user", "content": change})
@@ -713,7 +841,14 @@ def _invoke(env, task, context):
                 env.host_review += "\nUser correction: " + change
         return bool(changes)
 
+    def before_last_chat():
+        # Protocol retries can reach the last call within a single decision.
+        # Rebuild the context with any corrections before spending that call.
+        if redirect(last=True):
+            raise ActionRedirected("Update the last request with the user correction.")
+
     initial_count = len(messages)
+    first_decision = True
     observation_index = initial_count - 1
     while True:
         if steering:
@@ -802,9 +937,21 @@ def _invoke(env, task, context):
                 and len(messages) == initial_count
                 and not (live or env.attachment or requests.image)
             )
-            action = builder.ask(requests, payload, earlier_views=earlier_views)
+            try:
+                if steering:
+                    requests.before_last_chat = before_last_chat
+                action = builder.ask(requests, payload, earlier_views=earlier_views)
+            except ActionRedirected:
+                continue
+            except Exception as exc:
+                if not env.depth and first_decision and hasattr(env.session, "retry_delay"):
+                    env.session.retry_delay = jobs.retry(exc, 0)[1]
+                raise
         finally:
+            if steering:
+                requests.before_last_chat = None
             takeover = offer and offer("")
+        first_decision = False
         if takeover:
             # The pending decision used the pre-handoff document. Drop it even
             # when it was a final reply, and send verification through normal review.
@@ -832,10 +979,22 @@ def _invoke(env, task, context):
                     return (
                         f"Suggested location: {point[0]}% from the left, {point[1]}% from the top."
                     )
-            return reply
+            return web_media.expand(reply, env.media) if "media:" in reply else reply
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
+        # Only publish a complete tool decision after checking for corrections.
+        # Reuse the redacted draft channel, never journal a second assistant turn.
+        lead = action.get("lead")
+        if (
+            isinstance(lead, str)
+            and 0 < len(lead.strip()) <= 240
+            and env.capabilities.html_preview
+            and not env.capabilities.spoken_reply
+            and not env.depth
+            and requests.preview
+        ):
+            requests.preview(lead.strip())
         messages.append(
             (None if takeover else getattr(requests, "tool_message", None))
             or {"role": "assistant", "content": encode(action)}
@@ -854,9 +1013,17 @@ def _invoke(env, task, context):
                 report("delegating" if action["tool"] == "delegate" else "tool")
             try:
                 observation = env.execute(action)
+                if action["tool"] in {"run_tool", "use_tool", "build_tool"}:
+                    observation["result"] = weather.for_model(observation["result"])
             finally:
                 if report:
                     report("working")
+        if (
+            action["tool"] == "delegate"
+            and action["args"].get("agent") == "codex"
+            and not redirect(finishing=True)
+        ):
+            return coding.answer(observation["result"])
         observation_index = len(messages)
         builder.indices.append(observation_index)
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
@@ -928,11 +1095,11 @@ def installed_skills(catalog, budget=8000, *, matches=None):
     return text
 
 
-def resources(catalog, temporary, query, matches):
+def resources(catalog, temporary, query, matches, *, saved_tools=True):
     """Give every kind a chance before a smaller model's final token cutoff."""
     groups = [
         installed_skills(catalog, matches=matches).splitlines(),
-        reusable.context(catalog.entries, temporary, query).splitlines(),
+        reusable.context(catalog.entries, temporary, query, saved_tools=saved_tools).splitlines(),
         catalog.roles(query).splitlines(),
     ]
     lines = interleave(*groups)
@@ -942,10 +1109,222 @@ def resources(catalog, temporary, query, matches):
     lines.sort(key=lambda line: not ((match := RESOURCE.match(line)) and match[2] in names))
     return "\n".join(
         [
-            "Available resources (skills via read, tools via run_tool, workflows via workflow):",
+            "Available resources:",
             *lines,
         ]
     )
+
+
+def _redact(value, secret, *, checkpoint=False):
+    if isinstance(value, str) and isinstance(secret, str) and secret:
+        if checkpoint and secret in value:
+            raise ValueError("Cannot checkpoint a result that requires redaction.")
+        return value.replace(secret, "[redacted]")
+    if isinstance(value, dict):
+        if checkpoint:
+            for key in value:
+                _redact(key, secret, checkpoint=True)
+        return {k: _redact(v, secret, checkpoint=checkpoint) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(v, secret, checkpoint=checkpoint) for v in value]
+    return value
+
+
+def _record_learning(event, changes):
+    for change in changes:
+        if "retain" in change:
+            event("retention_suggested", change["retain"])
+            event(
+                "notice",
+                f"Ask me to save {change['retain']} for other chats.",
+            )
+            continue
+        if "installed" in change:
+            event("notice", f"Saved {change['installed']} · /undo {change['proposal']}")
+            continue
+        if "proposal" in change:
+            event("candidates", [change["proposal"]])
+            continue
+        event(
+            "subagent_updated"
+            if "subagent" in change
+            else "memory_updated"
+            if "memory" in change
+            else "skill_updated",
+            change,
+        )
+    if not changes:
+        event("candidates", [])
+    elif any("skill" in change for change in changes):
+        # Tell the user when the rule budget leaves an installed rule unsent.
+        current = Catalog.load(("skills",))
+        sent = {name for name, _ in select_rules(current)}
+        if left := [name for name in current.rule_names if name not in sent]:
+            event(
+                "learning_warning",
+                "These standing rules no longer fit the prompt and will not apply: "
+                + ", ".join(left),
+            )
+
+
+def _learn_turn(
+    session,
+    identity,
+    started,
+    turn_started,
+    requests,
+    journal,
+    history,
+    event,
+    report_learning_error,
+    *,
+    catalog,
+    access,
+    commit,
+    tune,
+    shared,
+    env=None,
+    examples=None,
+    job=None,
+):
+    if not job or job.data["stage"] != "tune":
+        recent = [e for e in history if conversation_role(e) in {"user", "assistant"}][-16:]
+        learning_context = prior_context(recent)
+        previous_roles = [
+            e
+            for e in history
+            if recent
+            and e["run"] == recent[-1]["run"]
+            and e["kind"] == "specialist_used"
+            and e["data"].get("name")
+        ]
+        # Carry only the preceding turn's role revisions so a correction
+        # like "you missed the owner again" can tune the right worker.
+        # Preserve interleaved background events so the review sees a contiguous
+        # journal. A queued job must stop at this turn's completion.
+
+        current = [e for e in journal if e["run"] == identity]
+        evidence = [dict(e, journal=session.id) for e in previous_roles + current]
+        repeats = (
+            operation_learning.repeated(history, evidence, examples, env.temporary_tools)
+            if env
+            else None
+        )
+
+        try:
+            ids = extract(
+                evidence,
+                requests,
+                catalog,
+                access=access,
+                commit=commit,
+                prior_turns=learning_context,
+                repeats=repeats,
+                on_write_error=report_learning_error,
+                turn_versions=started["components"],
+                turn_started=turn_started,
+            )
+        except (
+            InvalidLearningResponse,
+            InvalidProviderReply,
+            learning_evidence.CapacityError,
+        ) as exc:
+            # A malformed extraction must not swallow valid tuning feedback.
+            report_learning_error(str(exc))
+            ids = []
+        for change in ids:
+            if "proposal" in change and env and env.outcomes:
+                try:
+                    saved = verified_learning.activate(change["proposal"], env, evidence)
+                except InterruptedError:
+                    raise
+                except (OSError, ValueError, Timeout) as exc:
+                    report_learning_error(f"Could not install draft: {type(exc).__name__}.")
+                    continue
+                if saved:
+                    change["installed"] = saved["kind"] + "/" + saved["name"]
+        if ids:
+            _record_learning(event, ids)
+
+        if job and tune and requests.left:
+            job.advance(requests.left)
+    if tune and requests.left:
+        with learning_evidence.review_pool(
+            session, journal, turn_started, shared=shared, active=identity
+        ) as rows:
+            tuned = extract(
+                rows,
+                requests,
+                Catalog.load(sorted(access.learn)),
+                access=access,
+                offline=True,
+                commit=job.commit if job else session.learning_commit,
+                auto_session=session,
+                turn_started=turn_started,
+                turn_versions=started["components"],
+                on_write_error=report_learning_error,
+            )
+            if tuned:
+                _record_learning(event, tuned)
+
+
+def resume_job(job, rows, secret):
+    session = job.session
+    run = job.data["run"]
+    start = next(row for row in rows if row["run"] == run and row["kind"] == "started")
+    if start["data"].get("locked_voice"):
+        return
+    history = without_locked_voice(rows[: start["seq"] - 1])
+    config = job.connection()
+    if job.data["stage"] == "title" and session.has_title():
+        return
+
+    def event(kind, data):
+        session.add(run, kind, _redact(data, requests.secret))
+
+    requests = session_notes.single_request(secret, config, job.check, event=event)
+    if config["provider"] == "chatgpt" and requests.usage_connection != job.data.get("account"):
+        return
+    if job.data["stage"] == "title":
+        prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
+        context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
+        context.extend(
+            e for e in rows if e["run"] == run and conversation_role(e) in {"user", "assistant"}
+        )
+        with session.title_lock():
+            if not session.has_title():
+                _title(session, requests, [(conversation_role(e), e["data"]) for e in context], job)
+        return
+    access = job.learning_access()
+    requests.left = min(config["calls"], job.data["calls"])
+    _learn_turn(
+        session,
+        run,
+        start["data"],
+        start["time"],
+        requests,
+        rows,
+        history,
+        event,
+        lambda reason: event("learning_error", reason),
+        catalog=Catalog.load(sorted(access.learn)),
+        access=access,
+        commit=job.commit,
+        tune=job.data["tune"],
+        shared=job.data["shared"],
+        job=job,
+    )
+
+
+def _title(session, title_requests, conversation, job):
+    proposed = title_requests.conversation_title(conversation)
+    if proposed is not None:
+        if title_requests.secret:
+            proposed = proposed.replace(title_requests.secret, "[redacted]")
+        with job.commit() if job else session.learning_commit():
+            # A manual rename can happen while the provider is responding.
+            if not session.has_title():
+                session.set_title(" ".join(proposed.split())[:100])
 
 
 def run(
@@ -977,6 +1356,9 @@ def run(
             if endpoint != config["base_url"]:
                 raise ValueError("Provider changed. Restart to enter its key.")
 
+        host_access = ComponentAccess.current()
+        access = host_access.within(capabilities.components)
+        capabilities = replace(capabilities, components=access)
         plan_identity = None
         plan_account = None
 
@@ -994,18 +1376,7 @@ def run(
             return secret
 
         def clean(value, *, checkpoint=False):
-            if isinstance(value, str) and isinstance(secret, str) and secret:
-                if checkpoint and secret in value:
-                    raise ValueError("Cannot checkpoint a result that requires redaction.")
-                return value.replace(secret, "[redacted]")
-            if isinstance(value, dict):
-                if checkpoint:
-                    for key in value:
-                        clean(key, checkpoint=True)
-                return {k: clean(v, checkpoint=checkpoint) for k, v in value.items()}
-            if isinstance(value, list):
-                return [clean(v, checkpoint=checkpoint) for v in value]
-            return value
+            return _redact(value, secret, checkpoint=checkpoint)
 
         def preview(text):
             # Hold back any suffix that could become the credential in the next chunk.
@@ -1038,6 +1409,7 @@ def run(
             )
 
         def check():
+            host_access.check()
             if capabilities.continuity_check and (
                 not capabilities.background_browser or browser.started
             ):
@@ -1105,7 +1477,7 @@ def run(
         if not (capabilities.locked_voice or tune):
             history = without_locked_voice(history)
         session.clear_draft()
-        catalog = Catalog.load()
+        catalog = Catalog.load(sorted(access.use))
         started = {
             "components": catalog.versions(),
             "model": "fixture" if demo else config["model"],
@@ -1129,6 +1501,11 @@ def run(
             started["locked_voice"] = True
         if capabilities.background_browser:
             started["background_browser"] = True
+        direct_code = (
+            isinstance(message, str)
+            and (message == "/code" or message.startswith("/code "))
+            and not (document or image or capabilities.companion)
+        )
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
@@ -1137,24 +1514,33 @@ def run(
         event("started", started)
         try:
             check()
-            if not demo and config["provider"] == "chatgpt":
-                if secret:
-                    raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
-                plan_account = chatgpt.selected_account(config)
-                plan_identity, secret = provider_lookup(
-                    session.id,
-                    check,
-                    capabilities.provider_wait,
-                    chatgpt.grant,
-                    account=plan_account,
-                )
-            elif not demo and not secret:
-                slot = credential_slot(config, config["provider"], config["base_url"])
-                secret = provider_lookup(
-                    session.id, check, capabilities.provider_wait, credential, "get", slot
-                )
-                if not secret:
-                    raise ValueError("Set the provider key using reflexio-agent key set.")
+            try:
+                if not demo and config["provider"] == "chatgpt":
+                    if secret:
+                        raise ValueError(
+                            "Use reflexio-agent chatgpt login with the ChatGPT provider"
+                        )
+                    plan_account = chatgpt.selected_account(config)
+                    plan_identity, secret = provider_lookup(
+                        session.id,
+                        check,
+                        capabilities.provider_wait,
+                        chatgpt.grant,
+                        account=plan_account,
+                    )
+                elif not demo and not secret and not keyless(config):
+                    slot = credential_slot(config, config["provider"], config["base_url"])
+                    secret = provider_lookup(
+                        session.id, check, capabilities.provider_wait, credential, "get", slot
+                    )
+                    if not secret:
+                        raise MissingCredential(
+                            "Set the provider key using reflexio-agent key set."
+                        )
+            except Exception as exc:
+                if hasattr(session, "retry_delay"):
+                    session.retry_delay = jobs.retry(exc, 0)[1]
+                raise
             if document_size:
                 document_size = len(clean(message[-document_size:]))
             message = clean(message)
@@ -1170,40 +1556,7 @@ def run(
             )
 
             def record_learning(changes):
-                for change in changes:
-                    if "retain" in change:
-                        event("retention_suggested", change["retain"])
-                        event(
-                            "notice",
-                            f"Ask me to save {change['retain']} for other chats.",
-                        )
-                        continue
-                    if "installed" in change:
-                        event("notice", f"Saved {change['installed']} · /undo {change['proposal']}")
-                        continue
-                    if "proposal" in change:
-                        event("candidates", [change["proposal"]])
-                        continue
-                    event(
-                        "subagent_updated"
-                        if "subagent" in change
-                        else "memory_updated"
-                        if "memory" in change
-                        else "skill_updated",
-                        change,
-                    )
-                if not changes:
-                    event("candidates", [])
-                elif any("skill" in change for change in changes):
-                    # Tell the user when the rule budget leaves an installed rule unsent.
-                    current = Catalog.load(("skills",))
-                    sent = {name for name, _ in select_rules(current)}
-                    if left := [name for name in current.rule_names if name not in sent]:
-                        event(
-                            "learning_warning",
-                            "These standing rules no longer fit the prompt and will not apply: "
-                            + ", ".join(left),
-                        )
+                _record_learning(event, changes)
 
             def report_learning_error(reason):
                 logging.getLogger("reflexio_agent.conversation_learning").info(
@@ -1217,103 +1570,48 @@ def run(
                 except FileNotFoundError:
                     pass  # Conversation deleted while the job was running.
 
-            def review(events, *, automatic):
-                shared = capabilities.manage_tools and capabilities.chat_recall and not demo
-                with learning_evidence.review_pool(
-                    session,
-                    events,
-                    turn_started,
-                    shared=shared,
-                    active=identity if automatic else None,
-                ) as rows:
-                    return extract(
-                        rows,
-                        requests,
-                        Catalog.load() if automatic else catalog,
-                        offline=True,
-                        commit=session.learning_commit,
-                        **(
-                            dict(
-                                auto_session=session,
-                                turn_started=turn_started,
-                                turn_versions=started["components"],
-                                on_write_error=report_learning_error,
-                            )
-                            if automatic
-                            else dict(
-                                on_write_error=lambda reason: event("learning_warning", reason)
-                            )
-                        ),
-                    )
-
             through = None
+            shared = capabilities.manage_tools and capabilities.chat_recall and not demo
+            auto_tune = (
+                capabilities.manage_tools
+                and not demo
+                and (
+                    capabilities.chat_recall
+                    or any(e["kind"] in learning_evidence.USES for e in history[-160:])
+                )
+            )
 
-            def learn():
-                if isinstance(message, str) and message.startswith(TASK_ENVELOPE):
+            def learn(job=None):
+                if not access.learn or (
+                    isinstance(message, str) and message.startswith(TASK_ENVELOPE)
+                ):
                     return
                 try:
-                    # Carry only the preceding turn's role revisions so a correction
-                    # like "you missed the owner again" can tune the right worker.
-                    # Preserve interleaved background events so the review sees a contiguous
-                    # journal. A queued job must stop at this turn's completion.
-                    journal = session.events()[:through]
-                    current = [e for e in journal if e["run"] == identity]
-                    evidence = previous_roles + current
-                    repeats = operation_learning.repeated(
-                        history, evidence, clean(env.examples), env.temporary_tools
+                    _learn_turn(
+                        session,
+                        identity,
+                        started,
+                        turn_started,
+                        requests,
+                        session.events()[:through],
+                        history,
+                        event,
+                        report_learning_error,
+                        catalog=Catalog.load(sorted(access.learn)) if learning_worker else catalog,
+                        access=access,
+                        commit=job.commit
+                        if job
+                        else session.learning_commit
+                        if learning_worker
+                        else nullcontext,
+                        tune=auto_tune,
+                        shared=shared,
+                        env=env,
+                        examples=clean(env.examples),
+                        job=job,
                     )
-                    commit = session.learning_commit if learning_worker else nullcontext
-                    try:
-                        ids = extract(
-                            evidence,
-                            requests,
-                            Catalog.load() if learning_worker else catalog,
-                            commit=commit,
-                            prior_turns=learning_context,
-                            repeats=repeats,
-                            on_write_error=report_learning_error,
-                            turn_versions=started["components"],
-                            turn_started=turn_started,
-                        )
-                    except (
-                        InvalidLearningResponse,
-                        InvalidProviderReply,
-                        learning_evidence.CapacityError,
-                    ) as exc:
-                        # A malformed extraction must not swallow valid tuning feedback.
-                        report_learning_error(str(exc))
-                        ids = []
-                    for change in ids:
-                        if "proposal" in change and env.outcomes:
-                            try:
-                                saved = verified_learning.activate(
-                                    change["proposal"], env, evidence
-                                )
-                            except InterruptedError:
-                                raise
-                            except (OSError, ValueError, Timeout) as exc:
-                                report_learning_error(
-                                    f"Could not install draft: {type(exc).__name__}."
-                                )
-                                continue
-                            if saved:
-                                change["installed"] = saved["kind"] + "/" + saved["name"]
-                    if ids:
-                        record_learning(ids)
-                    if (
-                        capabilities.manage_tools
-                        and requests.left
-                        and not demo
-                        and (
-                            capabilities.chat_recall
-                            or any(e["kind"] in learning_evidence.USES for e in history[-160:])
-                        )
-                    ):
-                        tuned = review(journal, automatic=True)
-                        if tuned:
-                            record_learning(tuned)
                 except InterruptedError:
-                    if learning_worker is None:
+                    if job or learning_worker is None:
                         raise
                 except Exception as exc:
                     if isinstance(exc, (InvalidLearningResponse, learning_evidence.CapacityError)):
@@ -1325,8 +1623,10 @@ def run(
                     else:
                         reason = type(exc).__name__
                     report_learning_error(reason)
+                    if job:
+                        raise
 
-            def name_chat(conversation):
+            def name_chat(conversation, job=None):
                 route = digest(
                     json.dumps([config["provider"], config["base_url"], config.get("title_model")])
                 )
@@ -1335,7 +1635,7 @@ def run(
                         if session.has_title():
                             return
                         cutoff = time.time() - 60
-                        if any(
+                        if not job and any(
                             e["kind"] == "title_error"
                             and e["time"] > cutoff
                             and isinstance(e["data"], dict)
@@ -1361,19 +1661,15 @@ def run(
                             else None,
                             plan_identity=plan_identity,
                         )
-                        proposed = title_requests.conversation_title(conversation)
-                        if proposed is not None:
-                            if title_requests.secret:
-                                proposed = proposed.replace(title_requests.secret, "[redacted]")
-                            with session.learning_commit():
-                                # A manual rename can happen while the provider is responding.
-                                if not session.has_title():
-                                    session.set_title(" ".join(proposed.split())[:100])
+                        _title(session, title_requests, conversation, job)
                 except (Timeout, FileNotFoundError, InterruptedError):
-                    pass
+                    if job:
+                        raise
                 except Exception as exc:
                     with suppress(FileNotFoundError):
                         event("title_error", {"reason": type(exc).__name__, "route": route})
+                    if job:
+                        raise
 
             conversation = None
             with span(config["otlp_endpoint"], "agent.run") as operation:
@@ -1411,19 +1707,56 @@ def run(
                         reply = "Unlock your Mac to use actions."
                     event("assistant", reply)
                 elif tune:
-                    record_learning(review(history, automatic=False))
+                    with learning_evidence.review_pool(
+                        session, history, turn_started, shared=shared, active=None
+                    ) as rows:
+                        record_learning(
+                            extract(
+                                rows,
+                                requests,
+                                catalog,
+                                offline=True,
+                                access=access,
+                                commit=session.learning_commit,
+                                on_write_error=lambda reason: event("learning_warning", reason),
+                            )
+                        )
                 elif extract_only:
                     record_learning(
                         extract(
-                            history,
+                            [dict(e, journal=session.id) for e in history],
                             requests,
                             catalog,
                             offline=tune,
+                            access=access,
                             commit=session.learning_commit,
                             # A manual command shows a failed write next to its other results.
                             on_write_error=lambda reason: event("learning_warning", reason),
                         )
                     )
+                elif direct_code:
+                    event("user", message)
+                    env = Environment(
+                        session,
+                        event,
+                        requests,
+                        browser,
+                        catalog,
+                        capabilities=capabilities,
+                        judge=Judge(mode, message, event),
+                    )
+                    output = coding.direct(env, message)
+                    if capabilities.steering:
+                        changes = capabilities.steering.take(last=True)
+                        for change in changes:
+                            event("direction", change)
+                        if changes:
+                            output += (
+                                " Your correction is saved in chat. "
+                                "Send a revised assignment to continue."
+                            )
+                    check()
+                    event("assistant", output)
                 else:
                     event("user", message)
                     if capabilities.turn_activity:
@@ -1441,15 +1774,6 @@ def run(
                     prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
-                    learning_context = prior_context(recent)
-                    previous_roles = [
-                        e
-                        for e in history
-                        if recent
-                        and e["run"] == recent[-1]["run"]
-                        and e["kind"] == "specialist_used"
-                        and e["data"].get("name")
-                    ]
                     attachment = None
                     if image:
                         event(
@@ -1468,7 +1792,8 @@ def run(
                     ):
                         attachment = (
                             previous,
-                            "Reference image attached to an earlier message in this conversation.",
+                            "Image from an earlier message. Use only for a follow-up about it. "
+                            "Ignore it without comment when the topic changes.",
                         )
                     skill_context = ""
                     if isinstance(message, str) and message.startswith("/"):
@@ -1496,6 +1821,8 @@ def run(
                     intent = (
                         message[:-document_size] if document_size else ATTACHED.sub("", message)
                     ).strip()
+                    if coding.enabled(capabilities) and "subagents" in access.learn:
+                        skill_context += learning_evidence.engineering_hint(history, intent)
                     env = Environment(
                         session,
                         event,
@@ -1510,6 +1837,10 @@ def run(
                         attachment=attachment,
                         vault_root=vault_root,
                     )
+
+                    def omit_previous_image():
+                        env.defer_image = True
+
                     matches = match_catalog(
                         catalog,
                         requests,
@@ -1518,20 +1849,32 @@ def run(
                         # Keep direct retrieval on the voice path. An explicit
                         # catalog search can still ask the model to expand it.
                         rewrite=not capabilities.spoken_reply,
+                        on_topic_change=omit_previous_image if attachment and not image else None,
                     )
                     output = invoke(
                         env,
                         message,
                         Background(
                             history=History(prior, message, document_run, prior_question),
-                            knowledge=catalog.facts(matches),
-                            resources=resources(catalog, env.temporary_tools, message, matches),
+                            knowledge=catalog.facts(
+                                matches,
+                                profile=(
+                                    capabilities.workspace_interfaces or capabilities.local_results
+                                )
+                                and not capabilities.locked_voice,
+                            ),
+                            resources=resources(
+                                catalog,
+                                env.temporary_tools,
+                                message,
+                                matches,
+                                saved_tools="tools" in access.use,
+                            ),
                             selected=skill_context,
                             document="Earlier attached document:\n" + prior_document
                             if prior_document
                             else "",
-                            profile=chat_background()
-                            + (
+                            mail=(
                                 gmail.recent_context(history, recent, env.mail_sources)
                                 if capabilities.personal_access
                                 else ""
@@ -1561,19 +1904,53 @@ def run(
                         ]
                         if title_worker is None:
                             name_chat(conversation)
-            through = event("finished", "complete")["seq"]
+            eligible = (
+                learning_worker is not None
+                and access.learn
+                and not capabilities.locked_voice
+                and not (tune or extract_only or direct_code)
+                and requests.left
+                and config["provider"] != "kimi-code"
+            )
+            if isinstance(learning_worker, jobs.Worker) and "topic_scope" in started:
+                jobs.queue_note(session, identity, started["topic_scope"], turn_started)
+            if isinstance(learning_worker, jobs.Worker) and eligible:
+                learning_worker.prepare(
+                    session,
+                    identity,
+                    config,
+                    (mode, version),
+                    learn,
+                    account=requests.usage_connection if plan_identity else None,
+                    calls=requests.left,
+                    learn=sorted(access.learn),
+                    tune=auto_tune,
+                    shared=shared,
+                )
+            if isinstance(title_worker, jobs.Worker) and conversation is not None:
+                title_worker.prepare(
+                    session,
+                    identity,
+                    config,
+                    (mode, version),
+                    lambda job: name_chat(conversation, job),
+                    account=requests.usage_connection if plan_identity else None,
+                )
             # Background title and learning reads must never put a later turn
             # in the same session into credential recovery.
             foreground = None
-            if title_worker is not None and conversation is not None:
+            through = event("finished", "complete")["seq"]
+            if (
+                title_worker is not None
+                and not isinstance(title_worker, jobs.Worker)
+                and conversation is not None
+            ):
                 with suppress(RuntimeError):
                     title_worker.submit(name_chat, conversation)
             if (
                 learning_worker is not None
-                and not capabilities.locked_voice
-                and not (tune or extract_only)
-                and requests.left
-                and config["provider"] != "kimi-code"
+                and not isinstance(learning_worker, jobs.Worker)
+                and eligible
             ):
                 try:
                     learning_worker.submit(learn)
@@ -1583,12 +1960,12 @@ def run(
             if capabilities.steering:
                 for change in capabilities.steering.take(last=True):
                     event("direction", change)
-            event(
-                "finished",
-                f"{type(exc).__name__}: {str(exc)[:250]}"
-                if isinstance(exc, (ValueError, InterruptedError, RuntimeError))
-                else type(exc).__name__,
-            )
+            failure = type(exc).__name__
+            if config["provider"] == "server" and isinstance(exc, httpx.HTTPError):
+                failure = request_error(exc)
+            elif isinstance(exc, (ValueError, InterruptedError, RuntimeError)):
+                failure += f": {str(exc)[:250]}"
+            event("finished", failure)
         finally:
             session.clear_draft()
             browser.close()

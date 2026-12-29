@@ -12,6 +12,7 @@ from reflexio_agent.configuration.permissions import (
     discover_apps,
     resolve_app,
 )
+from reflexio_agent.core.capabilities import ActionRedirected
 from reflexio_agent.tools import desktop_apps, mac_control, visual, wechat
 from reflexio_agent.tools.live_window import LiveTurn, Share
 
@@ -87,6 +88,11 @@ class Computer:
 
     def require_unique(self, control):
         preview = self.preview(control)
+        if self.incomplete and self.companion and not self.page and self.app not in WECHAT_APPS:
+            raise ValueError(
+                "Incomplete controls. No input sent. Use a fresh screenshot of this window "
+                "with focus:true and act on the verified visual target."
+            )
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
@@ -179,6 +185,8 @@ class Computer:
         elif op in visual.ACTIONS:
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
+            if "point_1000" in args:
+                args = frame.resolve_click(args)
             if op == "drag_between" and (
                 self.live or not destination or destination.frame.token != args.get("to_frame")
             ):
@@ -190,14 +198,14 @@ class Computer:
             dock_target = desktop_apps.resolve_target(args["app"])
             details["app"] = dock_target[0]
         elif op in {"inspect", "windows"}:
-            app = args["app"]
+            selected = self.windows.get(args.get("window", "")) if op == "inspect" else None
+            app = args.get("app", selected[0] if selected else None)
             if not isinstance(app, str):
                 raise ValueError("Choose a supported Mac app.")
             if app not in SUPPORTED_APPS:
                 app = resolve_app(app, discover_apps())
             details["app"] = app
             if op == "inspect":
-                selected = self.windows.get(args.get("window", ""))
                 if not selected or selected[0] != app:
                     raise ValueError("List windows and choose a current window ID.")
                 details["window"] = selected[3]
@@ -437,13 +445,30 @@ class Computer:
                     return result
                 state = self.observe(mac, check, query)
                 if self.companion:
+                    # Keep the target and next step in the preview even when the
+                    # context budget moves the full control list out of the turn.
+                    elements = state.pop("elements")
                     state.update(app=app, window=args["window"])
+                    if self.incomplete and not page and not focus:
+                        state["next"] = (
+                            "For input, use screenshot with this window ID and focus:true. "
+                            "This partial list cannot verify a control. Check the image first."
+                        )
                     if focus:
                         focus.verify(mac, prompted=prompted)
                         state["focused"] = next(
                             (i for i, item in self.items.items() if item == focus.field),
                             None,
                         )
+                        if state["focused"] is None or self.incomplete:
+                            state["next"] = (
+                                "Inspect this document visually before answering or editing. "
+                                "Use screenshot with this window ID. Verify before typing."
+                            )
+                            if not query and state["focused"] is None and self.incomplete:
+                                # Partial, unrelated controls cannot identify the target.
+                                elements = {}
+                    state["elements"] = elements
                 return observed(state)
             if (
                 pid != self.pid
@@ -534,10 +559,17 @@ class Computer:
                         # The view that just left the screen is evidence only.
                         # Retain no extra action token or scroll history.
                         self.before_scroll = frame.image
+                except ActionRedirected as exc:
+                    result["observation_error"] = f"Input sent. Do not repeat it. {exc}"
                 except InterruptedError:
                     raise
                 except (ValueError, OSError):
-                    result["observation_error"] = "Input sent. Inspect the outcome before retrying."
+                    result["observation_error"] = (
+                        "Input sent. Do not repeat it. List windows again and verify the result "
+                        "with a fresh screenshot of the intended window."
+                    )
+                    if self.companion and not self.live and not page and op != "drag_between":
+                        self.refresh_window(mac, check, result)
                 return result
             if op == "wait":
                 deadline = time.monotonic() + 5
@@ -629,6 +661,33 @@ class Computer:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
 
+    def refresh_window(self, mac, check, result):
+        # A new document or even typing its name may change the title. Offer a
+        # fresh reference for observation only. Never retarget an input frame.
+        try:
+            check()
+            if mac.running().get(self.app) != self.pid or self.window not in mac.windows(self.pid):
+                return
+            title = mac.get(self.window, "Title")
+        except ActionRedirected as exc:
+            result["observation_error"] = f"Input sent. Do not repeat it. {exc}"
+            return
+        except InterruptedError:
+            raise
+        except (ValueError, OSError):
+            return
+        if title and title != self.title:
+            key = uuid4().hex[:10]
+            self.windows = {key: (self.app, self.pid, self.window, title)}
+            result.update(
+                window=key,
+                title=title,
+                observation_error=(
+                    "Input sent. Title changed. If this is the intended document, use screenshot "
+                    "with this window ID to verify the result and continue. Do not repeat input."
+                ),
+            )
+
     def pair_frames(self, destination, result):
         assert self.frame
         destination.check_age()
@@ -665,6 +724,9 @@ class Computer:
                     [bounds[k] for k in ("X", "Y", "Width", "Height")],
                 )
         result = {"captured": self.title, **frame.describe()}
+        if self.companion and not self.live and not self.page:
+            if caret := frame.caret_hint(mac, self.window):
+                result["caret"] = caret
         if previous:
             result["screen_changed"] = frame.image != previous.image
         return result

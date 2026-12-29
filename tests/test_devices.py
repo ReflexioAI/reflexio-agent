@@ -86,3 +86,29 @@ def test_workspace_grant_follows_only_approved_connection(monkeypatch):
     assert not presence.access("https", key).workspace
     with pytest.raises(ValueError):
         presence.approve(first["code"], True)
+
+
+def test_notification_access_is_a_separate_revocable_grant():
+    registry = devices.DevicePresence()
+    bearer = registry.pair("https")
+    device = registry.observe("a" * 32, "iPhone", False, scheme="https", bearer=bearer)
+    code, key = device["code"], device["connection"]
+    with pytest.raises(ValueError):
+        registry.set_alert_settings(code, True)
+    registry.approve(code, True)
+    assert not registry.alert_grant("https", key, bearer)
+    registry.set_alert_settings(code, True)
+    grant = registry.alert_grant("https", key, bearer)
+    assert grant and not registry.alert_grant("http", key, bearer)
+    assert not registry.alert_grant("https", key, registry.pair("https"))
+    assert registry.snapshot(None)[0]["alerts"] is True
+    registry.set_alert_settings(code, False)
+    assert not registry.alert_grant("https", key, bearer)
+    registry.set_alert_settings(code, True)
+    assert registry.alert_grant("https", key, bearer) != grant
+    registry.approve(code, False)
+    registry.approve(code, True)
+    assert not registry.alert_grant("https", key, bearer)
+    registry.set_alert_settings(code, True)
+    registry.disconnect(code)
+    assert not registry.alert_grant("https", key, bearer)
