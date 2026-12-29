@@ -63,7 +63,8 @@ function setupLanguage(override) {
         bind(() => node.data, value => { node.data = value; });
       }
     }
-    for (const element of root.querySelectorAll("[aria-label], [title], [placeholder], [alt]")) {
+    const elements = root.querySelectorAll("[aria-label], [title], [placeholder], [alt]");
+    for (const element of root instanceof Element ? [root, ...elements] : elements) {
       for (const name of ["aria-label", "title", "placeholder", "alt"]) {
         if (element.hasAttribute(name) && !element.closest("[translate=no]")) {
           bind(() => element.getAttribute(name), value => element.setAttribute(name, value));
@@ -82,6 +83,16 @@ function setupLanguage(override) {
     if (changed) document.dispatchEvent(new Event("interface-language-change"));
   }
 
+  // The iPhone shell adds controls at document end. Never rescan chat or profile data.
+  if (!document.documentElement.hasAttribute("data-phone-layout")) {
+    window.addEventListener("load", () => {
+      if (!document.documentElement.hasAttribute("data-phone-layout")) return;
+      const controls = "#phonePermissions, #phonePermissions + button, #phoneDisconnect, " +
+        "#phoneDisconnect + details > summary, button.phone-action";
+      for (const control of document.querySelectorAll(controls)) collect(control);
+      apply();
+    }, {once: true});
+  }
   collect(document.documentElement);
   apply();
   picker?.addEventListener("change", () => {

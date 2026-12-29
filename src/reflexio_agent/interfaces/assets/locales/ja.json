@@ -1607,6 +1607,10 @@
     "Open a draft pull request?": "ドラフトのプルリクエストを作成しますか？",
     "Send this assignment to Codex?": "このタスクを Codex に送信しますか？",
     "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex はこのコピーにコミットされたすべてのファイルを読み取れます。作業ディレクトリは変更されません。",
-    "Publish draft": "ドラフトを公開"
+    "Publish draft": "ドラフトを公開",
+    "Disconnect from server": "サーバーから切断",
+    "About Reflexio for iPhone": "iPhone 版 Reflexio について",
+    "From iPhone": "iPhone から追加",
+    "iPhone access requires HTTPS": "iPhone へのアクセスには HTTPS が必要です"
   }
 }
