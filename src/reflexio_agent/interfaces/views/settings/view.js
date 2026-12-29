@@ -2024,6 +2024,9 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       } else chooseAccount(provider, slot, adding);
     };
     // A memory owns the words and their evidence. Profile only groups them.
+    let refreshDescriptions;
+    let translating = Promise.resolve();
+    document.addEventListener("interface-language-change", () => refreshDescriptions?.());
     function renderMemories(data, commit) {
       const area = el("#profileMemories"), identity = el(".avatar-editor");
       const status = el("#profileStatus");
@@ -2137,23 +2140,33 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         area.append(heading);
         for (const item of records) area.append(fact(item));
       }
-      if (data.localTranslation && originals.size) {
+      refreshDescriptions = () => {
         const language = document.documentElement.lang;
-        void api("/profile?display=" + encodeURIComponent(language))
-          .then(response => response.ok ? response.json() : {})
-          .then(labels => {
-            if (document.documentElement.lang !== language) return;
-            for (const [element, original] of originals) {
-              if (element.isConnected && Object.hasOwn(labels, original) && labels[original] !== original) {
-                element.textContent = labels[original];
-                element.title = original;
-              }
+        for (const [element, original] of originals) {
+          element.textContent = original;
+          element.removeAttribute("title");
+        }
+        if (!data.localTranslation || !originals.size) return;
+        // Finish an in-flight read before requesting another language from the Mac.
+        const current = () => language === document.documentElement.lang && area.contains(add);
+        translating = translating.then(async () => {
+          if (!current()) return;
+          const response = await api("/profile?display=" + encodeURIComponent(language));
+          if (!response.ok) return;
+          const labels = await response.json();
+          if (!current()) return;
+          for (const [element, original] of originals) {
+            if (Object.hasOwn(labels, original) && labels[original] !== original) {
+              element.textContent = labels[original];
+              element.title = original;
             }
-          }).catch(() => {}); // Original text remains readable and editable offline.
-      }
+          }
+        }).catch(() => {}); // Originals remain readable offline.
+      };
       const add = button("Add a memory", () => edit(add, null, add), "profile-add");
       add.prepend(lineIcon("M12 5v14M5 12h14"));
       area.append(add);
+      refreshDescriptions();
       if (other.length) {
         const details = node("details", "");
         details.append(node("summary", localize("Other memories")));
