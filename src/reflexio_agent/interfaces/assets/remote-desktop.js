@@ -151,6 +151,30 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
+  // If a setup reply was lost, ask for that reply only. Never resubmit
+  // a passkey assertion or Mac sign-in, even if delivery is uncertain.
+  async function setupRequest(action, fields) {
+    const attempt = generation;
+    const receipt = crypto.randomUUID();
+    try {
+      return await request(action, {...fields, receipt});
+    } catch (error) {
+      if (error.message === "denied" || error.message === "rejected") throw error;
+      for (const delay of [250, 750, 1500]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (attempt !== generation) throw error;
+        if (pause) await pause.visible;
+        if (attempt !== generation || document.hidden) throw error;
+        try {
+          const result = await request("progress", {receipt});
+          if (result.state !== "ended") return result;
+        } catch (failure) {
+          if (failure.message === "denied" || failure.message === "rejected") throw failure;
+        }
+      }
+      throw error;
+    }
+  }
   async function release(session, notify = false) {
     const attempt = generation;
     // Explicit disconnect can cancel a handoff while the same end is pending.
@@ -186,6 +210,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     pause = null;
   }
   function discardInput(session) {
+    sessionTime.textContent = "";
     if (session.queue.length || point || pressedControl) reportDropped();
     session.queue.length = 0;
     clearTouches();
@@ -400,7 +425,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     let quality = session[mode] || preferred;
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
-    let captureDeadline;
     let delay = 0;
     while (true) {
       if (delay) {
@@ -428,13 +452,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
           if (session !== live || initialView !== view) return null;
-          // A responsive Mac may only have a short window of fresh pixels.
-          captureDeadline ??= performance.now() + 4000;
-          if (performance.now() >= captureDeadline) break;
+          // The Mac is still responding. Waiting for pixels does not renew
+          // the host lease, which bounds recovery and checks revocation.
           // A stale picture cannot be a target for new or queued gestures.
           discardInput(session);
           intro.hidden = false;
-          notice.textContent = localize("Reconnecting…");
+          notice.textContent = localize("Opening the shared display…");
           delay = 250;
           continue;
         }
@@ -668,7 +691,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (response) session.signedIn = true;
       pending = undefined;
       try {
-        const result = await request("sign-in", {lease:session.lease, sequence:session.sequence, response});
+        const result = await setupRequest("sign-in", {lease:session.lease, sequence:session.sequence, response});
         if (session !== live) return;
         session.busy = false;
         session.sequence = result.sequence;
@@ -749,7 +772,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
       const startView = view;
-      const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
+      const result = await setupRequest("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
         if (result.lease) void release(result);

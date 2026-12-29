@@ -2687,8 +2687,14 @@ def serve(
                                     viewer=self.owner_viewer,
                                     sign_in=sign_in,
                                 )
-                        if sign_in and "lease" in result:
-                            result = desktop_control.open_login(owner, result["lease"])
+                        if "lease" in result:
+                            if sign_in:
+                                result = desktop_control.open_login(owner, result["lease"])
+                            desktop_control.remember_start(
+                                result.get("lease"), args.get("receipt"), result
+                            )
+                elif action == "progress":
+                    result = desktop_control.progress(owner, access, args.get("receipt"))
                 elif action in {"pause", "wake"}:
                     # Returning to the viewer must serialize with chat admission.
                     with activity_lock:
