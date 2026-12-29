@@ -2047,6 +2047,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         }
       }
       sources(area, data);
+      const originals = new Map();
       const groups = new Map(), other = [];
       for (const record of data.records || []) {
         if (!record.visible) { other.push(record); continue; }
@@ -2105,6 +2106,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         row.className = "profile-fact";
         const change = action => commit({action, key:item.key, revision:item.revision});
         const text = node("button", item.text);
+        originals.set(text, item.text);
         text.className = "profile-copy";
         text.type = "button";
         text.onclick = () => edit(row, item, text);
@@ -2130,8 +2132,24 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       if (!groups.size) area.append(node("p", localize("As you chat, personal memories appear here.")));
       for (const [section, records] of [...groups].sort(([a], [b]) =>
         Number(b === "About you") - Number(a === "About you"))) {
-        area.append(node("h2", section === "About you" ? localize(section) : section));
+        const heading = node("h2", section === "About you" ? localize(section) : section);
+        if (section !== "About you") originals.set(heading, section);
+        area.append(heading);
         for (const item of records) area.append(fact(item));
+      }
+      if (data.localTranslation && originals.size) {
+        const language = document.documentElement.lang;
+        void api("/profile?display=" + encodeURIComponent(language))
+          .then(response => response.ok ? response.json() : {})
+          .then(labels => {
+            if (document.documentElement.lang !== language) return;
+            for (const [element, original] of originals) {
+              if (element.isConnected && Object.hasOwn(labels, original) && labels[original] !== original) {
+                element.textContent = labels[original];
+                element.title = original;
+              }
+            }
+          }).catch(() => {}); // Original text remains readable and editable offline.
       }
       const add = button("Add a memory", () => edit(add, null, add), "profile-add");
       add.prepend(lineIcon("M12 5v14M5 12h14"));

@@ -244,3 +244,35 @@ def test_name_in_workspace_chat_uses_only_current_memory(monkeypatch, tmp_path):
     config.unlink()
     profile.update(dict(action="identity", name="", revision=changed["revision"]))
     assert "memory/display-name" not in chat(phone)
+
+
+def test_profile_translation_only_projects_visible_memories(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    tool = tmp_path / "translate"
+    monkeypatch.setattr(profile, "_TRANSLATOR", tool)
+    items = [
+        dict(visible=True, section="Travel", text="I prefer trains."),
+        dict(visible=False, section="Secret", text="Hidden"),
+    ]
+    assert profile.translations(items, "zh-Hans") == {}
+    tool.touch()
+    assert profile.translations(items, "unknown") == {}
+    assert profile.translations([], "zh-Hans") == {}
+
+    def run_tool(args, **options):
+        assert args == [tool, "zh-Hans"]
+        assert json.loads(options["input"]) == ["Travel", "I prefer trains."]
+        return subprocess.CompletedProcess(args, 0, stdout='{"Travel":"旅行"}')
+
+    monkeypatch.setattr(profile.subprocess, "run", run_tool)
+    assert profile.translations(items, "zh-Hans") == {"Travel": "旅行"}
+    assert items[0]["section"] == "Travel"
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired("translation", 30)
+
+    monkeypatch.setattr(profile.subprocess, "run", timeout)
+    assert profile.translations(items, "zh-Hans") == {}
+    assert not profile._translating.locked()
