@@ -1,0 +1,153 @@
+"""Synthetic coding clients for setup, denial, stale approvals and text boundaries."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from reflexio_agent.subagents import specialists as clients
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def job(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "profile"))
+    program = tmp_path / "npm"
+    program.write_text("test executable")
+    program.chmod(0o700)
+    monkeypatch.setattr(clients.shutil, "which", lambda *a, **kw: str(program))
+    return SimpleNamespace(
+        args={"agent": "codex"},
+        label="Codex",
+        review=Mock(),
+        progress=Mock(),
+        check=Mock(),
+        base="base",
+        head=lambda: "base",
+        source=tmp_path,
+        executable=str(program),
+        binary=(0, 0, program.stat().st_ctime_ns),
+    )
+
+
+def fake_install(args, **kwargs):
+    assert kwargs["env"]["HOME"] == str(kwargs["cwd"])
+    if args[1] == "--version":
+        return dict(returncode=0, output=Path(args[0]).read_text())
+    assert "--ignore-scripts" in args and args[-1] in clients.CLIENTS.values()
+    prefix = Path(kwargs["cwd"])
+    target = prefix / "bin/codex"
+    if args[-1] == clients.CLIENTS["claude"]:
+        target = (
+            prefix
+            / "lib/node_modules/@anthropic-ai/claude-code"
+            / "node_modules/@anthropic-ai/claude-code-native/claude"
+        )
+        (prefix / "bin").mkdir()
+        (prefix / "bin/claude").write_text("placeholder")
+    target.parent.mkdir(parents=True)
+    target.write_text(target.name)
+    target.chmod(0o700)
+    return dict(returncode=0)
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_setup_and_authentication(job, monkeypatch, agent):
+    job.args["agent"] = agent
+    assert clients.find(agent) == job.executable
+    monkeypatch.setattr(clients, "command", fake_install)
+    executable = clients.install(job)
+    assert clients.find(agent) == executable
+    assert Path(executable).read_text() == agent
+    assert job.review.call_args.args[0]["operation"] == "install"
+    with pytest.raises(ValueError, match="changed"):
+        clients.install(job)
+    mock = Mock(side_effect=[dict(returncode=i) for i in (1, 0, 0)])
+    monkeypatch.setattr(clients, "command", mock)
+    clients.authenticate(job)
+    assert job.review.call_args.args[0]["operation"] == "login"
+    assert mock.call_count == 3
+    assert mock.call_args_list[1].args[0][-1] == "login"
+    mock.side_effect = [dict(returncode=0)]
+    clients.authenticate(job)
+    mock.side_effect = [dict(returncode=1)] * 2
+    with pytest.raises(ValueError, match="verify"):
+        clients.authenticate(job)
+    job.binary = (0, 0, 0)
+    with pytest.raises(ValueError, match="changed"):
+        clients.authenticate(job)
+
+
+def test_denied_stale_and_invalid(job, monkeypatch):
+    mock = Mock(return_value=dict(returncode=1))
+    monkeypatch.setattr(clients, "command", mock)
+    folder = clients.runtime("codex")
+    job.review.side_effect = PermissionError("blocked")
+    with pytest.raises(PermissionError):
+        clients.install(job)
+    mock.assert_not_called()
+    job.review.side_effect = None
+    with pytest.raises(ValueError, match="failed"):
+        clients.install(job)
+    job.args["agent"] = "claude"
+    mock.return_value = dict(returncode=0)
+    with pytest.raises(ValueError, match="No matching"):
+        clients.install(job)
+    job.args["agent"] = "codex"
+
+    def invalid(args, **kwargs):
+        return (
+            dict(returncode=0, output="placeholder")
+            if args[1] == "--version"
+            else fake_install(args, **kwargs)
+        )
+
+    monkeypatch.setattr(clients, "command", invalid)
+    with pytest.raises(ValueError, match="version"):
+        clients.install(job)
+    monkeypatch.setattr(clients, "command", fake_install)
+    job.head = lambda: "moved"
+    with pytest.raises(ValueError, match="changed"):
+        clients.install(job)
+    assert not folder.exists()
+    folder.symlink_to(job.source)
+    with pytest.raises(ValueError, match="directory"):
+        clients.find("codex")
+    folder.unlink()
+    (folder / "bin").mkdir(parents=True)
+    (folder / "bin/codex").symlink_to(job.executable)
+    with pytest.raises(ValueError, match="executable"):
+        clients.find("codex")
+    monkeypatch.setattr(clients.shutil, "which", lambda *a, **kw: None)
+    with pytest.raises(ValueError, match="npm"):
+        clients.install(job)
+
+
+def test_claude_proposal(job, monkeypatch):
+    folder = job.source / "checkout"
+    folder.mkdir()
+    file = folder / "hello"
+    file.write_text("old")
+
+    def run(files):
+        mock = Mock(
+            return_value=dict(
+                returncode=0, output=json.dumps(dict(result=json.dumps(dict(files=files))))
+            )
+        )
+        monkeypatch.setattr(clients, "command", mock)
+        clients.claude(job.executable, folder, "task", job.check, job.progress)
+        assert "--restricted" in mock.call_args.args[0]
+        assert json.loads(mock.call_args.kwargs["stdin"])["files"] == {"hello": "old"}
+
+    for files in ({"../escape": "bad"}, {"hello": 1}, {}):
+        with pytest.raises(ValueError, match="usable"):
+            run(files)
+    run({"hello": "fixed"})
+    assert file.read_text() == "fixed"
+    file.write_text("x" * 180001)
+    with pytest.raises(ValueError, match="smaller"):
+        run({})

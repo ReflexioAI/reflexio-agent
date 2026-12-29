@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {color-scheme:light dark;font:16px/1.45 system-ui}
+body {max-width:52rem;margin:auto;padding:1rem;color:CanvasText;background:Canvas}
+h1 {font-size:1.45rem;margin:0 0 .9rem}
+h2 {font-size:.9rem;margin:1.6rem 0 .35rem;font-weight:600}
+nav,section {display:flex;gap:.5rem;flex-wrap:wrap}
+input,button {background:transparent;color:inherit;font:inherit;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:12px;padding:.65rem .85rem;min-height:44px}
+button {cursor:pointer} button:hover,button:focus-visible,button[aria-pressed=true] {background:color-mix(in srgb,CanvasText 9%,transparent)}
+input {flex:1;min-width:6rem;width:100%;box-sizing:border-box}
+section button {display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:left;width:100%;overflow-wrap:anywhere}
+small {opacity:.75;white-space:nowrap}
+main.grid {display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));align-items:start}
+p {font-size:.9rem}
+</style>
+<h1></h1>
+<nav><button id="load"></button><input type="search" placeholder="Filter"><button id="layout"></button></nav>
+<p role="status">Only the records you choose to share will appear here.</p>
+<main></main>
+<script>
+const tasks = document.title === "Tasks";
+const find = document.querySelector("input"), load = document.querySelector("#load");
+const layout = document.querySelector("#layout"), main = document.querySelector("main");
+const statusLine = document.querySelector("p");
+document.querySelector("h1").textContent = tasks ? "My work" : "My library";
+load.textContent = tasks ? "Show tasks" : "Show notes";
+let cards = Boolean(window.reflexio.state?.cards), items = [];
+function show() {
+  layout.textContent = cards ? "List" : "Board";
+  main.className = cards ? "grid" : "";
+  main.replaceChildren();
+  const groups = new Map();
+  for (const record of items) {
+    if (!(record.title + " " + (record.path || "")).toLowerCase().includes(find.value.trim().toLowerCase())) continue;
+    const key = tasks ? record.done ? "Completed" : record.in_progress ? "In progress" : "To do" :
+      record.path.split("/").slice(0,-1).join(" / ") || "Notes";
+    if (!groups.has(key)) {
+      const column = document.createElement("div"), heading = document.createElement("h2"), list = document.createElement("section");
+      heading.textContent = key;
+      column.append(heading,list);
+      main.append(column);
+      groups.set(key,list);
+    }
+    const entry = document.createElement("button");
+    entry.textContent = record.title || record.path;
+    if (tasks) {
+      entry.disabled = record.done;
+      const date = document.createElement("small");
+      date.textContent = record.done ? "✓" : record.due || "Complete";
+      entry.append(date);
+    }
+    entry.onclick = async () => {
+      try {
+        if (tasks) {
+          await window.reflexio.invoke("tasks.complete",{id:record.id});
+          record.done = true;
+          show();
+        } else await window.reflexio.invoke("notes.open",{path:record.path});
+      } catch { statusLine.textContent = "No change confirmed. Refresh to check."; }
+    };
+    groups.get(key).append(entry);
+  }
+}
+layout.onclick = () => { cards = !cards; show(); window.reflexio.remember({cards}); };
+find.oninput = show;
+load.onclick = async () => {
+  try {
+    items = await window.reflexio.invoke(tasks ? "tasks.list" : "notes.list");
+    statusLine.textContent = items.length ? tasks ? "Choose a task to review completion." : "Choose a note to open it in Files." : "Nothing here yet.";
+    load.textContent = "Refresh";
+  } catch { items = []; statusLine.textContent = "No access. Try again when ready."; }
+  show();
+};
+show();
+</script>

@@ -8,6 +8,10 @@ context, including material retrieved from files and previous chats.
 This guide follows `main`. [Released apps](https://github.com/ReflexioAI/reflexio-agent/releases)
 can trail the source checkout.
 
+[Optional packages](docs/architecture/capability-packages.md) can add views,
+languages and reusable skills. See the [seven-phase plan](docs/roadmap/composable-personal-agent.md)
+for architectural boundaries and acceptance checks.
+
 ## Install
 
 **Mac app (Apple silicon)** · Open the [disk image](https://github.com/ReflexioAI/reflexio-agent/releases),

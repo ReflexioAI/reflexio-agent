@@ -96,6 +96,32 @@ def agent_main():
     export.add_argument("name")
     actions.add_parser("import").add_argument("file", type=Path)
 
+    package = modes.add_parser(
+        "package", help="Inspect, verify and manage optional software on this host"
+    )
+    package.add_argument(
+        "operation",
+        choices=(
+            "list",
+            "inspect",
+            "install",
+            "disable",
+            "enable",
+            "rollback",
+            "remove",
+            "catalog",
+            "evaluate",
+            "export",
+            "promote",
+            "recall",
+        ),
+    )
+    package.add_argument("subject", nargs="?")
+    package.add_argument("--digest", help="Reviewed content digest")
+    package.add_argument("--query", default="")
+    package.add_argument("--cases", type=Path)
+    package.add_argument("--baseline", type=Path)
+    package.add_argument("--previous", help="Reviewed baseline digest")
     interface = modes.add_parser("interface", help="Manage optional pages on this host")
     interface.add_argument("operation", choices=("list", "remove", "restore", "save"))
     interface.add_argument("page", nargs="?")
@@ -107,6 +133,18 @@ def agent_main():
 
         reset_access(home())
         print("Remote access reset. Start the service and create a new passkey in Devices.")
+        return
+    if a.mode == "package":
+        from reflexio_agent.components.exchange import main
+
+        try:
+            result = main(a)
+            if a.operation in ("export", "promote"):
+                print(json.dumps(result, ensure_ascii=False, separators=(",", ":")), end="")
+            else:
+                print(json.dumps(result, indent=2))
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError, RecursionError) as exc:
+            p.error(str(exc))
         return
     if a.mode == "interface":
         from reflexio_agent.interfaces import pages

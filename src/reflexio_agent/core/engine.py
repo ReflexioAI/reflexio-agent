@@ -598,6 +598,20 @@ class Environment:
                 return related(self.session, args["query"], "linked", linked=self.working.linked)
             return related(self.session, args["query"], args.get("scope", "all"))
         if tool == "search":
+            if args.get("kind") == "packages":
+                from reflexio_agent.components import packages
+
+                caps = self.capabilities
+                if (
+                    self.depth
+                    or self.parallel
+                    or not caps.local_results
+                    or caps.remote_browser
+                    or caps.companion
+                    or caps.spoken_reply
+                ):
+                    raise ValueError("Package discovery requires a local host chat.")
+                return packages.search(args["query"])
             if args.get("kind") == "subagents":
                 return self.catalog.roles(args["query"], search=True)
             return search_catalog(self.catalog, self.requests, args["query"])
@@ -809,6 +823,7 @@ def _invoke(env, task, context):
         and not env.depth
         and coding.enabled(env.capabilities)
         and "codex" in task.casefold()
+        and "claude" not in task.casefold()
     ):
         messages[0]["content"] += (
             "\nIf this is an assignment for Codex with a repository and test, your first "
@@ -1014,7 +1029,7 @@ def _invoke(env, task, context):
                     report("working")
         if (
             action["tool"] == "delegate"
-            and action["args"].get("agent") == "codex"
+            and action["args"].get("agent") in ("codex", "claude")
             and not redirect(finishing=True)
         ):
             return coding.answer(observation["result"])

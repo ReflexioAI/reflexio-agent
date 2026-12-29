@@ -277,3 +277,16 @@ See [interface boundaries](invariants.md#records-and-interfaces) and
 [User sovereignty]: principles.md#user-sovereignty
 [Minimalism]: principles.md#minimalism
 [Evidence]: principles.md#evidence
+
+### Do, learn or delegate
+
+Use existing operations for straightforward work. Acquire or create a component
+when the missing method will recur. Delegate when expertise, isolation or
+independent verification justify the cost and disclosure. A short calculation
+rarely justifies provisioning an external agent. A large refactor might.
+
+Before handing setup back to the person, check installed resources and saved
+choices. Ask about material alternatives, expense, access and private sign-in.
+Prepare what is missing, verify readiness and resume the original assignment.
+Keep the parent responsible for verifying the destination and reporting gaps.
+See [reference cases](../roadmap/composable-personal-agent.md).

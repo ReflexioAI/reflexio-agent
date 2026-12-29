@@ -563,10 +563,24 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             if endpoint
             else f"\nToday is {date.today()}."
         )
+    if (
+        capabilities.local_results
+        and not capabilities.remote_browser
+        and not capabilities.companion
+        and not capabilities.spoken_reply
+    ):
+        stable += (
+            "\nFor a requested optional feature, search with kind=packages and a short query "
+            "to find reviewed local releases. Only the owner can install or share them. "
+            "Use /packages NAME in host chat for review. Never run an installer from a result."
+        )
     if coding.enabled(capabilities):
         stable += (
             "\nPrefer run_tool for small isolated coding tasks. When asked to use Codex, "
-            "delegate directly. Never drive apps for Codex. For an explicit engineering "
+            "delegate directly. Use agent=claude when the user chooses Claude Code "
+            "(small text edits only). Ask which specialist if unclear. Setup and private "
+            "sign-in are handled in delegate. Never drive apps for Codex. "
+            "For an explicit engineering "
             "assignment on a trusted local Git checkout use "
             '{"tool":"delegate","args":{"agent":"codex","repository":"/absolute/repo",'
             '"task":"short sanitized assignment","test":"python check.py"}}. '

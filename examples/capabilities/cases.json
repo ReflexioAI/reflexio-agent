@@ -1,0 +1,6 @@
+[
+  {"input":{"edges":[[1],[],[]],"seeds":[0]},"expected":[1]},
+  {"input":{"edges":[[1],[2],[],[]],"seeds":[0]},"expected":[1,2]},
+  {"input":{"edges":[[],[0],[]],"seeds":[0]},"expected":[1]},
+  {"input":{"edges":[[1],[],[]],"seeds":[2]},"expected":[]}
+]

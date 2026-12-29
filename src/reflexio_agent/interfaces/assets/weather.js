@@ -79,6 +79,12 @@ async function renderForecast(data) {
       panel.append(row);
     });
     panel.append(node("small", source, "forecast-source"));
+    if (document.documentElement.dataset.snapshotWidget) {
+      const save = node("button", localize("Save to widget"), "forecast-widget");
+      save.type = "button";
+      save.dataset.widgetSnapshot = [location, labels[0], first.condition, first.low + "–" + first.high + unit, precipitation(first)].join(" · ").slice(0, 200);
+      panel.append(save);
+    }
     const group = document.createElement("div");
     group.append(node("h3", localize("{count}-day weather forecast").replace("{count}", days.length), "forecast-title"), panel);
     return group;

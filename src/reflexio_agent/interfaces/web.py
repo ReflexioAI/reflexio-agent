@@ -120,6 +120,7 @@ HOST_ONLY_POSTS = frozenset(
         "/steer",
         "/gmail-send",
         "/interfaces",
+        "/packages",
         "/specialist",
         "/sharing",
         "/device-access",
@@ -153,6 +154,14 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/window-share": {"action": str, "key?": str, "panel?": list, "revision?": str},
     "/steer": {"id": str, "run": str, "text": str},
     "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
+    "/packages": {
+        "action": str,
+        "name?": str,
+        "digest?": str,
+        "previous?": str,
+        "generation?": str,
+        "catalog?": dict,
+    },
     "/interfaces": {
         "action": str,
         "name": str,
@@ -3137,6 +3146,30 @@ def serve(
                     return self.reply(200, {})
                 if self.path == "/window-share":
                     return self.window_share(args)
+                if self.path == "/packages":
+                    from reflexio_agent.components import packages
+
+                    try:
+                        if args["action"] == "list":
+                            return self.reply(200, packages.listing(packages.state()))
+                        if args["action"] == "catalog":
+                            from reflexio_agent.components.exchange import review_catalog
+
+                            return self.reply(
+                                200, review_catalog(args.get("catalog"), args.get("digest"))
+                            )
+                        return self.reply(
+                            200,
+                            packages.mutate(
+                                args["action"],
+                                args.get("name", ""),
+                                args.get("digest", ""),
+                                previous=args.get("previous"),
+                                generation=args.get("generation", ""),
+                            ),
+                        )
+                    except (OSError, ValueError) as exc:
+                        return self.reply(400, {"error": str(exc)})
                 if self.path == "/interfaces":
                     return self.manage_interface(args)
                 if self.path == "/context-diagnostics":

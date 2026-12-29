@@ -19,6 +19,16 @@ def assignment(session,text,*args,capabilities,**kwargs):
         test="python check.py",github="example/project"),
         target=dict(operation="prepare",
         repository="/work/source",commit="original",executable="/bin/codex"))
+    if text=="Use Claude Code":
+        review["arguments"]["agent"]="claude"
+        review["target"]["executable"]="/bin/claude"
+        for details in [dict(operation="install",package="@anthropic-ai/claude-code",
+                destination="/workspace/coding-claude"),dict(operation="login"),dict(operation="prepare")]:
+            step={**review,"target":{**review["target"],**details}}
+            capabilities.browser_prompt("review",step,lambda:None,None)
+        session.add(turn,"assistant","Draft verified")
+        session.add(turn,"finished","complete")
+        return
     capabilities.browser_prompt("review",review,lambda:None,None)
     patch="+<img id=never-render-this>\n"
     file=session.artifact(patch.encode(),".patch")
@@ -65,3 +75,19 @@ def test_progress_is_scoped_to_one_assignment(chat_page):
       ]).get("r");
       return steps.map(step => step.progress || "");
     }""") == ["Codex · Working on a copy…", ""]
+
+
+def test_claude_setup_and_consent(chat_page):
+    page = chat_page
+    field = page.get_by_role("textbox", name="Message", exact=True)
+    field.fill("Use Claude Code")
+    field.press("Enter")
+    for prompt, detail in (
+        ("Install Claude Code for this profile?", "npm · @anthropic-ai/claude-code"),
+        ("Sign in to Claude Code on this computer?", "Keep passwords out of chat."),
+        ("Send this assignment to Claude Code?", "/work/source"),
+    ):
+        expect(page.get_by_text(prompt, exact=True)).to_be_visible()
+        expect(page.get_by_text(detail).first).to_be_visible()
+        page.get_by_role("button", name="Allow once", exact=True).click()
+    expect(page.get_by_text("Draft verified")).to_be_visible()

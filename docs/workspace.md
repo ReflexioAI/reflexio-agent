@@ -213,6 +213,12 @@ draft. Check the request before sending. Normal permissions still apply.
 
 ## Optional pages
 
+Use `/packages` on the host to search reviewed releases. Use **Open** to try
+an installed task or note board. **Disable** hides it. **Manage** contains
+removal. These [personal interfaces](architecture/personal-interfaces.md)
+use the same records as chat. The host can separately share a page revision
+with a paired client.
+
 On the host, type `/interface remove tasks` or `/interface restore settings`
 and confirm. Reopen other clients. Removing a built-in leaves its data,
 permissions, scheduled work and automatic suggestions in place. Restore the

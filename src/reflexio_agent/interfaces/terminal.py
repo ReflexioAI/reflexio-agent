@@ -158,7 +158,13 @@ def terminal_host_prompt():
                 print(display_text(details["patch"]), file=sys.stderr)
                 warning = "Push this branch and open a draft on GitHub?"
             else:
-                warning = "Codex may receive all files at this commit."
+                warning = {
+                    "install": "Install this npm package in the profile?",
+                    "login": "Open private sign-in?",
+                }.get(
+                    details.get("target", {}).get("operation"),
+                    "The specialist may receive all files at this commit.",
+                )
             print(warning, "Type once to allow: ", end="", file=sys.stderr, flush=True)
             while not select.select([sys.stdin], [], [], 0.2)[0]:
                 check()

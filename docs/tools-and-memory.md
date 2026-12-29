@@ -392,11 +392,16 @@ directly without asking the chat model to choose a tool.
 
 ```text
 /code "/Users/me/calendar" check.py Fix date parsing
+/code --claude "/Users/me/calendar" check.py Fix date parsing
 /code "/Users/me/calendar" check.py --github me/calendar Fix date parsing
 ```
 
-The host needs Docker, Git, a signed-in Codex CLI with named filesystem
-permissions and the sandbox command, and terminal access. The GitHub option
+Choose Codex or Claude Code in chat. Claude Code handles small changes to
+existing text files. The host needs Docker, Git and terminal access. Codex
+requires named filesystem permissions and the sandbox command. If a chosen
+client is missing, Reflexio can install it in this profile with npm after
+approval. Complete sign-in in the host browser when prompted. The original
+assignment continues once verified. See [setup](architecture/specialist-delegation.md). The GitHub option
 also needs a signed-in GitHub CLI. These are optional. The request runs in
 host chat or an interactive terminal. Paired devices, voice, background jobs
 and other specialists cannot approve or run it.

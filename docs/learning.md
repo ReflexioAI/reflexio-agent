@@ -128,3 +128,11 @@ On the host, [cross-chat recall](chat.md#search) also allows tuning to
 use relevant evidence from other eligible conversations. Turn it off to
 keep review within the current chat. Removing a capability leaves the
 original conversation and recoverable revisions intact. Keep backups private.
+
+## Learning from another agent
+
+Keep the general method, conditions and a reproducible check separate from
+the private conversation. Compare the original and candidate on the same
+cases. Preserve alternatives when a benefit depends on context. Ask before
+sharing an artifact. Never publish on the strength of a model's self-rating.
+See [community review](architecture/community-network.md).

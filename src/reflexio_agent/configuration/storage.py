@@ -28,6 +28,7 @@ _PATHS = {
 }
 _LEGACY_EXCLUDED = {
     "interface-access.json",
+    "packages.json",
     "browser-mode",
     "owner-relay",
     "owner.json",
