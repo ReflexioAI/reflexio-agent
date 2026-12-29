@@ -41,3 +41,15 @@ Before adding a fundamental principle, name a recurring tradeoff the existing
 ones cannot resolve. If the choice follows from them, use the
 [derived guidance](guidance.md#derived-principles). Test the reasoning
 against a case where the conditions change.
+
+## Personal responsibility
+
+The agent maintains continuity across decisions, tools and specialists.
+Its job ends when the requested outcome has been verified or a specific
+obstacle and remaining work have been explained. Measure effort across the
+person, the agent and future maintainers. A smaller setup screen that makes
+people debug their own installation can increase total effort.
+
+Personalization belongs to the person. Useful methods can benefit others
+when the owner elects to contribute them and another installation can
+independently check them. Keep personal context local to that decision.

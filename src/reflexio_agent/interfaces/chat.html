@@ -1617,6 +1617,7 @@
     el("#keepInterface button").onclick = () => el("#keepInterface").close();
     const personal = window.personalInterfaces({
       api, post, local, workspace: () => workspace, node, closeButton,
+      openNote: (name, scope) => notesView?.openLinked(name, scope),
       resizePreview(frame, height, committed) {
         const first = !frame.style.height;
         const refit = committed && document.activeElement === frame &&
@@ -2046,7 +2047,7 @@
           if (host) hostCalls.delete(run);
         } else {
           const current = steps.findLast(step => !step.done);
-          if (current?.tool === "delegate" && kind === "step" && typeof data === "string" && data.startsWith("Codex · ")) {
+          if (current?.tool === "delegate" && kind === "step" && typeof data === "string" && /^(Codex|Claude Code) · /.test(data)) {
             current.progress = data;
           } else {
             const step = add(kind);
@@ -2107,7 +2108,7 @@
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
         const worker = step.worker;
-        const title = step.progress ? "Codex" : worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
+        const title = step.progress ? step.progress.split(" · ")[0] : worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
         const state = worker && (done || unresolvedStatus === "In progress")
           ? {waiting: "Waiting", running: "In progress", completed: "Completed", failed: "Failed", skipped: "Skipped"}[worker.status]
           : status;
@@ -2890,9 +2891,11 @@
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const coding = review && target.tool === "delegate" && target.arguments.agent === "codex";
+          const coding = review && target.tool === "delegate" && ["codex", "claude"].includes(target.arguments.agent);
+          const specialist = coding && target.arguments.agent === "claude" ? "Claude Code" : "Codex";
+          const setup = coding && ["install","login"].includes(target.target.operation);
           const publish = coding && target.target.operation === "publish";
-          const prompt = coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
+          const prompt = setup ? (target.target.operation === "install" ? "Install {client} for this profile?" : "Sign in to {client} on this computer?") : coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
             : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
             : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
@@ -2904,8 +2907,15 @@
             : chrome && e.data.native_browser ? "Allow Reflexio to use {site} in the open window?"
             : chrome ? (e.data.personal_browser ? "Allow Reflexio to use {site} in the personal browser?" : "Allow Reflexio to use {site} in Chrome?")
             : "Allow the agent to use {site} for this turn?";
-          s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
-          if (coding) {
+          s.append(node("p", localize(prompt).replace("{client}", specialist).replace("Codex", specialist).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
+          if (setup) {
+            const dest = target.target;
+            s.append(node("p", dest.package ? "npm · " + dest.package : localize("Complete sign-in in your browser. Keep passwords out of chat.")));
+            if (dest.destination) s.append(node("pre", dest.destination));
+            const info = node("details", "");
+            info.append(node("summary", localize("Details")), node("pre", [dest.executable, dest.repository, dest.commit].join("\n")));
+            s.append(info);
+          } else if (coding) {
             const {arguments: args, target: dest} = target;
             s.append(node("strong", publish ? dest.destination : dest.repository),
               node("p", args.task), node("pre", args.test));
@@ -2917,7 +2927,7 @@
               const info = node("details", "");
               info.append(node("summary", localize("Details")), node("pre", dest.commit + "\n" + dest.executable));
               s.append(info);
-              s.append(node("small", localize("Codex can read all committed files in this copy. Your checkout stays unchanged.")));
+              s.append(node("small", localize("Codex can read all committed files in this copy. Your checkout stays unchanged.").replace("Codex",specialist)));
               if (args.github) s.append(node("p", "GitHub · " + args.github));
             }
           } else if (review) {
@@ -4322,7 +4332,8 @@
     function navigateFromDraft(command) {
       const destination = canonicalCommand(command);
       const card = (destination === "/setup" || destination.startsWith("/settings ")) && settingCards.card(destination);
-      const open = card ? () => settingCards.show(card) : destinations.get(destination)?.open;
+      const open = local && /^\/packages(?: |$)/.test(destination) ? () => personal.packages(destination.slice(9).trim()) :
+        card ? () => settingCards.show(card) : destinations.get(destination)?.open;
       if (!open) return false;
       if ((card || destination === "/devices" || destination === "/settings") && session.captureBlocked()) return true;
       closeCommands();
@@ -4340,7 +4351,7 @@
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
-      ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
+      ...(local ? [["/packages", "Manage optional packages"], ["/summarize", "Save a summary of this conversation as a note"]] : []),
       ...(settingCards.available ? [["/setup", "Set up Reflexio"]] : []),
       ...Array.from(destinations, ([command, {label}]) => [command, label]),
     ];

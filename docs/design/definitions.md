@@ -46,3 +46,13 @@ membership or extra permissions.
 decision. Using a passage now and retaining a fact for future use are
 separate decisions. See [working context](../configuration.md#working-context)
 and [learning](../learning.md).
+
+## Distribution
+
+A **capability** is an outcome the agent can accomplish. A **package** groups
+a compatible revision of one or more components for distribution and removal.
+A **specialist** accepts a bounded assignment and returns evidence to the
+parent. An **extension** provides an alternative operation behind a defined
+boundary. A language catalog, a forecast skill with a view and a memory
+retriever illustrate different sizes of contribution. They need no separate
+record systems.

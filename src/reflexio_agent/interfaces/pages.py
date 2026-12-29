@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 
 from filelock import FileLock
 
+from reflexio_agent.components.packages import available
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 
@@ -167,13 +168,30 @@ def _revision(document):
 def personal_names(*, host):
     with FileLock(str(directory() / ".lock")):
         grants = _access()
-        return [n for n in names() if n not in BUILTINS and (host or _shared(n, grants))]
+        return [n for n in names() if n not in BUILTINS and (host or _shared(n, grants))] + [
+            "@" + n
+            for n, _, revision in available("page")
+            if host or grants.get("@" + n) == [revision, True]
+        ]
 
 
 def personal(name, *, host) -> dict:
     """Only the exact document the owner shared may leave the host."""
     with FileLock(str(directory() / ".lock")):
         grants = _access()
+        if name.startswith("@"):
+            for key, body, revision in available("page"):
+                if name == "@" + key:
+                    shared = grants.get(name) == [revision, True]
+                    if not host and not shared:
+                        raise ValueError("Interface unavailable.")
+                    return dict(
+                        document=body,
+                        revision=revision,
+                        shared=shared,
+                        interactive=True,
+                        package=True,
+                    )
         document = custom(name)
         revision = _revision(document)
         shared = grants.get(name) == [revision, True]
@@ -197,7 +215,15 @@ def _shared(name, grants):
 def change(action, name, document="", *, revision="", shared=False):
     root = directory()
     with FileLock(str(root / ".lock")):
-        if name in BUILTINS:
+        if name.startswith("@") and action == "share":
+            if not any(
+                key == name[1:] and current == revision for key, _, current in available("page")
+            ):
+                raise ValueError("Interface changed. Reopen it.")
+            grants = _access()
+            grants[name] = [revision, shared]
+            _write(internal(home(), "interface-access.json"), json.dumps(grants).encode())
+        elif name in BUILTINS:
             if action == "restore":
                 _install(root, name)
             elif action == "remove":

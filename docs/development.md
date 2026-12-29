@@ -515,3 +515,14 @@ pages again from that release. Incompatible files stay inactive. The standard
 build refreshes installed views on startup and respects explicit removals.
 This split omits the page assets. The shared runtime, server functions and their
 dependencies still ship. Keep this distinction in release notes.
+
+## Optional software
+
+Build the [examples](../examples/capabilities/build.py) in a temporary profile
+as described in [capability packages](architecture/capability-packages.md).
+For a lean distribution, run `uv build --wheel` and
+`uv run python packaging/lean.py PATH_TO_WHEEL NEW_DIRECTORY`. The output
+includes a smaller wheel, separate factory views, individual non-English
+language packs and their catalog. Distribute only the requested languages.
+Use [the acceptance plan](roadmap/composable-personal-agent.md) to check
+upgrade, rollback, removal, provider setup and independent comparisons.

@@ -1074,6 +1074,18 @@ def test_forecast_cards_handle_flat_temperatures_and_unknown_icons(
     expect(second).to_contain_text("Oslo")
     expect(second.locator(".forecast-rain")).to_have_text("80%")
 
+    expect(cards.locator(".forecast-widget")).to_have_count(0)
+    data = forecast_event([{**rainy, "precipitation": 80}], "Oslo")["result"]
+    snapshot = chat_page.evaluate(
+        """async data => {
+        document.documentElement.dataset.snapshotWidget = "true";
+        const panel = await renderForecast(data);
+        return panel.querySelector(".forecast-widget").dataset.widgetSnapshot;
+    }""",
+        data,
+    )
+    assert "Oslo" in snapshot and "Rain" in snapshot and "80%" in snapshot
+
 
 def test_draft_grows_with_its_text_where_field_sizing_is_unsupported(chat_page: Page):
     page = chat_page

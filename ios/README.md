@@ -207,3 +207,20 @@ Chat text is excluded. This does not relay every desktop notification.
 - Tap a web reference in a reply to open the system browser. Use desktop or web chat for snippet and task downloads.
 - All native imports are initiated on the phone. There is no background
   polling or agent-initiated access to phone records.
+
+## Optional saved snapshot widget
+
+From this directory, generate the project with `xcodegen generate -s widgets.yml`.
+The Reflexio scheme includes Snapshot and enables the native snapshot bridge.
+For device signing, both app identifiers must have the
+`group.ai.reflexio.iphone` app group. The extension uses
+`ai.reflexio.iphone.snapshot`. The default project has no widget requirement.
+Run `xcodegen generate -s project.yml` to restore it.
+
+With a signed test build add Saved snapshot to the Home Screen. Check the
+empty state. Open a forecast, tap **Save to widget** and cancel. Confirm no
+change. Repeat and approve. Check the text and relative save time, replace
+it with another forecast, and clear the previous snapshot from the next
+prompt. After six hours the widget timeline shows the empty state. Check
+the system privacy settings on a locked device. The text stays in the app
+group until cleared or replaced. This pilot has no background refresh.

@@ -1,0 +1,31 @@
+include:
+  - project.yml
+targets:
+  Reflexio:
+    sources: [Widget/SavedSnapshot.swift]
+    dependencies:
+      - target: Snapshot
+    settings:
+      CODE_SIGN_ENTITLEMENTS: Widget/App.entitlements
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SNAPSHOT_WIDGET"
+  ReflexioTests:
+    sources: [Widget/SavedSnapshot.swift, Widget/SnapshotTests.swift]
+  Snapshot:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget/Snapshot.swift
+      - Widget/SavedSnapshot.swift
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.iphone.snapshot
+      TARGETED_DEVICE_FAMILY: "1"
+      CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
+      SKIP_INSTALL: YES
+      APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

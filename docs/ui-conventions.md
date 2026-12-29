@@ -487,3 +487,11 @@ header divider or use its arrow keys to adjust column widths. Double-click
 or press Enter to restore automatic sizing. Keep these adjustments out of
 the Markdown. Show related notes as readable titles that open the note.
 Use a separate plus control to insert a link into the draft.
+
+## Personal interfaces
+
+Keep the common route short. Offer a temporary view for a single question
+and a saved interface for repeated work. Support direct editing when it is
+faster. Use existing operations for the same records across presentations.
+Show which account, target and consequence an action has in trusted controls
+outside embedded content. Preserve drafts when setup interrupts a request.

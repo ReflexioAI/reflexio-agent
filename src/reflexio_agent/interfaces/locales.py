@@ -2,6 +2,8 @@ import json
 from functools import cache
 from pathlib import Path
 
+from reflexio_agent.components.packages import available
+
 
 @cache
 def catalogs():
@@ -12,6 +14,19 @@ def catalogs():
     }
 
 
+def _encode(locales):
+    encoded = json.dumps(locales, ensure_ascii=False).replace("<", "\\u003c")
+    return f"const interfaceLocales = {encoded};\n".encode()
+
+
 @cache
+def _factory_script():
+    return _encode(catalogs())
+
+
 def locale_script() -> bytes:
-    return f"const interfaceLocales = {json.dumps(catalogs(), ensure_ascii=False)};\n".encode()
+    overrides = {
+        pack["tag"]: {"label": pack["label"], "messages": pack["messages"]}
+        for _, pack, _ in available("language")
+    }
+    return _encode({**catalogs(), **overrides}) if overrides else _factory_script()

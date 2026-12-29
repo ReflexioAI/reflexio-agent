@@ -3,6 +3,9 @@ import Network
 import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
+#if SNAPSHOT_WIDGET
+import WidgetKit
+#endif
 
 struct Server: Equatable {
     let url: URL
@@ -135,6 +138,18 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             source: "document.documentElement.dataset.alertInstall = '\(installation)';" + Self.phoneLayout,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true, in: .defaultClient))
+        #if SNAPSHOT_WIDGET
+        config.userContentController.addUserScript(WKUserScript(
+            source: """
+            document.documentElement.dataset.snapshotWidget = "true";
+            document.addEventListener("click", event => {
+                const target = event.target.closest?.("button[data-widget-snapshot]");
+                if (target && event.isTrusted) {
+                    window.webkit.messageHandlers.phoneActions.postMessage({snapshot: target.dataset.widgetSnapshot});
+                }
+            }, true);
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        #endif
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
         installMicrophone()
@@ -706,6 +721,30 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
             return
         }
         if let data = message.body as? [String: String], connection.ready {
+            #if SNAPSHOT_WIDGET
+            if let text = data["snapshot"] {
+                guard !text.isEmpty, text.count <= 200,
+                      let host = connection.browser.window?.rootViewController,
+                      host.presentedViewController == nil else { return }
+                let prompt = UIAlertController(title: "Show on your Home Screen for six hours?",
+                                               message: text, preferredStyle: .alert)
+                guard let store = SavedSnapshot.group else { return }
+                prompt.addAction(UIAlertAction(title: "Show snapshot", style: .default) { _ in
+                    guard connection.ready, connection.browser.url == url else { return }
+                    SavedSnapshot(text: text, date: .now).write(to: store)
+                    WidgetCenter.shared.reloadTimelines(ofKind: "Snapshot")
+                })
+                if store.object(forKey: "snapshot") != nil {
+                    prompt.addAction(UIAlertAction(title: "Clear previous snapshot", style: .destructive) { _ in
+                        SavedSnapshot.clear(store)
+                        WidgetCenter.shared.reloadTimelines(ofKind: "Snapshot")
+                    })
+                }
+                prompt.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                host.present(prompt, animated: true)
+                return
+            }
+            #endif
             if let proposal = PhoneAlert.proposal(data) {
                 if let handoff = data["handoff"] {
                     Task { await connection.scheduleRequestedAlert(proposal, handoff: handoff) }

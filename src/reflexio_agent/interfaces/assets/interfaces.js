@@ -88,7 +88,7 @@ const pageClient = `<script>
 })();
 </script>`;
 
-window.personalInterfaces = ({api, post, local, workspace, node, closeButton, editDraft, resizePreview}) => {
+window.personalInterfaces = ({api, post, local, workspace, node, closeButton, editDraft, resizePreview, openNote}) => {
   let catalog = [], generation = 0;
   const message = text => showMessagePopup(localize(text));
   const confirm = (text, label) => showMessagePopup(text, localize(label));
@@ -127,7 +127,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
           !alive() || !workspace()) throw Error("Unavailable");
     }
     let busy = false;
-    const tasks = new Map();
+    const tasks = new Map(), notes = new Map();
     const permissions = new Map([
       ["tasks.list", "Share task titles, dates and status with this interface?"],
       ["notes.list", "Share note titles and paths with this interface?"],
@@ -142,7 +142,10 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
         throw Error("Unavailable");
       let question = permissions.get(operation), label = "Share once";
       const task = tasks.get(args?.id);
-      if (operation === "tasks.complete" && task && !task.done) {
+      if (operation === "notes.open" && notes.has(args?.path) && document.getElementById("openNotes")) {
+        question = localize("Open note") + " · " + args.path;
+        label = "Open";
+      } else if (operation === "tasks.complete" && task && !task.done) {
         const when = [task.due, task.time].filter(Boolean).join(" ");
         question = [localize("Complete task"), task.title, when].filter(Boolean).join(" · ");
         if ([...tasks.values()].some(other => other.id !== task.id && !other.done &&
@@ -167,6 +170,11 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
           dialog?.close();
           return {drafted:true};
         }
+        if (operation === "notes.open") {
+          dialog?.close();
+          await openNote(args.path, notes.get(args.path));
+          return {opened:true};
+        }
         if (operation === "tasks.complete") {
           await post("/tasks", {action:"complete", item_id:task.id, fields:{expected:task.due, revision:task.revision}});
           tasks.delete(task.id);
@@ -186,6 +194,10 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
         let data = await post("/notes", {op:"list"});
         if (operation === "files.list") data = await post("/notes", {op:"files", scope:data.scope, query:""});
         await check();
+        if (operation === "notes.list") {
+          notes.clear();
+          data.items.forEach(item => notes.set(item.path, data.scope));
+        }
         return data.items.map(({title, path}) => ({title, path}));
       } finally { busy = false; }
     }
@@ -219,7 +231,9 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
       "style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
     if (interactive) frame.addEventListener("load", () => connect(frame, page), {once:true});
     const initial = JSON.stringify(page.state || {}).replaceAll("<", "\\u003c");
-    frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' +
+    const theme = document.documentElement.dataset.theme;
+    const root = page.package && ["light", "dark"].includes(theme) ? '<html style="color-scheme:' + theme + '">' : "";
+    frame.srcdoc = '<!doctype html>' + root + '<meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' +
       '<style>img,svg{max-width:100%}body{font:inherit;font-family:system-ui;overflow-wrap:anywhere}body>svg:only-child{display:block;margin:auto;height:auto;max-height:calc(100vh - 16px)}</style>' +
       (interactive ? pageClient.replace("INITIAL_STATE", () => initial) : "") + source;
     return frame;
@@ -291,14 +305,14 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
       dialog.className = "popup";
       dialog.setAttribute("aria-label", name);
       const bar = node("div", "");
-      const title = node("strong", name);
+      const title = node("strong", page.package ? packageLabel(name.slice(1)) : name);
       bar.append(title);
       if (local) {
         const menu = node("details", "");
         const summary = node("summary", "•••");
         summary.setAttribute("aria-label", localize("More options"));
         const options = node("div", "");
-        options.append(button("Improve", () => {
+        if (!page.package) options.append(button("Improve", () => {
           try {
             editDraft(localize("Improve the attached interface. Return a full HTML preview.") + " ",
               new File([page.document], name + ".html", {type:"text/html"}));
@@ -331,7 +345,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
           });
           options.append(review);
         }
-        options.append(button("Remove", async () => {
+        if (!page.package) options.append(button("Remove", async () => {
           if (!await confirm(localize("Remove interface?") + " · " + name, "Remove")) return;
           try {
             await post("/interfaces", {action:"remove", name, revision:page.revision});
@@ -366,12 +380,120 @@ window.personalInterfaces = ({api, post, local, workspace, node, closeButton, ed
     catalog = names.map(name => {
       const run = () => open(name);
       const b = button(name, run);
-      b.textContent = name;
+      b.textContent = name.startsWith("@") ? packageLabel(name.slice(1)) : name;
       b.translate = false;
       b.className = "personal-link";
       document.querySelector(".chat-actions").append(b);
       return {section:"actions", id:"interface:" + name, title:name, detail:localize("Interface"), keywords:["interface", "page", name.replaceAll("-", " ")], run};
     });
   }
-  return {refresh, preview, open, attached, items:() => catalog};
+  function packageLabel(name) {
+    const title = name.replaceAll("-", " ");
+    return title[0].toUpperCase() + title.slice(1);
+  }
+  async function packages(query = "") {
+    if (!local || document.getElementById("packages")) return;
+    const dialog = node("dialog", ""), bar = node("header", ""), list = node("div", "");
+    dialog.id = "packages";
+    dialog.className = "popup";
+    dialog.setAttribute("aria-label", localize("Packages"));
+    const search = node("input", "");
+    search.type = "search";
+    search.placeholder = localize("Search packages");
+    search.value = query;
+    const file = node("input", ""), pin = node("input", "");
+    file.type = "file";
+    file.accept = ".json";
+    file.hidden = true;
+    file.setAttribute("aria-label", localize("Catalog file"));
+    pin.placeholder = localize("Trusted catalog digest");
+    pin.setAttribute("aria-label", pin.placeholder);
+    pin.spellcheck = false;
+    const importButton = button("Import catalog", () => file.click());
+    file.onchange = async () => {
+      const selected = file.files[0];
+      if (!selected) return;
+      file.value = "";
+      const back = button("Cancel", () => manage("list"));
+      try {
+        if (selected.size > 1400000) throw Error();
+        const feed = JSON.parse(await selected.text());
+        if (!Array.isArray(feed.releases) || !Array.isArray(feed.revoked)) throw Error();
+        pin.value = "";
+        const accept = button("Import", () => manage("catalog", null, feed));
+        pin.oninput = () => { accept.disabled = !/^[a-f0-9]{64}$/.test(pin.value.trim()); };
+        accept.disabled = true;
+        search.hidden = true;
+        list.replaceChildren(node("strong", selected.name),
+          node("p", localize("Replace the catalog and apply its revocations. Verify the digest with the curator.")),
+          pin, accept, back);
+        pin.focus();
+      } catch {
+        list.replaceChildren(node("p", localize("Choose a catalog JSON file under 1.4 MB.")), back);
+      }
+    };
+    bar.append(node("strong", localize("Packages")), importButton, closeButton(dialog), file);
+    dialog.append(bar, search, list);
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    async function manage(action, entry, feed, current) {
+      if (entry) {
+        const destination = action === "rollback" ? entry.rollback : entry;
+        const version = action === "rollback" ? entry.revision + " → " + destination.revision : destination.revision;
+        const summary = [destination.name + " · " + version, destination.author, destination.purpose,
+          destination.parts.join(", "), destination.digest].join("\n");
+        if (!await confirm(summary, action[0].toUpperCase() + action.slice(1))) return;
+      }
+      search.oninput = null;
+      search.hidden = false;
+      importButton.disabled = true;
+      list.textContent = localize("Checking…");
+      try {
+        const result = await post("/packages", {action, name:entry?.name,
+          digest:feed ? pin.value.trim() : entry?.digest, catalog:feed,
+          previous:action === "rollback" ? entry.rollback.digest : current});
+        if (entry || feed) await refresh();
+        function draw() {
+          list.replaceChildren();
+          const include = item => (item.name + " " + item.purpose).toLowerCase().includes(search.value.trim().toLowerCase());
+          function row(item, actions, update) {
+            const section = node("section", ""), controls = node("div", "");
+            section.append(node("strong", packageLabel(item.name)), node("small", "v" + item.revision), node("p", item.purpose));
+            if (item.revoked) section.append(node("small", localize("Revoked")));
+            if (item.enabled && item.parts.includes("page")) {
+              controls.append(button("Open", () => { dialog.close(); void open("@" + item.name); }));
+            }
+            if (update) controls.append(button("Update", () => manage("update", update, undefined, item.digest)));
+            for (const next of actions) controls.append(button(next[0].toUpperCase() + next.slice(1), () => manage(next, item)));
+            if (actions.includes("remove")) {
+              const more = node("details", "");
+              more.append(node("summary", localize("Manage")), controls.lastElementChild);
+              controls.append(more);
+            }
+            section.append(controls);
+            list.append(section);
+          }
+          for (const item of result.installed.filter(include)) {
+            const update = result.catalog.find(candidate => candidate.name === item.name && candidate.parent === item.digest && candidate.revision > item.revision);
+            row(item, [...(item.revoked ? [] : [item.enabled ? "disable" : "enable"]), ...(item.rollback ? ["rollback"] : []), "remove"], update);
+          }
+          for (const item of result.catalog.filter(include)) {
+            const prior = result.installed.find(other => other.name === item.name);
+            if (!prior) row(item, ["install"]);
+          }
+          if (!list.children.length) list.textContent = localize(search.value ? "No matching packages" : "No packages yet. Import a reviewed catalog on this computer.");
+        }
+        search.oninput = draw;
+        draw();
+        if (entry?.parts.includes("language")) list.prepend(node("p", localize("Reopen chat to refresh languages.")));
+      } catch (error) {
+        list.replaceChildren(node("p", error.message), button("Back", () => manage("list")));
+      } finally {
+        importButton.disabled = false;
+      }
+    }
+    await manage("list");
+  }
+  return {refresh, preview, open, attached, packages, items:() => catalog};
 };

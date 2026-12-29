@@ -1,15 +1,15 @@
-"""A host-approved Codex assignment. Only the parent owns Git and publication."""
+"""A host-approved coding assignment. Only the parent owns Git and publication."""
 
 import json
 import os
 import re
-import shutil
 import stat
 import tempfile
 import time
 from pathlib import Path
 
 from reflexio_agent.configuration import host_search_path
+from reflexio_agent.subagents import specialists
 from reflexio_agent.tools import delivery
 from reflexio_agent.tools.shell import command, shell
 from reflexio_agent.tools.workspace import COUNT, SIZE, snapshot
@@ -59,12 +59,14 @@ def enabled(capabilities):
 
 def direct(env, text):
     # Parse only a user's first-party command, never a model or tool result.
+    client = "claude" if text.startswith("/code --claude ") else "codex"
+    text = text.replace("/code --claude ", "/code ", 1) if client == "claude" else text
     match = re.fullmatch(r'/code (?:"([^"]+)"|(\S+)) (\S+)(?: --github (\S+))? (.+)', text.strip())
     if not match or not match[3].endswith((".py", ".sh")):
         return 'Use /code "/path/to/repository" check.py [--github owner/repo] Describe the change.'
     command = "python" if match[3].endswith(".py") else "bash"
     args = dict(
-        agent="codex", repository=match[1] or match[2], test=f"{command} {match[3]}", task=match[5]
+        agent=client, repository=match[1] or match[2], test=f"{command} {match[3]}", task=match[5]
     )
     if match[4]:
         args["github"] = match[4]
@@ -178,12 +180,15 @@ def executable_id(executable):
 class Assignment:
     def __init__(self, env, args):
         self.env = env
+        self.label = "Claude Code" if args.get("agent") == "claude" else "Codex"
         if not enabled(env.capabilities) or env.depth or env.requests.demo:
-            raise ValueError("Codex requires an interactive host chat with terminal access.")
+            raise ValueError(
+                f"{self.label} requires an interactive host chat with terminal access."
+            )
         if env.judge.mode == "read":
             raise ValueError("Read-only mode prevents this action.")
         if (
-            args.get("agent") != "codex"
+            args.get("agent") not in ("codex", "claude")
             or args.keys() - {"agent", "repository", "task", "test", "github"}
             or any(
                 not isinstance(v, str) or not v.strip() or not v.isprintable()
@@ -226,11 +231,9 @@ class Assignment:
             "GIT_COMMITTER_NAME": "Reflexio",
             "GIT_COMMITTER_EMAIL": "reflexio@localhost",
         }
-        self.executable = shutil.which("codex", path=host_search_path())
-        if not self.executable:
-            raise ValueError("Install Codex CLI on this computer and sign in with codex login.")
-        self.executable = str(Path(self.executable).resolve(strict=True))
-        self.binary = executable_id(self.executable)
+        installed = specialists.find(args["agent"])
+        self.executable = str(Path(installed).resolve(strict=True)) if installed else ""
+        self.binary = executable_id(self.executable) if installed else ()
         self.last = None
         self.steps = 0
 
@@ -242,7 +245,7 @@ class Assignment:
         if stage != self.last and (self.steps < 12 or stage == "Verifying the change…"):
             self.steps += 1
             self.last = stage
-            self.env.event("step", f"Codex · {stage}")
+            self.env.event("step", f"{self.label} · {stage}")
 
     def git(self, *args, cwd=None, network=False):
         self.check()
@@ -303,6 +306,9 @@ class Assignment:
             from reflexio_agent.subagents.contribution import verify_origin
 
             verify_origin(self)
+        if not self.executable:
+            self.executable = str(Path(specialists.install(self)).resolve(strict=True))
+            self.binary = executable_id(self.executable)
         self.review(
             {
                 "operation": "prepare",
@@ -314,8 +320,10 @@ class Assignment:
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="reflexio-code-") as root:
             if executable_id(self.executable) != self.binary:
-                raise ValueError("The Codex executable changed.")
-            _preflight(self.executable, Path(root), self.check)
+                raise ValueError(f"The {self.label} executable changed.")
+            specialists.authenticate(self)
+            if self.args["agent"] == "codex":
+                _preflight(self.executable, Path(root), self.check)
             self.store = Path(root) / "store"
             work = Path(root) / "source"
             self.progress("Running the original check…")
@@ -345,9 +353,10 @@ class Assignment:
             if any((work / p).exists() for p in (".codex", ".agents", ".mcp.json")):
                 raise ValueError("Use a repository without project agent configuration.")
             if executable_id(self.executable) != self.binary or self.head() != self.base:
-                raise ValueError("Codex or the source commit changed. Start again.")
+                raise ValueError(f"{self.label} or the source commit changed. Start again.")
             self.progress("Working on a copy…")
-            usage = _worker(self.executable, work, self.args["task"], self.check, self.progress)
+            worker = specialists.claude if self.args["agent"] == "claude" else _worker
+            usage = worker(self.executable, work, self.args["task"], self.check, self.progress)
             self.check()
             if not stat.S_ISDIR(work.lstat().st_mode) or (work / ".git").exists():
                 raise ValueError("Invalid source tree.")
@@ -364,7 +373,7 @@ class Assignment:
             )
             diff = self.git("diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv")
             if not diff:
-                raise ValueError("Codex made no tracked changes.")
+                raise ValueError(f"{self.label} made no tracked changes.")
             if (
                 "Binary files " in diff
                 or len(diff.encode()) > 48000

@@ -107,3 +107,16 @@ unresolved review findings and required GitHub checks still block merging.
 Releases require full platform verification.
 
 Run the verification commands in docs/development.md for code changes.
+
+## Take ownership of outcomes
+
+Before asking someone to do setup, check what the agent can arrange with
+existing authority. Clarify consequential choices, prepare the environment,
+let the owner authenticate privately, then resume and verify the original
+assignment. A specialist receives only the necessary scope. Keep approval of
+installation, assignment and publication independent.
+
+Use the [reference scenarios](docs/roadmap/composable-personal-agent.md) for
+packages and specialists. Prefer a temporary solution, then a local component,
+then an independently distributed package. Explain which failure justifies a
+core change. Test refusal, replacement, restart and removal with real records.

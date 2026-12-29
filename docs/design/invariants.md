@@ -90,3 +90,13 @@ credentials and sessions, leaving personal data and tool restrictions intact.
 Treat recovery from loss of the host and its data as a separate backup problem.
 Revisit the single-owner assumption before adding shared accounts or guests.
 See [owner access and recovery](../configuration.md#owner-access).
+
+## Optional software
+
+- Installation, execution, access to records and external publication are
+  separate decisions. Revalidate the actual revision, target and inherited
+  authority immediately before use. A revoked or changed choice cannot resume.
+- A failed package change must preserve local edits. An unavailable registry
+  or specialist must leave ordinary chat and recovery usable.
+- Rebuild derived results from current authorized records. A stale association
+  cannot restore a forgotten memory. An upgrade never inherits a wider grant.

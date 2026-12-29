@@ -235,6 +235,8 @@ command that opens the profile migrates it automatically. Use
 | `sessions/<id>/artifacts/*.patch` | Verified coding patches for host review. They stay with the original conversation. |
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
+| `.internal/state/packages.json` | Installed releases, one rollback copy, active flags, latest imported catalog and revoked digests. Removing this file by hand can orphan materialized components. Use package commands to uninstall. |
+| `.internal/runtimes/coding-{codex,claude}/` | Optional coding clients installed for this profile. After stopping assignments the owner can remove a client directory to use a host installation again. Provider sign-in is separate. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
 | `memory/*.md` | Personal and other facts, including the optional `display-name.md`. Profile and Dashboard read the same files. |
 | `.internal/state/profile-view.json` | Optional photo and keys shown or hidden on Profile. An older `profile.json` is ignored and left in place. |

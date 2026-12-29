@@ -1648,3 +1648,15 @@ body > #connectionStatus:not([hidden]) {
   left:50%; top:50%; transform:translate(-50%,-50%) rotate(-45deg); box-shadow:0 0 0 2px var(--sidebar);
 }
 #chat button[type=submit][inert] { opacity:.45; }
+
+#packages { width: min(460px, 94vw); max-height: 80dvh; overflow: hidden; overflow-wrap: anywhere; }
+#packages[open] { display: flex; flex-direction: column; }
+#packages > div { overflow: auto; min-height: 0; }
+#packages small { margin-inline-start: .6em; opacity: .7; }
+#packages summary { cursor: pointer; font-size: .9em; padding: 10px 4px; }
+#packages header, #packages section div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#packages header { justify-content: space-between; }
+#packages input { min-height: 44px; flex-shrink: 0; padding-inline: 12px; box-sizing: border-box; width: 100%; margin: 12px 0; }
+#packages section { padding: 14px 0; border-top: 1px solid var(--divider); }
+#packages p { margin: 6px 0 10px; color: var(--muted); }
+#packages button { min-height: 44px; white-space: nowrap; }

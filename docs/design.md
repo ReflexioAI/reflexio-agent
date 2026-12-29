@@ -77,3 +77,5 @@ Should a calendar view keep its own copy of every task?
 - [tests/](../tests/) — Python and browser tests, [web/](../tests/web/) unit and integration tests, [js/](../tests/js/) desktop tests and coverage tooling
 
 For the user's own files under `~/.reflexio-agent/`, see [profile storage](configuration.md#profile-storage).
+
+See the [composable agent roadmap and acceptance cases](roadmap/composable-personal-agent.md).
