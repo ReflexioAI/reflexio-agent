@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 import tzlocal
 
-from reflexio_agent.configuration import host_search_path
+from reflexio_agent.configuration import google_cli, host_search_path
 
 GRAPH = "https://graph.microsoft.com/v1.0/me/"
 GOOGLE = "https://www.googleapis.com/calendar/v3/"
@@ -17,7 +17,7 @@ GOOGLE = "https://www.googleapis.com/calendar/v3/"
 
 def gog(*args):
     result = subprocess.run(
-        ["gog", "--json", "--no-input", *args],
+        [google_cli.command(), "--json", "--no-input", *args],
         cwd="/",
         env={**os.environ, "PATH": host_search_path()},
         capture_output=True,

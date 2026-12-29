@@ -25,7 +25,7 @@ def configured(provider):
     return os.getenv(f"REFLEXIO_{key}_CLIENT_ID", "")
 
 
-def authorize(provider, mode):
+def authorize(provider, mode, *, check=lambda: None):
     client = configured(provider)
     if not client or mode not in MODES:
         raise ValueError("Configure the calendar desktop client first.")
@@ -84,12 +84,15 @@ def authorize(provider, mode):
         )
         if google:
             params.update(access_type="offline", prompt="consent select_account")
+        check()
         webbrowser.open(endpoint + "?" + urlencode(params))
         end = time.monotonic() + 180
         while not replies and time.monotonic() < end:
+            check()
             server.handle_request()
         if not replies or not replies[0]:
             raise ValueError("Sign-in cancelled.")
+    check()
     return exchange(
         provider,
         grant_type="authorization_code",

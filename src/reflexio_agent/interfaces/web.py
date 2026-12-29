@@ -128,6 +128,7 @@ HOST_ONLY_POSTS = frozenset(
         "/model-default",
         "/dictation-settings",
         "/local-setup",
+        "/assisted-setup",
         "/model-server",
         "/settings",
         "/credential",
@@ -227,6 +228,13 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
+    "/assisted-setup": {
+        "action": str,
+        "token?": str,
+        "choice?": str,
+        "preference?": str,
+        "value?": str,
+    },
     "/local-setup": {"action": str, "token?": str, "choice?": str, "preference?": str},
     "/model-server": {
         "action": str,
@@ -539,10 +547,12 @@ def serve(
         os.environ.get("REFLEXIO_OWNER_ORIGIN") if lan is not False or manage_sharing else None
     )
     chrome = Chrome(root)
+    from reflexio_agent.configuration.assisted_setup import AssistedSetup
     from reflexio_agent.configuration.local_setup import LocalSetup
 
     permissions = PermissionRules(root)
     local_setup = LocalSetup(permissions)
+    assisted_setup = AssistedSetup(permissions, chrome)
     shortcuts = launcher.Launcher(permissions)
     windows = live_window.Windows(permissions)
     call = CompanionCall(permissions)
@@ -585,6 +595,7 @@ def serve(
         "/assets/connectivity.js": "text/javascript",
         "/assets/assistance.js": "text/javascript",
         "/assets/permissions.js": "text/javascript",
+        "/assets/assisted-setup.js": "text/javascript",
         "/assets/local-setup.js": "text/javascript",
         "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
@@ -2652,6 +2663,11 @@ def serve(
                     200,
                     {
                         "active": desktop_control.active(owner),
+                        **(
+                            {"setupTopic": desktop_control.setup_topic}
+                            if desktop_control.setup_topic and not desktop_control.paused
+                            else {}
+                        ),
                     },
                 )
             if not self.remote:
@@ -2696,6 +2712,7 @@ def serve(
                                     verified,
                                     chats=active_chats,
                                     ticket=args.get("ticket"),
+                                    setup_topic=args.get("setupTopic"),
                                     viewer=self.owner_viewer,
                                     sign_in=sign_in,
                                 )
@@ -3014,6 +3031,14 @@ def serve(
                     {"error": "Restart without --session-key to manage saved connections."},
                 )
             try:
+                if self.path == "/assisted-setup":
+                    if not self.local() or not host_commands or demo:
+                        return self.reply(
+                            403, {"error": "Use the host with host commands enabled."}
+                        )
+                    if args.keys() - {"action", "token", "choice", "preference", "value"}:
+                        return self.reply(400, {"error": "Invalid setup request."})
+                    return self.reply(200, assisted_setup.request(**args))
                 if self.path == "/local-setup":
                     if not self.local() or not host_commands or demo:
                         return self.reply(
@@ -3265,7 +3290,13 @@ def serve(
                         except OSError:
                             pass
                     return self.reply(200, True)
-                if self.path in {"/model-default", "/model-server", "/local-setup", "/settings"}:
+                if self.path in {
+                    "/model-default",
+                    "/model-server",
+                    "/local-setup",
+                    "/assisted-setup",
+                    "/settings",
+                }:
                     return self.model_settings(args)
                 if self.path == "/profile":
                     check_grant = (
@@ -3401,6 +3432,7 @@ def serve(
 
     with ExitStack() as stack:
         stack.callback(local_setup.close)
+        stack.callback(assisted_setup.close)
         stack.callback(chrome.close)
         stack.callback(desktop_control.close)
         try:

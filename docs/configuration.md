@@ -244,6 +244,7 @@ command that opens the profile migrates it automatically. Use
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates, `.internal/learning/jobs/` recovery records and chat working files |
 | `.internal/trash/` | Previous and removed task files |
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop and optional local AI runtimes, model weights and downloaded voices |
+| `.internal/runtimes/gogcli/<version>/gog` | Optional verified Google CLI for Gmail and Calendar. Only these integrations select it. The system PATH stays unchanged. gog owns its client and account data outside this folder. |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
 
 The connected Notes folder holds Markdown, including optional `Inbox/`,

@@ -1,7 +1,7 @@
 // Reply text may describe a choice. Only these controls can resolve and submit it.
 // Never interpolate a model-provided selector, URL, label, or request body.
 window.setupSettingCards = function ({el, node, localize, post, requestAlerts, openChatAlerts,
-  assistance, features, settings, local, localSetup, privateDesktop, devicePermissions}) {
+  assistance, features, settings, local, localSetup, allowed, privateDesktop, devicePermissions}) {
   const dialog = el("#settingReview");
   const flags = {
     enabled:"Allow notifications", tasks:"Your tasks", brief:"Morning brief", checks:"Check-ins",
@@ -31,6 +31,17 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     panel.open(topic.kinds);
   }
   const topics = new Map();
+  const assisted = localSetup && window.assistedSetup({el,node,localize,post,show,allowed,
+    openSettings:key => settings()?.items().find(item => item.id === "settings:" + key)?.run});
+  const goals = new Map([
+    ["calendar",["Calendar","Sync a read-only calendar with Tasks."]],
+    ["availability",["Calendar availability","Keep busy times without event titles."]],
+    ["gmail",["Gmail","Connect and check Gmail for local chats."]],
+    ["google",["Gmail and Google Calendar","Review Google access and connect your calendar."]],
+    ["browser",["Browser","Prepare a private browser for new tasks."]],
+    ["notes",["Notes folder","Find an Obsidian vault or connect a notes folder."]],
+    ["dictation",["Speech model","Prepare local dictation for chat and Companion."]],
+  ]);
   if (local && features.computer_use) topics.set("computer", {
     label:"Computer Use", kinds:["accessibility","capture"],
     description:"Accessibility lets me click and type. Screen Recording lets me see windows. Your AI provider may receive screenshots. You can revoke access in System Settings.",
@@ -43,7 +54,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     label:"Notifications", description:"Alerts when a task finishes, stops or needs your attention.",
     open:openChatAlerts,
   });
-  if (local && features.personal_access) topics.set("calendar", {
+  if (!assisted && local && features.personal_access) topics.set("calendar", {
     label:"Calendar", description:"Review whether to ask before reading your calendar.",
     open:() => show(card("/settings read.calendar ask", true)),
   });
@@ -52,10 +63,23 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     open:assistance.open,
   });
 
+  if (local && features.computer_use) topics.set("remote",{
+    label:"Remote desktop",description:"Check device access and choose which phone can control this Mac.",
+    open:privateDesktop.open,
+  });
   if (localSetup) topics.set("local", {
     label:"Set up local AI", description:"Choose a model for this computer. Review downloads before installing.",
     open:localSetup,
   });
+
+  if (assisted) for (const [id,[label,description]] of goals) {
+    topics.set(id,{label,description,open:() => assisted(id)});
+  }
+  const remoteChoice = el("#remoteSetup");
+  if (remoteChoice) remoteChoice.onclick = () => {
+    const id = remoteChoice.dataset.topic;
+    if (assisted && goals.has(id)) assisted(id);
+  };
 
   function preference(key, value) {
     const hours = key === "quiet" && /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -107,9 +131,15 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   // Small models sometimes explain permissions without including the card.
   // Only offer a check for a named feature. Never infer a change or read grants.
   function setupHint(question, paragraphs) {
-    if (!topics.size || !paragraphs.length) return;
+    if (!topics.size && !window.resumeOwner) return;
     const text = question.toLowerCase();
     const mentions = label => [label, localize(label)].some(name => text.includes(name.toLowerCase()));
+    if (question.length <= 240 && /^(?:(?:please|help me|can you) )*(?:set up|connect|install|configure)\b|^(?:请|帮我)*(?:设置|安装|配置|连接)/.test(text)) {
+      const matches = [...goals].filter(([, [name]]) => mentions(name)).map(([key]) => key);
+      if (matches.includes("gmail") && matches.includes("calendar")) return card("/settings setup google");
+      if (matches.length === 1) return card("/settings setup " + matches[0]);
+    }
+    if (!topics.size || !paragraphs.length) return;
     if (mentions("Permissions")) {
       for (const [key, topic] of topics) {
         if (topic.kinds && mentions(topic.label)) return card("/settings setup " + key);
@@ -146,17 +176,22 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     }
     if (key === "setup") {
       const priority = /^local-(fast|balanced|quality)$/.exec(value)?.[1];
-      if (value && !priority && !["local","computer","voice","notifications","calendar","assistance"].includes(value)) return;
+      if (value && !priority && !goals.has(value) && !["remote","local","computer","voice","notifications","calendar","assistance"].includes(value)) return;
       const topic = topics.get(priority ? "local" : value);
       if (!topics.size || (value && !topic)) {
         if (local) row.append(node("small",localize("This feature isn’t available on this device.")));
-        else fallback();
+        else if (window.resumeOwner && goals.has(value)) {
+          row.append(node("strong",localize(goals.get(value)[0])),
+            node("small",localize("Open Reflexio on your Mac, then choose Review setup. Sign in privately on the desktop.")));
+          button("Take control", open(() => privateDesktop.open(value)));
+        } else fallback();
         return row;
       }
       row.classList.add("setup-guide");
       row.append(node("strong",localize(topic?.label || "Set up Reflexio")),
         node("small",localize(topic?.description || "What would you like to use? Everything here is optional.")));
       for (const choice of topic ? [topic] : topics.values()) {
+        if (!topic && ["google","availability"].some(id => topics.get(id) === choice)) continue;
         let run = open(choice.open);
         if (choice.kinds) run = () => check(choice);
         if (choice === topics.get("local")) run = () => localSetup(priority);
@@ -234,5 +269,5 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     else dialog.querySelector("header button").focus();
   }
   dialog.onclose = () => { if (!dialog.open) el("#settingBody").replaceChildren(); };
-  return {card, show, localSetup, sources, providers, setupHint, available:topics.size > 0};
+  return {card, show, localSetup, assisted, sources, providers, setupHint, available:topics.size > 0};
 };

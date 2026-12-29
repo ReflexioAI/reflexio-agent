@@ -48,9 +48,11 @@ def preferences():
         return {**DEFAULT, "model": _default_model(), "words": []}
 
 
-def configure(changes):
+def configure(changes, *, previous=None):
     with _edit:
         state = preferences()
+        if previous is not None and state["model"] != previous:
+            raise ValueError("The speech model changed. Check it again.")
         if changes.keys() == {"learn"}:
             changes = {"words": [*state["words"], changes["learn"]]}
         state.update(changes)
@@ -103,6 +105,11 @@ def _model(live=False, name="base") -> Any:
         print_timestamps=False,
         context_params={"use_gpu": False} if live else None,
     )
+
+
+def load_for_setup(name):
+    with _lock:
+        _model(name=name)
 
 
 def prepare(*, live=False):

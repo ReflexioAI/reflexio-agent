@@ -106,6 +106,7 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
         "/settings",
         "/model-server",
         "/local-setup",
+        "/assisted-setup",
         "/vault",
         "/access-rules",
         "/launcher",

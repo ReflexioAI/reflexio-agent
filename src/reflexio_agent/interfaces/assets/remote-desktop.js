@@ -257,7 +257,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     notice.textContent = localize(message);
   }
   let releasing = false;
-  async function open() {
+  let setupTopic;
+  async function open(topic) {
+    setupTopic = typeof topic === "string" ? topic : undefined;
     if (releasing || pause?.waking) return;
     if (!dock.hidden) {
       if (!recoveryTicket) return restore();
@@ -772,7 +774,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
       const startView = view;
-      const result = await setupRequest("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
+      const result = await setupRequest("start", {response, signIn:challenge.signIn, ticket:ticket || undefined,setupTopic});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
         if (result.lease) void release(result);
@@ -966,6 +968,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   });
   function hostStatus(result) {
     banner.hidden = !result.active;
+    // A verified viewer may suggest navigation only. The owner still opens
+    // and reviews the plan on the host. Never call settings APIs by relay.
+    const button = el("#remoteSetup");
+    button.hidden = !result.active || !result.setupTopic;
+    button.dataset.topic = result.setupTopic || "";
   }
   banner.querySelector("button").onclick = async () => {
     try {

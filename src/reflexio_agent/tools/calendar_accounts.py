@@ -26,7 +26,7 @@ def accounts():
     return json.loads(file.read_text()) if file.exists() else {}
 
 
-def connect(args):
+def connect(args, *, pending=None, check=None):
     provider = args["provider"]
     mode = args["mode"]
     if mode not in auth.MODES or provider not in ("google", "gog", "outlook"):
@@ -39,7 +39,9 @@ def connect(args):
             raise ValueError
         client = api.Client(provider, login)
     else:
-        result = auth.authorize(provider, mode)
+        result = (
+            auth.authorize(provider, mode, check=check) if check else auth.authorize(provider, mode)
+        )
         client = api.Client(provider, result["access_token"])
         login = ""
     calendars = client.calendars()
@@ -48,7 +50,9 @@ def connect(args):
     account: dict = dict(
         key=key, provider=provider, label=label, primary=primary, mode=mode, calendars=calendars
     )
-    if not login:
+    if pending is not None:
+        pending.update(result)
+    elif not login:
         credential("set", "calendar-" + key, result["refresh_token"])
     return account, client
 
@@ -294,3 +298,33 @@ def write(a, args):
             title=title, start=left.astimezone().isoformat(), end=right.astimezone().isoformat()
         )
     transport(a).write(args["calendar"], data, old)
+
+
+def initial_sync(args, review):
+    """Set up an additional account. Never replace a connected calendar from a chat card."""
+    pending = {}
+    new, client = connect(args, pending=pending, check=review.check)
+    review.check()
+    sync(new, client)
+    if new["error"]:
+        raise ValueError("Could not sync this calendar. Check sign-in and try again.")
+    slot = "calendar-" + new["key"]
+    with FileLock(internal(home(), "calendar-sync.lock"), timeout=60):
+        store = accounts()
+        if any(
+            a["primary"] == new["primary"]
+            and (a["provider"] == "outlook") == (new["provider"] == "outlook")
+            for a in store.values()
+        ):
+            raise ValueError("Already connected. Manage this calendar in Tasks.")
+        review.check()
+        if pending:
+            credential("set", slot, pending["refresh_token"])
+        try:
+            with review.commit():
+                store[new["key"]] = new
+                tasks._save(path(), store)
+        except Exception:
+            if pending:
+                credential("delete", slot)
+            raise

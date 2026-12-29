@@ -181,6 +181,14 @@ running Reflexio.” Give the shortest path using the actual control labels.
 Mention a platform or client only when the action depends on it. Distinguish
 a local browser from a paired device when explaining who can start setup.
 
+**Keep setup in context.** A chat reply can offer an inert setup card.
+On selection, inspect the host and show the exact change, existing choice
+and a single next action. Use a private control for files and account details.
+During work show the current stage and Cancel. Recover a lost response by
+checking the same operation. Claim success only after verification. On
+a paired phone offer a supported handoff to the host for private input.
+Keep these controls available when Settings is removed.
+
 **One decision per intent.** Trace the path from the user's starting
 screen to their outcome. Count selections, confirmations and dismissals.
 For each extra step, write down what new information it shows or what

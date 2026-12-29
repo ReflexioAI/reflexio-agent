@@ -63,8 +63,27 @@ without granting extra permissions.
 - **Voice** checks microphone access for dictation and voice chat.
 - **Notifications** lets you choose task alerts, reminders and sounds.
   Use **Send test notification** in the desktop app to check delivery.
-- **Calendar** offers a review before changing when Reflexio asks to read
-  your calendar. **Proactive assistance** lets you preview sources and timing.
+- **Calendar** connects a primary calendar to Tasks. Choose availability
+  only or read-only events. To review when the agent asks to read, use
+  `/settings read.calendar ask`. **Proactive assistance** covers sources and timing.
+- **Gmail** checks one local account. Ask to connect Gmail and Google Calendar
+  together or enter `/settings setup google` to reuse one login for both.
+- **Browser** tests an isolated browser on a blank tab before switching.
+  Signed-in Chrome still requires its extension and pairing.
+- **Notes folder** finds local Obsidian vaults and lets you choose another
+  existing folder. It does not enable workspace-wide file access.
+- **Speech model** prepares dictation and Companion without recording audio.
+- **Remote desktop** opens Devices on a supported Mac. From a paired
+  phone, choose **Take control** on a supported setup card, verify your
+  passkey and choose **Review setup** in Reflexio on the Mac. Sign in
+  privately there and disconnect when finished. Remote desktop must
+  already be enabled for that device. A pairing alone cannot configure the host.
+
+If a connection drops during setup, choose **Check progress** before retrying.
+Cancellation can stop a pending switch. Downloaded files, installed clients
+and completed third-party sign-ins may remain. For other apps, an optional
+[setup skill](skills/assisted-setup/SKILL.md) describes how to help through
+the existing Terminal and Computer Use controls.
 
 Choices depend on the host and client. Opening the guide sends no
 message, and viewing a previous reply never requests access.
@@ -770,9 +789,16 @@ A change to the subject or recipient can start a separate thread.
 
 ### Connect one account
 
-On the Mac or Linux computer running the service, install [gogcli](https://github.com/openclaw/gogcli)
-and follow its Google OAuth desktop client setup for the Gmail API. Reflexio uses
-the host's existing login. On a first setup run
+On the host, ask to connect Gmail or use `/settings setup gmail`.
+Reflexio checks for [gogcli](https://github.com/openclaw/gogcli) and offers
+a verified profile-local download when needed. It uses a configured Google
+client or asks you to select the desktop client JSON privately. Enable the
+requested APIs for that client. Sign in directly with Google. The check
+reads labels or calendar names without posting them in chat. New access is
+read-only. Existing permissions can be broader.
+
+Sending requires a separate Google send grant. If you manage gog yourself,
+a first setup including sending can use
 
 ```sh
 gog auth credentials /path/to/desktop-client.json

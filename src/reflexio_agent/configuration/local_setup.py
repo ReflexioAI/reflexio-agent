@@ -4,8 +4,10 @@ import json
 import secrets
 import threading
 import time
+from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -179,10 +181,11 @@ def probe(plan):
     raise ValueError("The model failed the chat format test. Try another model.")
 
 
-class LocalSetup:
+class ReviewedSetup(ABC):
     """One short-lived review per service. No durable install queue or reusable grant."""
 
     def __init__(self, permissions):
+        self.plan: Any = None
         self.permissions = permissions
         self.lock = threading.RLock()
         self.token = ""
@@ -195,11 +198,11 @@ class LocalSetup:
             raise ValueError("Local setup is unavailable during read-only review.")
         return mode
 
-    def request(self, action, token="", preference="auto", choice=""):
+    def request(self, action, token="", preference="auto", choice="", value=""):
         with self.lock:
             if action == "plan" and not self.state.get("running"):
                 self.token = ""
-                self.plan, data = propose(preference, choice, self.policy())
+                self.plan, data = self.prepare(preference, choice, self.policy())
                 self.token = secrets.token_urlsafe()
                 self.expires = time.monotonic() + 300
                 self.cancelled = False
@@ -209,8 +212,8 @@ class LocalSetup:
                 raise ValueError(STALE)
             if action == "start" and not self.state and time.monotonic() < self.expires:
                 self.check()
-                self.state = {"running": True, "stage": "Preparing local AI"}
-                threading.Thread(target=self.run, daemon=True).start()
+                self.state = {"running": True, "stage": "Preparing…"}
+                threading.Thread(target=self.run, args=(value,), daemon=True).start()
             elif action == "cancel":
                 self.cancelled = True
             elif action != "status":
@@ -234,9 +237,23 @@ class LocalSetup:
     def close(self):
         with self.lock:
             self.cancelled = True
+
+    @abstractmethod
+    def prepare(self, preference, choice, policy) -> tuple[Any, dict]: ...
+
+    @abstractmethod
+    def run(self, value): ...
+
+
+class LocalSetup(ReviewedSetup):
+    def prepare(self, preference, choice, policy):
+        return propose(preference, choice, policy)
+
+    def close(self):
+        super().close()
         ollama.close()
 
-    def run(self):
+    def run(self, value=""):
         plan = self.plan
         checked = 0.0
 
