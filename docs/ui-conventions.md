@@ -84,6 +84,8 @@ end of a conversation and after opening or dismissing the keyboard.
   touch target and visible keyboard focus. Keep words in menus and when
   the outcome matters, such as disconnecting a device or stopping sharing.
 - Preserve the user's place, selection and drafts on refresh or navigation.
+  When a suggestion gains a related addition, show it alongside unsaved
+  edits and bind approval to the revision the user can see.
   Avoid moving the reading position while a reply streams. Show a way
   back to new messages.
 - Use overlays for focused work. Label the surface, contain keyboard focus,
@@ -98,8 +100,11 @@ For a setting proposed in chat, name the control and proposed value using
 client labels. Show the current state, destination, scope and consequences
 before the user can approve. Offer cancellation and show the saved result
 in place. If the value or authority changed, require a fresh review.
-For multi-step setup, take the person to the existing preview or settings
-control. Keep settings discoverable on restricted devices and explain
+For guided setup, start with the feature the person wants. Reuse the
+existing review or permission controls in chat. Read device grants only
+after a choice, keep them out of the transcript and offer the exact system
+pane for missing access. Recheck on return before showing success.
+Keep settings discoverable on restricted devices and explain
 where to grant access. Label times with the clock that drives the schedule.
 
 When setup leads to an ongoing service, show the choices before activation
@@ -136,6 +141,11 @@ on demand. Keep Stop available during a slow check.
 
 ## Actions and state
 
+Keep the current view and unfinished work visible during a connection loss.
+Show one shared status and offer retry when a connection is possible. Recover
+reads automatically. If delivery is uncertain, tell the user how to check
+before repeating an action. Never silently repeat a send, approval or input.
+
 Pair a familiar status icon with a short, accessible label. Show the latest
 stage the client can verify. A completed upload alone tells us nothing about
 what the agent is doing. Show connection problems promptly and restore the
@@ -143,6 +153,8 @@ current stage when contact resumes.
 
 - Let the page title, current value and action explain a setting once. Combine
   short controls into one row and wrap them in reading order on narrow screens.
+  When a row pairs a long title or path with a short action like **Undo**,
+  let the text wrap and keep the action label on one line.
   Keep accessible names when removing visible labels. Show guidance when it
   changes a decision, explains a consequence or helps someone recover.
 
@@ -153,6 +165,12 @@ account once on the host and guide other devices through pairing. Return to
 the original draft after setup. Leave optional settings at their defaults and
 let the next conversation guide personalization. Never send a sample message
 on the user's behalf.
+
+**Discover on demand.** For a user-supplied model server, offer model discovery
+beside an editable ID. Keep manual entry available when the server has no
+catalog. Clear an entered key when the address changes. Distinguish selecting a
+connection from successfully running a task. Explain what the privacy switch
+covers where the person chooses the destination.
 
 **Name the device by its role.** For local setup, say “on the computer
 running Reflexio.” Give the shortest path using the actual control labels.
@@ -217,6 +235,12 @@ decision it changes. Remove steps that only repeat a choice.
   stop work. Acknowledge a stop or correction immediately for the current
   turn. Distinguish “Stopping…” from “Stopped”. Report any changes that
   already took effect and say when the outcome is uncertain.
+- Show progress as soon as the user sends a message. Render new text, status
+  and actions together, independently of earlier photos and optional widgets.
+  When part of the answer is already supported, show it while a tool runs.
+  Skip filler and guesses. Replace that draft with one complete answer.
+  If live updates stall or fail, refresh the open conversation automatically.
+  Preserve unsent text and never resend the request to recover the answer.
 - Show where to resolve a blocked request. If the service never recorded a
   message, restore its draft without overwriting newer work or resending
   automatically.
@@ -263,6 +287,15 @@ for the device receipt. Suppress the review badge during scheduling and
 surface failures beside the request. Keep review for other destinations,
 ambiguous intent, changes and cancellations.
 
+### Grouped capability rows
+
+Count visible choices consistently across a summary and its list. Search
+by the original names too. Open the group to inspect individual records
+and return to the group without leaving the drawer. Keep deletion on a
+named record. Offer bulk deletion only when the filtered list shows
+individual records. On phones, prioritize the name, variant count and
+update time. Keep secondary actions available in the drawer.
+
 ## Permissions
 
 Keep host-only results separate from shared messages. Fetch plain text on
@@ -294,11 +327,15 @@ passkey verification directly. Show setup while waiting for a device grant.
 Offer a manual retry if verification is canceled. Keep **Disconnect** separate from **Resume**.
 Distinguish a brief app switch from an explicit disconnect. Hide private
 content immediately, discard pending input and stop background polling.
-Show the remaining pause time alongside the route back from chat and a
+Show time left in the active session near the display name. Show the
+remaining pause time alongside the route back from chat and a
 separate way to end control. Prefer pinch on touch screens and keep zoom
 available to keyboard and screen reader users. This leaves touch-only
 users who cannot pinch without a zoom shortcut. Reserve one-finger taps
 and drags for the remote desktop so they never trigger a local zoom.
+Request more pixels when zooming in. If a slow transfer reduces detail,
+retry once when the picture settles. Preserve the zoom, pan and original
+input deadline through changes in resolution.
 Continue only within the original authorization and timeout. A pause
 preference can shorten the remaining time. Keep remote typing masked
 unless the user chooses to see upcoming input. Keep the preview through
@@ -317,6 +354,16 @@ verification. Keep Disconnect available throughout sign-in and control.
 Prefill the Mac account and mark the isolated sign-in fields for Password
 AutoFill. Keep submission explicit. Never forward the Screen Sharing
 password to the remote keyboard or guess which screen has focus.
+
+### Presenting learned information
+
+Show the user's own information first. Omit empty sections and let new
+topics appear as the underlying records change. Use the same column for
+reading and inline editing. Offer a plain way to add a fact even when
+learning is off. Keep sources and less frequent actions beside each fact.
+Label hiding and forgetting separately. Explain what survives removal,
+offer Undo and preserve a draft if a newer revision prevents saving.
+Render personal text as text and build controls with the app's components.
 
 ### Desktop engineering guidance
 
@@ -347,7 +394,32 @@ Reserve space before loading. Show the whole image when opened, with a short
 description, position, source and swipe, button or arrow-key navigation.
 Keep captions and attribution beside the image they describe, including
 credits beyond the preview limit. Leave images embedded in prose in context.
-A failed preview should leave a usable link.
+A failed preview should leave a usable link. For visual identification,
+prefer a photo in the first answer. Resolve standalone supported file pages
+from published metadata. Use the catalog’s raster thumbnail for vector logos
+and diagrams. Keep the original file as a source link. For a collection,
+show only a representative image selected by the source. Keep both the
+collection and the file credit available.
+
+## Audio replies
+
+When someone asks to hear a sound, make the title and play icon one tap
+target. Keep the source available separately. Group playback, progress and
+failure feedback with the recording. Start only on an explicit gesture.
+Stop the previous clip or reading before playing another. Preserve ordinary
+links when inline playback is unavailable. Keep controls out of copied text
+and Read aloud.
+
+## Web media in chat
+
+Match the first visible result to what the person wants to see, hear or open.
+Use the caption and source to distinguish similar files. Identify meaningful
+transformations such as slowed audio. Keep the source accessible without
+making the reader visit it to play a supported clip. Use inline controls for
+video, preserve the space for the conversation and stop playback when the
+reader leaves. For documents, show the format, source and descriptive title
+in one link. Avoid loading a document or running a publisher's player in chat.
+If a preview fails, leave the source and allow a retry.
 
 ## Personal interfaces
 
@@ -385,6 +457,26 @@ Open the same Notes editor from chat and Dashboard. Keep source chat and
 history accessible without replacing the draft. Show suggestions quietly
 near the composer. Let people inspect the destination, files and editable
 text before saving, dismiss a suggestion, and undo a safe update.
+
+Start drafts and review suggestions on the same writing surface used for
+saved notes. Keep proposed changes separate from saved text until accepted.
+Returning to chat leaves the suggestion pending. Keep file
+naming out of the writing flow. Translate pasted formatting into portable
+Markdown before rendering it. Anchor editing actions above the visible
+keyboard and keep the selection when a picker opens. Hide the toolbar when
+the keyboard is dismissed.
+
+Pair each insert action with a recognizable icon and a visible label.
+Group media pickers above formatting actions. When file access is off,
+hide the whole media row, including its divider.
+
+Keep linked notes below the composer on one line. Give a pending review
+priority, then the most recently linked topic, then the session summary.
+Truncate only the visible label. Keep the full name accessible and use
+**+N** for additional notes, with full titles in the chooser. Keep history
+within the same row. When a link opens a note from chat, offer **Back to
+chat** through the normal save checks. Restore the draft, reading position
+and link focus. Notes opened in Files keep their library navigation.
 
 In note previews, keep words intact and scroll wide tables locally. Drag a
 header divider or use its arrow keys to adjust column widths. Double-click

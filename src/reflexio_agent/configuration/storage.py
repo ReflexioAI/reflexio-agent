@@ -11,11 +11,11 @@ from filelock import FileLock
 _STATE = """
 appearance chatgpt-host chrome-paired credentials.changed first-desktop-launch
 github-star-seen keep-awake last-agent.url note-stars notifications.json paired-tasks
-permissions.json pins profile.json service.url share-network task-state.json titles.changed
+permissions.json pins profile-view.json service.url share-network task-state.json titles.changed
 """
 _LOCKS = """
 accounts changes chatgpt-auth chatgpt-host config notifications permissions.json
-personal profile.json reminders service task-worker tasks
+personal profile-view.json reminders service task-worker tasks
 """
 _PATHS = {
     **{name: f"state/{name}" for name in _STATE.split()},

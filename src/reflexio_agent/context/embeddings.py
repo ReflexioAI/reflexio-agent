@@ -10,6 +10,7 @@ import numpy as np
 
 from reflexio_agent.components import digest
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.model_server import check_destination
 from reflexio_agent.configuration.storage import internal
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ def _loopback(host):
 
 
 def _embed(client, endpoint, model, texts):
+    check_destination(endpoint.removesuffix("/embeddings"))
     response = client.post(endpoint, json={"model": model, "input": texts})
     response.raise_for_status()
     data = sorted(response.json()["data"], key=lambda row: row["index"])
@@ -112,6 +114,7 @@ def semantic_matches(entries, query, requests, *, expansion=""):
 
         def reserve():
             requests.check()
+            check_destination(endpoint.removesuffix("/embeddings"))
             if not local:
                 if requests.left <= 3:
                     raise ValueError("No budget for hosted embeddings")

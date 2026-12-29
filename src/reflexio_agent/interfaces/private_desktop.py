@@ -35,6 +35,7 @@ class MacDisplay:
         self.bounds = self.display()
         self.last_input = inputs(self.mac)
         self.compact = False
+        self.detail = False
         self.zoomed = False
 
     def display(self):
@@ -53,7 +54,9 @@ class MacDisplay:
             self.bounds[1],
             q.kCGWindowListOptionOnScreenOnly,
             q.kCGNullWindowID,
-            q.kCGWindowImageNominalResolution,
+            q.kCGWindowImageBestResolution
+            if self.zoomed and (not self.compact or self.detail)
+            else q.kCGWindowImageNominalResolution,
         )
         if not image:
             raise InterruptedError
@@ -86,20 +89,24 @@ class MacDisplay:
         q = self.q
         if self.compact:
             width, height = q.CGImageGetWidth(image), q.CGImageGetHeight(image)
-            if max(width, height) > 960:
-                scale = 960 / max(width, height)
+            # Keep the old compact size for older viewers and very slow transfers.
+            limit = (2048 if self.zoomed else 1440) if self.detail else 960
+            if max(width, height) > limit:
+                scale = limit / max(width, height)
                 w, h = max(1, round(width * scale)), max(1, round(height * scale))
                 ctx = q.CGBitmapContextCreate(
                     None, w, h, 8, 0, q.CGColorSpaceCreateDeviceRGB(), q.kCGImageAlphaNoneSkipLast
                 )
+                q.CGContextSetInterpolationQuality(ctx, q.kCGInterpolationHigh)
                 q.CGContextDrawImage(ctx, q.CGRectMake(0, 0, w, h), image)
                 image = q.CGBitmapContextCreateImage(ctx)
         kit = self.mac.kit
         bitmap = kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
+        quality = 0.88 if self.zoomed else 0.78 if self.detail else 0.64
         return bytes(
             bitmap.representationUsingType_properties_(
                 kit.NSBitmapImageFileTypeJPEG,
-                {kit.NSImageCompressionFactor: 0.85 if self.zoomed else 0.64},
+                {kit.NSImageCompressionFactor: quality},
             )
         )
 
@@ -495,7 +502,9 @@ class PrivateDesktop:
                         self.sequence += 1
                         self.last_poll = False
                         return {"state": "connected", "sequence": self.sequence}
+                sampled = time.monotonic()
                 screen.compact = args.get("compact") is True
+                screen.detail = args.get("detail") is True
                 screen.zoomed = args.get("zoomed") is True
                 if self.shared:
                     # Only a viewer requesting a post-switch capture can retry
@@ -536,6 +545,10 @@ class PrivateDesktop:
                     "state": "connected",
                     "sequence": self.sequence,
                     "image": frame,
+                    # The viewer already counts the entire request, including JPEG encoding.
+                    # Include only time the shared picture predates this read.
+                    "ageMs": max(0, int((sampled - captured) * 1000)),
+                    "remaining": max(0, self.deadline - sampled),
                     "ready": bool(self.intervention and self.intervention.ready),
                 }
             except ControlStopped as stopped:

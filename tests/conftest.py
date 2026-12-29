@@ -282,6 +282,7 @@ state = {"app": "Wave", "accessibility": "denied", "capture": "granted",
          "automation": "not-determined", "files": "denied",
          "local_network": "unknown"}
 mac_privacy.status = lambda reminders=True: dict(state)
+mac_privacy.computer_status = lambda: {k: state[k] for k in ("app", "capture", "accessibility")}
 def privacy_request(kind, reminders=True):
     if kind == "automation":
         state["automation"] = "granted"

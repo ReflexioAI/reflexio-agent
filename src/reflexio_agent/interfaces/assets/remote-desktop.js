@@ -144,7 +144,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       const blob = await response.blob();
       const sequence = Number(response.headers.get("X-Reflexio-Sequence"));
       if (!Number.isSafeInteger(sequence) || sequence <= fields.sequence) throw Error("rejected");
-      return {state:"connected", sequence, image:blob.size ? blob : null, ready:response.headers.get("X-Reflexio-Ready") === "1"};
+      const age = Number(response.headers.get("X-Reflexio-Frame-Age-Ms"));
+      if (!Number.isSafeInteger(age) || age < 0) throw Error("rejected");
+      const remaining = response.headers.get("X-Reflexio-Remaining");
+      return {state:"connected", sequence, age, remaining, image:blob.size ? blob : null, ready:response.headers.get("X-Reflexio-Ready") === "1"};
     }
     return response.json();
   }
@@ -166,9 +169,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   const remaining = el("#desktopRemaining");
   let pause, view = 0;
+  const sessionTime = el("#desktopTime");
+  function clock(ms) {
+    const seconds = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
   function showRemaining() {
-    const seconds = Math.max(0, Math.ceil((pause.until - Date.now()) / 1000));
-    remaining.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    remaining.textContent = clock(pause.until - Date.now());
   }
   function clearPause() {
     recovery.disabled = back.disabled = releasing;
@@ -193,6 +200,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   function reset(message, {notify = false, expired = false} = {}) {
     if (!dock.hidden && message !== initial && !expired) void showMessagePopup(localize(message));
     dock.hidden = chat.hidden = true;
+    sessionTime.textContent = "";
     resetZoom();
     clearPause();
     generation++;
@@ -386,8 +394,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   async function readFrame(session) {
     const {lease, sequence} = session;
     const initialView = view;
-    const fields = {lease, sequence, binary:true, zoomed:scale > 1,
-      compact:scale > 1 ? !!session.compactZoom : session.slow};
+    const zoomed = scale > 1;
+    const mode = zoomed ? "zoomQuality" : "fitQuality";
+    const preferred = zoomed || innerWidth >= 760 ? "native" : "balanced";
+    let quality = session[mode] || preferred;
     // Only reads can recover. Require a fresh picture before making the controls live again.
     const retries = [250, 500, 1000, 2000];
     let captureDeadline;
@@ -404,11 +414,16 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // Include transfer and decode time in the age of the picture a gesture targets.
         const requestedAt = performance.now();
         const missing = viewport.hidden || !image.hasAttribute("src");
-        // One new picture after settling can replace a slow startup estimate.
-        // Empty replies alone tell us nothing about image transfer speed.
-        const probe = session.idle >= 5 && session.imageTime >= 2000 && !session.probed;
-        if (probe) session.probed = true;
-        const packet = await request("frame", {...fields, refresh:!!delay || missing || probe,
+        // Empty polls don't measure image transfer speed. Try one real picture
+        // when still, so a transient slowdown doesn't leave text blurry.
+        const probe = !delay && session.idle >= 5 && !session.probed && !session.queue.length &&
+          (quality !== preferred || session.imageTime >= 2000);
+        if (probe) {
+          session.probed = true;
+          quality = preferred;
+        }
+        const packet = await request("frame", {lease, sequence, binary:true, zoomed,
+          compact:quality !== "native", detail:quality === "balanced", refresh:!!delay || missing || probe,
           freshView:session.recovery || undefined});
         // Screen Sharing may need a new capture even on the last network retry.
         if (packet.state === "refreshing") {
@@ -423,16 +438,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           delay = 250;
           continue;
         }
-        // Zoom normally requests native pixels. A slow full-size read must
-        // not keep every subsequent key waiting behind another large JPEG.
-        if (fields.zoomed && packet.image && performance.now() - requestedAt >= 1000) {
-          session.compactZoom = true;
-        }
-        return {...packet, requestedAt};
+        return {...packet, requestedAt, mode, quality, probe};
       } catch (error) {
         if (session !== live || error.message === "denied" || error.message === "rejected") throw error;
         if (initialView !== view) return null;
-        if (fields.zoomed) fields.compact = session.compactZoom = true;
+        quality = "small";
         // Only a read failed. Cancel unsent keys, never retry an input request.
         discardInput(session);
         if (!delay && initialView === view) session.recovery++;
@@ -507,6 +517,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (packet.state !== "connected") return reset(errors[packet.state]);
       session.sequence = packet.sequence;
+      // A discarded key must not rearm the slow read that caused it to expire.
+      if (input) session.probed = false;
       if (input?.command.kind === "return") input.frame.submitted = true;
       // Consume any in-flight acknowledgement, but never display pre-switch pixels.
       if (packet.image && requestedView === view) {
@@ -518,16 +530,28 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         session.busy = false;
         return pump(session);
       }
+      // A shared picture can predate even a fast, empty poll. Leave room
+      // for input delivery and never give a cached picture a new lifetime.
+      const capturedAt = input ? 0 : packet.requestedAt - (packet.age || 0);
+      const budget = 3000 - (performance.now() - capturedAt);
       // A successful download can already be too old for any input. Consume
       // its sequence, hide the controls and fetch fresh pixels on this lease.
-      if (!input && performance.now() - packet.requestedAt >= 3000) {
+      if (!input && budget <= 250) {
         discardInput(session);
+        session.idle = 0;
         // The Mac is responding. Let its existing lease bound recovery.
-        session.compactZoom = session.slow = true;
+        if (performance.now() - packet.requestedAt >= 1000) {
+          // Recover controls quickly first. If even the later native probe
+          // expires, try the middle size before settling for the smallest.
+          session[packet.mode] = packet.probe && packet.mode === "zoomQuality" ? "balanced" : "small";
+        }
         intro.hidden = false;
         notice.textContent = localize("Reconnecting…");
         session.busy = false;
         return pump(session);
+      }
+      if (!input && packet.remaining != null && Number.isFinite(Number(packet.remaining))) {
+        sessionTime.textContent = clock(Number(packet.remaining) * 1000 - (performance.now() - packet.requestedAt));
       }
       if (packet.image) {
         intro.hidden = true;
@@ -538,12 +562,18 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (!input) {
         const elapsed = performance.now() - packet.requestedAt;
-        // Keep the lower resolution for this connection. Switching back on a fast
-        // compact frame changes the digest even on a still desktop.
-        if (packet.image && elapsed > 350) session.slow = true;
         // An empty poll can be much quicker than the next picture after typing.
-        if (packet.image) session.imageTime = elapsed;
-        session.frame = {sequence:packet.sequence, requestedAt:packet.requestedAt,
+        if (packet.image) {
+          session.imageTime = elapsed;
+          // Give a still picture more time, but keep typing responsive on slow links.
+          const slow = elapsed >= (packet.probe ? 2000 : 1000);
+          // A 1440px fit image could be larger than a small Mac's native
+          // image. Only use the intermediate fallback for a zoomed picture.
+          const intermediate = packet.quality === "native" && packet.mode === "zoomQuality";
+          session[packet.mode] = slow ? (intermediate ? "balanced" : "small") : packet.quality;
+          if (packet.probe && !slow) session.probed = false;
+        }
+        session.frame = {sequence:packet.sequence, requestedAt:capturedAt,
           readTime:Math.max(elapsed, session.imageTime)};
         session.idle = packet.image ? 0 : session.idle + 1;
         handoff.hidden = !ticket || viewport.hidden;
@@ -563,6 +593,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         const period = document.activeElement === keyboard ? 400 : 1000;
         interval = elapsed >= 1000 ? 1000 : Math.max(35, period - elapsed);
       }
+      if (!input) interval = Math.min(interval, Math.max(35, budget - 500));
       session.timer = setTimeout(() => pump(session), session.queue.length || input ? 0 : interval);
     } catch {
       if (live === session) reset(errors.interrupted);
@@ -726,7 +757,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         return;
       }
       if (!result.lease) return reset(errors[result.state]);
-      live = {lease: result.lease, recovery:view - startView, sequence: 0, queue: [], idle:0, slow:innerWidth < 760};
+      live = {lease: result.lease, recovery:view - startView, sequence: 0, queue: [], idle:0};
       if (result.viewer && challenge.signIn) signIn(live, result, startView);
       else void pump(live);
     } catch (error) {
@@ -750,7 +781,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
-    live.probed = false;
     const tail = live.queue.at(-1);
     if (command.kind === "text" && tail?.command.kind === "text" && tail.command.text.length + command.text.length <= 10) {
       tail.command.text += command.text;
@@ -778,6 +808,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (!rect.width || !rect.height) return;
     const u = (x - dx - rect.left) / rect.width;
     const v = (y - dy - rect.top) / rect.height;
+    if (live && (scale > 1) !== (next > 1)) {
+      live.idle = 0;
+      live.probed = false;
+    }
     scale = Math.max(1, Math.min(12, next));
     image.style.width = (scale * 100) + "%";
     zoom.setAttribute("aria-pressed", String(scale > 1));

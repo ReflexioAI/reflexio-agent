@@ -4,13 +4,22 @@
 
 ## Profile
 
-In **Settings → Profile**, enter a **Home address** or **Work address** and
-choose **Save profile**. Both fields are optional and accept multiple lines.
-Clear either field and save again to remove that address.
+**Settings → Profile** shows what Reflexio remembers about you. Topics appear
+as you chat when [learning](learning.md) is available. You can always choose
+**Add a memory**, change your name or upload a photo. No setup is required.
+The same name and photo appear on your other devices. Without a photo,
+Reflexio draws a colored badge locally using your initials or **Me**.
 
-The service computer stores your profile. Paired devices can view and edit
-it, so use HTTPS when connecting over Wi-Fi. Reflexio includes only **Name**
-and **About you** from your profile in chat prompts.
+Select a statement to correct it. Open **…** to see a source chat when
+available, hide the statement or forget it. **Hide from profile** changes
+only the display. **Other memories** lets you show it again. **Forget**
+removes the active memory from Profile, Dashboard and future memory retrieval.
+The original conversation and local revision history remain. Use **Undo**
+to recover a mistaken edit or removal.
+
+Viewing and editing require full workspace access. Opening Profile reads
+local memories without a model call. A relevant memory may be included
+in a later model request. The photo stays out of chat prompts.
 
 On Mac, **Settings → Personal data → Profile location** is local to the
 desktop installation. The app stores only the chosen mode in
@@ -59,6 +68,50 @@ Replace `service start` with `chat` for terminal chat. ChatGPT sign-in requires 
 
 Claude subscription login inside reflexio agent is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
 
+## Local or self-hosted models
+
+On the computer running Reflexio, select **Choose provider → Local or self-hosted**
+in the first chat or **Settings → AI providers → Add provider** later.
+Your iPhone uses this computer’s connection.
+
+1. Start an OpenAI-compatible server. For help, expand **Set up a local model**.
+   Reflexio only checks memory and free space when you open the guide.
+   Install the runtime and download a chat model in its own app.
+2. Enter the API base URL. Use `http://127.0.0.1:11434/v1` for
+   [Ollama](https://docs.ollama.com/api/openai-compatibility),
+   `http://127.0.0.1:1234/v1` for [LM Studio](https://lmstudio.ai/docs/developer/openai-compat)
+   or your server’s HTTPS base URL. Use the separate key field if required.
+3. Choose **Find models**, then select or enter a model ID. Servers without a
+   model list can return 404 or 405. Choose **Use model**. This checks the server
+   without sending a sample conversation. Your first message tests inference.
+
+Terminal users can choose **Local or self-hosted** in `reflexio-agent setup`.
+Enter `?` for the installation guide. Remove conflicting provider, model and
+base URL overrides first. Existing custom OpenAI configurations still work.
+
+**Restrict AI requests to this server** starts on. The host checks the saved
+API base for chat and background inference, including learning and notes.
+A different embedding server is skipped and keyword search remains available.
+Use a device or local voice instead of ElevenLabs. Turn the switch off before
+selecting a different provider. No failure switches providers automatically.
+
+This restricts where Reflexio sends built-in inference requests. A server can
+forward them, including a local server offering cloud models. For local-only
+Ollama, see [disable cloud features](https://docs.ollama.com/faq).
+Tools, websites, device services and external programs have separate permissions
+and network behavior. This switch does not provide network isolation.
+
+A server must support Chat Completions and the model must produce Reflexio’s
+JSON reply or action format. Explicit format or streaming rejections can use
+another call within the turn budget. A listing alone cannot establish model
+quality, vision support or context size. See [Working context](#working-context).
+
+Reflexio remembers one server alongside saved online accounts. Under **Manage
+account**, use **Edit server** to replace it or **Disconnect** to forget it.
+The address, model and restriction live in `config.yaml`. A key, if supplied,
+goes in the OS credential store. Disconnecting leaves your chats, installed
+runtime, model files and other provider accounts on the host.
+
 ## Provider usage
 
 Click the usage bar to see quota windows, local request counts and the latest
@@ -73,11 +126,12 @@ open the account usage link in the ChatGPT details panel.
 
 ## Personal settings
 
-Use **Settings → General → Language** to set the desktop or browser interface to
-English, Simplified Chinese, Traditional Chinese, Korean, Japanese, Spanish, or
-French. **System** follows your device’s language preferences. Your manual choice
-is saved in the client and applies to the interface. Chat replies can use the
-language of the conversation independently.
+Use **Settings → General → Language** to change the interface on desktop, the
+web or a connected iPhone. Choose Chinese (Simplified or Traditional), English,
+French, German, Italian, Japanese, Korean, Portuguese (Brazil) or Spanish.
+**System** follows your device’s language preferences. A manual choice applies
+to this client. On iPhone, a new local Wi-Fi connection starts with **System**
+again. Chat replies can follow the language of the conversation independently.
 
 The data directory defaults to `~/.reflexio-agent/`. Override it with the process variable `REFLEXIO_HOME`. Put preferences in `config.yaml` there. For example:
 
@@ -138,13 +192,16 @@ command that opens the profile migrates it automatically. Use
 | --- | --- |
 | `AGENTS.md`, `config.yaml`, `.env` | Instructions, preferences and overrides |
 | `sessions/`, `memory/`, `skills/`, `tools/`, `workflows/`, `subagents/` | Conversations and reusable components |
+| `sessions/<id>/artifacts/*.patch` | Verified coding patches for host review. They stay with the original conversation. |
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `interfaces/<name>.html` | Personal interface source. Keep the file with the profile to reopen it. |
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
-| `.internal/state/` | Profile, permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
+| `memory/*.md` | Personal and other facts, including the optional `display-name.md`. Profile and Dashboard read the same files. |
+| `.internal/state/profile-view.json` | Optional photo and keys shown or hidden on Profile. An older `profile.json` is ignored and left in place. |
+| `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
-| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |
+| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates, `.internal/learning/jobs/` recovery records and chat working files |
 | `.internal/trash/` | Previous and removed task files |
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
@@ -238,8 +295,10 @@ an ordinary chat session or an agent's Computer Use approval is insufficient.
    can still see the display. Avoid capturing sensitive content in chat.
 
 Brief connection failures pause input while the phone requests a fresh
-image. On slow connections the viewer can switch to smaller images for
-the rest of the session. Your zoom stays the same, but fine detail may soften. If the Mac rejects input because the picture expired, the phone
+image. Pinch to zoom in for sharper text. On slow connections the viewer
+can switch to smaller images. When the desktop settles, it tries a sharper
+picture without changing your zoom or position.
+If the Mac rejects input because the picture expired, the phone
 discards that action and any queued input, then refreshes the picture.
 Check the focused field and its contents before continuing.
 A lost reply to a tap or keystroke stops control. Check the result
@@ -248,7 +307,8 @@ before repeating the action.
 Switching apps hides the picture and sign-in form and cancels queued input.
 After the first picture, **Pause limit** sets how long you can switch apps
 or return to chat on this device. Choose 10 seconds or 1, 3 (default) or
-5 minutes. The pause cannot extend the original five-minute session.
+5 minutes. The timer under the display name shows the time left in the five-minute
+session. Pausing cannot extend it.
 During sign-in or a task handoff the app switch limit stays at 10 seconds.
 Control waits for a fresh picture. An interrupted system prompt may need
 another attempt. Leaving for longer, closing the page or choosing

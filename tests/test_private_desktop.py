@@ -296,6 +296,34 @@ def test_adaptive_capture_and_input_without_screen_read(mac, monkeypatch):
     assert mac.CGEventPost.call_count == 2
 
 
+def test_phone_text_detail(mac):
+    control = desktop.PrivateDesktop()
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    mac.CGImageGetWidth.return_value = 3200
+    mac.CGImageGetHeight.return_value = 2000
+
+    def capture(**options):
+        result = control.update(
+            owner, "phone", dict(action="frame", lease=lease, sequence=control.sequence, **options)
+        )
+        assert result["state"] == "connected"
+        return mac.CGWindowListCreateImage.call_args.args[-1]
+
+    assert capture(compact=True, detail=True) == mac.kCGWindowImageNominalResolution
+    mac.CGRectMake.assert_called_once_with(0, 0, 1440, 900)
+    mac.CGContextSetInterpolationQuality.assert_called_with(
+        mac.CGBitmapContextCreate.return_value, mac.kCGInterpolationHigh
+    )
+    assert capture(zoomed=True, compact=True, detail=True) == mac.kCGWindowImageBestResolution
+    mac.CGRectMake.assert_called_with(0, 0, 2048, 1280)
+    assert capture(zoomed=True) == mac.kCGWindowImageBestResolution
+    assert mac.CGRectMake.call_count == 2
+    assert capture(zoomed=True, compact=True) == mac.kCGWindowImageNominalResolution
+    mac.CGRectMake.assert_called_with(0, 0, 960, 600)
+
+
 def test_only_intended_phone_can_resume(mac):
     control = desktop.PrivateDesktop()
     owner = MagicMock()
@@ -487,7 +515,10 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
     if ending in ("stale", "expired_key"):
         now = captured + 2.9
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
-    assert update("frame", 3)["image"]
+    picture = update("frame", 3)
+    assert picture["image"]
+    if ending in ("stale", "expired_key"):
+        assert 2899 <= picture["ageMs"] <= 2900
     assert control.frame_times[4] == captured
     if ending == "expiry":
         control.expires = 0

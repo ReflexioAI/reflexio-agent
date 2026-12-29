@@ -152,6 +152,23 @@ to add it. Existing installations retain their automation support.
 Terminal browsing uses `browser_origins` in the profile. Include required
 resource origins.
 
+### Find files on a page
+
+On an approved page, browser open and inspect accept an optional `media`
+value of `audio`, `image`, `video`, `document` or `all`. A short `query`
+ranks matching captions. The browser returns up to six candidates instead
+of a screenshot. In the isolated browser a media-only open fetches markup
+without loading the assets. For dynamic pages, open normally before inspecting.
+A connected browser reads its current top-level document.
+
+Use a returned reference in a standalone Markdown link such as
+`[Slowed recording](media:1)`. The agent resolves it to the observed public
+link before saving the reply. References expire after that turn. Discovery
+does not authorize fetching a file. See [chat](chat.md) for inline playback.
+When learning is enabled, explicit feedback can teach a reusable search
+preference through the usual skills and undo controls. Selecting a result
+alone does not indicate that the file played or that the user liked it.
+
 ### Choose a browser
 
 In **Settings → Browser → Browser automation**, choose the engine for separate task tabs.
@@ -364,3 +381,50 @@ Give a specific correction after a delegation. In **Dashboard → Subagents**
 you can review the specialist's work, edit its instructions or retire it.
 Keep reusable lessons under `## Specialist memory`. A model rating alone
 cannot establish that an assignment was successful.
+
+### Assign a code change to Codex
+
+Use the built-in workspace for a short calculation or script. For a change to
+a trusted Git repository, ask in a host chat, for example “Ask Codex to fix
+date parsing in /Users/me/calendar. Check with python check.py.” Include
+the full path and a committed check script. You can also send the request
+directly without asking the chat model to choose a tool.
+
+```text
+/code "/Users/me/calendar" check.py Fix date parsing
+/code "/Users/me/calendar" check.py --github me/calendar Fix date parsing
+```
+
+The host needs Docker, Git, a signed-in Codex CLI with named filesystem
+permissions and the sandbox command, and terminal access. The GitHub option
+also needs a signed-in GitHub CLI. These are optional. The request runs in
+host chat or an interactive terminal. Paired devices, voice, background jobs
+and other specialists cannot approve or run it.
+
+1. Check the assignment, repository and test before **Allow once**.
+   **Details** shows the commit and executable. Codex can read all files in
+   the committed copy, including any committed secrets. Leave private data
+   and unrelated context out. Pending edits and untracked files stay behind.
+2. Watch progress or use **Stop**. The same checked-in Python or Bash script
+   runs before and after in fresh offline Python 3.12 containers. Choose a
+   self-contained check. The workspace limits apply to the whole tree
+   (512 entries, 8 MiB). Links, submodules and project agent configuration
+   are unsupported. Split large changes into smaller text patches.
+3. Open **Review patch** on the host and download the patch. Inspect it and
+   run the project's own checks in a clean checkout. A single passing script
+   cannot establish correctness. The source checkout and installed app stay
+   unchanged. To apply a reviewed patch, run `git am /path/to/reflexio.patch`
+   in a separate branch at the original commit. Use `git am --abort` to
+   abandon an interrupted application.
+4. Only if you requested GitHub publication, check the diff and destination
+   before **Publish draft**. The checkout must match the GitHub origin and
+   its current `main`. This creates a branch and draft pull request. Follow
+   the review and checks links in chat. Merge and release remain separate.
+   If interrupted after publishing starts, inspect GitHub before retrying.
+   Declining publication keeps the patch on the host.
+
+A recurring problem can be a personal preference, a local skill issue or a
+product defect. With subagent learning enabled, repeated failures and your
+feedback can prompt a suggestion to reproduce a bug. Learning cannot submit
+code or start a Codex job. Only include a minimal reproduction in a shared
+change.

@@ -18,6 +18,10 @@ _NATIVE = {
 }
 
 
+class MissingCredential(ValueError):
+    """The configured account needs to be connected again."""
+
+
 class NoKeychain(RuntimeError):
     """No supported OS keychain was available to perform the operation."""
 

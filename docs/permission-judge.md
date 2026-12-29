@@ -45,6 +45,14 @@ Manual mode still asks, workspace mode disables host commands, and interactive
 terminal input still requires its own revision-bound approval. Manage blocked
 apps in **Computer Use → App exceptions**. Search to add another exception.
 
+[Codex assignments](tools-and-memory.md#assign-a-code-change-to-codex) require
+a host decision even when a reviewer allows them. Bind it to the task, check,
+resolved checkout, commit and executable. Stop on revoked authority, changed
+source or failed isolation. Keep the Git database and publishing credentials
+out of the working copy. A second host decision binds the exact candidate
+commit, displayed diff, GitHub repository and new branch. A saved patch,
+learning signal or prior assignment cannot authorize publication.
+
 For passkey clients, only the local host can delegate terminal approval to
 a remembered device. Bind the resolved batch to the requesting workspace
 connection, device and grant generation. Check again after review and before

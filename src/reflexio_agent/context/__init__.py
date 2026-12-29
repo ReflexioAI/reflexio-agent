@@ -12,6 +12,7 @@ from reflexio_agent.components import FILES, digest, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context.lexical import fuse, unicode_matches
+from reflexio_agent.memory import parts as memory_parts
 from reflexio_agent.skills import instructions, is_rule, metadata
 from reflexio_agent.subagents import library
 
@@ -45,7 +46,9 @@ _FILLER = frozenset(
 
 def _memory_excerpt(body: str) -> str:
     """Keep discovery proportional to the number of relevant notes."""
-    return next((part.strip()[:400] for part in body.split("\n\n") if part.strip()), "")
+    return next(
+        (part.strip()[:400] for part in memory_parts(body)[1].split("\n\n") if part.strip()), ""
+    )
 
 
 def _fts_excerpt(marked: str) -> str:
@@ -103,6 +106,31 @@ class Catalog:
             del entries[key], descriptions[key]
         return cls(entries, descriptions, lineage)
 
+    def check_entry(self, kind, name):
+        """A model can ask for an entry that was removed while it was deciding."""
+        key = kind, name
+        if key not in self.lineage:
+            return
+        entry = target(kind, name)
+        if (
+            not entry.is_file()
+            or entry.stat().st_size > 200000
+            or entry.read_text() != self.entries[key]
+            or (kind == "subagents" and library.info(name)["retired"])
+        ):
+            raise ValueError("Component changed. No matching revision. Start a new turn.")
+
+    def restrict(self, kinds):
+        """Keep inactive revisions out of model context without changing the index."""
+        if all(kind in kinds for kind, _ in self.entries):
+            return self
+        return Catalog(
+            *(
+                {key: value for key, value in items.items() if key[0] in kinds}
+                for items in (self.entries, self.descriptions, self.lineage)
+            )
+        )
+
     def searchable(self):
         """Index the name once, separately from the description and instructions."""
         entries = {}
@@ -126,7 +154,10 @@ class Catalog:
     def facts(self, matches):
         """Keep each fact with its identifier when the prompt is fitted line by line."""
         return self.excerpts(
-            (k, n, " ".join(text.split())) for k, n, text in matches if k == "memory"
+            # Headings aid discovery but aren't part of the statement itself.
+            (k, n, " ".join(memory_parts(text)[1].split()))
+            for k, n, text in matches
+            if k == "memory"
         )
 
     @staticmethod

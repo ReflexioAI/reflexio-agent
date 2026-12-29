@@ -17,6 +17,9 @@ leaves it running. Use the menu bar icon to reopen or quit.
 To open Reflexio automatically when you sign in to your Mac, turn on
 **Settings → General → Start at login**.
 
+**iPhone** · Invited testers can [install and update with TestFlight](ios/README.md#testflight)
+without connecting the phone to a Mac. The host still supplies the shared interface.
+
 **Mac or Linux terminal** · With Git installed, run
 
 ```sh
@@ -43,6 +46,14 @@ On the computer running Reflexio, select **Choose provider** in the empty chat.
 Choose your account type and sign in or save your API key. Reflexio returns
 to chat automatically. Already connected? Just type your first message.
 You can also select **What can you help me with?** to try an editable example.
+
+For help with permissions and preferences, choose **Set up Reflexio** in
+the first chat or type `/setup` later. Pick a feature to see what it needs.
+You can skip every optional step. [Set up features in chat](docs/chat.md#settings-from-chat)
+
+To use a model on this computer or your own HTTPS server, choose
+[Local or self-hosted](docs/configuration.md#local-or-self-hosted-models).
+Reflexio does not bundle a chat runtime or download model weights.
 
 On iPhone, connect to the same computer. Your phone uses its AI account.
 If prompted for a passkey, open Reflexio in the desktop app or a local browser
@@ -114,6 +125,7 @@ Restart the service with the same sharing options. Use the newly printed links.
 | Use files, speech or a second device | [Chat](docs/chat.md) · [Mac Companion](docs/chat.md#mac-companion) · [iPhone](ios/README.md) |
 | Plan work or organize documents | [Tasks](docs/workspace.md#tasks) · [Files](docs/workspace.md#files) · [Notes](docs/workspace.md#notes) · [Calendars](docs/configuration.md#calendar-availability) |
 | Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail](docs/chat.md#gmail) |
+| Delegate a code change | [Codex assignments and patch review](docs/tools-and-memory.md#assign-a-code-change-to-codex) |
 | Customize behavior | [Instructions](docs/configuration.md#personal-instructions) · [Learning and recovery](docs/learning.md) · [Optional pages](docs/workspace.md#optional-pages) |
 | Update or recover a profile | [Updates](#update-an-installation) · [Backup and migration](docs/configuration.md#profile-storage) |
 | Find code and tests | [Repository map](docs/design.md#repository-map) · [Development](docs/development.md) · [Agent instructions](AGENTS.md) |

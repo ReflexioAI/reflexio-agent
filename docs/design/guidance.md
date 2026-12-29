@@ -54,6 +54,14 @@ parts that change independently. Switching task views should preserve the
 same records. If only the colors vary, a shared theme may give people
 the same choice with less upkeep.
 
+For replaceable services, support a documented protocol and accept unfamiliar
+identifiers. Check the resolved destination at the point of use, including
+background work. A catalog entry establishes availability only. Adapt to an
+explicit rejection within the original budget and validate the result before
+acting. A timeout cannot establish incompatibility. Keep evidence for the
+shortest useful lifetime. Consider a longer-lived record only if repeated
+negotiation measurably hurts real tasks and stale results can be invalidated.
+
 ### Present the outcome first
 
 *From [Minimalism] and [User sovereignty].* Choose the simplest form that
@@ -197,6 +205,26 @@ For a simplification, [compare the same task before and after](../development.md
 Removing a button might force someone to memorize a command or rely on a
 working model. Can the user still stop a scheduled watch without Settings?
 
+### Consolidate within a capability
+
+Choose between reuse, extension and a separate entry during extraction.
+Compare facts within their time and scope, skills within their trigger and
+rule type, specialists within their responsibility, and workflows within
+their execution guarantees. Keep different permissions separate. Tuning
+needs fresh evidence about a particular revision. Similar names or low
+usage alone do not justify rewriting or retiring entries.
+
+Prefer grouping at discovery when existing calls can supply every behavior.
+For saved GET tools, require a shared destination, related names and common
+inputs. Reconstruct every supported input set and check that each selects
+the original operation. If names collide or routing is ambiguous, keep the
+separate listings. Resolve the actual definition before permission review.
+Never replay live effects to evaluate a proposed change.
+
+Compare successful first calls, retries, search results and context size
+on the same requests. Revisit grouping if it costs more effort to select
+a variant or obscures a previously reachable action.
+
 ### Follow the user's evolving intent
 
 Follow the user's current intent, act within granted authority, verify progress
@@ -224,6 +252,11 @@ Keep history searchable until the user deletes it. Most conversations need
 no note. Consider what would be lost, how long the information matters and
 whether organizing it would help reuse it.
 
+- Give each fact one owner. Memory owns durable personal facts. Profile
+  groups current revisions for the person to inspect and correct. Keep only
+  presentation choices such as visibility and a photo in the view. Use the
+  existing learning pass for summarization and the existing revision check
+  for corrections. Opening a page should never start another learning pass.
 - Find related passages across authorized chats. Review ambiguous matches.
   Preserve source links and distinguish decisions, hypotheses and open questions.
 - Open linked documents in the shared [Notes editor](../workspace.md#notes).

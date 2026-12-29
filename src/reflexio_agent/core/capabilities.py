@@ -3,6 +3,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
+from reflexio_agent.components.access import ComponentAccess
+
 SPEECH_LINE_LIMIT = 160
 
 if TYPE_CHECKING:
@@ -85,6 +87,7 @@ class Capabilities:
     file_access: bool = False
     interface_commands: bool = False
     manage_tools: bool = False
+    components: ComponentAccess = ComponentAccess()
     # Asks the user to approve browser origins, private handoffs and apps.
     remote_browser: bool = False
     control_signed_in: bool = False

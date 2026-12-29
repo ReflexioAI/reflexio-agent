@@ -356,6 +356,10 @@ def test_request_boundaries_and_finish_signals(monkeypatch, model):
     assert payload["max_tokens"] == 1024 and payload["reasoning_effort"] == "none"
     assert "body" not in json.dumps(payload["response_format"])
     event.assert_any_call("usage", {"reasoning_tokens": 100})
+    answer = dict(delta=dict(content='{"save":false}'), finish_reason="stop")
+    response("data: " + json.dumps(dict(choices=[answer])) + "\ndata: [DONE]\n")
+    assert req.ask(messages, "session_note") == {"save": False}
+    assert stream.call_args.kwargs["json"]["reasoning_effort"] == "none"
 
 
 def test_queued_review_observes_newer_decision_without_future_messages():

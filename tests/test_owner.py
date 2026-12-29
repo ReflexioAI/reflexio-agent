@@ -386,6 +386,11 @@ def check_phone_settings(page, host):
     draft.press("Enter")
     expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
     page.keyboard.press("Escape")
+    draft.fill("/setup")
+    draft.press("Enter")
+    expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
+    expect(page.locator("#settingReview .setup-guide")).to_have_count(0)
+    page.keyboard.press("Escape")
 
 
 @pytest.mark.browser
@@ -423,6 +428,9 @@ def test_owner_access(tmp_path, endpoint, route):
             setup.goto("about:blank")
             setup.goto(fresh)
             expect(setup).to_have_url(origin + "/owner")
+            setup.context.set_offline(True)
+            setup.context.set_offline(False)
+            expect(setup.locator("#unlock")).to_have_text("Create passkey")
             read = authenticate(setup)
             setup.locator("#unlock").click()
             expect(setup).to_have_url(origin + "/")
@@ -500,8 +508,16 @@ def test_owner_access(tmp_path, endpoint, route):
                 )
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
+            client.set_offline(True)
+            status = page.locator("#connectionStatus")
+            expect(status).to_contain_text("Waiting for a connection")
+            expect(status.get_by_role("button")).to_be_hidden()
+            expect(draft).to_have_value("Keep this unsent")
         with service(tmp_path, origin, "--no-host-commands") as link:
             page.route("**/owner/begin", lambda r: r.abort(), times=1)
+            client.set_offline(False)
+            expect(status).to_be_hidden(timeout=15000)
+            expect(draft).to_have_value("Keep this unsent")
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             assert page.evaluate("!hostCommandsEnabled && !features.task_host")
             expect(page.locator("#openTasks")).to_be_hidden()
@@ -654,7 +670,7 @@ def test_owner_access(tmp_path, endpoint, route):
             busy = browser.new_page(ignore_https_errors=True, locale="es-ES")
             busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
             busy.goto(origin + "/owner")
-            expect(busy.get_by_role("status")).to_contain_text("Comprueba tu conexión")
+            expect(busy.get_by_role("status")).to_have_text("Reconectando…")
             expect(busy.locator("#unlock")).to_have_text("Reintentar")
             busy.close()
             expired = client.new_page()
@@ -914,17 +930,102 @@ def switch_app(phone, hidden):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_idle_desktop_accepts_key_after_slow_read(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        phone.evaluate("""() => {
+            const fetch = window.fetch;
+            let reads = 0;
+            window.fetch = async (...args) => {
+                const response = await fetch(...args);
+                if (args[0] === "/private-desktop" &&
+                    JSON.parse(args[1].body).action === "frame" && ++reads >= 6) {
+                    await new Promise(done => setTimeout(done, 1500));
+                    window.slowReadComplete = true;
+                }
+                return response;
+            };
+        }""")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        phone.wait_for_function("window.slowReadComplete", timeout=10000)
+        # A key shortly after the idle frame should precede the next long read.
+        phone.wait_for_timeout(250)
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("action") == "input"
+            ),
+            timeout=3000,
+        ) as reply:
+            phone.locator("#desktopInput").press("a")
+        assert reply.value.json()["state"] == "connected"
+        assert (tmp_path / "input").read_text() == "text\n"
+        expect(phone.locator("#desktopDropped")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_desktop_recovers_again_but_discarded_keys_do_not_trigger_probes(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        expect(phone.locator("#desktopFrame")).to_be_visible(timeout=10000)
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            const now = performance.now.bind(performance);
+            let lag = 0;
+            performance.now = () => now() + lag;
+            window.probes = window.afterFailure = 0;
+            window.fetch = async (...args) => {
+                if (args[0] !== "/private-desktop") return send(...args);
+                const req = JSON.parse(args[1].body);
+                if (req.action !== "frame" || !req.zoomed) return send(...args);
+                if (req.compact) {
+                    if (window.probes === 2) window.afterFailure++;
+                    return send(...args);
+                }
+                const reply = await send(args[0], {...args[1],
+                    body:JSON.stringify({...req, refresh:true})});
+                // Two independent slow redraws. Only the first recovery succeeds.
+                if (!req.refresh) lag += 1200;
+                else if (++window.probes === 2) {
+                    await new Promise(resolve => { window.releaseProbe = resolve; });
+                    lag += 3100;
+                }
+                return reply;
+            };
+        }""")
+        phone.locator("#desktopZoom").press("Enter")
+        phone.wait_for_function("!!window.releaseProbe", timeout=12000)
+        phone.locator("#desktopInput").press("a")
+        phone.evaluate("releaseProbe()")
+        expect(phone.locator("#desktopDropped")).to_be_visible()
+        phone.wait_for_function("afterFailure >= 8 || probes > 2", timeout=10000)
+        assert phone.evaluate("probes") == 2
+        assert not (tmp_path / "input").exists()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_owner_desktop_return(tmp_path, endpoint):
     with desktop_clients(tmp_path, endpoint) as (h, p, _):
         actions = []
-        p.on(
-            "request",
-            lambda r: (
-                actions.append((r.post_data_json or {}).get("action"))
-                if r.url.endswith("private-desktop")
-                else None
-            ),
-        )
+        frames = []
+
+        def record(request):
+            if request.url.endswith("/private-desktop"):
+                req = request.post_data_json or {}
+                actions.append(req.get("action"))
+                if actions[-1] == "frame":
+                    frames.append(req.get("detail"))
+
+        p.on("request", record)
         h.locator("#ownerDevices [role=switch]").click()
         p.evaluate("refreshDevices()")
         box = p.locator("#chat textarea")
@@ -932,6 +1033,8 @@ def test_owner_desktop_return(tmp_path, endpoint):
         box.press("Enter")
         frame = p.locator("#desktopFrame")
         expect(frame).to_be_visible(timeout=10000)
+        assert frames[0]
+        expect(p.locator("#desktopTime")).to_have_text(re.compile(r"^(5:00|4:[0-5]\d)$"))
         zoom = p.locator("#desktopZoom")
         assert zoom.evaluate("button => button.offsetWidth < 5")
         zoom.press("Enter")
@@ -998,6 +1101,18 @@ def test_owner_desktop_return(tmp_path, endpoint):
                 and (r.post_data_json or {}).get("compact")
             ),
             timeout=7500,
+        )
+        assert not frames[-1]
+        # The next still picture should recover full detail without a new gesture.
+        p.wait_for_event(
+            "response",
+            predicate=lambda r: bool(
+                r.url.endswith("/private-desktop")
+                and (req := r.request.post_data_json or {}).get("zoomed")
+                and not req["compact"]
+                and req["refresh"]
+            ),
+            timeout=7000,
         )
         expect(frame).to_be_visible()
         expect(zoom).to_have_attribute("aria-pressed", "true")
@@ -1789,7 +1904,7 @@ def held_during_refresh(phone, viewer, button, slow=None):
     )
     if slow:
         slow.unlink()
-    phone.wait_for_timeout(200 if slow else 3100)
+    phone.wait_for_timeout(1700 if slow else 3100)
     phone.evaluate("deliverKey()")
     dropped = phone.locator("#desktopDropped")
     expect(dropped).to_be_visible()
@@ -2048,7 +2163,10 @@ class Login:
         with (root/'shared-input').open("a") as f: f.write(command['kind']+"\n")
     def close(self): pass
 def render(self, session):
-    age = 2.9 if (root/'slow-picture').exists() else 0
+    age = 1.5 if (root/'slow-picture').exists() else 0
+    if (root/'expired-start').exists():
+        (root/'expired-start').unlink()
+        age = 2.9
     return time.monotonic()-age, session.snapshot()
 Display.render_shared=render
 desk.screen_sharing.SignIn=Login
@@ -2114,6 +2232,9 @@ desk.screen_sharing.SignIn=Login
             timeout=2500,
         ):
             switch_app(phone, False)
+        # The account is populated before the resumed view acknowledges the form.
+        # Wait for the parent to expose the iframe before sending keyboard input.
+        expect(phone.locator("#privateDesktop iframe")).to_be_visible()
         account, password = form.locator("#account"), form.locator("#secret")
         expect(account).to_have_value("sample")
         expect(account).to_have_attribute("autocomplete", "username")
@@ -2272,7 +2393,15 @@ desk.screen_sharing.SignIn=Login
         phone.locator("#chat textarea").press("Enter")
         slow = tmp_path / "slow-picture"
         slow.touch()
-        submit()
+        (tmp_path / "expired-start").touch()
+        with phone.expect_request(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and bool((r.post_data_json or {}).get("refresh"))
+                and not (tmp_path / "expired-start").exists()
+            )
+        ):
+            submit()
         expect(viewer).to_be_visible()
         assert locked.exists()
         expect(phone.locator("#privateTitle")).to_have_text("Mac · Screen Sharing")

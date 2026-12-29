@@ -186,6 +186,7 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
         lambda route: route.fulfill(
             json=[
                 {"name": "devices", "description": "Inventory"},
+                {"name": "setup", "description": "Configure my toolkit"},
                 {"name": "dev", "description": "Development"},
             ]
         ),
@@ -221,6 +222,7 @@ def test_devices_navigation_preserves_chat_and_resolves_skills(chat_page: Page):
     draft.fill("/")
     menu = page.get_by_role("listbox", name="Chat commands")
     expect(menu.get_by_role("option", name="/skill:devices", exact=True)).to_be_visible()
+    expect(menu.get_by_role("option", name="/skill:setup", exact=True)).to_be_visible()
     menu.get_by_role("option", name="/devices", exact=True).click()
     expect(page.locator("#devicesPage")).to_be_visible()
     page.locator("#back").click()
@@ -1816,6 +1818,8 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
         draft.fill("First reply")
         draft.press("Enter")
     assert first.value.status == 503
+    # Response headers arrive before the body has been read and the retry scheduled.
+    page.wait_for_function("retryAfter > Date.now()")
     invitation = page.get_by_role("region", name="Support Reflexio Agent")
     expect(invitation).to_be_hidden()
     page.clock.fast_forward(5000)
@@ -1835,7 +1839,8 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(12)
+    expect(menu.get_by_role("option")).to_have_count(13)
+    expect(menu.get_by_role("option", name="/setup", exact=True)).to_be_visible()
     expect(menu.get_by_role("option", name="/settings", exact=True)).to_be_visible()
     expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
@@ -2202,6 +2207,97 @@ def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, mo
     expect(card.locator(".forecast-high")).to_have_text("25°F")
     expect(card).to_contain_text("Open-Meteo")
     assert card.locator("img").first.evaluate("el => el.complete && el.naturalWidth > 0")
+
+
+def test_old_photo_cannot_block_progress_drafts_or_final_reply(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "user", "id": "first", "run": "a", "data": "An earlier photo"},
+        {"kind": "attachment", "run": "a", "data": {"artifact": "old.jpg"}},
+        {"kind": "guide", "run": "a", "data": [25, 50]},
+        {"kind": "started", "run": "b", "data": {}},
+        {"kind": "user", "id": "second", "run": "b", "data": "Describe the logo"},
+    ]
+    pending = []
+    working = "1"
+    page.route("**/old.jpg", pending.append)
+    page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
+    )
+    page.evaluate("(id) => localStorage.session = id", session)
+    with page.expect_request("**/old.jpg"):
+        page.reload()
+    expect(page.locator("#runActivity")).to_be_visible()
+    expect(page.locator("#stop")).to_be_visible()
+    rows.append({"kind": "draft", "data": "Orange", "markdown_html": "<p>Orange</p>"})
+    expect(page.locator("article")).to_contain_text("Orange")
+    expect(page.locator("#runActivity")).to_have_text("Receiving reply…")
+    rows[-1] = {
+        "kind": "assistant",
+        "id": "third",
+        "run": "b",
+        "data": "Orange square",
+        "markdown_html": "<p>Orange square</p>",
+    }
+    rows.append({"kind": "finished", "run": "b", "data": "complete"})
+    working = "0"
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("article")).to_contain_text("Orange square")
+    expect(page.locator("[data-kind=draft]")).to_have_count(0)
+    assert len(pending) == 1
+    pending[0].abort()
+    retry = page.locator(".sent-image")
+    expect(retry).to_have_accessible_name("Try again")
+    with page.expect_request("**/old.jpg"):
+        retry.click()
+    import base64
+
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    pending[1].fulfill(content_type="image/png", body=base64.b64decode(data))
+    expect(page.locator(".location-guide img")).to_be_visible()
+    expect(retry).to_be_enabled()
+    expect(retry).to_have_accessible_name("View attached image")
+    expect(page.locator("article")).to_contain_text("Orange square")
+
+
+@pytest.mark.parametrize("interrupted", ["failed", "stalled"])
+def test_open_chat_recovers_missed_final_answer(chat_page, interrupted):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "started", "run": "a", "data": {}},
+        {"kind": "user", "id": "one", "run": "a", "data": "Describe the logo"},
+    ]
+    polls = []
+
+    def transcript(route):
+        if route.request.headers.get("x-reply-version"):
+            polls.append(route)
+            if interrupted == "failed":
+                route.abort()
+        elif not polls:
+            route.fulfill(
+                json=rows, headers={"X-Reflexio-Working": "1", "X-Reply-Version": "2-a.b"}
+            )
+        else:
+            answer = {"kind": "assistant", "id": "two", "run": "a", "data": "White letters"}
+            finished = {"kind": "finished", "run": "a", "data": "complete"}
+            route.fulfill(json=[*rows, answer, finished], headers={"X-Reflexio-Working": "0"})
+
+    page.route("**/" + session, transcript)
+    page.evaluate("(id) => localStorage.session = id", session)
+    page.reload()
+    expect(page.locator("article")).to_contain_text("Describe the logo")
+    editor = page.get_by_role("textbox", name="Message")
+    editor.fill("My next question")
+    expect(page.locator("article")).to_contain_text("White letters", timeout=8000)
+    expect(page.locator("#runActivity")).to_be_hidden()
+    expect(page.locator("#stop")).to_be_hidden()
+    expect(editor).to_have_value("My next question")
+    assert len(polls) == 1
 
 
 def test_chat_activity_follows_host_across_polls(chat_page):
@@ -3529,6 +3625,12 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     expect(page.locator("html")).to_have_attribute("lang", "es")
     language = page.get_by_role("combobox", name="Idioma", exact=True)
     language.select_option("system")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'language', {value: 'nl-NL'});
+        Object.defineProperty(navigator, 'languages', {value: ['nl-NL']});
+        window.dispatchEvent(new Event('languagechange'));
+    }""")
     expect(page.locator("html")).to_have_attribute("lang", "en")
 
 
@@ -3549,16 +3651,23 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
     language = page.locator("#interfaceLanguage")
     for tag, label in [
         ("system", "System"),
+        ("de", "Deutsch"),
         ("en", "English"),
         ("es", "Español"),
         ("fr", "Français"),
+        ("it", "Italiano"),
         ("ja", "日本語"),
         ("ko", "한국어"),
+        ("pt", "Português"),
         ("zh-Hans", "中文（简体）"),
         ("zh-Hant", "繁體中文（台灣）"),
     ]:
         expect(language.locator(f'option[value="{tag}"]')).to_have_text(label)
     for locale, tag, label, terminal in [
+        ("de-AT", "de", "Sprache", "Terminalberechtigungen"),
+        ("it-IT", "it", "Lingua", "Autorizzazioni del terminale"),
+        ("pt-BR", "pt", "Idioma", "Permissões do terminal"),
+        ("pt-PT", "pt", "Idioma", "Permissões do terminal"),
         ("zh-CN", "zh-Hans", "语言", "终端权限"),
         ("zh-HK", "zh-Hant", "語言", "終端機權限"),
         ("ja-JP", "ja", "言語", "ターミナルの権限"),
@@ -6068,10 +6177,14 @@ def test_detached_companion_preserves_open_page_and_unsent_draft(chat_page: Page
     draft = page.locator("#chat form textarea")
     draft.fill("Unsent notes to myself")
     page.locator("#openTasks").click()
+    page.evaluate("connection.minimize(true); connection.lost()")
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Discuss these tasks."}))
     page.locator("#openCompanion").click()
     page.wait_for_function('statuses.at(-1)?.state==="listening"')
     assert page.evaluate("statuses.at(-1).target") == "Tasks"
+    page.evaluate("connection.lost()")
+    page.wait_for_function("!connection.offline")
+    page.evaluate("connection.minimize(false)")
     with page.expect_request("**/send") as sent:
         page.evaluate("blocks(3,.3);blocks(7,0)")
     msg = sent.value.post_data_json or {}

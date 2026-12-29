@@ -26,14 +26,14 @@ from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES, digest, undo
-from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.components.access import ComponentAccess
+from reflexio_agent.configuration import credential_slot, home, model_server, settings
 from reflexio_agent.configuration.permissions import (
     RULE_GROUPS,
     SUPPORTED_APPS,
     PermissionRules,
     installed_apps,
 )
-from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import (
     configure,
     context_diagnostics,
@@ -42,7 +42,7 @@ from reflexio_agent.configuration.setup import (
 )
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
-from reflexio_agent.core import session_notes, topic_notes
+from reflexio_agent.core import jobs, session_notes, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities, Steering
 from reflexio_agent.core.documents import (
@@ -71,6 +71,7 @@ from reflexio_agent.interfaces import (
     pages,
     places,
     private_desktop,
+    profile,
     workspace_files,
 )
 from reflexio_agent.interfaces.browser_requests import BrowserRequests, OriginDecision
@@ -102,6 +103,7 @@ from reflexio_agent.tools import (
     tasks,
     vault,
     voice_mail,
+    web_media,
 )
 from reflexio_agent.tools.chromium import BROWSER_AVAILABLE, BROWSER_INSTALL
 from reflexio_agent.tools.host import operating_system
@@ -125,6 +127,7 @@ HOST_ONLY_POSTS = frozenset(
         "/terminal",
         "/model-default",
         "/dictation-settings",
+        "/model-server",
         "/settings",
         "/credential",
         "/star-prompt",
@@ -196,6 +199,8 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "active?": bool,
     },
     "/notes": {
+        "title?": str,
+        "folder?": str,
         "session?": str,
         "sources?": dict,
         "op": str,
@@ -210,7 +215,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/calendars": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
-    "/mac-permissions": {"action": str, "kind": str},
+    "/mac-permissions": {"action": str, "kind": str, "refresh?": bool},
     "/vault": {
         "action": str,
         "mode?": str,
@@ -222,6 +227,14 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
+    "/model-server": {
+        "action": str,
+        "endpoint?": str,
+        "model?": str,
+        "value?": str,
+        "restricted?": bool,
+        "previous?": str,
+    },
     "/settings": {
         "provider": str,
         "action": str,
@@ -350,6 +363,8 @@ def perform_task(identity, item, secret, *, turn_activity=None):
         secret=secret,
         capabilities=Capabilities(turn_activity=turn_activity),
     )
+    if session.retry_delay:
+        return "Retry", session.retry_delay
     events = session.events()[before:]
     answer = next((e["data"] for e in reversed(events) if e["kind"] == "assistant"), "")
     return task_progress.outcome(answer, bool(events and run_completed(events[-1])), item)
@@ -541,6 +556,10 @@ def serve(
     awake = KeepAwake(preference.parent, working) if mac_host else None
 
     class LocalServer(ThreadingHTTPServer):
+        # A browser opening the UI can burst past the default five pending
+        # connections while the local server is still accepting asset requests.
+        request_queue_size = 32
+
         def service_actions(self):
             # Reconcile completed background jobs and restart a lost helper even
             # when no desktop window or browser is connected.
@@ -559,13 +578,15 @@ def serve(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
     ).encode()
     assets = {
+        "/assets/connectivity.js": "text/javascript",
         "/assets/assistance.js": "text/javascript",
+        "/assets/permissions.js": "text/javascript",
         "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
-        "/assets/photos.js": "text/javascript",
+        "/assets/media.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/voice.js": "text/javascript",
         "/assets/remote-desktop.js": "text/javascript",
@@ -656,6 +677,8 @@ def serve(
             if reply_version:
                 self.send_header("X-Reply-Version", reply_version)
             if desktop_frame:
+                self.send_header("X-Reflexio-Remaining", str(desktop_frame["remaining"]))
+                self.send_header("X-Reflexio-Frame-Age-Ms", str(desktop_frame["ageMs"]))
                 self.send_header("X-Reflexio-Sequence", str(desktop_frame["sequence"]))
                 self.send_header("X-Reflexio-Ready", "1" if desktop_frame["ready"] else "0")
             if waiting:
@@ -870,6 +893,10 @@ def serve(
             if path == "/mac-permissions":
                 if not access.administer or not mac_host:
                     return self.reply(403, {})
+                if urlsplit(self.path).query == "scope=computer":
+                    if not mac_apps:
+                        return self.reply(403, {})
+                    return self.reply(200, mac_privacy.computer_status())
                 return self.reply(200, mac_privacy.status(reminders=mac_apps))
             if path == "/sharing" and owner_origin and not owner and self.local():
                 return self.reply(200, {"owner": {"unavailable": True}})
@@ -928,7 +955,10 @@ def serve(
                 query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 kind = query.get("kind", "")
                 if kind == "overview":
-                    return self.reply(200, dashboard.overview())
+                    stats = dashboard.overview()
+                    if access.administer and (pending := jobs.health()):
+                        stats["background"] = pending
+                    return self.reply(200, stats)
                 if kind != "sessions" and kind not in FILES:
                     return self.reply(400, {"error": "Unknown dashboard page."})
                 if "name" not in query or kind == "sessions":
@@ -955,7 +985,9 @@ def serve(
                 # Only publish names. No connector or user code runs during discovery.
                 sources = [
                     {"kind": kind, "name": name}
-                    for kind, name in Catalog.load(("tools", "workflows")).descriptions
+                    for kind, name in Catalog.load(
+                        sorted(ComponentAccess.current().use.intersection({"tools", "workflows"}))
+                    ).descriptions
                 ]
                 if personal_host:
                     for key in personal.enabled():
@@ -965,6 +997,8 @@ def serve(
                         sources.append({"kind": "personal", "name": "gmail"})
                 return self.reply(200, sources)
             if path == "/skills":
+                if "skills" not in ComponentAccess.current().use:
+                    return self.reply(200, [])
                 return self.reply(
                     200,
                     [
@@ -977,7 +1011,12 @@ def serve(
                     return self.reply(200, places.compressed_index(), encoding="gzip")
                 return self.reply(200, places.city_index())
             if path == "/profile":
-                return self.reply(200, read_profile())
+                if not access.workspace:
+                    return self.reply(403, {})
+                data = profile.read(badge="badge" in parse_qs(urlsplit(self.path).query))
+                if not self.access().workspace:
+                    return self.reply(403, {})
+                return self.reply(200, data)
             if path == "/vault":
                 if not access.workspace:
                     return self.reply(403, {})
@@ -1102,6 +1141,9 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                if len(parts) == 4 and parts[1] == "audio":
+                    audio = web_media.supplement(s.events(), parts[2], parts[3], permissions)
+                    return self.reply(200, audio, "audio/wav")
                 if parts[1:] == ["pending-city"]:
                     return self.reply(200, self.pending_city(s.id) or {})
                 render = len(parts) == 1 and self.headers.get("X-Reflexio-Render") == "markdown"
@@ -1190,6 +1232,8 @@ def serve(
                             "cache_read",
                         }:
                             row["data"] = None
+                    if render:
+                        web_media.previews(rows, s.id, permissions)
                     # Only reuse the exact public journal. Always regenerate drafts, approvals,
                     # frames and other viewer-specific rows, even with unchanged history.
                     reply_version = None
@@ -1258,8 +1302,8 @@ def serve(
                                     },
                                 }
                             )
-                        if access.administer and (jobs := terminals.snapshots(s)):
-                            rows.append({"kind": "terminal_jobs", "data": jobs})
+                        if access.administer and (terminal_jobs := terminals.snapshots(s)):
+                            rows.append({"kind": "terminal_jobs", "data": terminal_jobs})
                         linked_note = False
                         if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
@@ -2123,6 +2167,10 @@ def serve(
                     s.add(str(uuid4()), "notice", type(exc).__name__)
                 finally:
                     finish_chat(s.id, reservation)
+                    if isinstance(learning_worker, jobs.Worker):
+                        learning_worker.wake.set()
+                    if isinstance(title_worker, jobs.Worker):
+                        title_worker.wake.set()
                 if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
                 if not demo and not locked_voice and capabilities.task_access and access.administer:
@@ -2957,6 +3005,52 @@ def serve(
                 return self.reply(409, {"error": "Unavailable. Search again or check permissions."})
             return self.reply(200, result)
 
+        def model_settings(self, args):
+            if self.path == "/model-default":
+                if secret:
+                    return self.reply(
+                        409, {"error": "Temporary connections cannot change defaults."}
+                    )
+                try:
+                    return self.reply(200, save_default(args["base"], args["selection"]))
+                except OSError:
+                    return self.reply(500, {"error": "Could not save the default model."})
+                except ValueError as exc:
+                    return self.reply(400, {"error": str(exc)})
+            if secret:
+                return self.reply(
+                    409,
+                    {"error": "Restart without --session-key to manage saved connections."},
+                )
+            try:
+                if self.path == "/model-server":
+                    return self.reply(
+                        200,
+                        model_server.manage(
+                            args["action"],
+                            endpoint=args.get("endpoint", ""),
+                            model=args.get("model", ""),
+                            value=args.get("value", ""),
+                            restricted=args.get("restricted", True),
+                            previous=args.get("previous", ""),
+                        ),
+                    )
+                warning = configure(
+                    args["provider"],
+                    args["action"],
+                    args.get("value", ""),
+                    args.get("account_id"),
+                    args.get("name", ""),
+                )
+            except (ValueError, RuntimeError) as exc:
+                return self.reply(400, {"error": str(exc)})
+            except Exception:
+                return self.reply(
+                    409,
+                    {"error": "Check your OS keychain and provider connection."},
+                )
+            return self.reply(200, {"saved": True, "warning": warning})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -3131,6 +3225,8 @@ def serve(
                         return self.reply(503, {"error": str(exc)})
                     except (OSError, subprocess.SubprocessError):
                         return self.reply(503, {"error": "Could not reach macOS settings."})
+                    if not args.get("refresh", True):
+                        return self.reply(200, {"opened": opened})
                     return self.reply(
                         200, {**mac_privacy.status(reminders=mac_apps), "opened": opened}
                     )
@@ -3171,41 +3267,39 @@ def serve(
                         except OSError:
                             pass
                     return self.reply(200, True)
-                if self.path == "/model-default":
-                    if secret:
-                        return self.reply(
-                            409, {"error": "Temporary connections cannot change defaults."}
-                        )
-                    try:
-                        return self.reply(200, save_default(args["base"], args["selection"]))
-                    except OSError:
-                        return self.reply(500, {"error": "Could not save the default model."})
-                    except ValueError as exc:
-                        return self.reply(400, {"error": str(exc)})
-                if self.path == "/settings":
-                    if secret:
-                        return self.reply(
-                            409,
-                            {"error": "Restart without --session-key to manage saved connections."},
-                        )
-                    try:
-                        warning = configure(
-                            args["provider"],
-                            args["action"],
-                            args.get("value", ""),
-                            args.get("account_id"),
-                            args.get("name", ""),
-                        )
-                    except (ValueError, RuntimeError) as exc:
-                        return self.reply(400, {"error": str(exc)})
-                    except Exception:
-                        return self.reply(
-                            409,
-                            {"error": "Check your OS keychain and provider connection."},
-                        )
-                    return self.reply(200, {"saved": True, "warning": warning})
+                if self.path in {"/model-default", "/model-server", "/settings"}:
+                    return self.model_settings(args)
                 if self.path == "/profile":
-                    return self.reply(200, update_profile(args))
+                    check_grant = (
+                        None
+                        if self.local()
+                        else self.registry.access_check(
+                            self.scheme(),
+                            self.headers.get("X-Reflexio-Connection", ""),
+                            self.bearer(),
+                        )
+                    )
+
+                    def authorize_profile():
+                        if not self.access().workspace:
+                            raise PermissionError
+                        if check_grant:
+                            try:
+                                check_grant()
+                            except ValueError as exc:
+                                raise PermissionError from exc
+
+                    try:
+                        authorize_profile()
+                        data = profile.update(args, authorize=authorize_profile)
+                        authorize_profile()
+                        return self.reply(200, data)
+                    except PermissionError:
+                        return self.reply(403, {})
+                    except profile.Conflict:
+                        return self.reply(
+                            409, {"error": "Memory changed. Reload to see the latest version."}
+                        )
                 if self.path == "/session-action":
                     try:
                         change_session(args["id"], args["action"], args.get("title"))
@@ -3239,6 +3333,10 @@ def serve(
                 if self.path == "/credential":
                     with FileLock(internal(home(), "accounts.lock")):
                         config = settings()
+                        if config["provider"] == "server":
+                            return self.reply(
+                                409, {"status": "Use AI providers to manage server keys."}
+                            )
                         if config["provider"] == "chatgpt":
                             return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
                         action = args.get("action")
@@ -3312,9 +3410,13 @@ def serve(
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         learning_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory")
+            if demo
+            else jobs.Worker("memory", secret)
         )
         title_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title")
+            if demo
+            else jobs.Worker("title", secret)
         )
         resume_deletions()
         reap_scratch()
