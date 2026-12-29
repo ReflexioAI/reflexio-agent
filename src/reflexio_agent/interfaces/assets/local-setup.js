@@ -24,14 +24,21 @@ window.localAISetup = function ({el, node, localize, post, show, allowed, connec
     row.append(node("strong", localize("Set up local AI")), field("Priority", preference),
       models, summary, scope, status, buttons);
     show(row);
-    let token, running = false;
+    let token, running = false, revision = 0;
     const visible = () => dialog.open && dialog.contains(row);
     function enable(busy) {
       action.disabled = model.disabled = preference.disabled = busy;
     }
     function failed(error) {
       if (!visible()) return;
-      running = false;
+      if (running) {
+        // A lost response is not proof that the host stopped the job.
+        status.textContent = localize("Setup may still be running. Check progress or cancel.");
+        action.textContent = localize("Check progress");
+        action.disabled = false;
+        action.onclick = () => track("status");
+        return;
+      }
       enable(false);
       status.textContent = localize(error.message);
       action.textContent = localize("Review again");
@@ -65,30 +72,38 @@ window.localAISetup = function ({el, node, localize, post, show, allowed, connec
         ].filter(Boolean).join(" ");
         status.textContent = "";
         action.textContent = localize(plan.download ? "Install and use" : "Test and use");
-        action.onclick = async () => {
-          enable(true);
-          running = true;
-          try {
-            if (!allowed()) throw Error("Host commands are disabled. Check Terminal permissions.");
-            let state = await request("start");
-            while (visible() && state.running) {
-              status.textContent = localize(state.stage) + (state.percent ? " · " + state.percent + "%" : "…");
-              await new Promise(resolve => setTimeout(resolve, 500));
-              if (!visible()) return;
-              state = await request("status");
-            }
-            if (!state.ready) throw Error(state.error);
-            running = false;
-            if (visible()) dialog.close();
-            connected();
-          } catch (error) { failed(error); }
-        };
+        action.onclick = () => track("start");
         enable(false);
       } catch (error) { failed(error); }
     }
+    async function track(method) {
+      const current = ++revision;
+      enable(true);
+      try {
+        if (method === "start" && !allowed()) throw Error("Host commands are disabled. Check Terminal permissions.");
+        running = true;
+        let state = await request(method);
+        while (visible() && current === revision && method !== "cancel" && state.running) {
+          status.textContent = localize(state.stage) + (state.percent ? " · " + state.percent + "%" : "…");
+          await new Promise(resolve => setTimeout(resolve, 500));
+          if (!visible() || current !== revision) return;
+          method = "status";
+          state = await request(method);
+        }
+        if (current !== revision) return;
+        running = false;
+        if (!state.ready && method !== "cancel") throw Error(state.error || "Review again");
+        if (visible()) dialog.close();
+        if (state.ready) connected();
+      } catch (error) {
+        if (current !== revision) return;
+        if (method === "start" && [400, 403, 409].includes(error.status)) running = false;
+        failed(error);
+      }
+    }
     preference.onchange = () => review();
     model.onchange = () => review(model.value);
-    cancel.onclick = () => dialog.close();
+    cancel.onclick = () => running ? track("cancel") : dialog.close();
     function closed() {
       if (visible()) return;
       dialog.removeEventListener("close", closed);

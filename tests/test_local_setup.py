@@ -410,3 +410,32 @@ def test_host_reviews_download_and_can_recover(chat_page, tmp_path):
         q("#startSetup").click()
     q("#starterGuide").get_by_text("Set up local AI").click()
     expect(row).to_contain_text("Host commands are disabled")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["first_run"], indirect=True)
+@pytest.mark.parametrize("lost", ["start", "status"])
+def test_lost_setup_response_keeps_cancel(chat_page, lost):
+    page = chat_page
+    calls = []
+
+    def route(request):
+        action = request.request.post_data_json["action"]
+        calls.append(action)
+        if action == lost:
+            request.fulfill(status=503, json={"error": "Unavailable"})
+        elif action in ("start", "cancel"):
+            request.fulfill(json={"running": True, "stage": "Testing a sample reply"})
+        else:
+            request.continue_()
+
+    page.route("**/local-setup", route)
+    page.locator("#firstLocalAI").click()
+    row = page.locator(".local-setup")
+    row.get_by_role("button", name="Test and use").click()
+    expect(row).to_contain_text("may still be running")
+    expect(row.locator("select").first).to_be_disabled()
+    row.get_by_role("button", name="Cancel").click()
+    expect(row).to_have_count(0)
+    assert calls[-1] == "cancel" and calls.count("start") == 1
