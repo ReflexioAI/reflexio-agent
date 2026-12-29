@@ -289,8 +289,6 @@ def note_content(args):
 def create_note(root, args):
     """Use the title for presentation, and only a safe leaf of it for storage."""
     title, content = note_content(args)
-    if not content.strip():
-        raise ValueError("Write something first.")
     key = (args["scope"], UUID(args["draft_id"])) if "draft_id" in args else None
     if key and key in _creations:
         path, revision = _creations[key]
@@ -301,6 +299,11 @@ def create_note(root, args):
             "revision": revision,
             "retry": vault.revision(content.encode()) != revision,
         }
+    if not content.strip():
+        # The editor cleared a draft while its first write was unconfirmed.
+        if key:
+            return {"empty": True}
+        raise ValueError("Write something first.")
     if not title:
         first = content.lstrip().split("\n", 1)[0]
         title = preview(first).removeprefix("[ ] ").removeprefix("[x] ")

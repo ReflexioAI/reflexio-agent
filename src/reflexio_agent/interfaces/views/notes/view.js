@@ -1803,6 +1803,8 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   }
   function edited() {
     if (current.proposal) return text.value !== current.content;
+    // Resolve a possibly committed create even if the user erased the draft.
+    if (current.draftId) return true;
     if (!current.path) return !!(heading.value.trim() || text.value.trim());
     return text.value !== current.content || heading.value !== current.title;
   }
@@ -1834,7 +1836,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
     if (!entry.path) {
       entry.draftId ??= randomId();
       const data = await request("create",{...fields,folder:entry.folder.slice(0,-1),draft_id:entry.draftId});
-      if (entry !== current) return;
+      if (entry !== current || data.empty) return;
       entry.path = path.value = data.created;
       entry.revision = data.revision;
       path.readOnly = true;
@@ -1862,14 +1864,15 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
         const title = heading.value, content = text.value;
         state.textContent = localize("Saving…");
         await writeNote(entry,title,content);
+        entry.draftId = null;
         entry.content = content;
         entry.title = title;
       }
       if (current !== entry) return false;
       const renamed = previous !== (entry.title || firstLine(entry.content));
-      if (!page.hidden && !entry.busy && (creating || renamed)) void load(fileMode === "all");
+      if (entry.path && !page.hidden && !entry.busy && (creating || renamed)) void load(fileMode === "all");
       discard.hidden = true;
-      state.textContent = localize("Saved");
+      state.textContent = entry.path ? localize("Saved") : "";
       return true;
     })().catch(error => {
       if (current === entry) {

@@ -251,7 +251,8 @@ def test_note_autosaves_in_place_during_slow_create(chat_page, tmp_path, monkeyp
 
 @pytest.mark.browser
 @pytest.mark.e2e
-def test_note_retry_after_lost_create_response(chat_page, tmp_path, monkeypatch):
+@pytest.mark.parametrize("outcome", ["revise", "clear", "never sent"])
+def test_note_retry_after_lost_create_response(chat_page, tmp_path, monkeypatch, outcome):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     root = vault.configure("create")
     assert root
@@ -262,7 +263,8 @@ def test_note_retry_after_lost_create_response(chat_page, tmp_path, monkeypatch)
 
     def lose_response(route):
         if route.request.post_data_json["op"] == "create":
-            assert route.fetch().ok
+            if outcome != "never sent":
+                assert route.fetch().ok
             route.abort()
         else:
             route.continue_()
@@ -270,13 +272,20 @@ def test_note_retry_after_lost_create_response(chat_page, tmp_path, monkeypatch)
     page.route("**/notes", lose_response)
     q(".note-tail").fill("First")
     expect(q("#noteState button")).to_be_visible()
-    assert (root / "First.md").read_text() == "First"
+    if outcome != "never sent":
+        assert (root / "First.md").read_text() == "First"
     page.unroute("**/notes", lose_response)
-    q("#noteTitle").fill("Revised")
+    if outcome == "revise":
+        q("#noteTitle").fill("Revised")
+    else:
+        q(".note-tail").fill("")
     page.keyboard.press("Escape")
     expect(q("#noteEditor")).to_be_hidden()
-    (note,) = root.glob("*.md")
-    assert note.read_text() == "# Revised\n\nFirst"
+    if outcome == "never sent":
+        assert not list(root.glob("*.md"))
+    else:
+        (note,) = root.glob("*.md")
+        assert note.read_text() == ("# Revised\n\nFirst" if outcome == "revise" else "")
 
 
 @pytest.mark.integration
