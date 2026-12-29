@@ -257,6 +257,7 @@
       <div id="accountEditor" hidden>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
       <div id="serverFields" hidden>
+        <button id="automaticServer" hidden>Set up local AI</button>
         <label for="serverURL">OpenAI-compatible API URL</label>
         <p class="settings-hint" id="lockedURL" hidden>To change the URL, cancel editing and turn off the server restriction.</p>
         <input id="serverURL" type="url" autocomplete="off" spellcheck="false" list="serverExamples">
@@ -279,7 +280,7 @@
           <input id="serverRestrict" class="settings-switch" type="checkbox" role="switch" aria-describedby="serverHint" checked>
         </div>
         <details id="serverGuide" class="settings-disclosure">
-          <summary>Set up a local model</summary>
+          <summary>Manual setup</summary>
           <p class="settings-hint" id="serverResources"></p>
           <ol class="settings-steps">
             <li>Install <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a> on the computer running Reflexio, or start the server in <a href="https://lmstudio.ai/download" target="_blank" rel="noopener noreferrer">LM Studio</a>.</li>

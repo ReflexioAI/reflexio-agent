@@ -168,8 +168,9 @@
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2>
       <div id="firstChat" hidden>
         <div id="setupChat" hidden>
-          <p>Connect an AI account to start chatting.</p>
+          <p>Choose how to start chatting.</p>
           <select id="setupProvider" aria-label="Choose provider"></select>
+          <button id="firstLocalAI" hidden>Set up local AI</button>
         </div>
         <div id="hostSetup" hidden>
           <p>On the computer running Reflexio, connect an account in Settings → AI providers. Chat will open here automatically.</p>
@@ -480,6 +481,7 @@
   <script src="/assets/locales.js"></script>
   <script src="/assets/assistance.js"></script>
   <script src="/assets/permissions.js"></script>
+  <script src="/assets/local-setup.js"></script>
   <script src="/assets/setting-cards.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
@@ -1095,7 +1097,8 @@
       const ready = providerStatus === "ready";
       el("#firstChat").hidden = !noChats || Boolean(id) || !providerStatus;
       el("#starter").hidden = !ready;
-      const manage = local && Boolean(window.mountSettings);
+      const manage = local && (Boolean(window.mountSettings) || Boolean(localSetup));
+      el("#setupProvider").hidden = !window.mountSettings;
       el("#setupChat").hidden = ready || !manage;
       el("#hostSetup").hidden = ready || manage;
     }
@@ -3196,7 +3199,9 @@
           for (const paragraph of s.querySelectorAll(":scope > p")) {
             if (paragraph.childElementCount) continue;
             // Some assistants echo the example separator before a setup link.
-            const command = paragraph.textContent.trim().replace(/^→\s*(?=\/settings setup\b)/, "");
+            const command = paragraph.textContent.trim()
+              .replace(/^.*→\s*(?=\/settings setup local(?:-(?:fast|balanced|quality))?$)/, "")
+              .replace(/^→\s*(?=\/settings setup\b)/, "");
             if (!command.startsWith("/settings ") && command !== "/setup") continue;
             const card = settingCards.card(command);
             if (card) paragraph.replaceWith(card);
@@ -3775,7 +3780,7 @@
         draft.focus();
         if (noChats && providerStatus && providerStatus !== "ready") {
           endQuick(false);
-          el("#setupProvider").focus();
+          el(window.mountSettings ? "#setupProvider" : "#firstLocalAI").focus();
         } else if (!el("#chat button[type=submit]").disabled) draft.form.requestSubmit();
       },
     };
@@ -4269,7 +4274,23 @@
     const devicePermissions = window.setupDevicePermissions({
       api, post, node, localize, hostOS, desktopClient, desktopNotifications, bindRefresh,
     });
+    const canSetUpLocalAI = "{{local_setup}}" === "true";
+    const localSetup = canSetUpLocalAI && window.localAISetup({
+      el, node, localize, post, show:row => settingCards.show(row),
+      allowed:() => terminalPreference() !== "workspace",
+      connected() {
+        showChat();
+        providerStatus = "ready";
+        firstChat();
+        void refreshUsage();
+        void models.loadModels();
+        draft.focus();
+      },
+    });
+    el("#firstLocalAI").hidden = !localSetup;
+    el("#firstLocalAI").onclick = () => localSetup();
     const settingCards = window.setupSettingCards({
+      localSetup,
       el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
       privateDesktop, devicePermissions, settings:() => settingsView,
     });

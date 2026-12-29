@@ -1,7 +1,7 @@
 // Reply text may describe a choice. Only these controls can resolve and submit it.
 // Never interpolate a model-provided selector, URL, label, or request body.
 window.setupSettingCards = function ({el, node, localize, post, requestAlerts, openChatAlerts,
-  assistance, features, settings, local, privateDesktop, devicePermissions}) {
+  assistance, features, settings, local, localSetup, privateDesktop, devicePermissions}) {
   const dialog = el("#settingReview");
   const flags = {
     enabled:"Allow notifications", tasks:"Your tasks", brief:"Morning brief", checks:"Check-ins",
@@ -50,6 +50,11 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   if (local && assistance) topics.set("assistance", {
     label:"Proactive assistance", description:"Review sources and timing before enabling desktop checks.",
     open:assistance.open,
+  });
+
+  if (localSetup) topics.set("local", {
+    label:"Set up local AI", description:"Choose a model for this computer. Review downloads before installing.",
+    open:localSetup,
   });
 
   function preference(key, value) {
@@ -140,8 +145,9 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
       if (remote) button("Remote desktop",open(privateDesktop.open));
     }
     if (key === "setup") {
-      if (value && !["computer","voice","notifications","calendar","assistance"].includes(value)) return;
-      const topic = topics.get(value);
+      const priority = /^local-(fast|balanced|quality)$/.exec(value)?.[1];
+      if (value && !priority && !["local","computer","voice","notifications","calendar","assistance"].includes(value)) return;
+      const topic = topics.get(priority ? "local" : value);
       if (!topics.size || (value && !topic)) {
         if (local) row.append(node("small",localize("This feature isn’t available on this device.")));
         else fallback();
@@ -151,7 +157,9 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
       row.append(node("strong",localize(topic?.label || "Set up Reflexio")),
         node("small",localize(topic?.description || "What would you like to use? Everything here is optional.")));
       for (const choice of topic ? [topic] : topics.values()) {
-        const run = choice.kinds ? () => check(choice) : open(choice.open);
+        let run = open(choice.open);
+        if (choice.kinds) run = () => check(choice);
+        if (choice === topics.get("local")) run = () => localSetup(priority);
         button(topic && choice.kinds ? "Check access" : choice.label, run, !!topic);
       }
       return row;
@@ -226,5 +234,5 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     else dialog.querySelector("header button").focus();
   }
   dialog.onclose = () => { if (!dialog.open) el("#settingBody").replaceChildren(); };
-  return {card, show, sources, providers, setupHint, available:topics.size > 0};
+  return {card, show, localSetup, sources, providers, setupHint, available:topics.size > 0};
 };

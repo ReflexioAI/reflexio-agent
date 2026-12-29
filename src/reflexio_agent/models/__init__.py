@@ -27,17 +27,17 @@ _REWRITE_SECONDS = 3
 
 
 @contextmanager
-def _interruptible(stream, check):
+def _interruptible(open_stream, check):
     """Keep Stop responsive during a silent provider connection or stream."""
+    stopped = Event()
     if not check:
-        with stream as response:
+        with open_stream(stopped) as response:
             yield response, response.iter_lines()
         return
 
     # Only the HTTP reader can outlive a cancelled turn. It owns the response
     # until close and never receives a callback into the conversation.
     messages = Queue(maxsize=32)
-    stopped = Event()
 
     def send(value):
         while not stopped.is_set():
@@ -50,7 +50,7 @@ def _interruptible(stream, check):
 
     def read():
         try:
-            with stream as response:
+            with open_stream(stopped) as response:
                 if response.status_code in (400, 413, 422):
                     response.read()
                 if send(response) and response.is_success:
@@ -363,6 +363,9 @@ class Requests:
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
         ollama = endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
+        ollama = ollama or (
+            provider == "server" and self.config.get("model_server", {}).get("managed")
+        )
         auxiliary = purpose in LEARNING or purpose in {"host_review", "session_note"}
         if ollama and (auxiliary or (provider == "server" and purpose == "chat")):
             # Long reasoning can starve voice turns or exhaust the chat

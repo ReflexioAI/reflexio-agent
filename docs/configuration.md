@@ -70,13 +70,49 @@ Claude subscription login inside reflexio agent is unavailable. Anthropic reserv
 
 ## Local or self-hosted models
 
-On the computer running Reflexio, select **Choose provider → Local or self-hosted**
-in the first chat or **Settings → AI providers → Add provider** later.
-Your iPhone uses this computer’s connection.
+On the computer running Reflexio, choose **Set up local AI** in an empty
+chat or type `/setup` and choose **Set up local AI**. Both work before sign-in
+and without the Settings page. When already connected, you can also ask for
+a fast local model or higher quality. The current provider receives that
+chat request. Use the controls directly to avoid sending it.
 
-1. Start an OpenAI-compatible server. For help, expand **Set up a local model**.
-   Reflexio only checks memory and free space when you open the guide.
-   Install the runtime and download a chat model in its own app.
+1. On request, Reflexio checks memory, free disk, and the local Ollama and
+   LM Studio server catalogs. An existing saved server limits discovery to
+   that address. Use **AI providers** to manage a custom or authenticated
+   server. No scan runs when you open the app.
+2. Pick an installed model or change the priority. Speed favors a smaller
+   model. Quality uses a larger one when memory permits. The Qwen suggestions
+   are starting points. Model sizes are estimates and the server can load a
+   model into memory during the test.
+3. Review the destination and downloads. **Test and use** reuses an existing
+   model. **Install and use** can download the verified Ollama runtime from
+   GitHub and fetch the selected model from Ollama. A running Ollama uses its
+   own model store. Otherwise, Reflexio runs a private copy on loopback port
+   11439 with cloud features disabled. This requires host commands and
+   Apple Silicon macOS or x86-64/ARM64 Linux with zstd. No administrator
+   password, login item or system-wide installation is required.
+4. Reflexio sends a synthetic JSON test and switches only on success.
+   The server restriction turns on for chat and background AI, including
+   requests from your iPhone. This checks basic replies. Try your own tasks
+   to assess tools, images, language quality and speed.
+
+Cancel before saving to keep the previous provider. Downloads can remain for
+retry. Disconnecting the server or removing Settings preserves the profile's
+`.internal/runtimes/ollama/` folder, including its versioned binaries, model
+store and runtime state. A saved private server starts on demand. To reclaim
+space, disconnect it and quit Reflexio before removing only that folder.
+Manage externally installed models in their own app.
+
+To customize how a connected assistant gathers requirements, adapt the
+[optional setup skill](skills/local-ai-setup/SKILL.md) in your profile's
+`skills/local-ai-setup/SKILL.md`. It uses normal skill discovery. Removing
+that file leaves the built-in review and your model connection intact.
+
+For manual setup, select **Choose provider → Local or self-hosted** in the
+first chat or **Settings → AI providers → Add provider** later.
+
+1. Start an OpenAI-compatible server. Expand **Manual setup** for
+   the steps and available memory and disk space.
 2. Enter the API base URL. Use `http://127.0.0.1:11434/v1` for
    [Ollama](https://docs.ollama.com/api/openai-compatibility),
    `http://127.0.0.1:1234/v1` for [LM Studio](https://lmstudio.ai/docs/developer/openai-compat)
@@ -203,7 +239,7 @@ command that opens the profile migrates it automatically. Use
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates, `.internal/learning/jobs/` recovery records and chat working files |
 | `.internal/trash/` | Previous and removed task files |
-| `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
+| `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop and optional local AI runtimes, model weights and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
 
 The connected Notes folder holds Markdown, including optional `Inbox/`,

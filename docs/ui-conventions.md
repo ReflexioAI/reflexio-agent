@@ -111,6 +111,10 @@ When setup leads to an ongoing service, show the choices before activation
 and the result first once configured. Keep one next action in view. Show
 account scope when selected, recovery when blocked and optional filters
 on demand. Keep Stop available during a slow check.
+For optional software downloads, reuse one review in first-run setup,
+chat and Settings. Show what is already installed, the estimated download,
+where data goes and what changes on success. Keep cancellation available
+during downloads and tests. A failed test must leave the current choice intact.
 
 ## Launcher and search
 
