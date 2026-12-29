@@ -1354,6 +1354,10 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
   });
   // Keep the caret (and software keyboard) when tapping an action.
   tools.onpointerdown = event => event.preventDefault();
+  // Blurring the editor removes its bottom inset and moves Retry before pointerup.
+  state.onpointerdown = event => {
+    if (event.target.closest("button")) event.preventDefault();
+  };
   reader.addEventListener("pointerdown", () => {
     insertMenu.hidden = true;
     tools.firstElementChild.setAttribute("aria-expanded","false");

@@ -183,8 +183,11 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     expect(q("#noteState button")).to_be_enabled()
     expect(q("#noteText")).to_have_value("Draft")
     p.unroute("**/notes", fail_create)
+    q(".note-tail").focus()
+    expect(q("#noteTools")).to_be_visible()
     q("#noteState button").click()
     expect(q("#noteState")).to_have_text("Saved")
+    expect(q(".note-tail")).to_be_focused()
     assert (root / "Example.md").read_text() == "Stay"
     assert (root / "Example (2).md").read_text() == "# Example\n\nDraft"
     q('[data-path="Example.md"]').click()

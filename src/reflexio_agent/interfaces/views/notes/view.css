@@ -76,6 +76,7 @@
 #noteMenu #noteDelete { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
 #noteNaming { margin-right: 46px; }
 #noteState:empty { display: none; }
+#noteState button { text-decoration: underline; text-underline-offset: 3px; }
 #noteState { overflow-wrap: anywhere; scroll-margin: 64px; }
 #noteScroll { flex: 1; min-height: 0; overflow: auto; padding: 0 0 36px; }
 #notesPage #noteText { min-height: 55dvh; }
