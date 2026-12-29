@@ -1850,7 +1850,13 @@ def run(
                         message,
                         Background(
                             history=History(prior, message, document_run, prior_question),
-                            knowledge=catalog.facts(matches),
+                            knowledge=catalog.facts(
+                                matches,
+                                profile=(
+                                    capabilities.workspace_interfaces or capabilities.local_results
+                                )
+                                and not capabilities.locked_voice,
+                            ),
                             resources=resources(
                                 catalog,
                                 env.temporary_tools,

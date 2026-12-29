@@ -247,7 +247,9 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
   const fields = el("#profileFields");
   const status = el("#profileStatus");
   const save = el("#profileForm button[type=submit]");
+  const nameField = el("#profileName");
   let saved, avatar = "", loading = 0, busy = false;
+  let nameTimer, composing = false, pendingName = false;
 
   let clockTimer;
   function updateClock() {
@@ -297,28 +299,29 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
     el("#editProfile small").textContent = localize("Edit profile");
   }
   document.addEventListener("interface-language-change", () => { if (saved) drawLabels(); });
-  function draw(badge = false) {
+  function draw(badge = false, keepDraft = false) {
     drawLabels();
     for (const image of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
       paintAvatar(image, saved.name, saved.avatar);
     }
     if (!fields || badge) return;
-    el("#profileName").value = saved.name;
-    avatar = saved.avatar;
-    preview();
+    if (!keepDraft) {
+      nameField.value = saved.name;
+      avatar = saved.avatar;
+    }
     el("#profileReload").hidden = true;
     const undo = el("#profileUndo");
-    undo.hidden = !saved.undo;
     undo.onclick = () => commit({ action: "undo", ...saved.undo });
+    preview();
     renderMemories?.(saved, commit);
   }
   function preview() {
-    const name = el("#profileName").value;
+    const name = nameField.value;
     paintAvatar(el(".avatar-editor .avatar"), name, avatar);
     el("#removeAvatar").hidden = !avatar;
     const clean = name.trim() === saved.name && avatar === saved.avatar;
     save.hidden = el("#profileCancel").hidden = clean;
-    el("#profileMemories").inert = !clean;
+    syncMemoryAccess();
     el("#profileUndo").hidden = !clean || !saved.undo;
   }
   async function load(badge = false) {
@@ -351,40 +354,81 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
       void load();
     }
   }
-  async function commit(changes) {
-    if (fields.disabled || !workspace) return;
+  function cancelName() {
+    clearTimeout(nameTimer);
+    pendingName = false;
+  }
+  function flushName() {
+    if (!pendingName || composing || busy || fields.disabled || !workspace) return;
+    cancelName();
+    const name = nameField.value.trim();
+    if (name !== saved.name) void commit({action:"identity", revision:saved.revision, name}, true);
+  }
+  function syncMemoryAccess() {
+    // Saving redraws this list. Do not open an editor until the last response.
+    el("#profileMemories").inert = busy || !save.hidden;
+  }
+  function lockEditor(locked, autosave = false) {
+    busy = locked;
+    syncMemoryAccess();
+    // A background save must not dismiss the keyboard or move the caret.
+    fields.disabled = locked && !autosave;
+    for (const control of fields.querySelectorAll("#profileActions button, #avatarFile, #removeAvatar")) {
+      control.disabled = locked && autosave;
+    }
+  }
+  async function commit(changes, autosave = false) {
+    if (busy || fields.disabled || !workspace) return;
     const request = ++loading;
-    busy = fields.disabled = true;
+    lockEditor(true, autosave);
     status.textContent = localize("Saving…");
     try {
       const result = await post("/profile", changes);
       if (request !== loading) return;
+      if (autosave && avatar === saved.avatar) avatar = result.avatar;
       saved = result;
-      draw();
-      status.textContent = localize("Profile saved.");
+      draw(false, autosave);
+      status.textContent = save.hidden ? localize("Profile saved.") : "";
     } catch (err) {
       if (request !== loading) return;
+      cancelName();
       el("#profileReload").hidden = err.status !== 409;
       status.textContent = localize(err.status === 409 ?
         "Memory changed. Reload to see the latest version." : "Could not save profile. Please try again.");
       status.scrollIntoView?.({block:"nearest"});
     } finally {
-      if (request === loading) busy = fields.disabled = false;
+      if (request === loading) {
+        lockEditor(false);
+        if (autosave) flushName();
+      }
     }
   }
   if (fields) bindEditor();
   function bindEditor() {
     el("#editProfile").onclick = el("#profileNav").onclick = open;
-    el("#profileName").oninput = () => { status.textContent = ""; preview(); };
-    el("#profileCancel").onclick = () => { status.textContent = ""; draw(); };
-    el("#profileReload").onclick = () => { status.textContent = ""; void load(); };
+    function queueName() {
+      status.textContent = "";
+      preview();
+      clearTimeout(nameTimer);
+      pendingName = true;
+      if (!composing) nameTimer = setTimeout(flushName, 750);
+    }
+    nameField.oninput = queueName;
+    nameField.addEventListener("compositionstart", () => { composing = true; clearTimeout(nameTimer); });
+    nameField.addEventListener("compositionend", () => { composing = false; queueName(); });
+    const page = el("#profilePage");
+    new MutationObserver(() => { if (page.hidden) flushName(); }).observe(page, {attributes:true, attributeFilter:["hidden"]});
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushName(); });
+    window.addEventListener("pagehide", flushName);
+    el("#profileCancel").onclick = () => { cancelName(); status.textContent = ""; draw(); };
+    el("#profileReload").onclick = () => { cancelName(); status.textContent = ""; void load(); };
     el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
     el("#avatarFile").onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
       event.target.value = "";
       const request = ++loading;
-      busy = fields.disabled = true;
+      lockEditor(true);
       try {
         if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
           throw Error("Choose a PNG, JPEG or WebP photo under 8 MB.");
@@ -405,14 +449,18 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
       } catch (err) {
         if (request === loading) status.textContent = err.message || localize("Could not read photo.");
       } finally {
-        if (request === loading) busy = fields.disabled = false;
+        if (request === loading) {
+          lockEditor(false);
+          flushName();
+        }
       }
     };
     el("#profileForm").onsubmit = async event => {
       event.preventDefault();
-      if (fields.disabled) return;
+      if (fields.disabled || busy || composing) return;
       if (save.hidden) return;
-      const name = el("#profileName").value.trim();
+      cancelName();
+      const name = nameField.value.trim();
       await commit({action:"identity", revision:saved.revision,
         ...(name !== saved.name && {name}), ...(avatar !== saved.avatar && {avatar, photoRevision:saved.photoRevision})});
     };
@@ -444,7 +492,9 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
     if (enabled) return void load(!fields || el("#profilePage").hidden);
     // Invalidate in-flight reads, photo decodes and writes before clearing the UI.
     loading++;
-    busy = false;
+    cancelName();
+    composing = false;
+    if (fields) lockEditor(false);
     saved = {name: "", avatar: ""};
     draw();
     if (fields) {

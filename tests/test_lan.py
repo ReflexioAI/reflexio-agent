@@ -94,8 +94,10 @@ def check_workspace(browser, local_link, page, client, lan, headers, local, host
     page.locator("#profileNav").click()
     expect(page.locator(".profile-copy")).to_have_text("I like peaches.")
     expect(page.locator("#profileName")).to_be_enabled()
-    page.locator("#profileName").fill("Private draft")
+    page.locator("#profileName").fill("Phone user")
     page.locator("#vaultNav").click()
+    expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
+    assert client.get(lan + "/profile", headers=trusted).json()["name"] == "Phone user"
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403

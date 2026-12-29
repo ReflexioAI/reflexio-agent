@@ -1,3 +1,4 @@
+import json
 import re
 import sqlite3
 from collections import defaultdict
@@ -151,14 +152,20 @@ class Catalog:
         )
         return self.excerpts(matches)
 
-    def facts(self, matches):
+    def facts(self, matches, *, profile=False):
         """Keep each fact with its identifier when the prompt is fitted line by line."""
-        return self.excerpts(
-            # Headings aid discovery but aren't part of the statement itself.
-            (k, n, " ".join(memory_parts(text)[1].split()))
-            for k, n, text in matches
-            if k == "memory"
-        )
+        # A greeting need not match any words in the name. Use only the active
+        # catalog revision, within the usual budget for background facts.
+        identity = ("memory", "display-name")
+        name = self.entries.get(identity, "").strip() if profile else ""
+        facts = []
+        if name and len(name) <= 100 and name.isprintable():
+            facts.append((*identity, "The user's name is " + json.dumps(name, ensure_ascii=False)))
+        for k, n, text in matches:
+            if k == "memory" and not (profile and (k, n) == identity):
+                # Headings aid discovery but aren't part of the statement itself.
+                facts.append((k, n, " ".join(memory_parts(text)[1].split())))
+        return self.excerpts(facts)
 
     @staticmethod
     def excerpts(matches):

@@ -717,7 +717,7 @@ def test_dashboard_reopens_filtered_collection_at_reading_position(chat_page: Pa
     assert pane.evaluate("el => el.scrollTop") == 130
 
 
-def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page, tmp_path):
+def test_settings_saves_name_on_exit_and_restores_profile(chat_page: Page, tmp_path):
     page = chat_page
     page.set_viewport_size({"width": 1100, "height": 470})
     folder = tmp_path / "memory"
@@ -726,15 +726,16 @@ def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page, tmp_path):
         (folder / f"hobby-{n}.md").write_text(f"# Hobbies\nInterest {n}")
     page.locator("#sidebarSettings").click()
     page.locator("#profileNav").click()
-    page.locator("#profileName").fill("Unsaved")
+    page.locator("#profileName").fill("Avery Lane")
     pane = page.locator("#profilePage")
     pane.evaluate("el => el.scrollTop = 90")
     page.locator("#back").click()
     page.locator("#sidebarSettings").click()
 
     expect(pane).to_be_visible()
-    expect(page.locator("#profileName")).to_have_value("Unsaved")
-    expect(page.get_by_role("button", name="Save profile")).to_be_visible()
+    expect(page.locator("#profileName")).to_have_value("Avery Lane")
+    expect(page.get_by_role("button", name="Save profile")).to_be_hidden()
+    assert (folder / "display-name.md").read_text() == "Avery Lane"
     assert pane.evaluate("el => el.scrollTop") == 90
 
 

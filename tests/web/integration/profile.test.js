@@ -64,3 +64,52 @@ test("a late profile response cannot restore private fields after access is revo
   assert.equal(el("#profileName").value, "Remi");
   assert.equal(el("#editProfile strong").textContent, "Remi");
 });
+
+test("a slow name save keeps later typing, queues the latest value and respects revocation", async t => {
+  const { window } = chatDocument("profile.js");
+  t.after(() => window.close());
+  const el = selector => window.document.querySelector(selector);
+  const original = {name:"Jo", revision:"one", avatar:""};
+  const hold = Promise.withResolvers();
+  const post = t.mock.fn(async (_path, changes) => {
+    if (changes.revision === "one") await hold.promise;
+    return {...original, name:changes.name, revision:"two"};
+  });
+  window.setupProfile(el, async () => Response.json(original), post, () => {});
+  await setImmediate();
+  el("#profileNav").click();
+  await setImmediate();
+  const name = el("#profileName");
+  function type(text) {
+    name.value = text;
+    name.dispatchEvent(new window.Event("input"));
+    window.dispatchEvent(new window.Event("pagehide"));
+  }
+  name.dispatchEvent(new window.Event("compositionstart"));
+  type("Z");
+  assert.equal(post.mock.callCount(), 0);
+  name.value = "Zoe";
+  name.dispatchEvent(new window.Event("compositionend"));
+  window.dispatchEvent(new window.Event("pagehide"));
+  assert.equal(name.disabled, false);
+  // Matching the last saved value again cannot unlock a memory editor:
+  // the in-flight response still needs to redraw the memory list.
+  type("Jo");
+  assert.equal(el("#profileMemories").inert, true);
+  type("Zoe R");
+  type("Zoe Rose");
+  assert.equal(post.mock.callCount(), 1);
+  hold.resolve();
+  await setImmediate();
+  assert.equal(post.mock.callCount(), 2);
+  assert.deepEqual({...post.mock.calls[1].arguments[1]}, {action:"identity", name:"Zoe Rose", revision:"two"});
+  assert.equal(name.value, "Zoe Rose");
+  assert.equal(el("#profileMemories").inert, false);
+  assert.equal(el("#editProfile strong").textContent, "Zoe Rose");
+  name.value = "Private";
+  name.dispatchEvent(new window.Event("input"));
+  window.document.dispatchEvent(new window.CustomEvent("workspace-access", {detail:false}));
+  window.dispatchEvent(new window.Event("pagehide"));
+  assert.equal(post.mock.callCount(), 2);
+  assert.equal(name.value, "");
+});

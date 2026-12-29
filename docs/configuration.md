@@ -7,6 +7,9 @@
 **Settings → Profile** shows what Reflexio remembers about you. Topics appear
 as you chat when [learning](learning.md) is available. You can always choose
 **Add a memory**, change your name or upload a photo. No setup is required.
+The name saves automatically when you pause typing or leave Profile.
+Wait for **Profile saved** before closing the app on a slow connection.
+Use **Save profile** to apply photo changes.
 The same name and photo appear on your other devices. Without a photo,
 Reflexio draws a colored badge locally using your initials or **Me**.
 
@@ -18,8 +21,9 @@ The original conversation and local revision history remain. Use **Undo**
 to recover a mistaken edit or removal.
 
 Viewing and editing require full workspace access. Opening Profile reads
-local memories without a model call. A relevant memory may be included
-in a later model request. The photo stays out of chat prompts.
+local memories without a model call. With memory enabled, the chat model
+receives your saved name in workspace chats and other memories when relevant.
+Your photo stays out of chat prompts.
 
 On Mac, **Settings → Personal data → Profile location** is local to the
 desktop installation. The app stores only the chosen mode in
