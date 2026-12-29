@@ -73,7 +73,12 @@ def check_destination(endpoint, *, connection=None):
 
         if endpoint != ollama.ENDPOINT:
             raise ValueError("Check the saved local runtime address.")
-        ollama.start()
+        stop = ollama.start()
+        # Starting a cold runtime can outlast the grant that queued this request.
+        if read_config().get("model_server") != server:
+            if stop:
+                stop()
+            raise ValueError("Model server changed. Reopen AI providers.")
     if server.get("restricted") and httpx.URL(endpoint) != httpx.URL(server["endpoint"]):
         raise ValueError(RESTRICTED)
 

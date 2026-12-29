@@ -54,6 +54,7 @@ class Plan:
     runtime: bool
     policy: tuple
     config: dict
+    from_disk: bool
 
     @property
     def managed(self):
@@ -92,7 +93,8 @@ def propose(preference, choice, policy):
     )
     if old and url != ollama.ENDPOINT and url not in catalogs:
         raise ValueError("Start your saved local server or disconnect it in AI providers.")
-    if url == ollama.ENDPOINT and url not in catalogs and ollama.release().exists():
+    from_disk = url == ollama.ENDPOINT and url not in catalogs and ollama.release().exists()
+    if from_disk:
         catalogs[url] = ollama.cached(SIZES)
     installed = [(url, name) for url, names in catalogs.items() for name in names]
     options = list(installed)
@@ -121,7 +123,7 @@ def propose(preference, choice, policy):
     runtime_bytes = ollama.asset()[1] if runtime else 0
     if download and (ram < 5 or info["free"] < download + (6 if runtime_bytes > 10**9 else 2)):
         raise ValueError("Not enough memory or disk space. Try a smaller model or free some space.")
-    return Plan(endpoint, model, digest, runtime, policy, config), {
+    return Plan(endpoint, model, digest, runtime, policy, config, from_disk and endpoint == url), {
         **info,
         "options": labels,
         "selected": labels[selected],
@@ -261,7 +263,12 @@ class LocalSetup:
             catalog = inventory(plan.endpoint)
             if catalog is None:
                 raise ValueError("The local server is not ready. Try again in a moment.")
-            if plan.digest and plan.digest != catalog.get(plan.model):
+            # The API digest and the serialized manifest hash can differ for the
+            # same weights. Recheck against the source used to prepare the plan.
+            identity = ollama.cached(SIZES) if plan.from_disk else catalog
+            if plan.digest and (
+                plan.model not in catalog or plan.digest != identity.get(plan.model)
+            ):
                 raise ValueError(STALE)
             if plan.model not in catalog:
                 progress("Downloading model")

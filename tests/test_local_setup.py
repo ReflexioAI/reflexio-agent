@@ -144,6 +144,18 @@ def test_cached_download_and_override(host, monkeypatch):
     (folder / "0.8b").write_text("downloaded")
     review = host.request("plan")
     assert review["download"] == 0 and review["model"] == FAST
+    monkeypatch.setattr(ollama, "start", lambda: None)
+    monkeypatch.setattr(local, "inventory", lambda url: {FAST: "server-digest"})
+    monkeypatch.setattr(local, "probe", lambda plan: None)
+    monkeypatch.setattr(model_server, "discover", lambda *a: [FAST])
+    host.request("start", review["token"])
+    assert wait(host, review["token"])["ready"]
+    monkeypatch.setattr(local, "inventory", lambda url: None)
+    review = host.request("plan")
+    (folder / "0.8b").write_text("different")
+    monkeypatch.setattr(local, "inventory", lambda url: {FAST: "server-digest"})
+    host.request("start", review["token"])
+    assert "expired" in wait(host, review["token"])["error"]
     monkeypatch.setenv("REFLEXIO_MODEL", "fixed")
     with pytest.raises(ValueError, match="override"):
         host.request("plan")
@@ -227,6 +239,11 @@ def test_managed_model_commit(host, monkeypatch):
     start.reset_mock()
     model_server.check_destination(ollama.ENDPOINT, connection=saved["id"])
     start.assert_called_once()
+    stop.reset_mock()
+    start.side_effect = lambda: setup.write_config({}) or stop
+    with pytest.raises(ValueError, match="server changed"):
+        model_server.check_destination(ollama.ENDPOINT, connection=saved["id"])
+    stop.assert_called_once()
     setup.write_config({"model_server": {**saved, "endpoint": local.STUDIO}})
     with pytest.raises(ValueError, match="address"):
         model_server.check_destination(local.STUDIO, connection=saved["id"])
