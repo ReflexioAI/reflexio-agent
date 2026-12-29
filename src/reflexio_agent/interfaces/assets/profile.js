@@ -321,7 +321,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
     el("#removeAvatar").hidden = !avatar;
     const clean = name.trim() === saved.name && avatar === saved.avatar;
     save.hidden = el("#profileCancel").hidden = clean;
-    el("#profileMemories").inert = !clean;
+    syncMemoryAccess();
     el("#profileUndo").hidden = !clean || !saved.undo;
   }
   async function load(badge = false) {
@@ -364,11 +364,18 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
     const name = nameField.value.trim();
     if (name !== saved.name) void commit({action:"identity", revision:saved.revision, name}, true);
   }
+  function syncMemoryAccess() {
+    // Saving redraws this list. Do not open an editor until the last response.
+    el("#profileMemories").inert = busy || !save.hidden;
+  }
   function lockEditor(locked, autosave = false) {
     busy = locked;
+    syncMemoryAccess();
     // A background save must not dismiss the keyboard or move the caret.
     fields.disabled = locked && !autosave;
-    for (const control of fields.querySelectorAll("#profileActions button, #avatarFile, #removeAvatar")) control.disabled = locked && autosave;
+    for (const control of fields.querySelectorAll("#profileActions button, #avatarFile, #removeAvatar")) {
+      control.disabled = locked && autosave;
+    }
   }
   async function commit(changes, autosave = false) {
     if (busy || fields.disabled || !workspace) return;
@@ -399,15 +406,16 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
   if (fields) bindEditor();
   function bindEditor() {
     el("#editProfile").onclick = el("#profileNav").onclick = open;
-    nameField.oninput = () => {
+    function queueName() {
       status.textContent = "";
       preview();
       clearTimeout(nameTimer);
       pendingName = true;
       if (!composing) nameTimer = setTimeout(flushName, 750);
-    };
+    }
+    nameField.oninput = queueName;
     nameField.addEventListener("compositionstart", () => { composing = true; clearTimeout(nameTimer); });
-    nameField.addEventListener("compositionend", () => { composing = false; flushName(); });
+    nameField.addEventListener("compositionend", () => { composing = false; queueName(); });
     const page = el("#profilePage");
     new MutationObserver(() => { if (page.hidden) flushName(); }).observe(page, {attributes:true, attributeFilter:["hidden"]});
     document.addEventListener("visibilitychange", () => { if (document.hidden) flushName(); });
@@ -420,7 +428,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
       if (!file) return;
       event.target.value = "";
       const request = ++loading;
-      busy = fields.disabled = true;
+      lockEditor(true);
       try {
         if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
           throw Error("Choose a PNG, JPEG or WebP photo under 8 MB.");
@@ -442,7 +450,7 @@ function setupProfile(el, api, post, showProfile, available, renderMemories, wor
         if (request === loading) status.textContent = err.message || localize("Could not read photo.");
       } finally {
         if (request === loading) {
-          busy = fields.disabled = false;
+          lockEditor(false);
           flushName();
         }
       }
