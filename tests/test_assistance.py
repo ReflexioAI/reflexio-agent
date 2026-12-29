@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta
+from threading import Event
 
 import httpx
 import pytest
@@ -1025,3 +1026,37 @@ def test_expired_apple_registration_cannot_clear_new_opt_in(watch, monkeypatch, 
     assert len(calls) == 1
     assert old[0] not in devices.destinations()
     assert devices.assistance_push(key, bearer) is renew
+
+
+@pytest.mark.integration
+def test_slow_iphone_does_not_delay_other_phones(watch, monkeypatch):
+    devices = DevicePresence()
+    slow, fast = "aa" * 32, "bb" * 32
+    bearer, key = devices.owner_session()
+    devices.assistance_push(key, bearer, slow)
+    other_bearer, other_key = devices.owner_session()
+    devices.assistance_push(other_key, other_bearer, fast)
+    started, completed = Event(), Event()
+    sent = {slow: [], fast: []}
+
+    def capture(self, url, headers, json):
+        token = url.rsplit("/", 1)[1]
+        sent[token].append(json["aps"]["alert"])
+        if token == slow:
+            started.set()
+            assert completed.wait(5), "A slow request blocked the second phone"
+        elif len(sent[fast]) == 2:
+            assert started.wait(5)
+            devices.assistance_push(key, bearer, "")
+            completed.set()
+        return httpx.Response(200)
+
+    monkeypatch.setattr(apple_push, "configured", lambda: True)
+    monkeypatch.setattr(apple_push, "_provider_token", lambda period: "test")
+    monkeypatch.setattr(assistance, "phone_current", lambda attempt, now: True)
+    monkeypatch.setattr(httpx.Client, "post", capture)
+    apple_push.deliver(
+        devices, dict(destinations=list(devices.destinations()), kinds=["urgent", "briefing"])
+    )
+    urgent = "An urgent item needs your attention."
+    assert sent == {slow: [urgent], fast: [urgent, "Your daily brief is ready."]}

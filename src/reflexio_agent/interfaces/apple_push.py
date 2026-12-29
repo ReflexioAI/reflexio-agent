@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -30,21 +31,29 @@ def _provider_token(_period: int):  # Cache key rotates the token every 45 minut
 
 
 def deliver(registry, attempt):
-    for registration in attempt["destinations"]:
+    def deliver_one(registration):
         device = registry.destinations().get(registration)
-        if device:
-            for kind in attempt["kinds"]:
-                status = send(
-                    device,
-                    kind=kind,
-                    current=lambda key=registration, token=device: (
-                        assistance.phone_current(attempt, datetime.now())
-                        and registry.destinations().get(key) == token
-                    ),
-                )
-                if status == 410:
-                    registry.expire_assistance(registration)
-                    break
+        if not device:
+            return
+        for kind in attempt["kinds"]:
+            status = send(
+                device,
+                kind=kind,
+                current=lambda: (
+                    assistance.phone_current(attempt, datetime.now())
+                    and registry.destinations().get(registration) == device
+                ),
+            )
+            if status == 410:
+                registry.expire_assistance(registration)
+                return
+
+    # Phones share a short deadline. Preserve order within each phone only.
+    registrations = attempt["destinations"]
+    if len(registrations) == 1:
+        return deliver_one(registrations[0])
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        list(pool.map(deliver_one, registrations))
 
 
 def send(device: str, *, unlock=False, attention=False, kind="", current=lambda: False):
