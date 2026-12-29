@@ -186,6 +186,7 @@ class PrivateDesktop:
             self.paused = False
             self.awaiting_login = False
             self.saw_unlocked = False
+            self.setup_topic = ""
             self.intervention: ProviderWait | None = None
             self.checkpoint = None
             self.lease = ""
@@ -259,7 +260,18 @@ class PrivateDesktop:
                 return False, None
             return True, pending.ticket if pending.viewer == viewer else None
 
-    def begin(self, owner, access, grant, *, chats=(), ticket=None, viewer=None, sign_in=False):
+    def begin(
+        self,
+        owner,
+        access,
+        grant,
+        *,
+        chats=(),
+        ticket=None,
+        viewer=None,
+        sign_in=False,
+        setup_topic=None,
+    ):
         with self.lock:
             # A lost start reply leaves the phone without a lease. Fresh passkey
             # verification may replace only its own still-unused connection.
@@ -289,6 +301,16 @@ class PrivateDesktop:
             self.close()
             self.screen = MacDisplay()
             self.awaiting_login = sign_in
+            if not pending and setup_topic in (
+                "calendar",
+                "gmail",
+                "google",
+                "availability",
+                "browser",
+                "notes",
+                "dictation",
+            ):
+                self.setup_topic = setup_topic
             self.intervention = pending
             if pending:
                 pending.held = True

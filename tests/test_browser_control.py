@@ -269,7 +269,7 @@ def test_connected_browser_needs_its_own_grant_and_a_current_document(tmp_path):
         prepare_engine("firefox")
         binary.touch()
         prepare_engine("firefox")
-        install.assert_called_once_with("firefox", str(binary))
+        install.assert_called_once_with("firefox", str(binary), check=None)
     tab = pc.Bridge.__new__(pc.Bridge)
     tab.engine = "firefox"
     tab.request = Mock(

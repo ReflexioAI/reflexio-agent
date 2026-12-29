@@ -16,6 +16,7 @@
   </div>
   <div id="remoteActive" role="status" hidden>
     <strong>Remote desktop active</strong><button type="button">Disconnect</button>
+    <button id="remoteSetup" hidden type="button">Review setup</button>
   </div>
   <dialog id="privateDesktop" aria-labelledby="privateTitle">
     <header><button id="desktopChat" hidden type="button">Chat</button><div class="desktop-source"><strong id="privateTitle">Mac · Main display</strong><span id="desktopTime" role="timer" aria-label="Session time left"></span></div><button id="exitDesktop" type="button">Close</button></header>
@@ -482,6 +483,7 @@
   <script src="/assets/assistance.js"></script>
   <script src="/assets/permissions.js"></script>
   <script src="/assets/local-setup.js"></script>
+  <script src="/assets/assisted-setup.js"></script>
   <script src="/assets/setting-cards.js"></script>
   <script src="/assets/device-alerts.js"></script>
   <script src="/assets/language.js"></script>
@@ -3146,6 +3148,10 @@
             : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : localize(reason)));
           const promptId = retryId(e.run);
           if (e.id && promptId && !repliedRuns.has(e.run)) {
+            if (budgetReached || reason.includes("generation limit")) {
+              const hint = settingCards.setupHint(userTurns.get(e.run)?.querySelector("p")?.textContent || "", []);
+              if (hint) s.append(hint);
+            }
             replyActions.add(s, e, promptId, runStarts.get(e.run));
           }
         } else if (e.kind === "direction") {
@@ -3219,7 +3225,7 @@
             if (paragraph.childElementCount) continue;
             // Some assistants echo the example separator before a setup link.
             const command = paragraph.textContent.trim()
-              .replace(/^.*→\s*(?=\/settings setup local(?:-(?:fast|balanced|quality))?$)/, "")
+              .replace(/^.*→\s*(?=\/settings setup [a-z-]+$)/, "")
               .replace(/^→\s*(?=\/settings setup\b)/, "");
             if (!command.startsWith("/settings ") && command !== "/setup") continue;
             const card = settingCards.card(command);
@@ -4309,7 +4315,7 @@
     el("#firstLocalAI").hidden = !localSetup;
     el("#firstLocalAI").onclick = () => localSetup();
     const settingCards = window.setupSettingCards({
-      localSetup,
+      localSetup, allowed:() => terminalPreference() !== "workspace",
       el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
       privateDesktop, devicePermissions, settings:() => settingsView,
     });

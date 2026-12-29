@@ -540,6 +540,14 @@ footer { position: relative; }
 .local-setup button { min-height: 44px; }
 .local-setup p { margin: 0; color: var(--subtle); line-height: 1.5; font-size: .9rem; }
 .local-setup p:empty { display:none; }
+.assisted-setup > section { display:grid; gap:12px; }
+.assisted-setup input { display:block; width:100%; min-width:0; margin-top:6px; min-height:44px; }
+.assisted-setup a { color:var(--ink); text-underline-offset:3px; }
+.assisted-setup input[type=file] { padding:6px; }
+.assisted-setup input::file-selector-button { color:var(--ink); background:var(--card); border:1px solid var(--divider); padding:6px; border-radius:8px; }
+.assisted-setup .primary { color:var(--page); background:var(--ink); }
+.assisted-setup label { min-width:0; }
+.assisted-setup > section:empty { display:none; }
 #settingReview header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
 #settingReview h2 { font-size:1.1rem; margin:0; }
 .setup-guide small, .setup-access p { font-size: .9rem; line-height: 1.45; color: var(--subtle); }

@@ -109,11 +109,15 @@ def configure(
     exact_path: bool = False,
     initial: bool = False,
     include_files: bool = False,
+    expected_scope: str | None = None,
+    previous: dict | None = None,
 ) -> Path | None:
     workspace = home()
     default = workspace / "notes"
     with FileLock(internal(workspace, "config.lock")):
         config = read_config()
+        if previous is not None and previous != config:
+            raise ValueError("The notes folder changed. Check it again.")
         if config.get("vault_path") and not automation_enabled("topics"):
             config["notes_topics"] = False
         if action == "disconnect":
@@ -163,6 +167,8 @@ def configure(
             raise ValueError("Choose a dedicated folder for your notes.")
         with directory(root, expected=created) as fd:
             scope = folder_identity(root, os.fstat(fd))
+        if expected_scope is not None and scope != expected_scope:
+            raise ValueError("The selected folder changed. Check it again.")
         if config.get("vault_path") != str(root):
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)

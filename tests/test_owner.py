@@ -1460,11 +1460,11 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
                 else r.continue_()
             ),
         )
-        host.locator("#remoteActive button").click()
+        host.locator("#remoteActive").get_by_role("button", name="Disconnect").click()
         expect(host.locator(".message-popup")).to_contain_text("Couldn’t disconnect")
         host.locator(".message-popup button").last.click()
         host.unroute("**/private-desktop")
-        host.locator("#remoteActive button").click()
+        host.locator("#remoteActive").get_by_role("button", name="Disconnect").click()
         expect(frame).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("ended")
         expect(connect).to_have_text("Reconnect")
@@ -2561,3 +2561,44 @@ engine.Requests.ask = ask
         expect(stop).to_be_hidden()
         assert (tmp_path / "replaced").exists()
         assert not marker.exists()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_setup_handoff_is_navigation_only(tmp_path, endpoint):
+    (tmp_path / "provider").touch()
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        expect(phone.locator("#controlRecovery")).to_be_hidden()
+        box = phone.locator("#chat textarea")
+        box.fill("/settings setup browser")
+        box.press("Enter")
+        menu = phone.locator("#settingReview")
+        expect(menu).to_contain_text("Review setup")
+        assert (
+            phone.evaluate("""async () => (await api("/assisted-setup",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({action:"plan", preference:"browser"})})).status""")
+            == 403
+        )
+        calls = []
+        host.on(
+            "request",
+            lambda r: (
+                calls.append((r.post_data_json or {})["action"])
+                if r.url.endswith("/assisted-setup")
+                else None
+            ),
+        )
+        menu.get_by_text("Take control").click()
+        expect(phone.locator("#desktopFrame")).to_be_visible(timeout=12000)
+        review = host.locator("#remoteSetup")
+        expect(review).to_be_visible(timeout=10000)
+        assert not calls
+        review.click()
+        expect(host.locator(".assisted-setup")).to_contain_text("Isolated browser")
+        assert calls == ["plan"]
+        phone.locator("#exitDesktop").click()
+        expect(host.locator("#remoteActive")).to_be_hidden(timeout=8000)
+        assert calls == ["plan"]

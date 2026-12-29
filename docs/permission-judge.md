@@ -79,6 +79,22 @@ one fixed installation and test. No shell, app grant or remote administration
 is delegated. Existing terminal and Computer Use reviews still apply to any
 separate task.
 
+Assisted setup reuses that review for fixed Google, calendar, browser,
+notes and dictation operations. A chat command carries a topic only.
+Only a local owner can inspect choices, supply private fields and start
+the exact reviewed operation. Check for cancellation, policy changes,
+a changed target and a stale plan. Test before changing active selections.
+OAuth grants and completed downloads are external effects and may survive
+cancellation. Never log private input in a conversation. Email read
+permission, sending, system permission and host command checks still apply.
+
+A verified Remote desktop viewer can suggest one allowed topic for the
+current lease. The host displays **Review setup** and waits for an explicit
+click. The relay receives no setup capability, token or direct access to
+the host endpoint. Disconnect clears the suggestion. Removing Settings
+leaves the chat controls, downloads, chosen settings, credentials, notes
+and synced records in place. No separate setup page or factory copy is needed.
+
 ## Companion
 
 A visible page helps resolve references. It supplies neither authority nor

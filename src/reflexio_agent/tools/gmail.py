@@ -10,7 +10,7 @@ from html import unescape
 
 import nh3
 
-from reflexio_agent.configuration import host_search_path
+from reflexio_agent.configuration import google_cli, host_search_path
 
 INSTRUCTIONS = """
 For Gmail and email drafting use only the gmail tool. Never use shell or browser to work around
@@ -31,7 +31,7 @@ your reply without repeating the draft. Only the user can send it. No Gmail draf
 def _run(*args, body=None):
     try:
         result = subprocess.run(
-            ["gog", "--json", "--no-input", *args],
+            [google_cli.command(), "--json", "--no-input", *args],
             cwd="/",
             env={**os.environ, "PATH": host_search_path()},
             input=body,
@@ -64,7 +64,7 @@ def logins():
 def account():
     accounts = [a["email"] for a in logins() if "gmail" in a["services"]]
     if len(accounts) != 1:
-        raise ValueError("Connect one Gmail account with gog auth add and enable Gmail.")
+        raise ValueError("Connect one Gmail account on the host with /settings setup gmail.")
     return accounts[0]
 
 

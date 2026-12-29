@@ -828,11 +828,24 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       showSettingsPage(el("#computerUsePage"));
       void showAccessRules("apps");
     };
-    el("#browserNav").onclick = () => {
+    async function openBrowser(pair = false) {
       showSettingsPage(el("#browserPage"));
-      void chromeSetting("status");
       if (local) void showAccessRules("sites");
-    };
+      await chromeSetting("status");
+      if (!pair || el("#browserPage").hidden) return;
+      el("#browserAdvanced").open = true;
+      el("#chromeSetup details").open = true;
+      // A reviewed switch to Automatic may be needed before Chrome can be used.
+      if (selectedMode !== "auto" && !browserMode.disabled) {
+        el("#browserModeStatus").textContent = localize("Choose Automatic to use signed-in Chrome.");
+        browserMode.focus();
+      } else {
+        el("#chromeHeading").closest("section").hidden
+          ? el("#browserAdvanced summary").focus()
+          : el(chromePaired ? "#chromeTest" : "#chromeSetup summary").focus();
+      }
+    }
+    el("#browserNav").onclick = () => openBrowser();
     const macPermissionsPage = el("#macPermissionsPage");
     const permissions = devicePermissions.panel({
       list: el("#macPermissionList"), status: el("#macPermissionsStatus"),
@@ -1561,7 +1574,13 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         calendarMode.value = "read";
         source.replaceChildren(...choices.map(({label}) => new Option(label)));
         el("#calendarSourceRow").hidden = choices.length < 2;
-        if (!choices.length && !data.accounts.length) calendarStatus.textContent = localize("Unavailable in this build");
+        const guided = el("#setupCalendar");
+        guided.hidden = !settingCards.assisted || !!choices.length || !!data.accounts.length;
+        guided.onclick = () => {
+          settingCards.assisted("google-calendar");
+          el("#settingReview").addEventListener("close", () => calendars("list"), {once:true});
+        };
+        if (guided.hidden && !choices.length && !data.accounts.length) calendarStatus.textContent = localize("Unavailable in this build");
         const connect = el("#calendarConnect");
         connect.textContent = choices.length === 1 ? localize("Connect") + " · " + choices[0].label : localize("Connect");
         source.onchange = () => { calendarMode.value = "read"; };
@@ -2293,6 +2312,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       },
     });
     return {
+      openChrome: () => openBrowser(true),
       reload: () => loadSettings(false),
       presence, presenceError, access, alertsUnavailable,
       items: () => [
