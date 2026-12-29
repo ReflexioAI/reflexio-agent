@@ -140,7 +140,7 @@ class AssistedSetup(ReviewedSetup):
         try:
             progress("Checking this computer")
             if topic in GOOGLE:
-                if google_cli.google_plan(topic, data.get("account", "")) != data:
+                if google_cli.google_plan(topic, data.get("account", ""), progress) != data:
                     raise ValueError(STALE)
                 self.check()
                 google_cli.connect(data, value, progress)

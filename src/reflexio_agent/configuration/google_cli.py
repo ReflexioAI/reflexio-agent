@@ -1,6 +1,5 @@
 """Resolve Google's optional CLI without adding a writable folder to the host PATH."""
 
-import hashlib
 import json
 import os
 import platform
@@ -12,9 +11,8 @@ import tempfile
 import time
 from pathlib import Path
 
-import httpx
-
 from . import home, host_search_path
+from .runtime_download import download
 from .storage import internal
 
 VERSION = "0.52.0"
@@ -73,22 +71,7 @@ def install(progress):
     url = f"https://github.com/openclaw/gogcli/releases/download/v{VERSION}/{name}"
     with tempfile.TemporaryDirectory(dir=path.parent) as directory:
         archive = Path(directory) / name
-        sha = hashlib.sha256()
-        with (
-            httpx.stream(
-                "GET", url, timeout=45, follow_redirects=True, trust_env=False
-            ) as response,
-            archive.open("wb") as out,
-        ):
-            response.raise_for_status()
-            for chunk in response.iter_bytes(256 * 1024):
-                out.write(chunk)
-                sha.update(chunk)
-                progress("Downloading Google CLI", out.tell(), size)
-                if out.tell() > size:
-                    break
-        if archive.stat().st_size != size or sha.hexdigest() != digest:
-            raise ValueError("Could not verify the Google CLI download.")
+        download(archive, url, size, digest, "Google CLI", progress)
         binary = archive.with_name("gog")
         with tarfile.open(archive, "r:gz") as bundle:
             member = next(m for m in bundle if m.name in ("gog", "./gog") and m.isfile())
@@ -136,24 +119,24 @@ def run(executable, args, progress, data=None, timeout=30):
         return stdout
 
 
-def clients(executable):
-    raw = run(executable, ["auth", "credentials", "list"], lambda: None)
+def clients(executable, check=lambda: None):
+    raw = run(executable, ["auth", "credentials", "list"], check)
     return any(c.get("client") == "default" for c in json.loads(raw).get("clients") or [])
 
 
-def inventory(executable):
-    rows = json.loads(run(executable, ["auth", "list"], lambda: None)).get("accounts") or []
+def inventory(executable, check=lambda: None):
+    rows = json.loads(run(executable, ["auth", "list"], check)).get("accounts") or []
     return {
         row["email"].lower(): (sorted(row["services"]), sorted(row.get("scopes") or []))
         for row in rows
     }
 
 
-def google_plan(feature, choice):
+def google_plan(feature, choice, check=lambda: None):
     exe = installed()
     if not exe:
         return {"download": asset()[1], "version": VERSION}
-    accounts = inventory(exe)
+    accounts = inventory(exe, check)
     gmail = [email for email, (services, _) in accounts.items() if "gmail" in services]
     need_mail = feature != "google-calendar"
     if need_mail and len(gmail) > 1:
@@ -190,7 +173,7 @@ def google_plan(feature, choice):
         for s in scopes
     ):
         raise ValueError("Reconnect in gog to preserve this account’s existing access.")
-    missing_client = bool(missing) and not clients(exe)
+    missing_client = bool(missing) and not clients(exe, check)
     configured = missing_client and bool(
         os.getenv("REFLEXIO_GOOGLE_CLIENT_ID") and os.getenv("REFLEXIO_GOOGLE_CLIENT_SECRET")
     )
@@ -254,7 +237,7 @@ def connect(info, value, progress):
             args.append("--extra-scopes=" + ",".join(info["scopes"]))
         run(exe, args, progress, timeout=250)
     progress("Checking Google access")
-    logins = inventory(exe)
+    logins = inventory(exe, progress)
     if not set(info["services"] + info["previous"]) <= set(logins.get(email, ([], []))[0]):
         raise ValueError("Google did not confirm the requested services. Check your account.")
     for service in info["services"]:

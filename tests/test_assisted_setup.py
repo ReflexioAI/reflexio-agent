@@ -1,5 +1,6 @@
 """Assisted setup never treats conversation history as approval."""
 
+import asyncio
 import hashlib
 import io
 import json
@@ -64,13 +65,13 @@ def test_verified_private_google_cli(host, monkeypatch):
         cli.asset()
     pinned = ("test", len(data), hashlib.sha256(data).hexdigest())
     monkeypatch.setattr(cli, "asset", lambda: pinned)
-    request = httpx.Request("GET", "https://example.org")
+    client = httpx.AsyncClient
     monkeypatch.setattr(
-        cli.httpx,
-        "stream",
-        lambda *a, **kw: httpx.Client(
-            transport=httpx.MockTransport(lambda r: httpx.Response(200, content=data))
-        ).stream("GET", request.url),
+        httpx,
+        "AsyncClient",
+        lambda **kw: client(
+            **kw, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=data))
+        ),
     )
     plan = host.request("plan", preference="gmail")
     assert not cli.installed() and plan["download"] == len(data)
@@ -79,13 +80,13 @@ def test_verified_private_google_cli(host, monkeypatch):
     monkeypatch.setattr(cli, "run", lambda *args: cli.VERSION)
     original = data
     data = b"wrong"
-    assert "verify" in submit(host, host.request("plan", preference="google"))["error"]
+    assert "verified" in submit(host, host.request("plan", preference="google"))["error"]
     data = original
     assert submit(host, host.request("plan", preference="google"))["ready"]
     assert cli.command() == str(cli.target()) and cli.target().read_bytes() == content
     assert not list(cli.target().parent.rglob("excluded"))
     assert cli.target().stat().st_mode & 0o777 == 0o700
-    with pytest.raises(ValueError, match="verify"):
+    with pytest.raises(ValueError, match="verified"):
         data = original + b"extra"
         cli.install(lambda *args: None)
 
@@ -347,8 +348,8 @@ installed = home() / "installed"
 linked = home() / "linked"
 cli.installed = lambda: "gog" if installed.exists() else None
 cli.asset = lambda: ("demo", 3000000, "test")
-cli.clients = lambda exe: False
-def inventory(exe):
+cli.clients = lambda exe, *args: False
+def inventory(exe, *args):
     return {"user@example.org": (["calendar","gmail"],[])} if linked.exists() else {}
 cli.inventory = inventory
 def connect(info, value, progress):
@@ -536,3 +537,32 @@ def test_setup_hint_after_generation_limit_is_inert(chat_page, tmp_path, monkeyp
     expect(cards.first).to_contain_text("Browser")
     expect(cards.last).to_contain_text("Gmail and Google Calendar")
     assert not calls
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("action", ["cancel", "revoke"])
+def test_cancel_stalled_installer(host, monkeypatch, action):
+    entered, closed = threading.Event(), threading.Event()
+
+    async def stalled(request):
+        entered.set()
+        try:
+            await asyncio.sleep(45)
+        finally:
+            closed.set()
+        raise AssertionError
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(stalled))
+    )
+    monkeypatch.setattr(cli, "installed", lambda: None)
+    token = host.request("plan", preference="google")["token"]
+    host.request("start", token)
+    assert entered.wait(3)
+    if action == "cancel":
+        host.request("cancel", token)
+    else:
+        host.permissions.set_review_mode("read")
+    assert closed.wait(3)
+    assert not cli.target().exists()

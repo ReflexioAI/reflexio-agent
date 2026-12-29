@@ -12,10 +12,10 @@ import threading
 import time
 from pathlib import Path
 
-import httpx
 from filelock import FileLock, Timeout
 
 from . import home
+from .runtime_download import download
 from .storage import internal
 
 VERSION = "0.40.26"
@@ -89,22 +89,7 @@ def install(progress):
     with tempfile.TemporaryDirectory(dir=path) as temp:
         archive = Path(temp) / name
         url = f"https://github.com/ollama/ollama/releases/download/v{VERSION}/{name}"
-        digest = hashlib.sha256()
-        with (
-            httpx.stream(
-                "GET", url, follow_redirects=True, timeout=60, trust_env=False
-            ) as response,
-            archive.open("wb") as out,
-        ):
-            response.raise_for_status()
-            for part in response.iter_bytes(256 * 1024):
-                out.write(part)
-                digest.update(part)
-                progress("Downloading Ollama", out.tell(), size)
-                if out.tell() > size:
-                    break
-        if archive.stat().st_size != size or digest.hexdigest() != expected:
-            raise ValueError("The Ollama download could not be verified. Try again.")
+        download(archive, url, size, expected, "Ollama", progress)
         progress("Preparing Ollama")
         unpacked = Path(temp) / "runtime"
         unpacked.mkdir()

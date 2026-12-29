@@ -258,7 +258,14 @@ def test_verified_download(host, monkeypatch):
     data = body.getvalue()
     release = ollama.asset()
     assert release[0].endswith(".tgz")
-    monkeypatch.setattr(httpx, "stream", lambda *a, **k: nullcontext(response(content=data)))
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kw: client(
+            **kw, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=data))
+        ),
+    )
     with pytest.raises(ValueError, match="verified"):
         ollama.install(Mock())
     assert not ollama.release().exists()
