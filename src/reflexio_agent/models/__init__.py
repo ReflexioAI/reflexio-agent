@@ -27,17 +27,17 @@ _REWRITE_SECONDS = 3
 
 
 @contextmanager
-def _interruptible(stream, check):
+def _interruptible(open_stream, check):
     """Keep Stop responsive during a silent provider connection or stream."""
+    stopped = Event()
     if not check:
-        with stream as response:
+        with open_stream(stopped) as response:
             yield response, response.iter_lines()
         return
 
     # Only the HTTP reader can outlive a cancelled turn. It owns the response
     # until close and never receives a callback into the conversation.
     messages = Queue(maxsize=32)
-    stopped = Event()
 
     def send(value):
         while not stopped.is_set():
@@ -50,7 +50,7 @@ def _interruptible(stream, check):
 
     def read():
         try:
-            with stream as response:
+            with open_stream(stopped) as response:
                 if response.status_code in (400, 413, 422):
                     response.read()
                 if send(response) and response.is_success:

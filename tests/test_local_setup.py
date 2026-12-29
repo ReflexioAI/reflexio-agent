@@ -13,8 +13,9 @@ import httpx
 import pytest
 from playwright.sync_api import expect
 
+from reflexio_agent import models as provider_models
 from reflexio_agent.configuration import local_setup as local
-from reflexio_agent.configuration import model_server, ollama, read_config, setup
+from reflexio_agent.configuration import model_server, ollama, read_config, settings, setup
 from reflexio_agent.configuration.permissions import PermissionRules
 
 FAST = "qwen3.5:0.8b"
@@ -336,6 +337,7 @@ def web_setup(web_setup):
         web_setup
         + """
 import time
+from reflexio_agent import models as provider_models
 from reflexio_agent.configuration import local_setup as local, model_server
 model_server.guidance = lambda: {"ram":24, "free":40}
 models = {"qwen3.5:4b":"rev", "local-custom":"rev"}
@@ -439,3 +441,43 @@ def test_lost_setup_response_keeps_cancel(chat_page, lost):
     row.get_by_role("button", name="Cancel").click()
     expect(row).to_have_count(0)
     assert calls[-1] == "cancel" and calls.count("start") == 1
+
+
+@pytest.mark.unit
+def test_stop_during_cold_start_never_dispatches(host, monkeypatch):
+    setup.write_config(
+        {
+            "provider": "server",
+            "model": FAST,
+            "model_server": {
+                "id": "first",
+                "managed": True,
+                "endpoint": ollama.ENDPOINT,
+                "restricted": True,
+                "authenticated": False,
+            },
+        }
+    )
+    release = threading.Event()
+    readers = []
+
+    def start():
+        readers.append(threading.current_thread())
+        release.wait(5)
+
+    def cancel():
+        if readers:
+            raise InterruptedError("Stopped by user")
+
+    monkeypatch.setattr(ollama, "start", start)
+    send = Mock()
+    monkeypatch.setattr(httpx, "stream", send)
+    client = provider_models.Requests(settings(), lambda *_: None, cancel)
+    try:
+        with pytest.raises(InterruptedError, match="Stopped by user"):
+            client.ask([{"role": "user", "content": "Keep this private"}], "chat")
+    finally:
+        release.set()
+    readers[0].join(timeout=3)
+    assert not readers[0].is_alive()
+    send.assert_not_called()

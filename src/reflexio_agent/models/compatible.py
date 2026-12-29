@@ -71,10 +71,14 @@ def response(config, endpoint, path, payload, headers, timeout, reader, check, r
                 payload.pop(option, None)
 
     @contextmanager
-    def dispatch():
+    def dispatch(stopped):
         # Enter on the reader thread. Revalidate after queueing and before
         # starting each HTTP request, including retries.
         check_destination(endpoint, connection=config["model_server"]["id"] if server else None)
+        # Stop may already have released the caller while a private runtime
+        # was starting. Never send that abandoned turn from this reader.
+        if stopped.is_set():
+            raise InterruptedError("The request was stopped before dispatch.")
         with httpx.stream(
             "POST",
             endpoint + path,
@@ -86,7 +90,7 @@ def response(config, endpoint, path, payload, headers, timeout, reader, check, r
             yield stream
 
     while True:
-        with reader(dispatch(), check) as (result, lines):
+        with reader(dispatch, check) as (result, lines):
             if server and result.status_code in (400, 422):
                 result.read()
                 if adapt(payload, result.text.lower()):
