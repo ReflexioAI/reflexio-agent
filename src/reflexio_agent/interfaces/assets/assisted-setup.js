@@ -1,6 +1,6 @@
 // Only host-owned controls can supply account names, files or grant a change.
 // A chat message may select a topic. Inspection begins after an explicit click.
-window.assistedSetup = function ({el, node, localize, post, show, allowed, openSettings}) {
+window.assistedSetup = function ({el, node, localize, post, show, allowed, settings}) {
   const dialog = el("#settingReview");
   const names = {gmail:"Gmail", google:"Gmail and Google Calendar", "google-calendar":"Google Calendar",
     calendar:"Calendar", availability:"Calendar", notes:"Notes folder", dictation:"Speech model", browser:"Browser"};
@@ -117,7 +117,8 @@ window.assistedSetup = function ({el, node, localize, post, show, allowed, openS
         select("Isolated browser", Object.fromEntries(options.map(v => [v, engines[v]])), selected, review);
         say(localize("Current browser") + " · " + (engines[previous] || previous));
         say("Download the Playwright browser if missing, test a blank tab, then use it for new tasks. Switching closes connected task tabs. Your signed-in profiles stay separate.");
-        if (openSettings("browser")) fields.append(button("Use signed-in Chrome", () => { dialog.close(); openSettings("browser")(); }));
+        const chrome = settings()?.openChrome;
+        if (chrome) fields.append(button("Set up signed-in Chrome", () => { dialog.close(); chrome(); }));
       } else if (topic === "dictation") {
         select("Local speech model", options, selected, review);
         say(localize("Current model") + " · " + (options[previous] || previous));

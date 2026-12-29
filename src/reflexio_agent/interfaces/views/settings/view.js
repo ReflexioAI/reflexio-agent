@@ -828,11 +828,24 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       showSettingsPage(el("#computerUsePage"));
       void showAccessRules("apps");
     };
-    el("#browserNav").onclick = () => {
+    async function openBrowser(pair = false) {
       showSettingsPage(el("#browserPage"));
-      void chromeSetting("status");
       if (local) void showAccessRules("sites");
-    };
+      await chromeSetting("status");
+      if (!pair || el("#browserPage").hidden) return;
+      el("#browserAdvanced").open = true;
+      el("#chromeSetup details").open = true;
+      // A reviewed switch to Automatic may be needed before Chrome can be used.
+      if (selectedMode !== "auto" && !browserMode.disabled) {
+        el("#browserModeStatus").textContent = localize("Choose Automatic to use signed-in Chrome.");
+        browserMode.focus();
+      } else {
+        el("#chromeHeading").closest("section").hidden
+          ? el("#browserAdvanced summary").focus()
+          : el(chromePaired ? "#chromeTest" : "#chromeSetup summary").focus();
+      }
+    }
+    el("#browserNav").onclick = () => openBrowser();
     const macPermissionsPage = el("#macPermissionsPage");
     const permissions = devicePermissions.panel({
       list: el("#macPermissionList"), status: el("#macPermissionsStatus"),
@@ -2268,6 +2281,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       },
     });
     return {
+      openChrome: () => openBrowser(true),
       reload: () => loadSettings(false),
       presence, presenceError, access, alertsUnavailable,
       items: () => [

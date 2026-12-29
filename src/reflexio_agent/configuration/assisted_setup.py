@@ -180,8 +180,8 @@ class AssistedSetup(ReviewedSetup):
             elif topic == "dictation":
                 from reflexio_agent.interfaces import dictation
 
-                progress("Loading the speech model")
-                dictation.load_for_setup(data["selected"])
+                progress("Preparing the speech model")
+                dictation.load_for_setup(data["selected"], progress)
                 with self.commit():
                     dictation.configure({"model": data["selected"]}, previous=data["previous"])
         except ValueError as exc:

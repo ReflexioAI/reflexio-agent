@@ -31,8 +31,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     panel.open(topic.kinds);
   }
   const topics = new Map();
-  const assisted = localSetup && window.assistedSetup({el,node,localize,post,show,allowed,
-    openSettings:key => settings()?.items().find(item => item.id === "settings:" + key)?.run});
+  const assisted = localSetup && window.assistedSetup({el,node,localize,post,show,allowed,settings});
   const goals = new Map([
     ["calendar",["Calendar","Sync a read-only calendar with Tasks."]],
     ["availability",["Calendar availability","Keep busy times without event titles."]],

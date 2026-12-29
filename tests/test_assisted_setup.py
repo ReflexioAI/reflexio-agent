@@ -238,11 +238,28 @@ def test_browser_and_voice(host, monkeypatch):
     with pytest.raises(ValueError, match="installed"):
         plan()
     monkeypatch.setattr(dictation, "find_spec", lambda x: True)
+    download = Mock(return_value={"returncode": 0})
+    monkeypatch.setattr("reflexio_agent.tools.shell.command", download)
     cached = Mock()
     monkeypatch.setattr(dictation, "_model", cached)
     review = host.request("plan", preference="dictation", choice="base")
     assert submit(host, review)["ready"]
     cached.assert_called_once_with(False, "base")
+    download.return_value = {"returncode": 1}
+    assert "free space" in submit(host, host.request("plan", preference="dictation"))["error"]
+    download.return_value = {"returncode": 0}
+    with dictation._lock:
+        token = host.request("plan", preference="dictation")["token"]
+        host.request("start", token)
+        end = time.monotonic() + 4
+        while host.state.get("stage") != "Loading the speech model":
+            assert time.monotonic() < end
+            time.sleep(0.01)
+        host.request("cancel", token)
+        while host.state.get("running"):
+            assert time.monotonic() < end
+            time.sleep(0.01)
+        assert "canceled" in host.state["error"]
     with pytest.raises(ValueError, match="changed"):
         dictation.configure({"model": "small"}, previous="old")
     mock = Mock(side_effect=RuntimeError("private"))
@@ -317,8 +334,15 @@ os.environ["HOME"] = str(home())
 for key in ("ID", "SECRET"):
     os.environ.pop("REFLEXIO_GOOGLE_CLIENT_" + key, None)
 setup.chromium.BROWSER_AVAILABLE = True
-setup.test_browser = lambda name, progress: time.sleep(0.9)
-dictation.load_for_setup = lambda model: None
+def test_tab(name, progress):
+    tested = home() / "tested"
+    if tested.exists():
+        while True:
+            time.sleep(.1)
+            progress()
+    tested.touch()
+setup.test_browser = test_tab
+dictation.load_for_setup = lambda model, check: None
 installed = home() / "installed"
 linked = home() / "linked"
 cli.installed = lambda: "gog" if installed.exists() else None
@@ -470,8 +494,12 @@ def test_notes_dictation_and_browser_preparation(chat_page, tmp_path):
     row.get_by_text("Cancel", exact=True).click()
     expect(row).to_have_count(0)
     row, action = guide(page, "browser")
-    row.get_by_text("Use signed-in Chrome", exact=True).click()
-    expect(page.locator("#browserMode")).to_be_visible()
+    row.get_by_text("Set up signed-in Chrome", exact=True).click()
+    mode = page.locator("#browserMode")
+    expect(mode).to_be_focused()
+    expect(mode).to_have_value("firefox")
+    mode.select_option("auto")
+    expect(page.locator("#chromeSetup ol")).to_be_visible()
 
 
 @pytest.mark.browser

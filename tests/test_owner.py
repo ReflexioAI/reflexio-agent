@@ -1460,11 +1460,11 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
                 else r.continue_()
             ),
         )
-        host.locator("#remoteActive button").click()
+        host.locator("#remoteActive").get_by_role("button", name="Disconnect").click()
         expect(host.locator(".message-popup")).to_contain_text("Couldn’t disconnect")
         host.locator(".message-popup button").last.click()
         host.unroute("**/private-desktop")
-        host.locator("#remoteActive button").click()
+        host.locator("#remoteActive").get_by_role("button", name="Disconnect").click()
         expect(frame).to_be_hidden()
         expect(phone.locator("#desktopNotice")).to_contain_text("ended")
         expect(connect).to_have_text("Reconnect")

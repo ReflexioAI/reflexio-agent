@@ -3,12 +3,14 @@
 import json
 import platform
 import re
+import sys
+from concurrent.futures import Future, wait
 from functools import lru_cache
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from threading import Lock
+from threading import Event, Lock, Thread, local
 from typing import Any
 
 import numpy as np
@@ -80,23 +82,32 @@ def configure(changes, *, previous=None):
         return state
 
 
-@lru_cache(maxsize=2)
-def _model(live=False, name="base") -> Any:
+def download_model(name, *, cached=False):
     if name in QWEN:
-        stt = import_module("mlx_audio.stt")
-        path = snapshot_download(
+        return snapshot_download(
             f"mlx-community/Qwen3-ASR-{name}B-4bit",
             revision=QWEN[name],
+            local_files_only=cached,
             token=False,
             allow_patterns=["*.json", "*.safetensors", "*.txt", "*.jinja"],
         )
-        return stt.load(path)
-    path = hf_hub_download(
+    return hf_hub_download(
         "ggerganov/whisper.cpp",
         f"ggml-{WHISPER[name]}.bin",
         revision="5359861c739e955e79d9a303bcbc70fb988958b1",
         token=False,
+        local_files_only=cached,
     )
+
+
+_preparing = local()
+
+
+@lru_cache(maxsize=2)
+def _model(live=False, name="base") -> Any:
+    path = download_model(name, cached=getattr(_preparing, "cached", False))
+    if name in QWEN:
+        return import_module("mlx_audio.stt").load(path)
     # Metal initialization can stall window capture during live speech.
     return Model(
         path,
@@ -107,9 +118,44 @@ def _model(live=False, name="base") -> Any:
     )
 
 
-def load_for_setup(name):
-    with _lock:
-        _model(False, name)
+def load_for_setup(name, check):
+    from reflexio_agent.tools.shell import command
+
+    # Isolate the hub client and its transfer workers in a cancellable process group.
+    script = (
+        "import sys; from reflexio_agent.interfaces.dictation import download_model; "
+        "download_model(sys.argv[1])"
+    )
+    check()
+    if command(
+        [sys.executable, "-I", "-B", "-c", script, name], timeout=1800, check=check, tail=True
+    )["returncode"]:
+        raise ValueError(
+            "Could not download the speech model. Check your connection and free space."
+        )
+    check("Loading the speech model")
+    # Native initialization cannot be killed in-process. It can warm the local
+    # cache, but has no authority to select a model or start another transfer.
+    done = Future()
+    stopped = Event()
+
+    def warm():
+        try:
+            with _lock:
+                if not stopped.is_set():
+                    _preparing.cached = True
+                    _model(False, name)
+            done.set_result(None)
+        except Exception as exc:
+            done.set_exception(exc)
+
+    Thread(target=warm, daemon=True).start()
+    try:
+        while not wait([done], timeout=0.2).done:
+            check()
+        done.result()
+    finally:
+        stopped.set()
 
 
 def prepare(*, live=False):
