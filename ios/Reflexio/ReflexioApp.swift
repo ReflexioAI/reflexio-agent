@@ -164,6 +164,10 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
+        .task(id: connection.ownerChatReady && phase == .active) {
+            guard connection.ownerChatReady, phase == .active else { return }
+            await connection.refreshAssistanceToken { try await push.register(prompt: false) }
+        }
         .task(id: push.reviewRequested && connection.ownerChatReady && phase == .active) {
             guard push.reviewRequested, phase == .active, connection.ownerChatReady else { return }
             if await connection.openAssistance() { push.reviewRequested = false }

@@ -1025,7 +1025,7 @@ def test_expired_apple_registration_cannot_clear_new_opt_in(watch, monkeypatch, 
     apple_push.deliver(devices, dict(destinations=old, kinds=["urgent", "briefing"]))
     assert len(calls) == 1
     assert old[0] not in devices.destinations()
-    assert devices.assistance_push(key, bearer) is renew
+    assert bool(devices.assistance_push(key, bearer)) is renew
 
 
 @pytest.mark.integration
@@ -1060,3 +1060,25 @@ def test_slow_iphone_does_not_delay_other_phones(watch, monkeypatch):
     )
     urgent = "An urgent item needs your attention."
     assert sent == {slow: [urgent], fast: [urgent, "Your daily brief is ready."]}
+
+
+@pytest.mark.integration
+def test_apple_token_rotation_is_bound_to_existing_subscription():
+    devices = DevicePresence()
+    bearer, key = devices.owner_session()
+    token, replacement, other = "aa" * 32, "bb" * 32, "cc" * 32
+    original = devices.assistance_push(key, bearer, token)
+    assert devices.assistance_push(key, bearer, token, original) == original
+    rotated = devices.assistance_push(key, bearer, replacement, original)
+    assert rotated and rotated != original
+    devices.expire_assistance(original)
+    assert devices.assistance_push(key, bearer, token, original) == rotated
+    assert devices.destinations() == {rotated: replacement}
+
+    other_bearer, other_key = devices.owner_session()
+    active = devices.assistance_push(other_key, other_bearer, other)
+    devices.assistance_push(key, bearer, other, rotated)
+    assert devices.destinations() == {rotated: replacement, active: other}
+    devices.assistance_push(key, bearer, "")
+    assert not devices.assistance_push(key, bearer, token, rotated)
+    assert devices.destinations() == {active: other}

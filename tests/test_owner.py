@@ -320,7 +320,12 @@ def check_phone_settings(page, host):
         == 403
     )
     expect(panel.locator("#assistancePhone span")).to_have_text("Off")
-    assert page.evaluate('async token=>(await post("/assistance-push",{token})).enabled', "ab" * 32)
+    enroll = 'async args=>await post("/assistance-push",args)'
+    initial = page.evaluate(enroll, dict(token="ab" * 32))
+    assert initial["enabled"]
+    refresh = dict(token="cd" * 32, refresh=initial["registration"])
+    renewed = page.evaluate(enroll, refresh)
+    assert renewed["enabled"] and renewed["registration"] != initial["registration"]
     page.locator("#assistancePhone").evaluate("""button=>{
         button.dataset.enabled="true";
         button.dispatchEvent(new Event("push-status"));
@@ -341,6 +346,9 @@ def check_phone_settings(page, host):
     }"""
     assert host.evaluate(review)
     assert not page.evaluate('async ()=>(await post("/assistance-push",{token:""})).enabled')
+    assert not page.evaluate(enroll, dict(token="ef" * 32, refresh=renewed["registration"]))[
+        "enabled"
+    ]
     assert not host.evaluate(review)
     panel.locator("[data-stop]").click()
     expect(panel.locator("[data-mode]")).to_have_text("Off")

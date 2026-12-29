@@ -49,9 +49,13 @@ final class PhonePush: NSObject, UIApplicationDelegate, ObservableObject, UNUser
         registration = nil
     }
 
-    func register() async throws -> String {
-        guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-        else { throw PhoneAlert.Failure.denied }
+    func register(prompt: Bool = true) async throws -> String {
+        let center = UNUserNotificationCenter.current()
+        if prompt {
+            guard try await center.requestAuthorization(options: [.alert, .sound]) else { throw PhoneAlert.Failure.denied }
+        } else {
+            guard await center.notificationSettings().authorizationStatus == .authorized else { throw PhoneAlert.Failure.denied }
+        }
         guard registration == nil else { throw URLError(.resourceUnavailable) }
         return try await withCheckedThrowingContinuation { continuation in
             registration = continuation
@@ -69,6 +73,7 @@ extension Connection {
         let key: String
         let enabled: Bool
         let configured: Bool
+        let registration: String
     }
 
     var ownerChatReady: Bool {
@@ -76,7 +81,15 @@ extension Connection {
         return server.permits(url) && url.path != "/owner"
     }
 
-    func assistanceStatus(_ previous: AssistanceStatus? = nil, token: String? = nil, renewed: Bool = false) async throws -> AssistanceStatus {
+    func refreshAssistanceToken(_ register: () async throws -> String) async {
+        guard let status = try? await assistanceStatus(), status.configured, status.enabled,
+              !status.registration.isEmpty, !Task.isCancelled,
+              let token = try? await register(), !token.isEmpty, !Task.isCancelled else { return }
+        _ = try? await assistanceStatus(status, token: token, refresh: true)
+    }
+
+    func assistanceStatus(_ previous: AssistanceStatus? = nil, token: String? = nil,
+                          refresh: Bool = false, renewed: Bool = false) async throws -> AssistanceStatus {
         guard ownerChatReady else {
             throw URLError(.notConnectedToInternet)
         }
@@ -87,19 +100,20 @@ extension Connection {
                 method:'POST', redirect:'error', credentials:'omit',
                 headers:{'Content-Type':'application/json', Authorization:'Bearer ' + sessionStorage.access,
                     'X-Reflexio-Connection':key},
-                body:JSON.stringify(change ? {token} : {})
+                body:JSON.stringify(refresh ? {token, refresh} : change ? {token} : {})
             });
             if (key !== sessionStorage.reflexioConnection) return null;
             if (response.status === 401) return "expired";
             if (!response.ok) return null;
-            const {enabled, configured} = await response.json();
+            const {enabled, configured, registration = ""} = await response.json();
             const button = document.querySelector('#assistancePhone');
             if (button) {
                 button.dataset.enabled = String(enabled);
                 button.dispatchEvent(new Event('push-status'));
             }
-            return {key,enabled,configured};
-            """, arguments: ["previousKey": previous?.key ?? "", "change": token != nil, "token": token ?? ""],
+            return {key,enabled,configured,registration};
+            """, arguments: ["previousKey": previous?.key ?? "", "change": token != nil, "token": token ?? "",
+                              "refresh": refresh ? (previous?.registration ?? "") : ""],
             in: nil, contentWorld: .defaultClient)
         // Renew through the chat client only after an explicit rejection. The
         // Apple token stays in the isolated world and is bound to the original key.
@@ -110,7 +124,7 @@ extension Connection {
                 return response.ok;
                 """, arguments: [:], in: nil, contentWorld: .page)
             if ok as? Bool == true {
-                return try await assistanceStatus(previous, token: token, renewed: true)
+                return try await assistanceStatus(previous, token: token, refresh: refresh, renewed: true)
             }
         }
         guard let data = response as? [String: Any],
@@ -118,7 +132,8 @@ extension Connection {
               let configured = data["configured"] as? Bool else {
             throw URLError(.badServerResponse)
         }
-        return AssistanceStatus(key: key, enabled: enabled, configured: configured)
+        return AssistanceStatus(key: key, enabled: enabled, configured: configured,
+                                registration: data["registration"] as? String ?? "")
     }
 
     static let reviewAssistance = """

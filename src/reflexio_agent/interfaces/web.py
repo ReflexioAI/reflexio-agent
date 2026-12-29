@@ -160,7 +160,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "shared?": bool,
     },
     "/iphone-push": {"token": str},
-    "/assistance-push": {"token?": str},
+    "/assistance-push": {"token?": str, "refresh?": str},
     "/device-alerts": {
         "action": str,
         "handoff?": str,
@@ -1631,10 +1631,19 @@ def serve(
                 return self.reply(503, {"error": "Apple push is not configured on this server."})
             key = self.headers.get("X-Reflexio-Connection", "")
             try:
-                enabled = self.registry.assistance_push(key, self.bearer(), args.get("token"))
+                registration = self.registry.assistance_push(
+                    key, self.bearer(), args.get("token"), args.get("refresh")
+                )
             except PermissionError:
                 return self.reply(403, {})
-            return self.reply(200, {"enabled": enabled, "configured": apple_push.configured()})
+            return self.reply(
+                200,
+                dict(
+                    enabled=bool(registration),
+                    configured=apple_push.configured(),
+                    registration=registration,
+                ),
+            )
 
         def register_push(self, token):
             if self.scheme() != "https" or not self.access().workspace:
@@ -2931,10 +2940,12 @@ def serve(
                         if owner and action == "confirm"
                         else (),
                     )
-                    if owner and (self.local() or self.remote) and action == "review":
+                    if owner and (self.local() or self.remote) and "items" in result:
                         result["hasPhones"] = bool(owner.devices.destinations())
                     if self.remote:
-                        result["phoneEnabled"] = self.registry.assistance_push(key, self.bearer())
+                        result["phoneEnabled"] = bool(
+                            self.registry.assistance_push(key, self.bearer())
+                        )
                         result["pushConfigured"] = apple_push.configured()
                 else:
                     result = notifications.handle(

@@ -202,11 +202,18 @@ class DevicePresence:
                 self.push_tokens[key] = token
             return self.push_tokens.get(key, "")
 
-    def assistance_push(self, key, bearer, token=None):
+    def assistance_push(self, key, bearer, token=None, refresh=None):
         """Separate from chat updates. A re-enrollment never inherits an in-flight alert."""
         with self.lock:
             if key not in self.alert_settings or self.owners.get(("https", key)) != bearer:
                 raise PermissionError
+            active, previous = self.assistance_tokens.get(key, ("", ""))
+            if refresh is not None:
+                # A delayed refresh cannot restore opt-in or displace another connection.
+                if not active or active != refresh or not token or token == previous:
+                    return active
+                if any(token == other for _, other in self.assistance_tokens.values()):
+                    return active
             if token is not None:
                 if token and not re.fullmatch(r"(?:[0-9a-f]{2}){16,256}", token):
                     raise ValueError("Invalid push destination.")
@@ -216,7 +223,7 @@ class DevicePresence:
                         if token == previous:
                             del self.assistance_tokens[other]
                     self.assistance_tokens[key] = (secrets.token_hex(16), token)
-            return key in self.assistance_tokens
+            return self.assistance_tokens.get(key, ("", ""))[0]
 
     def expire_assistance(self, registration):
         with self.lock:
