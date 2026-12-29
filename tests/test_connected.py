@@ -639,3 +639,8 @@ def test_alias_draft_cannot_be_replaced_under_primary_address(env, monkeypatch):
     assert "mail app" in change["error"]
     env.browser.prompt.assert_not_called()
     assert all(call.args == ("drafts/draft",) for call in api.call_args_list)
+
+    result = run(env, "delete", account=key, id="draft", reference=draft["reference"])
+    assert result["status"] == "completed"
+    env.browser.prompt.assert_called_once()
+    api.assert_called_with("drafts/draft", "DELETE")

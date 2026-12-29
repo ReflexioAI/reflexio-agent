@@ -139,7 +139,8 @@ def mail(args, confirm, before_write, check, pages):
     mail_accounts.require(key)
     if draft:
         if (
-            not client.ms
+            op != "delete"
+            and not client.ms
             and result.get("from")
             and parseaddr(result["from"])[1].casefold() != account["label"].casefold()
         ):
