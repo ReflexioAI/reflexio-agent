@@ -835,6 +835,8 @@
         method: "POST",
         signal,
         ...(path === "/stop" && {signal: AbortSignal.timeout(10000)}),
+        // Finish the small name write even if the phone backgrounds the web view.
+        ...(path === "/profile" && body.action === "identity" && !("avatar" in body) && {keepalive: true}),
         headers: {
           "Content-Type": "application/json",
           ...(path === "/send" && messageHeaders),

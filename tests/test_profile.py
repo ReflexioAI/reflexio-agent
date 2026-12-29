@@ -5,6 +5,7 @@ import pytest
 from reflexio_agent import memory
 from reflexio_agent.components import digest, save_memory, target
 from reflexio_agent.context import Catalog
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import profile
@@ -211,3 +212,35 @@ def test_queued_profile_changes_recheck_access_under_each_lock():
             with pytest.raises(PermissionError):
                 profile.update(dict(action=action, **saved["undo"]), authorize=authorize)
             assert profile.read() == original
+
+
+def test_name_in_workspace_chat_uses_only_current_memory(monkeypatch, tmp_path):
+    prompts = []
+
+    def ask(self, messages, purpose):
+        if purpose == "chat":
+            prompts.append(messages[1]["content"])
+            return {"reply": "Hello"}
+        return {"changes": []}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    phone = Capabilities(remote_browser=True, workspace_interfaces=True)
+    host = Capabilities(local_results=True)
+
+    def chat(capabilities, text="Hello"):
+        run(Session(str(uuid4())), text, demo=True, capabilities=capabilities)
+        return prompts[-1]
+
+    first = profile.update(dict(action="identity", name="Avery Lin", revision="absent"))
+    assert "Avery Lin" in chat(phone)
+    assert chat(host, "display-name").count("Avery Lin") == 1
+    assert "Avery Lin" not in chat(Capabilities(remote_browser=True))
+    changed = profile.update(dict(action="identity", name="Jo", revision=first["revision"]))
+    message = chat(phone)
+    assert "Avery Lin" not in message and '"Jo"' in message
+    config = tmp_path / "config.yaml"
+    config.write_text("component_modes: {memory: off}\n")
+    assert '"Jo"' not in chat(host)
+    config.unlink()
+    profile.update(dict(action="identity", name="", revision=changed["revision"]))
+    assert "memory/display-name" not in chat(phone)
