@@ -1204,8 +1204,17 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
 
   function focusAt(offset, length = 0) {
     let target = reader.lastElementChild, index = 0;
-    for (const [control,{start}] of current.ranges) {
+    // Markdown drops trailing spaces. If a render lands between words, keep
+    // the space in the active block and its source range instead of jumping
+    // to the empty paragraph at the end of the note.
+    const spaces = text.value.slice(0,offset).match(/[ \t]+$/)?.[0];
+    for (const [control,run] of current.ranges) {
       if (!control.isContentEditable || !control.firstChild) continue;
+      if (spaces && run.end === offset - spaces.length && control.hasAttribute("data-start")) {
+        control.textContent += spaces;
+        run.end = offset;
+      }
+      const {start} = run;
       if (offset >= start && offset <= start + control.textContent.length) {
         target = control;
         index = offset - start;

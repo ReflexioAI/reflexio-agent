@@ -999,6 +999,28 @@ def test_note_toolbar_multiline_and_rapid_typing(chat_page, tmp_path, monkeypatc
     assert (folder / "Home.md").read_text().endswith("Third **four** five")
 
 
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_note_autosaves_checklist_across_preview_between_words(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    q = chat_page.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q("#noteTitle").fill("Garden")
+    q(".note-tail").focus()
+    q("[data-tool=check]").click()
+    # Force the preview to arrive just after a space, before the next keystroke.
+    chat_page.keyboard.insert_text("Water ")
+    expect(q("#noteReader .tight")).to_be_focused()
+    expect(q("#noteState")).to_have_text("Saved")
+    chat_page.keyboard.type("plants")
+    expect(q("#noteState")).to_have_text("Saved")
+    expect(q("#noteReader .tight")).to_have_text("Water plants")
+    assert (root / "Garden.md").read_text() == "# Garden\n\n- [ ] Water plants"
+
+
 @pytest.mark.e2e
 @pytest.mark.browser
 def test_format_block_during_edit(chat_page, tmp_path, monkeypatch):
