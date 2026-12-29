@@ -276,7 +276,6 @@ struct PhonePermissions: View {
     }
 
     private func refresh() async {
-        if !working { try? await loadAssistance() }
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         speech = SFSpeechRecognizer.authorizationStatus()
@@ -291,5 +290,6 @@ struct PhonePermissions: View {
                     (settings.alertSetting != .enabled || settings.alertStyle == .none)) {
             notificationHint = "Banners are off or delivered quietly. Tap Notifications to change alert delivery."
         }
+        if !working { try? await loadAssistance() }
     }
 }
