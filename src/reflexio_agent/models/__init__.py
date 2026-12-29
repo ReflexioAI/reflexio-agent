@@ -363,6 +363,9 @@ class Requests:
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
         ollama = endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
+        ollama = ollama or (
+            provider == "server" and self.config.get("model_server", {}).get("managed")
+        )
         auxiliary = purpose in LEARNING or purpose in {"host_review", "session_note"}
         if ollama and (auxiliary or (provider == "server" and purpose == "chat")):
             # Long reasoning can starve voice turns or exhaust the chat

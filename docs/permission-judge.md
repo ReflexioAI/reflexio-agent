@@ -70,6 +70,15 @@ bound to the configured provider and existing allowed decisions. A direct
 preference change by the owner grants no tool call, command or future
 approval to a model. See [Settings from chat](chat.md#settings-from-chat).
 
+For local AI setup the reply can suggest a priority. Resolve the exact
+runtime, model, endpoint and download on the host. Only an authenticated
+loopback owner may approve the expiring plan. Reject demo, temporary-key,
+disabled host commands and read-only contexts. Recheck the review generation
+and provider configuration before actions and at commit. This authorizes
+one fixed installation and test. No shell, app grant or remote administration
+is delegated. Existing terminal and Computer Use reviews still apply to any
+separate task.
+
 ## Companion
 
 A visible page helps resolve references. It supplies neither authority nor

@@ -52,6 +52,10 @@ your AI provider. Later, ask “Help me set up Computer Use” or type `/setup`
 for the same choices without contacting a model. You can start chatting
 without granting extra permissions.
 
+- **[Set up local AI](configuration.md#local-or-self-hosted-models)** works
+  before sign-in. Ask for a fast, balanced or higher-quality local model
+  in a connected chat, or choose the priority yourself without contacting
+  the current provider. Only the host can approve installation and switching.
 - **Computer Use** on Mac shows which app needs Accessibility to click and
   type, and Screen Recording to see windows. Your provider may receive
   screenshots. Choose **Open System Settings** for a missing permission.

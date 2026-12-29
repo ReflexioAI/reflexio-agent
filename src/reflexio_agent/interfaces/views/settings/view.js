@@ -200,6 +200,8 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       el("#serverRestrict").checked = state?.server?.restricted ?? true;
       el("#serverGuide").open = false;
     }
+    el("#automaticServer").hidden = !settingCards.localSetup;
+    el("#automaticServer").onclick = () => settingCards.localSetup();
     serverURL.oninput = () => {
       serverKey.value = serverModel.value = discovery.textContent = "";
       el("#serverModels").replaceChildren();

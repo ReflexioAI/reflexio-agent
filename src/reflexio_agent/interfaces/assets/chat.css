@@ -533,6 +533,13 @@ footer { position: relative; }
   .permission-actions { justify-content: flex-start; }
 }
 #settingReview { width: 26rem; padding: 16px; }
+#settingReview .local-setup { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.local-setup > * { min-width: 0; }
+.local-setup select { display: block; width: 100%; min-height: 44px; margin-top: 6px; text-overflow: ellipsis; }
+.local-setup > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.local-setup button { min-height: 44px; }
+.local-setup p { margin: 0; color: var(--subtle); line-height: 1.5; font-size: .9rem; }
+.local-setup p:empty { display:none; }
 #settingReview header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
 #settingReview h2 { font-size:1.1rem; margin:0; }
 .setup-guide small, .setup-access p { font-size: .9rem; line-height: 1.45; color: var(--subtle); }

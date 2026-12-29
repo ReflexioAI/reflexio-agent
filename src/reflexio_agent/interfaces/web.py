@@ -127,6 +127,7 @@ HOST_ONLY_POSTS = frozenset(
         "/terminal",
         "/model-default",
         "/dictation-settings",
+        "/local-setup",
         "/model-server",
         "/settings",
         "/credential",
@@ -226,6 +227,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
+    "/local-setup": {"action": str, "token?": str, "choice?": str, "preference?": str},
     "/model-server": {
         "action": str,
         "endpoint?": str,
@@ -537,7 +539,10 @@ def serve(
         os.environ.get("REFLEXIO_OWNER_ORIGIN") if lan is not False or manage_sharing else None
     )
     chrome = Chrome(root)
+    from reflexio_agent.configuration.local_setup import LocalSetup
+
     permissions = PermissionRules(root)
+    local_setup = LocalSetup(permissions)
     shortcuts = launcher.Launcher(permissions)
     windows = live_window.Windows(permissions)
     call = CompanionCall(permissions)
@@ -580,6 +585,7 @@ def serve(
         "/assets/connectivity.js": "text/javascript",
         "/assets/assistance.js": "text/javascript",
         "/assets/permissions.js": "text/javascript",
+        "/assets/local-setup.js": "text/javascript",
         "/assets/setting-cards.js": "text/javascript",
         "/assets/device-alerts.js": "text/javascript",
         "/assets/language.js": "text/javascript",
@@ -834,6 +840,12 @@ def serve(
                     .replace(
                         b"{{owner_script}}",
                         b'<script src="/owner.js"></script>' if self.remote else b"",
+                    )
+                    .replace(
+                        b"{{local_setup}}",
+                        str(self.local() and host_commands and not demo and not secret)
+                        .lower()
+                        .encode(),
                     )
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(
@@ -2996,6 +3008,15 @@ def serve(
                     {"error": "Restart without --session-key to manage saved connections."},
                 )
             try:
+                if self.path == "/local-setup":
+                    if not self.local() or not host_commands or demo:
+                        return self.reply(
+                            403,
+                            {"error": "Set up local AI on the host with host commands enabled."},
+                        )
+                    if args.keys() - {"action", "token", "choice", "preference"}:
+                        return self.reply(400, {"error": "Invalid setup request."})
+                    return self.reply(200, local_setup.request(**args))
                 if self.path == "/model-server":
                     return self.reply(
                         200,
@@ -3238,7 +3259,7 @@ def serve(
                         except OSError:
                             pass
                     return self.reply(200, True)
-                if self.path in {"/model-default", "/model-server", "/settings"}:
+                if self.path in {"/model-default", "/model-server", "/local-setup", "/settings"}:
                     return self.model_settings(args)
                 if self.path == "/profile":
                     check_grant = (

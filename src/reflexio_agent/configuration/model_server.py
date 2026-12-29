@@ -67,6 +67,12 @@ def check_destination(endpoint, *, connection=None):
         connection != server.get("id") or endpoint != server.get("endpoint")
     ):
         raise ValueError("Model server changed. Reopen AI providers.")
+    if connection and server.get("managed"):
+        from . import ollama
+
+        if endpoint != ollama.ENDPOINT:
+            raise ValueError("Check the saved local runtime address.")
+        ollama.start()
     if server.get("restricted") and httpx.URL(endpoint) != httpx.URL(server["endpoint"]):
         raise ValueError(RESTRICTED)
 
@@ -124,7 +130,17 @@ def valid_model(model):
     )
 
 
-def manage(action, *, endpoint="", model="", value="", restricted=True, previous=""):
+def manage(
+    action,
+    *,
+    endpoint="",
+    model="",
+    value="",
+    restricted=True,
+    previous="",
+    review=None,
+    managed=False,
+):
     from . import setup
 
     if action == "guide":
@@ -145,6 +161,8 @@ def manage(action, *, endpoint="", model="", value="", restricted=True, previous
         raise ValueError("Unknown server action.")
     with FileLock(internal(home(), "accounts.lock")), FileLock(internal(home(), "config.lock")):
         config = read_config()
+        if review:
+            review()
         old = config.get("model_server", {})
         if previous != old.get("id", "") or (not old and action != "connect"):
             raise ValueError("Model server changed. Reopen AI providers.")
@@ -173,6 +191,8 @@ def manage(action, *, endpoint="", model="", value="", restricted=True, previous
                     "slot": uuid4().hex,
                 },
             )
+            if managed or (old.get("managed") and endpoint == old.get("endpoint")):
+                config["model_server"]["managed"] = True
             if settings(config)["model"] != model:
                 raise ValueError("Remove the REFLEXIO_MODEL override before choosing a model.")
         new = config.get("model_server", {})
