@@ -1607,6 +1607,10 @@
     "Open a draft pull request?": "Ouvrir une pull request en brouillon ?",
     "Send this assignment to Codex?": "Envoyer cette tâche à Codex ?",
     "Codex can read all committed files in this copy. Your checkout stays unchanged.": "Codex peut lire tous les fichiers validés de cette copie. Votre répertoire de travail restera intact.",
-    "Publish draft": "Publier le brouillon"
+    "Publish draft": "Publier le brouillon",
+    "Disconnect from server": "Se déconnecter du serveur",
+    "About Reflexio for iPhone": "À propos de Reflexio pour iPhone",
+    "From iPhone": "Depuis l’iPhone",
+    "iPhone access requires HTTPS": "L’accès à l’iPhone nécessite HTTPS"
   }
 }

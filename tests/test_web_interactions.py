@@ -6394,3 +6394,32 @@ def test_detached_companion_review_and_failed_correction(chat_page: Page, tmp_pa
         page.evaluate("blocks(3,.3);blocks(7,0)")
     expect(q("dialog[open]")).to_contain_text("Change course.")
     expect(draft).to_have_value("Keep my draft")
+
+
+def test_iphone_controls_follow_language(chat_page: Page):
+    from pathlib import Path
+
+    source = (Path(__file__).parents[1] / "ios/Reflexio/Connection.swift").read_text()
+    layout = source.split('static let phoneLayout = """', 1)[1].split('"""', 1)[0]
+    layout = layout.replace(r"\(phoneStyles)", "").replace(r"\(buildDescription)", "0.1.37")
+    page = chat_page
+    page.add_init_script(
+        """document.addEventListener("DOMContentLoaded", () => {
+          window.webkit = {messageHandlers: {phoneActions: {postMessage() {}}}};
+        """
+        + layout
+        + "});"
+    )
+    page.evaluate("localStorage.setItem('interfaceLanguage', 'zh-Hans')")
+    page.reload()
+    permissions = page.locator("#phonePermissions")
+    expect(permissions).to_have_text("权限")
+    expect(page.locator("#phonePermissions + button")).to_have_text("闹钟与提醒")
+    expect(page.locator("#phoneDisconnect")).to_have_text("断开与服务器的连接")
+    expect(page.locator("#phoneDisconnect + details summary")).to_have_text(
+        "关于 iPhone 版 Reflexio"
+    )
+    expect(page.locator("#phoneDisconnect + details")).to_contain_text("0.1.37")
+    page.locator("#interfaceLanguage").select_option("en", force=True)
+    expect(permissions).to_have_text("Permissions")
+    expect(page.locator("#phoneDisconnect")).to_have_text("Disconnect from server")
