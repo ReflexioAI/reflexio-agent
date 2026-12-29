@@ -223,7 +223,7 @@ def test_browser_and_voice(host, monkeypatch):
     assert "expired" in submit(host, old)["error"]
     entry = threading.Event()
     release = threading.Event()
-    prepare.side_effect = lambda name: (entry.set(), release.wait(4))
+    prepare.side_effect = lambda name, check: (entry.set(), release.wait(4))
     token = plan()["token"]
     host.request("start", token)
     assert entry.wait(2)
@@ -238,9 +238,11 @@ def test_browser_and_voice(host, monkeypatch):
     with pytest.raises(ValueError, match="installed"):
         plan()
     monkeypatch.setattr(dictation, "find_spec", lambda x: True)
-    monkeypatch.setattr(dictation, "_model", Mock())
+    cached = Mock()
+    monkeypatch.setattr(dictation, "_model", cached)
     review = host.request("plan", preference="dictation", choice="base")
     assert submit(host, review)["ready"]
+    cached.assert_called_once_with(False, "base")
     with pytest.raises(ValueError, match="changed"):
         dictation.configure({"model": "small"}, previous="old")
     mock = Mock(side_effect=RuntimeError("private"))

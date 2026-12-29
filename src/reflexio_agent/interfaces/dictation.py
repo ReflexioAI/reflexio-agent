@@ -109,7 +109,7 @@ def _model(live=False, name="base") -> Any:
 
 def load_for_setup(name):
     with _lock:
-        _model(name=name)
+        _model(False, name)
 
 
 def prepare(*, live=False):

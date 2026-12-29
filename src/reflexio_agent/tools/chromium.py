@@ -48,15 +48,17 @@ def ensure_chromium(executable: str) -> str:
     return install_engine("chromium", executable)
 
 
-def prepare_engine(engine):
+def prepare_engine(engine, *, check=None):
     """An MCP task tab has no parent Playwright instance to provision its binary."""
     with sync_playwright() as driver:
         executable = getattr(driver, engine).executable_path
-    if not Path(executable).is_file():
-        install_engine(engine, executable)
+    path = Path(executable)
+    revision = next((p for p in path.parents if p.name.startswith(engine + "-")), None)
+    if not path.is_file() or (revision and not (revision / "INSTALLATION_COMPLETE").is_file()):
+        install_engine(engine, executable, check=check)
 
 
-def install_engine(engine: str, executable: str) -> str:
+def install_engine(engine: str, executable: str, *, check=None) -> str:
     path = Path(executable)
     name = {"chromium": "Chromium", "firefox": "Firefox", "webkit": "WebKit"}[engine]
     print(
@@ -66,12 +68,15 @@ def install_engine(engine: str, executable: str) -> str:
     )
     # Playwright locks its shared cache and selects the build for this host.
     try:
-        subprocess.run(
-            [sys.executable, "-B", "-m", "playwright", "install", "--no-shell", engine],
-            stdout=sys.stderr,
-            check=True,
-            timeout=600,
-        )
+        args = [sys.executable, "-B", "-m", "playwright", "install", "--no-shell", engine]
+        if check:
+            from reflexio_agent.tools.shell import command
+
+            check()
+            if command(args, check=check, timeout=600, tail=True)["returncode"]:
+                raise subprocess.SubprocessError
+        else:
+            subprocess.run(args, stdout=sys.stderr, check=True, timeout=600)
     except (subprocess.SubprocessError, OSError) as exc:
         raise RuntimeError(
             f"{name} download failed. Check your connection and disk space, then try again."

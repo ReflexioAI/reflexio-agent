@@ -82,3 +82,25 @@ def test_installer_success_requires_chromium_executable(tmp_path, monkeypatch):
     monkeypatch.setattr(chromium.subprocess, "run", lambda *args, **kwargs: None)
     with pytest.raises(RuntimeError, match="executable is missing"):
         chromium.ensure_chromium(str(tmp_path / "chromium-123/chrome"))
+
+
+@pytest.mark.unit
+def test_installer_observes_revocation_before_and_during_download(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from reflexio_agent.tools import chromium, shell
+
+    executable = tmp_path / "firefox"
+    check = Mock(side_effect=[None, ValueError("revoked")])
+    command = Mock(side_effect=lambda args, **kwargs: kwargs["check"]())
+    monkeypatch.setattr(shell, "command", command)
+    with pytest.raises(ValueError, match="revoked"):
+        chromium.install_engine("firefox", str(executable), check=check)
+    assert check.call_count == 2 and command.call_count == 1
+    command.side_effect = None
+    command.return_value = {"returncode": 1}
+    with pytest.raises(RuntimeError, match="download failed"):
+        chromium.install_engine("firefox", str(executable), check=Mock())
+    executable.touch()
+    command.return_value = {"returncode": 0}
+    assert chromium.install_engine("firefox", str(executable), check=Mock()) == str(executable)

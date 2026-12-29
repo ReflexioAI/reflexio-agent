@@ -46,7 +46,7 @@ def notes_folder(choice):
 
 
 def test_browser(name, progress):
-    chromium.prepare_engine(name)
+    chromium.prepare_engine(name, check=progress)
     progress("Testing a private tab")
     with chromium.sync_playwright() as driver:
         engine = getattr(driver, name)
