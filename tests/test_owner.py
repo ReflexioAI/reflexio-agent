@@ -1192,6 +1192,7 @@ def test_owner_desktop_return(tmp_path, endpoint):
         # A responsive Mac can take over four seconds to redraw within the same lease.
         p.route("**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=19)
         expect(p.locator("#desktopNotice")).to_contain_text("Opening the shared display")
+        expect(p.locator("#desktopTime")).to_be_empty()
         expect(frame).to_be_hidden()
         expect(k).to_be_hidden()
         expect(frame).to_be_visible(timeout=9000)

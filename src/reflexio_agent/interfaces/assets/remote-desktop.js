@@ -210,6 +210,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     pause = null;
   }
   function discardInput(session) {
+    sessionTime.textContent = "";
     if (session.queue.length || point || pressedControl) reportDropped();
     session.queue.length = 0;
     clearTouches();
