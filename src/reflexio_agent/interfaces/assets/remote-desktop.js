@@ -151,6 +151,30 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
+  // If a setup reply was lost, ask for that reply only. Never resubmit
+  // a passkey assertion or Mac sign-in, even if delivery is uncertain.
+  async function setupRequest(action, fields) {
+    const attempt = generation;
+    const receipt = crypto.randomUUID();
+    try {
+      return await request(action, {...fields, receipt});
+    } catch (error) {
+      if (error.message === "denied" || error.message === "rejected") throw error;
+      for (const delay of [250, 750, 1500]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (attempt !== generation) throw error;
+        if (pause) await pause.visible;
+        if (attempt !== generation || document.hidden) throw error;
+        try {
+          const result = await request("progress", {receipt});
+          if (result.state !== "ended") return result;
+        } catch (failure) {
+          if (failure.message === "denied" || failure.message === "rejected") throw failure;
+        }
+      }
+      throw error;
+    }
+  }
   async function release(session, notify = false) {
     const attempt = generation;
     // Explicit disconnect can cancel a handoff while the same end is pending.
@@ -666,7 +690,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (response) session.signedIn = true;
       pending = undefined;
       try {
-        const result = await request("sign-in", {lease:session.lease, sequence:session.sequence, response});
+        const result = await setupRequest("sign-in", {lease:session.lease, sequence:session.sequence, response});
         if (session !== live) return;
         session.busy = false;
         session.sequence = result.sequence;
@@ -747,7 +771,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
       const startView = view;
-      const result = await request("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
+      const result = await setupRequest("start", {response, signIn:challenge.signIn, ticket:ticket || undefined});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
         if (result.lease) void release(result);

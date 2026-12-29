@@ -91,6 +91,27 @@ def test_grant_is_persistent_and_device_specific(tmp_path):
     assert not owner.desktop_grant("one")
 
 
+@pytest.mark.parametrize("reason", ["expired", "revoked", "replaced", "closed"])
+def test_setup_receipt_is_bound_to_live_grant(mac, reason):
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    start = control.begin(owner, "device", "grant")
+    receipt = "r" * 36
+    control.remember_start(start["lease"], receipt, start)
+    assert control.progress(owner, "device", receipt) == start
+    if reason == "expired":
+        control.expires = 0
+    elif reason == "revoked":
+        owner.desktop_grant.return_value = "another"
+    elif reason == "replaced":
+        control.begin(owner, "device", "grant")
+        control.remember_start(start["lease"], receipt, start)
+    else:
+        control.close()
+    assert control.progress(owner, "device", receipt) == {"state": "ended"}
+
+
 def test_lease(mac, monkeypatch):
     now = 100
     monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
@@ -510,8 +531,16 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         )
 
     assert update("sign-in", 0)["state"] == "waiting"
-    assert update("sign-in", 1, response="sample")["state"] == "opening"
+    receipt = "x" * 36
+    opening = update("sign-in", 1, response="sample", receipt=receipt)
+    assert opening["state"] == "opening"
+    expiry = control.expires
+    assert control.progress(owner, "other", receipt)["state"] == "ended"
+    assert control.progress(owner, "device", "wrong")["state"] == "ended"
+    assert control.progress(owner, "device", receipt) == opening
+    assert control.expires == expiry
     assert update("sign-in", 2)["state"] == "connected"
+    assert control.progress(owner, "device", receipt)["state"] == "ended"
     if ending in ("stale", "expired_key"):
         now = captured + 2.9
         monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))

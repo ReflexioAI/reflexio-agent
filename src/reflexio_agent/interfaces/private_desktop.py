@@ -187,6 +187,7 @@ class PrivateDesktop:
             self.awaiting_login = False
             self.saw_unlocked = False
             self.intervention: ProviderWait | None = None
+            self.checkpoint = None
             self.lease = ""
             self.screen = None
             self.access = ""
@@ -299,6 +300,24 @@ class PrivateDesktop:
             self.expires = time.monotonic() + 30
             return {"state": "connected", "lease": self.lease}
 
+    def remember_start(self, lease, receipt, result):
+        # Only the latest successful setup reply. Never store request bodies,
+        # credentials, input or pixels. Reads cannot renew the lease.
+        with self.lock:
+            if lease == self.lease and lease and isinstance(receipt, str) and len(receipt) == 36:
+                self.checkpoint = (receipt, result)
+
+    def progress(self, owner, access, receipt):
+        with self.lock:
+            if (
+                self.active(owner)
+                and access == self.access
+                and self.checkpoint
+                and receipt == self.checkpoint[0]
+            ):
+                return self.checkpoint[1]
+            return {"state": "ended"}
+
     def open_login(self, owner, lease):
         """Wait for Apple outside both locks. Never attach to a replacement lease."""
         try:
@@ -392,6 +411,7 @@ class PrivateDesktop:
         with self.lock:
             if not self.active(owner) or access != self.access or args.get("lease") != self.lease:
                 return {"state": "ended"}
+            self.checkpoint = None
             if args["action"] == "end":
                 self.close()
                 return {"state": "ended"}
@@ -430,7 +450,9 @@ class PrivateDesktop:
                     return {"state": "paused", "remaining": max(0, self.expires - time.monotonic())}
                 if self.awaiting_login:
                     screen.check()
-                    return self.sign_in(owner, args, state)
+                    result = self.sign_in(owner, args, state)
+                    self.remember_start(args["lease"], args.get("receipt"), result)
+                    return result
                 if not self.display_allowed(state):
                     self.close()
                     return {"state": state if state != "ready" else "interrupted"}

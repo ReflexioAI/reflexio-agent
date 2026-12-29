@@ -1384,8 +1384,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         expect(phone).to_have_url(origin + "/")
         assert phone.evaluate("async () => (await api('/models')).status") == 200
         assert phone.evaluate("window.desktopChecks") == 1
-        # Lose a successful start reply, then reconnect immediately. No frame
-        # or user input reached the abandoned connection.
+        # Recover a successful start without another passkey prompt.
         phone.evaluate("""() => {
             const send = window.fetch;
             window.fetch = async (...args) => {
@@ -1400,10 +1399,9 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         }""")
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
-        expect(phone.locator("#desktopNotice")).to_contain_text("Lost contact")
-        expect(host.locator("#remoteActive")).to_be_visible()
-        connect.click()
         expect(frame).to_be_visible()
+        expect(host.locator("#remoteActive")).to_be_visible()
+        assert phone.evaluate("window.desktopChecks") == 2
         # A stale mobile page must never forward this command to the model.
         send = """async text => {
             const id = await post("/new", {});
@@ -2414,10 +2412,40 @@ desk.screen_sharing.SignIn=Login
         expect(host.locator("#remoteActive")).to_be_hidden()
         assert not locked.exists()
         locked.touch()
+        # Lose replies after the Mac processed each step, including the final
+        # transition to frames. Neither verification may be submitted twice.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.steps = [];
+            window.fetch = async (...args) => {
+                const reply = await send(...args);
+                if (args[0] !== "/private-desktop") return reply;
+                const body = JSON.parse(args[1].body);
+                if (body.action === "progress") {
+                    if (Object.keys(body).sort().join() !== "action,receipt")
+                        throw Error("payload");
+                    window.steps.push("progress");
+                }
+                if (body.action === "start" || body.action === "sign-in" &&
+                    (body.response || (await reply.clone().json()).state === "connected")) {
+                    window.steps.push(body.response ? body.action : "connected");
+                    throw new TypeError("reply lost");
+                }
+                return reply;
+            };
+        }""")
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         submit()
         expect(viewer).to_be_visible()
+        assert phone.evaluate("steps") == [
+            "start",
+            "progress",
+            "sign-in",
+            "progress",
+            "connected",
+            "progress",
+        ]
         switch_app(phone, True)
         (tmp_path / "disabled").touch()
         button.click()
