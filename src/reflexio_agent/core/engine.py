@@ -1039,6 +1039,16 @@ def _invoke(env, task, context):
             try:
                 observation = env.execute(action)
                 if (
+                    action["tool"] == "search_chats"
+                    and not observation["result"]
+                    and env.capabilities.vault_access
+                    and not env.capabilities.companion
+                ):
+                    observation["source"] = (
+                        "No chat matches. For personal records, search Notes with vault "
+                        "unless the user restricted sources."
+                    )
+                if (
                     action["tool"] == "vault"
                     and action["args"].get("op") in ("search", "read")
                     and observation["result"].get("content")

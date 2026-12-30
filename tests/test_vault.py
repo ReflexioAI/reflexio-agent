@@ -221,7 +221,9 @@ def test_saved_plan_and_live_checks_use_separate_sources(tmp_path, monkeypatch, 
     session = Session(str(uuid4()))
     if access == "read":
         PermissionRules(tmp_path / "agent").set_review_mode("read")
-    caps = Capabilities(vault_access=True, browser_prompt=bool if access != "offline" else None)
+    caps = Capabilities(
+        vault_access=True, chat_recall=True, browser_prompt=bool if access != "offline" else None
+    )
     captured = []
 
     def ask(self, messages, purpose, **kwargs):
@@ -229,21 +231,24 @@ def test_saved_plan_and_live_checks_use_separate_sources(tmp_path, monkeypatch, 
             return {"changes": []}
         captured.append(messages[-1]["content"])
         if len(captured) == 1:
+            return {"tool": "search_chats", "args": {"query": "flight"}}
+        if len(captured) == 2:
             return {"tool": "vault", "args": {"op": "search", "query": "flight itinerary"}}
         return {"reply": "Your saved plan lists Terminal 8."}
 
     monkeypatch.setattr(Requests, "ask", ask)
     run(session, "Show my flight tomorrow and what to prepare.", demo=True, capabilities=caps)
-    assert len(captured) == 2
-    assert "Terminal 8" in captured[1] and "Saved Notes" in captured[1]
+    assert len(captured) == 3
+    assert "No chat matches" in captured[1] and "search Notes" in captured[1]
+    assert "Terminal 8" in captured[2] and "Saved Notes" in captured[2]
     from reflexio_agent.context.compact import Results
 
     # A small model may see only a preview and the end of the observation.
     compact, refs, _ = Results().project(
-        [{"content": '{"tool":"vault"}'}, {"content": captured[1]}], [1], 0, 100
+        [{"content": '{"tool":"vault"}'}, {"content": captured[2]}], [1], 0, 100
     )
     assert refs and "Saved Notes" in compact[1]["content"]
-    for view in (captured[1], compact[1]["content"]):
+    for view in (captured[2], compact[1]["content"]):
         assert ("if allowed use browser now" in view) == (access == "online")
         assert ("Public details only" in view) == (access == "online")
     assert "PRIVATE123" not in session.log.read_text()
@@ -264,6 +269,8 @@ def test_small_model_can_compare_two_saved_plans():
     )
     builder = Builder({"context_window": 4096}, Background.assignment("", None))
     system = prompt.build_system_prompt([], caps, references=builder.results.items)
+    assert "ref=delivery" in system and "delivery" in builder.results.items
+    assert "ref=recall" in system and "search_chats" in builder.results.items["recall"]
     assert "ref=coding" in system and "delegate" in builder.results.items["coding"]
     evidence = [
         {"path": name, "passage": text, "revision": "a" * 64}

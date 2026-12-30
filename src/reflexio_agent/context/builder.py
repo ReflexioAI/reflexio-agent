@@ -1,5 +1,6 @@
 """Project the journal and this invocation into a model-sized request."""
 
+import json
 import re
 from dataclasses import dataclass
 from time import monotonic
@@ -69,10 +70,21 @@ class Builder:
         )
         tool_indices = {i for j in self.indices for i in (j - 1, j)}
         mandatory = sum(cost(m) for i, m in enumerate(messages) if i not in tool_indices)
-        tool_size = sum(cost(messages[i]) for i in tool_indices)
-        # A screenshot remains attached to the current observation through redirects.
+        # A current screen is mandatory for computer control. A browser also
+        # supplies the page text. Keep that evidence if its image cannot fit.
         if self.indices and isinstance(messages[self.indices[-1]]["content"], list):
-            mandatory += 2048
+            index = self.indices[-1]
+            if (
+                mandatory + 2048 > available
+                and json.loads(messages[index - 1]["content"])["tool"] == "browser"
+            ):
+                text = messages[index]["content"][0]["text"]
+                messages[index] = dict(
+                    messages[index], content=text + "\nBrowser image omitted for space."
+                )
+            else:
+                mandatory += 2048
+        tool_size = sum(cost(messages[i]) for i in tool_indices)
         space = available - mandatory
         if space < 0:
             raise ValueError(
