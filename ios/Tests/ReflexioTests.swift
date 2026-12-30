@@ -60,12 +60,12 @@ final class ReflexioTests: XCTestCase {
                 """)
             for _ in 0..<200 {
                 if let panel = connection.macLogin.panel,
-                   (try? await panel.evaluateJavaScript("!document.querySelector('main').hidden")) as? Bool == true {
+                   (try? await panel.evaluateJavaScript("document.querySelector('main')?.hidden === false")) as? Bool == true {
                     _ = try await panel.evaluateJavaScript("""
-                        window.ScreenClient.prototype.sendCredentials = function(credentials) {
+                        void (window.ScreenClient.prototype.sendCredentials = function(credentials) {
                             if (credentials.username === "sample" && credentials.password === "disposable")
                                 this._sock._websocket.send(new TextEncoder().encode("sample"));
-                        };
+                        });
                         """)
                     return panel
                 }
