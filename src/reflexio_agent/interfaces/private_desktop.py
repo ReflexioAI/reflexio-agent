@@ -144,22 +144,23 @@ class MacDisplay:
                     mouse(q.kCGEventLeftMouseUp, point, count)
         else:
             if kind == "text":
-                text = command["text"]
-                if not isinstance(text, str) or len(text) > 10:
-                    raise ValueError
-                key, _, text = visual.keyboard({"op": "type", "text": text})[0]
+                keys = visual.keyboard({"op": "type", "text": command["text"]})
             elif kind in ("return", "tab", "backspace", "escape", "up", "down", "left", "right"):
-                key, _, text = visual.keyboard({"op": "key", "key": kind})[0]
+                keys = visual.keyboard({"op": "key", "key": kind})
             else:
                 raise ValueError
-            for down in (True, False):
-                event = q.CGEventCreateKeyboardEvent(None, key, down)
-                q.CGEventSetFlags(event, 0)
-                if text:
-                    q.CGEventKeyboardSetUnicodeString(
-                        event, len(text.encode("utf-16-le")) // 2, text
-                    )
-                q.CGEventPost(q.kCGSessionEventTap, event)
+            # Validate the entire edit before posting any Quartz events.
+            for index, (key, _, text) in enumerate(keys):
+                if index:
+                    self.check()
+                for down in (True, False):
+                    event = q.CGEventCreateKeyboardEvent(None, key, down)
+                    q.CGEventSetFlags(event, 0)
+                    if text:
+                        q.CGEventKeyboardSetUnicodeString(
+                            event, len(text.encode("utf-16-le")) // 2, text
+                        )
+                    q.CGEventPost(q.kCGSessionEventTap, event)
 
 
 @dataclass

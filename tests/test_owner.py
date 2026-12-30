@@ -939,6 +939,52 @@ def switch_app(phone, hidden):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_remote_keyboard_long_paste(tmp_path, endpoint):
+    with desktop_clients(tmp_path, endpoint) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        keys = phone.locator("#desktopInput")
+        keys.tap(timeout=10000)
+        sent = []
+
+        def collect(request):
+            if request.url.endswith("/private-desktop") and request.method == "POST":
+                if command := request.post_data_json.get("input"):
+                    sent.append(command)
+
+        phone.on("request", collect)
+        first = "编辑 my long message 👍"
+        phone.keyboard.insert_text(first)
+        expect(phone.locator("#desktopEcho")).to_have_text("•" * len(first))
+        phrase = "文" * 999 + "👍" + "中文 mixed text"
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("input", {}).get("kind") == "return"
+            )
+        ) as reply:
+            phone.keyboard.insert_text(phrase)
+            keys.press("Enter")
+        assert reply.value.json()["state"] == "connected"
+        assert sent == [
+            {"kind": "text", "text": first},
+            {"kind": "text", "text": phrase[:1000]},
+            {"kind": "text", "text": phrase[1000:]},
+            {"kind": "return"},
+        ]
+        expect(phone.locator("#desktopEcho")).to_be_empty()
+        expect(phone.locator("#desktopDropped")).to_be_hidden()
+        phone.keyboard.insert_text("a" * 32001)
+        expect(phone.locator("#desktopDropped")).to_contain_text("shorter paste")
+        expect(keys).to_be_visible()
+        assert len(sent) == 4
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_slow_desktop_tap_is_checked_once(tmp_path, endpoint):
     extra = """
 original = Display.capture

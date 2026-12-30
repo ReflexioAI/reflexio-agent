@@ -52,7 +52,7 @@ def test_display(mac, monkeypatch):
     for command in [
         dict(kind="tap", x=1, y=0),
         dict(kind="scroll", x=0, y=0, delta=601),
-        dict(kind="text", text="a" * 11),
+        dict(kind="text", text="a" * 1001),
         dict(kind="text", text="\n"),
         dict(kind="shell"),
     ]:
@@ -65,6 +65,21 @@ def test_display(mac, monkeypatch):
     monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
     with pytest.raises(InterruptedError):
         display.check()
+
+
+def test_long_keyboard_edit(mac, monkeypatch):
+    display = desktop.MacDisplay()
+    text = "123456789👍中文测试 Additional text!"
+    display.perform(dict(kind="text", text=text))
+    writes = [call.args[1:] for call in mac.CGEventKeyboardSetUnicodeString.call_args_list]
+    assert writes[::2] == writes[1::2]
+    assert all(units == len(chunk.encode("utf-16-le")) // 2 <= 20 for units, chunk in writes)
+    assert "".join(chunk for _, chunk in writes[::2]) == text
+    mac.reset_mock()
+    monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+    with pytest.raises(desktop.ControlStopped, match="local"):
+        display.perform(dict(kind="text", text=text))
+    assert mac.CGEventPost.call_count == 2
 
 
 def test_grant_is_persistent_and_device_specific(tmp_path):
