@@ -236,7 +236,16 @@ def test_saved_plan_and_live_checks_use_separate_sources(tmp_path, monkeypatch, 
     run(session, "Show my flight tomorrow and what to prepare.", demo=True, capabilities=caps)
     assert len(captured) == 2
     assert "Terminal 8" in captured[1] and "Saved Notes" in captured[1]
-    assert ("official public URL" in captured[1]) == (access == "online")
+    from reflexio_agent.context.compact import Results
+
+    # A small model may see only a preview and the end of the observation.
+    compact, refs, _ = Results().project(
+        [{"content": '{"tool":"vault"}'}, {"content": captured[1]}], [1], 0, 100
+    )
+    assert refs and "Saved Notes" in compact[1]["content"]
+    for view in (captured[1], compact[1]["content"]):
+        assert ("if allowed use browser now" in view) == (access == "online")
+        assert ("Public details only" in view) == (access == "online")
     assert "PRIVATE123" not in session.log.read_text()
 
 
