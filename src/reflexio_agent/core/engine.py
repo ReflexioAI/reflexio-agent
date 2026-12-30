@@ -22,7 +22,7 @@ from reflexio_agent.context import Catalog, fit, handoff, interleave, named
 from reflexio_agent.context.budget import cost
 from reflexio_agent.context.builder import RESOURCE, Background, Builder
 from reflexio_agent.context.compact import History, encode
-from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.context.prompt import build_system_prompt, can_browse, note_evidence
 from reflexio_agent.context.related import related
 from reflexio_agent.context.search import match_catalog, search_catalog
 from reflexio_agent.context.working import WorkingContext
@@ -755,11 +755,21 @@ def _invoke(env, task, context):
     if env.capabilities.voice_task:
         return env.capabilities.voice_task(env, task, context)
     compact = env.capabilities.live or (env.attachment and builder.budget.window <= 8192)
+    allow_navigation = not isinstance(env, Environment) or (
+        env.judge.mode != "read" and not env.parallel
+    )
     base = build_system_prompt(
-        env.browser.origins, env.capabilities, references=builder.results.items if compact else None
+        env.browser.origins,
+        env.capabilities,
+        references=builder.results.items if compact else None,
+        allow_navigation=allow_navigation,
     )
     instructions = base
-    if env.capabilities.companion and (visible := env.working.describe(env.requests.check)):
+    if (
+        env.capabilities.companion
+        and env.working
+        and (visible := env.working.describe(env.requests.check))
+    ):
         context = visible + "\n" + context
     if getattr(env, "parallel", False):
         instructions += (
@@ -827,7 +837,10 @@ def _invoke(env, task, context):
     ):
         messages[0]["content"] = (
             build_system_prompt(
-                env.browser.origins, env.capabilities, references=builder.results.items
+                env.browser.origins,
+                env.capabilities,
+                references=builder.results.items,
+                allow_navigation=allow_navigation,
             )
             + instructions[len(base) :]
         )
@@ -1038,6 +1051,28 @@ def _invoke(env, task, context):
                 report("delegating" if action["tool"] == "delegate" else "tool")
             try:
                 observation = env.execute(action)
+                if (
+                    action["tool"] == "search_chats"
+                    and not observation["result"]
+                    and env.capabilities.vault_access
+                    and not env.capabilities.companion
+                ):
+                    observation["source"] = (
+                        "No chat matches. For personal records, search Notes with vault "
+                        "unless the user restricted sources."
+                    )
+                if (
+                    action["tool"] == "vault"
+                    and action["args"].get("op") in ("search", "read")
+                    and observation["result"].get("content")
+                    and not env.capabilities.companion
+                ):
+                    observation["source"] = note_evidence(
+                        public_lookup=requests.left > 1
+                        and allow_navigation
+                        and not env.browser.started
+                        and can_browse(env.browser.origins, env.capabilities)
+                    )
                 if action["tool"] in {"run_tool", "use_tool", "build_tool"}:
                     observation["result"] = weather.for_model(observation["result"])
             finally:

@@ -3,7 +3,10 @@ import os
 
 import pytest
 
+from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.setup import write_config
+from reflexio_agent.context import prompt
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.tools import vault
 
 pytestmark = pytest.mark.integration
@@ -164,7 +167,6 @@ def test_rejects_oversized_notes_and_bad_tool_arguments(tmp_path, monkeypatch):
 def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
     from uuid import uuid4
 
-    from reflexio_agent.core.capabilities import Capabilities
     from reflexio_agent.core.engine import run
     from reflexio_agent.core.sessions import Session
     from reflexio_agent.models import Requests
@@ -181,6 +183,7 @@ def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
             return {"changes": []}
         seen.append(str(messages))
         assert ("selected in Settings → Files" in seen[-1]) == allowed
+        assert ("search Notes first" in seen[-1]) == allowed
         if len(seen) == 1:
             return {"tool": "vault", "args": {"op": "read", "path": "Note.md"}}
         if allowed:
@@ -199,6 +202,116 @@ def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
     assert len(seen) == 2
     assert any(e["kind"] == "assistant" and e["data"] == "Finished." for e in session.events())
     assert "private note text" not in session.log.read_text(encoding="utf-8")
+
+
+@pytest.mark.evaluation
+@pytest.mark.parametrize("access", ["online", "offline", "read"])
+def test_saved_plan_and_live_checks_use_separate_sources(tmp_path, monkeypatch, access):
+    from uuid import uuid4
+
+    from reflexio_agent.core.engine import run
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    write_config({"vault_path": str(root), "notes_semantic": False})
+    (root / "Trip.md").write_text("# Flight\nJFK, Terminal 8. Booking code PRIVATE123.")
+    session = Session(str(uuid4()))
+    if access == "read":
+        PermissionRules(tmp_path / "agent").set_review_mode("read")
+    caps = Capabilities(
+        vault_access=True, chat_recall=True, browser_prompt=bool if access != "offline" else None
+    )
+    captured = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose != "chat":
+            return {"changes": []}
+        assert ("official public site via" in messages[0]["content"]) == (access == "online")
+        captured.append(messages[-1]["content"])
+        if len(captured) == 1:
+            return {"tool": "search_chats", "args": {"query": "flight"}}
+        if len(captured) == 2:
+            return {"tool": "vault", "args": {"op": "search", "query": "flight itinerary"}}
+        return {"reply": "Your saved plan lists Terminal 8."}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    run(session, "Show my flight tomorrow and what to prepare.", demo=True, capabilities=caps)
+    assert len(captured) == 3
+    assert "No chat matches" in captured[1] and "search Notes" in captured[1]
+    assert "Terminal 8" in captured[2] and "Saved Notes" in captured[2]
+    from reflexio_agent.context.compact import Results
+
+    # A small model may see only a preview and the end of the observation.
+    compact, refs, _ = Results().project(
+        [{"content": '{"tool":"vault"}'}, {"content": captured[2]}], [1], 0, 100
+    )
+    assert refs and "Saved Notes" in compact[1]["content"]
+    for view in (captured[2], compact[1]["content"]):
+        assert ("if allowed use browser now" in view) == (access == "online")
+        assert ("Public details only" in view) == (access == "online")
+    assert "PRIVATE123" not in session.log.read_text()
+
+
+def test_small_model_can_compare_two_saved_plans():
+    from reflexio_agent.context.builder import Background, Builder
+    from reflexio_agent.context.compact import encode
+
+    caps = Capabilities(
+        vault_access=True,
+        local_results=True,
+        host_prompt=bool,
+        html_preview=True,
+        task_access=True,
+        chat_recall=True,
+        browser_prompt=bool,
+    )
+    builder = Builder({"context_window": 4096}, Background.assignment("", None))
+    system = prompt.build_system_prompt([], caps, references=builder.results.items)
+    assert "ref=delivery" in system and "delivery" in builder.results.items
+    assert "ref=recall" in system and "search_chats" in builder.results.items["recall"]
+    assert "ref=coding" in system and "delegate" in builder.results.items["coding"]
+    evidence = [
+        {"path": name, "passage": text, "revision": "a" * 64}
+        for name, text in (
+            ("Old.md", "Past event. " * 14),
+            ("Plan.md", "Upcoming event. " * 10),
+        )
+    ]
+    observed = {"result": {"content": evidence}, "source": prompt.note_evidence(public_lookup=True)}
+    builder.indices.append(4)
+    payload, _ = builder.build(
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": "Background for the current task:"},
+            {"role": "user", "content": "What should I prepare for my trip tomorrow?"},
+            {
+                "role": "assistant",
+                "content": '{"tool":"vault","args":{"op":"search","query":"trip"}}',
+            },
+            {"role": "user", "content": "Tool observation: " + encode([observed])},
+        ]
+    )
+    assert "Past event" in payload[-1]["content"] and "Upcoming event" in payload[-1]["content"]
+
+
+def test_compact_note_lookup_respects_available_sources(monkeypatch):
+    caps = Capabilities(
+        vault_access=True, html_preview=True, phone_time="2026-12-29T12:00", phone_city=lambda _: ""
+    )
+    origins = {"https://example.org"}
+    refs = {}
+    compact = prompt.build_system_prompt(origins, caps, references=refs)
+    assert "ref=settings" in compact and "/settings setup notes" in refs["settings"]
+    assert "search Notes first" in compact
+    assert "Only location is available" in compact
+    assert "booking codes" in compact
+    assert prompt.can_browse(origins, caps)
+    monkeypatch.setattr(prompt, "BROWSER_AVAILABLE", False)
+    assert not prompt.can_browse(origins, caps)
+    assert "search Notes first" not in prompt.build_system_prompt([], Capabilities())
 
 
 @pytest.mark.parametrize("op", ["update", "delete"])
