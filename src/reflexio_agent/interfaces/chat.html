@@ -2900,8 +2900,8 @@
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const coding = review && target.tool === "delegate" && ["codex", "claude"].includes(target.arguments.agent);
-          const specialist = coding && target.arguments.agent === "claude" ? "Claude Code" : "Codex";
+          const coding = review && target.tool === "delegate" && ["codex", "claude", "opencode"].includes(target.arguments.agent);
+          const specialist = coding ? {claude:"Claude Code", opencode:"OpenCode", codex:"Codex"}[target.arguments.agent] : "Codex";
           const setup = coding && ["install","login"].includes(target.target.operation);
           const publish = coding && target.target.operation === "publish";
           const prompt = setup ? (target.target.operation === "install" ? "Install {client} for this profile?" : "Sign in to {client} on this computer?") : coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
@@ -2937,6 +2937,25 @@
               info.append(node("summary", localize("Details")), node("pre", dest.commit + "\n" + dest.executable));
               s.append(info);
               s.append(node("small", localize("Codex can read all committed files in this copy. Your checkout stays unchanged.").replace("Codex",specialist)));
+              if (target.context) {
+                const {role, evidence, previous, local} = target.context;
+                if (local) s.append(node("p", "Ollama · " + local.model + " · " + local.endpoint));
+                if (role || evidence || previous) {
+                  const context = node("details", "");
+                  const summary = [role && args.name, evidence && localize("Excerpts"), previous && localize("Previous patch")].filter(Boolean);
+                  context.append(node("summary", localize("Included context") + " · " + summary.join(" · ")));
+                  if (role) context.append(node("strong", args.name), node("pre", role));
+                  for (const source of evidence || []) {
+                    context.append(node("small", source.memory || new Date(source.time * 1000).toLocaleString()), node("pre", source.excerpt));
+                  }
+                  if (previous) {
+                    const diff = node("pre", "");
+                    patchView(diff, previous.patch);
+                    context.append(node("strong", localize("Previous patch")), node("small", previous.agent + " · " + new Date(previous.time * 1000).toLocaleString()), diff);
+                  }
+                  s.append(context);
+                }
+              }
               if (args.github) s.append(node("p", "GitHub · " + args.github));
             }
           } else if (review) {

@@ -591,7 +591,10 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
         stable += (
             "\nPrefer run_tool for small isolated coding tasks. When asked to use Codex, "
             "delegate directly. Use agent=claude when the user chooses Claude Code "
-            "(small text edits only). Ask which specialist if unclear. Setup and private "
+            "or agent=opencode with a local Ollama model (both edit tracked text only). "
+            "Ask which specialist if unclear. Use name for a saved role. A packaged role "
+            "can supply its adapter when repository and test are present. For explicit "
+            "continuation use mode=resume to build on the last verified patch. Setup and private "
             "sign-in are handled in delegate. Never drive apps for Codex. "
             "For an explicit engineering "
             "assignment on a trusted local Git checkout use "

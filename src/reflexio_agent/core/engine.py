@@ -18,7 +18,7 @@ from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.model_server import keyless, request_error
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.context import Catalog, fit, interleave, named
+from reflexio_agent.context import Catalog, fit, handoff, interleave, named
 from reflexio_agent.context.budget import cost
 from reflexio_agent.context.builder import RESOURCE, Background, Builder
 from reflexio_agent.context.compact import History, encode
@@ -48,7 +48,7 @@ from reflexio_agent.secrets import (
     wait_for_credentials,
 )
 from reflexio_agent.skills import instructions, resource
-from reflexio_agent.subagents import assignment, coding, library, plan
+from reflexio_agent.subagents import coding, continuity, library, plan, specialists
 from reflexio_agent.tools import (
     computer,
     delivery,
@@ -309,7 +309,7 @@ class Environment:
                 workspace=folder,
             )
             child.parallel = True
-            return invoke(child, job["task"], Background.assignment(job["instructions"], inputs))
+            return invoke(child, job["task"], handoff.background(self, job, inputs))
 
     def review_action(self, tool, args, target=None, *, confirmed_by_source=False):
         if self.judge.mode == "standard":
@@ -335,6 +335,11 @@ class Environment:
             raise ValueError("Unavailable in parallel assignments.")
         access = self.capabilities.components
         access.authorize(tool, args)
+        if tool == "delegate" and "repository" in args and "agent" not in args:
+            binding = specialists.adapter(args.get("name"))
+            if not binding:
+                raise ValueError("Choose a specialist client.")
+            args = dict(args, agent=binding[0])
         if tool == "delegate" and "agent" in args:
             return coding.Assignment(self, args).run()
         endpoint = self.capabilities.endpoint
@@ -648,13 +653,8 @@ class Environment:
                     "subagents" if tool == "delegate" else "workflows", args["name"]
                 )
             if tool == "delegate":
-                instructions, steps = assignment(
-                    args["instructions"]
-                    if inline
-                    else self.catalog.entries["subagents", args["name"]],
-                    args["task"],
-                    inline=inline,
-                )
+                instructions = handoff.role(self, args)
+                steps = [args["task"]]
             else:
                 instructions, steps = (
                     "",
@@ -704,7 +704,9 @@ class Environment:
                         invoke(
                             child,
                             step,
-                            Background.assignment(instructions, results),
+                            handoff.background(self, args, results)
+                            if tool == "delegate"
+                            else Background.assignment(instructions, results),
                         )
                     )
             if tool == "delegate" and not self.requests.demo:
@@ -822,12 +824,15 @@ def _invoke(env, task, context):
         isinstance(env, Environment)
         and not env.depth
         and coding.enabled(env.capabilities)
-        and "codex" in task.casefold()
-        and "claude" not in task.casefold()
+        and len(requested := [key for key in specialists.CLIENTS if key in task.casefold()]) == 1
     ):
+        client = requested[0]
         messages[0]["content"] += (
-            "\nIf this is an assignment for Codex with a repository and test, your first "
-            'response must be {"tool":"delegate","args":{"agent":"codex","repository":"<path>",'
+            f"\nIf this is an assignment for {specialists.LABELS[client]} "
+            "with a repository and test, your first "
+            'response must be {"tool":"delegate","args":{"agent":"'
+            + client
+            + '","repository":"<path>",'
             '"test":"python check.py","task":"<requested change>"}} using the supplied path, '
             "test and task. Include github only if requested. Do not inspect files first."
         )
@@ -1029,7 +1034,7 @@ def _invoke(env, task, context):
                     report("working")
         if (
             action["tool"] == "delegate"
-            and action["args"].get("agent") in ("codex", "claude")
+            and ("agent" in action["args"] or "repository" in action["args"])
             and not redirect(finishing=True)
         ):
             return coding.answer(observation["result"])
@@ -1832,6 +1837,7 @@ def run(
                     ).strip()
                     if coding.enabled(capabilities) and "subagents" in access.learn:
                         skill_context += learning_evidence.engineering_hint(history, intent)
+                        skill_context += continuity.routing(history, intent, specialists)
                     env = Environment(
                         session,
                         event,

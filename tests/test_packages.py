@@ -467,3 +467,21 @@ def test_report_unconfirmed_cleanup(releases, monkeypatch):
     monkeypatch.setattr(exchange, "shell", failed)
     with pytest.raises(RuntimeError, match="cleanup"):
         exchange.recall("related", "abc", fingerprint(item))
+
+
+def test_portable_specialist(releases):
+    role = {"subagents": "Check bounds.", "adapter": {"version": 1, "runtime": "claude"}}
+    item = dict(releases["weather-walk"], parts=role)
+    for invalid in (
+        {"adapter": role["adapter"]},
+        {**role, "adapter": {"version": 1, "runtime": "shell"}},
+        {**role, "adapter": dict(role["adapter"], command="foo")},
+        {**role, "subagents": "Review\n## Specialist memory\nPrivate"},
+    ):
+        with pytest.raises(ValueError):
+            packages.validate(dict(item, parts=invalid))
+    install(item)
+    key = ("subagents", item["name"])
+    assert Catalog.load().entries[key] == "Check bounds."
+    mutate("disable", key[1], fingerprint(item))
+    assert key not in Catalog.load().entries

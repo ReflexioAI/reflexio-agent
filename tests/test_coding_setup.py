@@ -151,3 +151,73 @@ def test_claude_proposal(job, monkeypatch):
     file.write_text("x" * 180001)
     with pytest.raises(ValueError, match="smaller"):
         run({})
+
+
+def test_opencode_contract(job, monkeypatch):
+    from reflexio_agent.subagents import opencode
+
+    target = dict(endpoint=opencode.DEFAULT, model="example", identity="local")
+    job.env = SimpleNamespace(
+        requests=SimpleNamespace(config=dict(base_url=target["endpoint"], model="example"))
+    )
+    monkeypatch.setattr(opencode.local_setup, "inventory", lambda endpoint: {"example": "local"})
+    assert opencode.resolve(job) == target
+    job.args["model"] = "../other"
+    with pytest.raises(ValueError, match="Ollama"):
+        opencode.resolve(job)
+    folder = job.source / "checkout"
+    folder.mkdir()
+    (folder / "hello").write_text("old")
+    events = [
+        dict(type="step_start"),
+        dict(type="text", part=dict(text='```json\n{"files":{"hello":"new"}}\n```')),
+        dict(type="step_finish", part=dict(reason="stop")),
+    ]
+
+    def call(args, **kwargs):
+        assert Path(kwargs["cwd"]) != folder
+        env = kwargs["env"]
+        assert Path(env["HOME"]) == Path(kwargs["cwd"])
+        config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+        assert config["permission"] == {"*": "deny"}
+        assert config["enabled_providers"] == ["ollama"]
+        if args[1] == "--version":
+            return dict(returncode=0, output=opencode.VERSION)
+        assert "--pure" in args and args[-1] == "ollama/example"
+        assert json.loads(kwargs["stdin"])["files"] == {"hello": "old"}
+        return dict(returncode=0, output="\n".join(map(json.dumps, events)))
+
+    monkeypatch.setattr(opencode, "command", call)
+
+    def run():
+        clients.local("client", folder, "task", job.check, job.progress, target=target)
+
+    events.insert(1, dict(type="tool_use"))
+    with pytest.raises(ValueError, match="usable"):
+        run()
+    events.pop(1)
+    run()
+    assert (folder / "hello").read_text() == "new"
+    monkeypatch.setattr(opencode, "command", lambda *_a, **_kw: dict(returncode=0, output="2.0"))
+    with pytest.raises(ValueError, match="contract"):
+        opencode.execute("client", "task", job.check, target)
+
+
+def test_opencode_install(job, monkeypatch):
+    job.args["agent"] = "opencode"
+
+    def run(args, **kwargs):
+        if args[1] == "--version":
+            return dict(returncode=0, output=clients.opencode.VERSION)
+        binary = (
+            Path(kwargs["cwd"])
+            / "lib/node_modules/opencode-ai/node_modules/opencode-platform/bin/opencode"
+        )
+        binary.parent.mkdir(parents=True)
+        binary.write_text("example")
+        binary.chmod(0o700)
+        (Path(kwargs["cwd"]) / "bin").mkdir()
+        return dict(returncode=0)
+
+    monkeypatch.setattr(clients, "command", run)
+    assert clients.install(job) == clients.find("opencode")

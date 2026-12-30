@@ -179,6 +179,9 @@ uses Docker and temporary Git repositories. It approves only its own fixture
 assignments. It sends synthetic tasks and files to Codex and never publishes.
 Each JSON line is an RSI Lab session. Compare the independent check, held-out
 regressions, elapsed seconds, required approvals and token usage per route.
+Use `--routes native internal codex claude opencode` to try all five routes
+with the corresponding clients installed. The pilot declines installation,
+sign-in and publication. Check that the internal route actually delegated.
 Compare cached tokens separately. This measures two configured paths, including
 their different models. It does not establish a general routing threshold.
 

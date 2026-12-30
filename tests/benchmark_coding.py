@@ -1,5 +1,6 @@
 """Opt-in paired pilot. Only disposable public examples go to Ollama and Codex."""
 
+import argparse
 import json
 import os
 import shlex
@@ -92,7 +93,7 @@ def evaluate(root, case, route) -> dict:
 
     def approve(details, _check):
         if details["target"]["operation"] != "prepare" or details["arguments"] != {
-            "agent": "codex",
+            "agent": route,
             "test": "python check.py",
             "task": task,
             "repository": str(work),
@@ -117,7 +118,13 @@ def evaluate(root, case, route) -> dict:
             capture_output=True,
         )
 
-    delegated = route == "codex"
+    delegated = route in ("codex", "claude", "opencode")
+    if route == "internal":
+        from reflexio_agent.components import target
+
+        role = target("subagents", "editor")
+        role.parent.mkdir(parents=True)
+        role.write_text("Use run_tool bash in this workspace to edit subject.py and verify.")
     if delegated:
         git("init", "-qb", "main")
         git("add", ".")
@@ -125,8 +132,11 @@ def evaluate(root, case, route) -> dict:
     start = time.monotonic()
     send(
         session,
-        f'/code "{work}" check.py {task}'
+        f'/code --{route} "{work}" check.py {task}'
         if delegated
+        else "Delegate to the saved editor specialist using delegate(name=editor, task=...). "
+        + task
+        if route == "internal"
         else task + " Use run_tool bash in the isolated workspace.",
         secret="ollama",
         capabilities=Capabilities(local_results=True, host_prompt=approve if delegated else None),
@@ -153,6 +163,8 @@ def evaluate(root, case, route) -> dict:
             }
         cached = [e["data"] for e in rows if e["kind"] == "cache_read"]
         usage["cached_input_tokens"] = sum(cached) if cached else None
+    used = any(r["kind"] == "tool_started" and r["data"] == "delegate" for r in rows)
+    followed = used == (route != "native")
     subject = work / "subject.py"
     correct = not application_failed and verify(home / "check", subject, check)
     stable = verify(home / "regression", subject, regression)
@@ -161,19 +173,28 @@ def evaluate(root, case, route) -> dict:
         approvals=len(approvals),
         patch_application_failed=application_failed,
         correct=correct,
+        followed_route=followed,
         regression=not stable,
         usage=usage,
     )
     observation = dict(
         id=f"{case}-{route}",
         user_id="coding-pilot",
-        outcome="success" if correct and stable else "failure",
+        outcome="success" if correct and stable and followed else "failure",
         messages=[dict(role="user", content=task), dict(role="tool", content=json.dumps(metrics))],
     )
     return observation
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--routes",
+        nargs="+",
+        choices=["native", "internal", "codex", "claude", "opencode"],
+        default=["native", "codex"],
+    )
+    options = parser.parse_args()
     os.environ.update(
         REFLEXIO_PROVIDER="openai",
         REFLEXIO_MODEL="qwen3.5:4b",
@@ -183,5 +204,5 @@ if __name__ == "__main__":
     )
     with tempfile.TemporaryDirectory() as directory:
         for case in CASES:
-            for route in ("native", "codex"):
+            for route in options.routes:
                 print(json.dumps(evaluate(Path(directory).resolve(), case, route)), flush=True)

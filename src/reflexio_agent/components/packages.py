@@ -15,7 +15,7 @@ from reflexio_agent.skills import is_rule, metadata
 from reflexio_agent.workflows import steps
 
 LIMIT = 900_000
-KINDS = {"skills", "workflows", "page", "language", "retriever"}
+KINDS = {"skills", "workflows", "page", "language", "retriever", "subagents", "adapter"}
 NAME = r"[a-z][a-z0-9-]{0,47}"
 
 
@@ -91,6 +91,20 @@ def validate(item):
     ):
         raise ValueError("Invalid parent digest.")
     for kind, body in item["parts"].items():
+        if kind == "adapter":
+            from reflexio_agent.subagents.specialists import CLIENTS
+
+            if (
+                "subagents" not in item["parts"]
+                or not isinstance(body, dict)
+                or body.keys() != {"version", "runtime"}
+                or type(body["version"]) is not int
+                or body["version"] != 1
+                or not isinstance(body["runtime"], str)
+                or body["runtime"] not in CLIENTS
+            ):
+                raise ValueError("Choose a compatible specialist adapter.")
+            continue
         if kind == "language":
             language(body)
             continue
@@ -100,14 +114,19 @@ def validate(item):
             or len(body.encode()) > (500000 if kind == "page" else 50000)
         ):
             raise ValueError("Invalid component size.")
-        if kind in ("skills", "workflows"):
+        if kind in ("skills", "workflows", "subagents"):
             target(kind, name)
             if kind == "skills":
                 metadata(name, body)
                 if is_rule(body):
                     raise ValueError("Packages cannot set standing instructions.")
-            else:
+            elif kind == "workflows":
                 steps(body)
+            else:
+                from reflexio_agent.context.handoff import PRIVATE
+
+                if re.search(r"(?i)#+\s*specialist\s+memory", body) or PRIVATE.search(body):
+                    raise ValueError("Remove private specialist material before sharing.")
     return item
 
 
@@ -192,7 +211,7 @@ def components(data):
         (kind, name): value.replace("\r\n", "\n").replace("\r", "\n")
         for name, item in active(data).items()
         for kind, value in item["parts"].items()
-        if kind in ("skills", "workflows")
+        if kind in ("skills", "workflows", "subagents")
     }
 
 
@@ -301,7 +320,7 @@ def mutate(action, name, expected, item=None, *, previous=None, generation=None)
                     )
                 record.update(current=record["previous"], previous=current, generation=uuid4().hex)
             elif action in ("enable", "disable"):
-                record["enabled"] = action == "enable"
+                record.update(enabled=action == "enable", generation=uuid4().hex)
             else:
                 raise ValueError("Unknown or unavailable action.")
         publish(old, data)

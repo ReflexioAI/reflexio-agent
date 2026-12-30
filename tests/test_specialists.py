@@ -226,3 +226,48 @@ def test_reinstall_retired_role(env):
     assert not library.metadata("audit").exists()
     apply(propose("subagents", "audit", "Review again", []))
     assert Catalog.load().entries["subagents", "audit"] == "Review again"
+
+
+@pytest.mark.evaluation
+def test_handoff_scope_and_fresh_review(env, monkeypatch):
+    from dataclasses import replace
+
+    from reflexio_agent.context import handoff
+    from reflexio_agent.subagents import continuity, specialists
+
+    env.capabilities = replace(env.capabilities, chat_recall=True)
+    env.catalog.entries["memory", "units"] = "Use metric units."
+    env.catalog.entries["subagents", "auditor"] = "Inspect.\n## Specialist memory\nCheck signs."
+    env.event("started", {})
+    source = env.event("user", "Confirm Magnolia invoice amounts in euros.")
+    env.event("finished", "complete")
+    args = dict(name="auditor", task="Check Magnolia invoice")
+    brief = handoff.background(env, dict(args, memory="units"), [])
+    assert "Check signs" in brief.selected and "euros" in brief.document
+    assert "metric units" in brief.document and source["id"] in brief.document
+    fresh = handoff.background(env, dict(args, mode="fresh"), [])
+    assert "Check signs" not in fresh.selected and not fresh.document
+    for extra in [
+        dict(mode="fresh", context="test"),
+        dict(mode="resume"),
+        dict(mode="invalid"),
+        dict(context=1),
+        dict(context="a" * 301),
+    ]:
+        with pytest.raises(ValueError):
+            handoff.background(env, dict(args, **extra), [])
+    env.catalog.entries["memory", "units"] = "A" * 5000
+    with pytest.raises(ValueError, match="shorter"):
+        handoff.context(env, dict(args, memory="units"))
+    env.capabilities = replace(env.capabilities, companion=True)
+    assert not handoff.context(env, args)
+    with pytest.raises(ValueError, match="recall"):
+        handoff.context(env, dict(args, context="Magnolia invoice"))
+    with pytest.raises(ValueError, match="individual"):
+        plan.validate([dict(A, agent="codex")], env.catalog, 4)
+    monkeypatch.setattr(specialists, "find", lambda name: name == "claude")
+    assert continuity.routing([], "hello", specialists) == ""
+    for i in range(6):
+        env.event("specialist_check", dict(agent="claude", seconds=i, after=i % 2, approvals=1))
+    hint = continuity.routing(env.session.events(), "fix this repository", specialists)
+    assert "claude passed in 4s" in hint and "claude failed in 5s" in hint and "in 1s" not in hint

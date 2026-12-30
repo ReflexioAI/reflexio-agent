@@ -60,6 +60,8 @@ when architecture changes.
 
 | Part | Where it runs and what persists |
 | --- | --- |
+| subagents | A role in the ordinary specialist library. Keep personal lessons out of the release. |
+| adapter | An optional versioned runtime choice for a packaged role. It cannot introduce commands, permissions or credentials. |
 | skills | A named SKILL.md in skills. Standing rules are rejected. |
 | workflows | The ordinary workflow reader parses a JSON string of steps. |
 | language | Overrides for interface messages with matching placeholders. Unchanged factory translations remain available. Reload the page after a change. English remains available. |

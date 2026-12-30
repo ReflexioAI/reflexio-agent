@@ -148,6 +148,31 @@ independent production failure eligible to interrupt. Reconsider a
 separate tracker only when source references and minimal delivery state
 cannot support an observed need for continuity or recovery.
 
+### Continuity of knowledge
+
+Carry forward relevant decisions and verified work across turns. Link to the
+original evidence so deletion, correction and changed access still matter.
+Recheck the current record. Preserve the option of independent review.
+
+### Replaceable intelligence
+
+Keep responsibilities and learned guidance with the role. Give each runtime
+only the inputs its contract supports. Switching clients should cost a fresh
+review and any needed setup, without requiring the person to retell the work.
+
+### Context proportionality
+
+Start with the assignment. Add the smallest useful evidence within the
+available budget. Prefer a specific follow-up over copying a conversation.
+Show what will cross a provider boundary and allow the person to decline.
+
+### Accountability through delegation
+
+The parent remains responsible for authority, cancellation, verification and
+the final report. Distinguish a passing check from an accepted outcome.
+Compare the total effort, including setup, approvals and recovery. A simpler
+route that meets the same checks is usually preferable.
+
 ## Engineering decisions
 
 Start with the outcome the person needs. Eliminate unnecessary work before

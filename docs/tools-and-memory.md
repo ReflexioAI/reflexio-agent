@@ -393,10 +393,13 @@ directly without asking the chat model to choose a tool.
 ```text
 /code "/Users/me/calendar" check.py Fix date parsing
 /code --claude "/Users/me/calendar" check.py Fix date parsing
+/code --opencode --model qwen3.5:4b "/Users/me/calendar" check.py Fix date parsing
+/code --role reviewer --context "calendar dates" "/Users/me/calendar" check.py Fix date parsing
+/code --claude --resume "/Users/me/calendar" check.py Handle leap days too
 /code "/Users/me/calendar" check.py --github me/calendar Fix date parsing
 ```
 
-Choose Codex or Claude Code in chat. Claude Code handles small changes to
+Choose Codex, Claude Code or OpenCode in chat. The latter two edit small,
 existing text files. The host needs Docker, Git and terminal access. Codex
 requires named filesystem permissions and the sandbox command. If a chosen
 client is missing, Reflexio can install it in this profile with npm after
@@ -405,6 +408,13 @@ assignment continues once verified. See [setup](architecture/specialist-delegati
 also needs a signed-in GitHub CLI. These are optional. The request runs in
 host chat or an interactive terminal. Paired devices, voice, background jobs
 and other specialists cannot approve or run it.
+
+OpenCode uses a local Ollama model. Select it in chat or give its installed
+name with `--model`. Use `--role` for a saved specialist and `--memory` for a
+specific saved preference. Check **Included context** before sending. If a
+match is wrong, decline and use `--fresh` to omit earlier excerpts and role
+memory. Use `--resume` only to build on the most recent verified patch for
+this checkout and check. The original checkout must still be at the same commit.
 
 1. Check the assignment, repository and test before **Allow once**.
    **Details** shows the commit and executable. Codex can read all files in
