@@ -28,6 +28,17 @@ def turn(s, message, *, status="complete", recall=True):
     return event
 
 
+def test_new_correction_beats_full_set_of_pins(chat):
+    source = Session(str(uuid4()))
+    pins = []
+    for i in range(4):
+        row = turn(source, f"Acorn old decision {i}")
+        pins.append([source.id, row["id"], related.digest(row["data"])])
+    latest = turn(source, "Correction. Acorn retries take 365 days.")
+    selected = related.related(chat, "Acorn retries", pinned=pins)
+    assert len(selected) == 4 and selected[0]["message"] == latest["id"]
+
+
 def test_passages_and_lifetime(chat):
     source = Session(str(uuid4()))
     turn(source, "Japan trip failed", status="cancelled")

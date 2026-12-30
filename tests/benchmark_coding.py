@@ -247,5 +247,5 @@ if __name__ == "__main__":
     )
     with tempfile.TemporaryDirectory() as directory:
         for case in CASES:
-            for route in options.routes:
+            for route in dict.fromkeys(options.routes):
                 print(json.dumps(evaluate(Path(directory).resolve(), case, route)), flush=True)

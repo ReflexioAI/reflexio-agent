@@ -1,14 +1,30 @@
 """OpenCode v1 in a disposable home. Use only a reviewed local Ollama model."""
 
 import json
+import platform
 import re
 import tempfile
+from pathlib import Path
 
-from reflexio_agent.configuration import host_search_path, local_setup, ollama
+from reflexio_agent.configuration import host_search_path, local_setup, model_server, ollama
 from reflexio_agent.tools.shell import command
 
 VERSION = "1.19.6"
 DEFAULT = "http://127.0.0.1:11434/v1"
+
+
+def native_package():
+    system = platform.system().lower()
+    cpu = platform.machine().lower()
+    if system not in ("darwin", "linux") or cpu not in ("arm64", "aarch64", "x86_64", "amd64"):
+        raise ValueError("No supported OpenCode installer on this host.")
+    # npm can install multiple CPU variants. The baseline works without AVX2.
+    arch = "arm64" if cpu in ("arm64", "aarch64") else "x64-baseline"
+    if system == "linux":
+        libc = platform.libc_ver()[0]
+        if libc == "musl" or (not libc and any(Path("/lib").glob("ld-musl-*.so.1"))):
+            arch += "-musl"
+    return f"opencode-{system}-{arch}"
 
 
 def resolve(job):
@@ -18,7 +34,12 @@ def resolve(job):
         config.get("model") if base in (DEFAULT, ollama.ENDPOINT) else None
     )
     endpoint = ollama.ENDPOINT if base == ollama.ENDPOINT else DEFAULT
-    if model and re.fullmatch(r"[a-zA-Z0-9_.:-]+", model):
+    if model and re.fullmatch(
+        r"(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_][a-zA-Z0-9_.:-]*", model
+    ):
+        server = config.get("model_server", {})
+        connection = server.get("id") if base == endpoint else None
+        model_server.check_destination(endpoint, connection=connection)
         identity = (local_setup.inventory(endpoint) or {}).get(model)
         if identity:
             return dict(endpoint=endpoint, model=model, identity=identity)

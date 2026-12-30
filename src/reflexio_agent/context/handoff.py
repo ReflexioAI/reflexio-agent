@@ -78,10 +78,22 @@ def context(env, args, *, pinned=()):
     return safe
 
 
-def background(env, args, inputs):
+def review(env, args, jobs):
+    """Bind a guarded delegation to the same evidence throughout the approval wait."""
+    if env.judge.mode == "standard":
+        return {}
+    selected = {key: context(env, job) for key, job in jobs.items()}
+    target = {"evidence": selected} if any(selected.values()) else None
+    env.review_action("delegate", args, target)
+    return selected
+
+
+def background(env, args, inputs, reviewed=None):
     from reflexio_agent.context.builder import Background
 
     if args.get("mode") == "resume":
         raise ValueError("Patch resume needs a repository. Use context keywords for this role.")
     evidence = context(env, args)
+    if reviewed is not None and reviewed != evidence:
+        raise ValueError("Specialist context changed. Review the assignment again.")
     return Background.assignment(role(env, args), inputs, evidence=evidence)

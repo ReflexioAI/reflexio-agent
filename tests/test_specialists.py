@@ -219,6 +219,30 @@ def test_invalid_history(env):
     assert ("subagents", "audit") not in Catalog.load().entries
 
 
+@pytest.mark.parametrize("batch", [False, True])
+def test_internal_approval_binds_excerpts(env, monkeypatch, batch):
+    from dataclasses import replace
+
+    env.capabilities = replace(env.capabilities, chat_recall=True)
+    env.judge.mode = "ask"
+    old = Session(str(uuid4()))
+    old.add("past", "started", {})
+    old.add("past", "user", "Acorn retry limit is 365 days.")
+    old.add("past", "finished", "complete")
+    seen = []
+
+    def approve(_, details, check):
+        seen.append(details)
+        (old.path / "archived").touch()
+
+    env.browser.prompt = approve
+    monkeypatch.setattr(engine, "invoke", lambda *a: pytest.fail("Sent unreviewed context"))
+    job = dict(A, task="Review Acorn retry limit")
+    result = env.execute({"tool": "delegate", "args": {"tasks": [job]} if batch else job})
+    assert len(seen) == 1 and "365 days" in str(seen[0])
+    assert "changed" in str(result)
+
+
 def test_reinstall_retired_role(env):
     apply(propose("subagents", "audit", "Review", []))
     library.manage("audit", digest("Review"), "retire")

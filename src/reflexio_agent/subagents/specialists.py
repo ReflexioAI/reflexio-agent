@@ -111,7 +111,7 @@ def install(job):
             pattern = (
                 "@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-*/claude"
                 if name == "claude"
-                else "opencode-ai/node_modules/opencode-*/bin/opencode"
+                else f"opencode-ai/node_modules/{opencode.native_package()}/bin/opencode"
             )
             targets = list(root.glob(pattern))
             if len(targets) != 1 or not targets[0].resolve().is_relative_to(tmp):
@@ -209,8 +209,10 @@ def proposal(label, folder, task, check, progress, ask):
         dict(
             request=task,
             files=files,
-            instructions='Return only JSON {"files":{"existing path":"entire replacement text"}}. '
-            "Do not change the acceptance test. No tools or markdown fences.",
+            instructions='Return only a JSON object with one property, "files". Its value is '
+            "an object mapping exact filenames from the input files to their full replacement "
+            "text. Include only changed files. The host runs the acceptance test. "
+            "Leave that test unchanged. No tools or markdown fences.",
         )
     )
     if len(prompt) > 180000:

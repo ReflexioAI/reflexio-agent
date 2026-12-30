@@ -6,8 +6,8 @@ from heapq import nlargest
 
 from reflexio_agent.components import digest
 from reflexio_agent.context.handoff import recall
-from reflexio_agent.context.related import MAX_CHATS, journals, tail
-from reflexio_agent.core.sessions import Session, run_completed
+from reflexio_agent.context.related import MAX_CHATS, eligible, journals, tail
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import delivery
 
 
@@ -28,7 +28,7 @@ def previous(job):
             ):
                 continue
             rows = tail(path)
-            finished = {row["run"] for row in rows if run_completed(row)}
+            finished = {row["run"] for row in eligible(rows, include_slash=True)}
             for row in rows:
                 if (
                     row["kind"] == "specialist_check"

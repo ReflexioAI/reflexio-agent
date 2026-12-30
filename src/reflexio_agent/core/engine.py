@@ -293,7 +293,7 @@ class Environment:
             {"connection": connection, "approval": {"request": self.judge.request, **details}},
         )
 
-    def run_assignment(self, requests, job, inputs):
+    def run_assignment(self, requests, job, inputs, reviewed=None):
         with disposable_workspace(self.workspace, self.scratch_root) as folder:
             child = Environment(
                 self.session,
@@ -309,7 +309,7 @@ class Environment:
                 workspace=folder,
             )
             child.parallel = True
-            return invoke(child, job["task"], handoff.background(self, job, inputs))
+            return invoke(child, job["task"], handoff.background(self, job, inputs, reviewed))
 
     def review_action(self, tool, args, target=None, *, confirmed_by_source=False):
         if self.judge.mode == "standard":
@@ -403,6 +403,7 @@ class Environment:
             not review_page
             and not review_computer
             and not open_website
+            and not (tool == "delegate" and not self.depth)
             and tool not in ("run_tool", "build_tool", "use_tool", "personal")
         ):
             self.review_action(tool, args)
@@ -413,7 +414,15 @@ class Environment:
             for job in jobs.values():
                 if "name" in job:
                     self.catalog.check_entry("subagents", job["name"])
-            outcomes = plan.execute(jobs, self.requests, self.event, self.run_assignment)
+            reviewed = handoff.review(self, args, jobs)
+            outcomes = plan.execute(
+                jobs,
+                self.requests,
+                self.event,
+                lambda child, job, inputs: self.run_assignment(
+                    child, job, inputs, reviewed.get(job["id"])
+                ),
+            )
             library.evaluate(self, jobs, outcomes)
             return {"results": outcomes}
         if tool == "notify" and self.capabilities.phone_time:
@@ -652,8 +661,10 @@ class Environment:
                 self.catalog.check_entry(
                     "subagents" if tool == "delegate" else "workflows", args["name"]
                 )
+            selected = None
             if tool == "delegate":
                 instructions = handoff.role(self, args)
+                selected = handoff.review(self, args, {"single": args}).get("single")
                 steps = [args["task"]]
             else:
                 instructions, steps = (
@@ -704,7 +715,7 @@ class Environment:
                         invoke(
                             child,
                             step,
-                            handoff.background(self, args, results)
+                            handoff.background(self, args, results, selected)
                             if tool == "delegate"
                             else Background.assignment(instructions, results),
                         )

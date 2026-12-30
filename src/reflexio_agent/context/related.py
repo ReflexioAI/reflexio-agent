@@ -136,9 +136,12 @@ def related(session, query, scope="other", *, linked=None, pinned=()):
                     if not 0 < len(text) <= MAX_EXCERPT or text.endswith(("?", "？")):
                         continue
                     score = len(wanted & terms(text))
-                    if pinned and [path.parent.name, event["id"], digest(text)] in pinned:
-                        score = len(wanted) + 1
-                    if score >= max(1, min(2, len(wanted))):
+                    if score >= max(1, min(2, len(wanted))) or (
+                        pinned and [path.parent.name, event["id"], digest(text)] in pinned
+                    ):
+                        # On resume rank eligible pins and matches together by recency.
+                        if pinned:
+                            score = 1
                         record = (score, float(event["time"]), path.parent.name, event["id"])
                         matches[text] = max(matches.get(text, record), record)
     return [

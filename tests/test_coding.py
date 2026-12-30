@@ -218,9 +218,19 @@ def test_check_failure(job, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "outcome", ["published", "declined", "stale", "wrong-head", "unknown", "unavailable"]
+    "outcome", ["published", "declined", "stale", "retired", "wrong-head", "unknown", "unavailable"]
 )
 def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
+    from reflexio_agent.components import digest, target
+    from reflexio_agent.context import Catalog
+    from reflexio_agent.subagents import library
+
+    if outcome == "retired":
+        role = target("subagents", "editor")
+        role.parent.mkdir(parents=True)
+        role.write_text("Fix the file.")
+        job.env.catalog = Catalog.load()
+        job.args["name"] = "editor"
     remote = tmp_path / "remote.git"
     git(tmp_path, "clone", "-q", "--bare", str(job.source), str(remote))
     base = git(remote, "rev-parse", "main")
@@ -238,6 +248,8 @@ def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
                 raise ValueError("Declined")
             if outcome == "stale":
                 git(remote, "update-ref", "-d", "refs/heads/main")
+            if outcome == "retired":
+                library.manage("editor", digest("Fix the file."), "retire")
 
     def scoped(cmd, **kwargs):
         if "ls-remote" in cmd:
@@ -285,7 +297,7 @@ def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
     else:
         assert "error" in result and "draft" not in result
     assert len(posts) == int(outcome in {"unknown", "published"})
-    if outcome in {"declined", "unavailable", "stale"}:
+    if outcome in {"declined", "unavailable", "stale", "retired"}:
         assert not git(remote, "branch", "--list", "reflexio/*")
 
 
@@ -612,6 +624,7 @@ def test_continue_with_different_client(job, monkeypatch):
     env = job.env
     env.capabilities = replace(env.capabilities, chat_recall=True)
     env.session.add("test", "started", {})
+    env.session.add("test", "user", "/code Fix the file")
     prior = Session(str(uuid4()))
     prior.add("earlier", "started", {})
     prior.add("earlier", "user", "Test Acorn retries up to 365 days.")
@@ -621,7 +634,10 @@ def test_continue_with_different_client(job, monkeypatch):
     del job.args["context"]
     env.session.add("test", "finished", "complete")
     original = env.session
-    env.session = Session(str(uuid4()))
+    original.add("later", "user", "Another task")
+    reply = original.add("later", "assistant", "Answer")
+    env.session, _, _ = original.retry_branch(reply["id"])
+    assert not any(row["kind"] == "specialist_check" for row in env.session.events())
     env.event = lambda k, d: env.session.add("again", k, d)
     monkeypatch.setattr(coding.specialists, "find", lambda _: job.executable)
     monkeypatch.setattr(coding.specialists, "authenticate", lambda job: None)
@@ -696,6 +712,7 @@ def test_verified_assignment_feedback_follows_role_until_undo(job, monkeypatch):
 def test_invalidated_artifact_and_fresh_start(job):
     env = job.env
     env.session.add("test", "started", {})
+    env.session.add("test", "user", "/code Fix the file")
     job.run()
     args = dict(job.args, mode="resume")
     with pytest.raises(ValueError, match="No recent"):
@@ -710,6 +727,17 @@ def test_invalidated_artifact_and_fresh_start(job):
     assert "failed before" in coding.direct(
         env, f'/code --fresh --codex "{job.source}" test.py New change'
     )
+
+
+def test_attachment_turn_cannot_seed_resume(job):
+    s = job.env.session
+    s.add("test", "started", {})
+    s.add("test", "user", "Fix the file")
+    s.add("test", "attachment", {"artifact": "example"})
+    job.run()
+    s.add("test", "finished", "complete")
+    with pytest.raises(ValueError, match="No recent"):
+        coding.Assignment(job.env, dict(job.args, mode="resume")).run()
 
 
 def test_opencode_role_and_private_receipt(job, monkeypatch):
