@@ -386,9 +386,10 @@ Show controls only after the selected display supplies a live image.
 Request credentials only inside the isolated sign-in view after passkey
 verification. Keep Disconnect available throughout sign-in and control.
 Prefill the Mac account and mark the isolated sign-in fields for Password
-AutoFill. Keep submission explicit. Saving credentials requires a separate
-opt-in. Bind saved access to the device and current grant, and make forgetting
-available beside reuse. Use only bundled, isolated UI to access device secrets.
+AutoFill. Require an explicit first submission and opt-in to save. After
+passkey verification, try a saved credential once per connection with system
+authentication. Offer manual entry and forgetting on cancellation or failure.
+Bind saved access to the device, account and current grant. Use only bundled, isolated UI to access device secrets.
 Keep the chat page, chat history and model outside that boundary. Never forward the Screen Sharing
 password to the remote keyboard or guess which screen has focus.
 

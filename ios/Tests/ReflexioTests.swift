@@ -17,7 +17,12 @@ final class ReflexioTests: XCTestCase {
         func forget() -> Bool { entries.removeAll(); return true }
         func save(_ password: String, scope: String) -> Bool { entries[scope] = password; return true }
         func has(_ scope: String) -> Bool { entries[scope] != nil }
-        func read(_ scope: String, context: LAContext) async -> String? { entries[scope] }
+        @MainActor var decision: CheckedContinuation<Bool, Never>?
+        @MainActor func read(_ scope: String, context: LAContext) async -> String? {
+            let granted = await withCheckedContinuation { decision = $0 }
+            decision = nil
+            return granted ? entries[scope] : nil
+        }
     }
 
     @MainActor func testIsolatedMacSignIn() async throws {
@@ -46,16 +51,16 @@ final class ReflexioTests: XCTestCase {
         _ = try await browser.callAsyncJavaScript("""
             window.fetch = async (path, options) => {
                 const args = JSON.parse(options.body);
-                if (path !== "/private-desktop" || args.action !== "phone-login" || args.lease !== "demo") throw Error();
+                if (path !== "/private-desktop" || args.action !== "phone-login" || !args.lease.startsWith("demo")) throw Error();
                 return {ok:true,json:async () => ({offer, account:"sample", scope:"disposable"})};
             };
             """, arguments:["offer":offer], in:nil, contentWorld:.defaultClient)
         let missing = try await browser.evaluateJavaScript("typeof webkit.messageHandlers.credential")
         XCTAssertEqual(missing as? String, "undefined")
-        func openForm() async throws -> WKWebView {
+        func openForm(_ lease: String = "demo") async throws -> WKWebView {
             _ = try await browser.evaluateJavaScript("""
                 delete window.packet;
-                void webkit.messageHandlers.macLogin.postMessage({action:"open",lease:"demo"})
+                void webkit.messageHandlers.macLogin.postMessage({action:"open",lease:"\(lease)"})
                     .then(value => window.packet = value)
                 """)
             for _ in 0..<200 {
@@ -95,11 +100,35 @@ final class ReflexioTests: XCTestCase {
         try await checkPacket()
         XCTAssertEqual(store.entries.count, 1)
         XCTAssertTrue(store.has("disposable:sample"))
-        let saved = try await openForm()
-        _ = try await saved.evaluateJavaScript("document.querySelector('main p + button').click()")
+        func respond(_ granted: Bool, panel: WKWebView) async throws {
+            for _ in 0..<100 where store.decision == nil { try await Task.sleep(for: .milliseconds(50)) }
+            let decision = try XCTUnwrap(store.decision)
+            defer { decision.resume(returning: granted) }
+            XCTAssertEqual(panel.alpha, 0)
+            XCTAssertTrue(panel.accessibilityElementsHidden)
+        }
+        let saved = try await openForm("demo2")
+        try await respond(true, panel: saved)
         try await checkPacket()
-        let settings = try await openForm()
-        _ = try await settings.evaluateJavaScript("document.querySelector('main button:last-child').click()")
+        let settings = try await openForm("demo3")
+        try await respond(false, panel: settings)
+        for _ in 0..<100 {
+            if settings.alpha == 1 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(settings.alpha, 1)
+        XCTAssertFalse(settings.accessibilityElementsHidden)
+        let manual = try await settings.evaluateJavaScript("""
+            document.querySelector('main').offsetWidth > 0 && document.querySelector('#secret').value === ''
+            """)
+        XCTAssertEqual(manual as? Bool, true)
+        let submitted = try await browser.evaluateJavaScript("Object.hasOwn(window, 'packet')")
+        XCTAssertEqual(submitted as? Bool, false)
+        connection.macLogin.close()
+        let resumed = try await openForm("demo3")
+        XCTAssertEqual(resumed.alpha, 1)
+        XCTAssertNil(store.decision)
+        _ = try await resumed.evaluateJavaScript("document.querySelector('main button:last-child').click()")
         for _ in 0..<100 where !store.entries.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertTrue(store.entries.isEmpty)
         connection.macLogin.close()

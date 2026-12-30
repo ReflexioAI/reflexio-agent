@@ -2465,13 +2465,13 @@ desk.screen_sharing.SignIn=Login
         # retire the first panel and ignore its late response.
         phone.evaluate("""() => {
             window.panels = [];
-            window.webkit = {messageHandlers:{macLogin:{postMessage:async ({action,lease}) => {
+            window.webkit = {messageHandlers:{macLogin:{postMessage:async({action,lease,manual})=>{
                 if (action === "close") return;
                 const result = await api("/private-desktop", {method:"POST",
                     headers:{"Content-Type":"application/json"},
                     body:JSON.stringify({action:"phone-login",lease})});
                 const offer = await result.json();
-                return new Promise(resolve => panels.push({resolve,offer}));
+                return new Promise(resolve => panels.push({resolve,offer,manual}));
             }}}};
         }""")
         phone.locator("#chat textarea").fill("/remote")
@@ -2508,7 +2508,15 @@ desk.screen_sharing.SignIn=Login
         assert phone.evaluate("panels[0].offer.scope === panels[1].offer.scope")
         phone.evaluate("panels[0].resolve('stale')")
         expect(viewer).to_be_hidden()
-        phone.evaluate("panels[1].resolve(null); delete window.webkit")
+        assert phone.evaluate("panels[0].manual") == "no"
+        (tmp_path / "reject").touch()
+        phone.evaluate("panels[1].resolve('c2FtcGxl')")
+        expect(notice).to_contain_text("Mac sign-in failed")
+        (tmp_path / "reject").unlink()
+        connect.click()
+        phone.wait_for_function("panels.length === 3")
+        assert phone.evaluate("panels[2].manual") == "yes"
+        phone.evaluate("panels[2].resolve(null); delete window.webkit")
         expect(phone.locator("#privateDesktop")).not_to_be_visible()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")

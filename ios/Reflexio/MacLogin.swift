@@ -42,7 +42,12 @@ struct MacPassword: MacPasswordStore {
         return status == errSecSuccess || status == errSecInteractionNotAllowed
     }
     func read(_ scope: String, context: LAContext) async -> String? {
-        await Task.detached {
+        // Authenticate once using the system's biometric or passcode policy.
+        // Reuse that context for the Keychain item without a second prompt.
+        guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication,
+            localizedReason: context.localizedReason)) == true else { return nil }
+        context.interactionNotAllowed = true
+        return await Task.detached {
             var item = query
             item[kSecAttrAccount as String] = scope
             item[kSecReturnData as String] = true
@@ -66,6 +71,7 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
     private var scope = ""
     private var reply: ((Any?, String?) -> Void)?
     private var authentication: LAContext?
+    private var lastAutomaticLease: String?
     var password: MacPasswordStore = MacPassword()
 
     func close() {
@@ -93,6 +99,10 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
             switch args["action"] {
             case "cancel":
                 close()
+            case "manual":
+                panel.alpha = 1
+                panel.accessibilityElementsHidden = false
+                replyHandler(nil, nil); return
             case "forget":
                 authentication?.invalidate()
                 authentication = nil
@@ -129,14 +139,15 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
                 let token = UUID()
                 presentation = token
                 reply = replyHandler
-                Task { await present(connection.browser, id, token) }
+                let manual = args["manual"] == "yes" || id == lastAutomaticLease
+                Task { await present(connection.browser, id, token, manual: manual) }
                 return
             }
         }
         replyHandler(nil, nil)
     }
 
-    private func present(_ browser: WKWebView, _ id: String, _ token: UUID) async {
+    private func present(_ browser: WKWebView, _ id: String, _ token: UUID, manual: Bool) async {
         // Fetch the offer independently. Chat scripts cannot substitute a
         // challenge or select a saved credential for a different grant.
         let result = try? await browser.callAsyncJavaScript("""
@@ -161,7 +172,16 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
         view.accessibilityViewIsModal = true
         browser.addSubview(view)
         view.navigationDelegate = self
-        form = ["language":fields["language"] ?? "en", "offer":offer, "account":account, "saved":password.has(scope)]
+        let saved = password.has(scope)
+        let automatic = saved && !manual
+        if automatic {
+            // Leave the existing connection status and Disconnect control visible.
+            lastAutomaticLease = id
+            view.alpha = 0
+            view.accessibilityElementsHidden = true
+        }
+        form = ["language":fields["language"] ?? "en", "offer":offer, "account":account,
+                "saved":saved, "automatic":automatic]
         view.loadHTMLString(html, baseURL: URL(string:"https://reflexio.invalid/"))
     }
 
@@ -193,13 +213,18 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
         label.append(remember," "+rememberText);
         submit.before(label);
         const status = document.createElement("p"); status.role="status"; main.append(status);
-        const use = button(reuse, async () => {
+        async function useSaved() {
+            if (use.disabled || submit.disabled) return;
             use.disabled = true;
-            const value = await call("read");
+            const value = await call("read").catch(() => null);
             use.disabled = false;
-            if (!value || document.hidden) return;
+            if (!value || document.hidden || submit.disabled) {
+                await call("manual");
+                return;
+            }
             name.value = account; secret.value = value; remember.checked = false; submit.click();
-        });
+        }
+        const use = button(reuse, useSaved);
         const forget = button(remove, async () => {
             if (await call("forget")) {
                 use.hidden = forget.hidden = true;
@@ -219,7 +244,10 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
             }
         },true);
         channel.port1.onmessage = async ({data}) => {
-            if (data === true) return;
+            if (data === true) {
+                if (automatic) await useSaved();
+                return;
+            }
             if (!data) return call("cancel");
             if (saving && !await saving) {
                 status.textContent = saveError;
