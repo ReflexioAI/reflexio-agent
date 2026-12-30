@@ -837,6 +837,7 @@ def owner_time():
 owner.time = SimpleNamespace(monotonic=owner_time, time=time.time)
 desk.readiness = lambda: "capture" if (root/"missing").exists() else "ready"
 class Display:
+    previous_digest = None
     def check(self):
         if (root/"interrupt").exists(): raise InterruptedError
         if (root/"takeover").exists(): raise desk.ControlStopped("local")

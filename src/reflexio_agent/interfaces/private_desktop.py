@@ -37,6 +37,8 @@ class MacDisplay:
         self.compact = False
         self.detail = False
         self.zoomed = False
+        self.encoding: tuple[int, float] | None = None
+        self.previous_digest: bytes | None = None
 
     def display(self):
         display = self.q.CGMainDisplayID()
@@ -86,11 +88,21 @@ class MacDisplay:
         return captured, self.jpeg(image)
 
     def jpeg(self, image):
+        limit = (2048 if self.zoomed else 1440) if self.detail else 960
+        quality = 0.88 if self.zoomed else 0.78 if self.detail else 0.64
+        encoding = (limit if self.compact else 0, quality)
+        # A change of bandwidth alone must not invalidate a queued tap.
+        # Compare the same capture in both formats only at a transition.
+        self.previous_digest = None
+        if self.encoding and self.encoding != encoding:
+            self.previous_digest = hashlib.sha256(self.encode(image, *self.encoding)).digest()
+        self.encoding = encoding
+        return self.encode(image, *encoding)
+
+    def encode(self, image, limit, quality):
         q = self.q
-        if self.compact:
+        if limit:
             width, height = q.CGImageGetWidth(image), q.CGImageGetHeight(image)
-            # Keep the old compact size for older viewers and very slow transfers.
-            limit = (2048 if self.zoomed else 1440) if self.detail else 960
             if max(width, height) > limit:
                 scale = limit / max(width, height)
                 w, h = max(1, round(width * scale)), max(1, round(height * scale))
@@ -102,7 +114,6 @@ class MacDisplay:
                 image = q.CGBitmapContextCreateImage(ctx)
         kit = self.mac.kit
         bitmap = kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
-        quality = 0.88 if self.zoomed else 0.78 if self.detail else 0.64
         return bytes(
             bitmap.representationUsingType_properties_(
                 kit.NSBitmapImageFileTypeJPEG,
@@ -609,7 +620,7 @@ class PrivateDesktop:
                 self.frame_times[self.sequence] = captured
                 self.expires = min(self.deadline, time.monotonic() + 12)
                 digest = hashlib.sha256(image).digest()
-                if digest != self.digest:
+                if digest != self.digest and self.digest != screen.previous_digest:
                     self.stable_since = self.sequence
                 frame = image if refresh or digest != self.digest else b""
                 if args.get("binary") is not True:

@@ -386,6 +386,37 @@ def test_adaptive_capture_and_input_without_screen_read(mac, monkeypatch):
     assert mac.CGEventPost.call_count == 2
 
 
+@pytest.mark.parametrize("changed", [False, True])
+def test_tap_during_bandwidth_change(mac, monkeypatch, changed):
+    now = 100
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    pixels = b"button"
+    mock = MagicMock(side_effect=lambda image, limit, quality: pixels + str(limit).encode())
+    monkeypatch.setattr(desktop.MacDisplay, "encode", mock)
+
+    def send(action, seq, **kwargs):
+        return control.update(
+            owner, "phone", dict(action=action, lease=lease, sequence=seq, **kwargs)
+        )
+
+    assert send("frame", 0, binary=True, compact=True, detail=True)["image"] == b"button1440"
+    now += 3
+    if changed:
+        pixels = b"replacement"
+    assert send("frame", 1, binary=True, compact=True)["image"] == pixels + b"960"
+    assert mock.call_count == 3
+    now += 2
+    result = send(
+        "input", 2, input=dict(kind="tap", x=0, y=0), frame=1, reportStale=True, verifyTap=True
+    )
+    assert result["state"] == ("stale" if changed else "connected")
+    assert mac.CGEventPost.call_count == (0 if changed else 2)
+
+
 def test_phone_text_detail(mac):
     control = desktop.PrivateDesktop()
     owner = MagicMock()
@@ -409,7 +440,8 @@ def test_phone_text_detail(mac):
     assert capture(zoomed=True, compact=True, detail=True) == mac.kCGWindowImageBestResolution
     mac.CGRectMake.assert_called_with(0, 0, 2048, 1280)
     assert capture(zoomed=True) == mac.kCGWindowImageBestResolution
-    assert mac.CGRectMake.call_count == 2
+    # At a transition we also render the previous size for tap validation.
+    assert mac.CGRectMake.call_count == 4
     assert capture(zoomed=True, compact=True) == mac.kCGWindowImageNominalResolution
     mac.CGRectMake.assert_called_with(0, 0, 960, 600)
 
