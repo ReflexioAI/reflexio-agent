@@ -201,10 +201,16 @@ def test_opencode_contract(job, monkeypatch):
         return dict(returncode=0, output="\n".join(map(json.dumps, events)))
 
     monkeypatch.setattr(opencode, "command", call)
+    recheck = Mock(side_effect=ValueError("Source changed"))
 
     def run():
-        clients.local("client", folder, "task", job.check, job.progress, target=target)
+        clients.local(
+            "client", folder, "task", job.check, job.progress, target=target, validate=recheck
+        )
 
+    with pytest.raises(ValueError, match="Source changed"):
+        run()
+    recheck.side_effect = None
     events.insert(1, dict(type="tool_use"))
     with pytest.raises(ValueError, match="usable"):
         run()

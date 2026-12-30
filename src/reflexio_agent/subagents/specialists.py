@@ -188,14 +188,14 @@ def claude(executable, folder, task, check, progress):
     )
 
 
-def local(executable, folder, task, check, progress, *, target):
+def local(executable, folder, task, check, progress, *, target, validate):
     return proposal(
         "OpenCode",
         folder,
         task,
         check,
         progress,
-        lambda prompt: opencode.execute(executable, prompt, check, target),
+        lambda prompt: opencode.execute(executable, prompt, check, target, validate),
     )
 
 
@@ -220,6 +220,9 @@ def proposal(label, folder, task, check, progress, ask):
     progress("Preparing edits…")
     try:
         text = ask(prompt)
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise ValueError(f"{label} did not return a usable text change.") from exc
+    try:
         if not isinstance(text, str):
             raise ValueError
         text = text.strip()
@@ -266,5 +269,5 @@ def _claude(executable, prompt, check):
         )
     reply = json.loads(result["output"])
     if result["returncode"] or not isinstance(reply, dict) or reply.get("is_error"):
-        raise ValueError
+        raise ValueError("Claude Code did not return a usable text change.")
     return reply["result"]

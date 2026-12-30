@@ -468,21 +468,29 @@ def test_pilot_attributes_only_the_editor_work(tmp_path, monkeypatch):
     import benchmark_coding as pilot
 
     def turn(session, *args, **kwargs):
+        subject = (
+            Path(os.environ["REFLEXIO_HOME"]) / ".internal/workspaces" / session.id / "subject.py"
+        )
+
         def event(kind, data):
             return session.add("test", kind, data)["id"]
 
-        def edit():
+        def edit(text=None):
             tool = event("tool_started", "run_tool")
+            if text:
+                subject.write_text(text)
             event("tool_result", dict(tool="run_tool", call=tool, result={"returncode": 0}))
 
+        edit()  # Inspecting a file before delegation is fine.
         call = event("tool_started", "delegate")
         if scenario != "failed":
-            edit()
+            edit("worker edit")
             event("specialist_used", dict(name="editor" if scenario != "wrong" else "other"))
         result = {"error": "failed"} if scenario == "failed" else ["Done"]
         event("tool_result", dict(tool="delegate", call=call, result=result))
         if scenario in {"failed", "parent"}:
-            edit()
+            edit("parent edit")
+        edit()  # The parent may independently run the test.
 
     monkeypatch.setattr(pilot, "send", turn)
     monkeypatch.setattr(pilot, "verify", lambda *a: True)
@@ -759,15 +767,22 @@ def test_opencode_role_and_private_receipt(job, monkeypatch):
     monkeypatch.setattr(coding.specialists, "find", lambda _: job.executable)
     monkeypatch.setattr(coding.opencode, "resolve", lambda job: {"model": job.args["model"]})
 
-    def worker(exe, folder, task, check, progress, target):
+    def worker(exe, folder, task, check, progress, target, validate):
+        validate()
         assert target["model"] == "example" and "Check small files." in task
         (folder / "file").write_text("fixed\n")
         return {}
 
     monkeypatch.setattr(coding.specialists, "local", worker)
+    env.judge.mode = "automatic"
+    judge = Mock(return_value="ask")
+    monkeypatch.setattr(env.judge, "decide", judge)
     assert "failed before" in coding.direct(
         env, f'/code --model example --role editor "{job.source}" test.py Repair the file'
     )
+    reviewed = judge.call_args.args[1]["target"]["context"]
+    assert reviewed["local"]["model"] == "example" and reviewed["role"]
+    assert "Check small files." not in str(reviewed)
     assert library.info("editor")["runs"][0]["quality"] == "unrated"
     args = dict(job.args, name="editor", model="example")
     del args["agent"]

@@ -53,9 +53,14 @@ A specialist that lacks evidence can identify what the parent needs to
 retrieve. Parallel workers have no independent access to chat search.
 
 Review the exact task, role, evidence and any previous patch on the host.
+The automatic action reviewer gets source references, content fingerprints
+and the local model identity for external work. Only the host approval
+shows the full handoff before dispatch. If the selected material changes
+while a review is open, start a new assignment.
 Credential checks are best effort. Sensitive text can still be present.
 Use fresh mode for independent review. It omits role memory, earlier
-excerpts and patches. Current user instructions and safety rules still apply.
+excerpts, patches and specialist evaluation. Current user instructions
+and safety rules still apply.
 
 Resume reconstructs a disposable workspace. Provider sessions remain
 ephemeral. A private journal receipt links the verified artifact, commit,
@@ -63,7 +68,9 @@ checkout and check fingerprints, and identifiers of the selected excerpts.
 The latest completed matching patch must exist and match its digest. Journal
 lookup uses the same recent chat and byte limits as chat search. Recall off
 restricts patch recovery to this chat. Recheck eligibility before accessing
-older evidence. Review the new assignment and run the original check against
+older evidence. New matching corrections take precedence over earlier excerpts.
+Retry branches leave receipts with the original artifacts.
+Review the new assignment and run the original check against
 the base and the cumulative change. No prior approval carries over.
 
 ## Runtime and sharing boundaries

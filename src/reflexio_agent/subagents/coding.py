@@ -360,10 +360,21 @@ class Assignment:
         return self.git("rev-parse", "--verify", "HEAD^{commit}", cwd=self.source)
 
     def review(self, target, *, patch=None):
-        self.env.review_action("delegate", self.args, target, confirmed_by_source=True)
         details = {"tool": "delegate", "arguments": self.args, "target": target}
+        guarded = dict(target)
         if target["operation"] == "prepare" and self.context:
             details["context"] = self.context
+            # Bind the judge to the disclosure without sending private text to a
+            # review model. Only the mandatory host prompt gets the actual content.
+            guarded["context"] = {
+                key: value if key == "local" else digest(json.dumps(value, sort_keys=True))
+                for key, value in self.context.items()
+            }
+            guarded["sources"] = [
+                {k: v for k, v in item.items() if k != "excerpt"}
+                for item in self.context.get("evidence", [])
+            ]
+        self.env.review_action("delegate", self.args, guarded, confirmed_by_source=True)
         if patch:
             details["patch"] = patch
         if self.env.browser.prompt:
@@ -460,7 +471,9 @@ class Assignment:
             if self.args["agent"] == "codex":
                 usage = _worker(*inputs)
             elif self.args["agent"] == "opencode":
-                usage = specialists.local(*inputs, target=self.context["local"])
+                usage = specialists.local(
+                    *inputs, target=self.context["local"], validate=self.validate
+                )
             else:
                 usage = specialists.claude(*inputs)
             self.validate()

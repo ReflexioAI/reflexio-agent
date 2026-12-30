@@ -213,6 +213,15 @@ def test_reject_unsupported_changes(env, monkeypatch, body, quote):
     assert not target("subagents", "week").exists()
 
 
+def test_fresh_role_skips_evaluation(env, monkeypatch):
+    env.requests.demo = False
+    env.requests.left = 4
+    monkeypatch.setattr(env.requests, "ask", lambda *a: pytest.fail("Unexpected disclosure"))
+    jobs = {"a": dict(A, mode="fresh", instructions="Inspect.\n## Specialist memory\nLocal")}
+    library.evaluate(env, jobs, {"a": {"reply": "OK"}})
+    assert not any(r["kind"] == "specialist_used" for r in env.session.events())
+
+
 def test_invalid_history(env):
     apply(propose("subagents", "audit", "Review", []))
     library.metadata("audit").write_text("{}")

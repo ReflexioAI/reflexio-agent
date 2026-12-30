@@ -79,7 +79,26 @@ def verify(isolated, subject, oracle):
     return result["returncode"] == 0 and result["output"].strip() == marker
 
 
-def followed_route(rows, route):
+class PilotSession(Session):
+    """Observe the edit at the delegation boundary, apart from parent verification."""
+
+    subject: Path
+    before: bytes | None = None
+    after: bytes | None = None
+
+    def snapshot(self):
+        if self.subject.is_file() and not self.subject.is_symlink():
+            return self.subject.read_bytes()
+
+    def add(self, run, kind, data, *, generations=None):
+        if kind == "tool_started" and data == "delegate":
+            self.before = self.snapshot()
+        if kind == "tool_result" and isinstance(data, dict) and data.get("tool") == "delegate":
+            self.after = self.snapshot()
+        return super().add(run, kind, data, generations=generations)
+
+
+def followed_route(rows, route, session, source):
     starts = [
         i for i, r in enumerate(rows) if r["kind"] == "tool_started" and r["data"] == "delegate"
     ]
@@ -102,19 +121,11 @@ def followed_route(rows, route):
                     for r in rows[start:end]
                 )
             )
-        # A failed delegation followed by an edit from the parent isn't an editor success.
-        edits = [
-            i
-            for i, r in enumerate(rows)
-            if r["kind"] == "tool_result"
-            and r["data"]["tool"] == "run_tool"
-            and isinstance(r["data"]["result"], dict)
-            and r["data"]["result"].get("returncode") == 0
-        ]
         return (
             isinstance(result, list)
-            and bool(edits)
-            and start < min(edits) <= max(edits) < end
+            and session.before == source.encode()
+            and session.after is not None
+            and session.before != session.after == session.snapshot()
             and any(
                 r["kind"] == "specialist_used" and r["data"].get("name") == "editor"
                 for r in rows[start:end]
@@ -128,10 +139,11 @@ def evaluate(root, case, route) -> dict:
     task = request + " Edit only subject.py. Verify with python check.py."
     home = root / f"{case}-{route}"
     os.environ["REFLEXIO_HOME"] = str(home)
-    session = Session(str(uuid4()))
+    session = PilotSession(str(uuid4()))
     work = home / ".internal" / "workspaces" / session.id
     work.mkdir(parents=True)
-    (work / "subject.py").write_text(source)
+    session.subject = work / "subject.py"
+    session.subject.write_text(source)
     (work / "check.py").write_text(check)
     approvals = []
 
@@ -207,7 +219,7 @@ def evaluate(root, case, route) -> dict:
             }
         cached = [e["data"] for e in rows if e["kind"] == "cache_read"]
         usage["cached_input_tokens"] = sum(cached) if cached else None
-    followed = followed_route(rows, route)
+    followed = followed_route(rows, route, session, source)
     subject = work / "subject.py"
     correct = not application_failed and verify(home / "check", subject, check)
     stable = verify(home / "regression", subject, regression)

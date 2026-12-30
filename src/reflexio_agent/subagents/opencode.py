@@ -48,7 +48,7 @@ def resolve(job):
     )
 
 
-def execute(executable, prompt, check, target):
+def execute(executable, prompt, check, target, validate):
     model = target["model"]
     config = {
         "enabled_providers": ["ollama"],
@@ -76,7 +76,7 @@ def execute(executable, prompt, check, target):
         version = command([executable, "--version"], timeout=15, env=env, cwd=tmp, check=check)
         if version["returncode"] or version["output"].strip() != VERSION:
             raise OSError(f"Use OpenCode {VERSION} for this permission contract.")
-        check()
+        validate()
         result = command(
             [executable, "run", "--pure", "--format", "json", "--model", "ollama/" + model],
             stdin=prompt,
@@ -100,5 +100,5 @@ def execute(executable, prompt, check, target):
         or events[-1]["type"] != "step_finish"
         or events[-1]["part"]["reason"] != "stop"
     ):
-        raise ValueError
+        raise ValueError("OpenCode did not return a usable text change.")
     return "".join(event["part"]["text"] for event in events if event["type"] == "text")

@@ -148,6 +148,7 @@ def evaluate(env, jobs, results):
     """Optional evaluation must never turn completed work into a retry."""
     if "subagents" not in env.capabilities.components.learn:
         return
+    jobs = {key: job for key, job in jobs.items() if job.get("mode") != "fresh"}
     requests = env.requests
     reviews = {}
     examples = [
@@ -194,8 +195,7 @@ def evaluate(env, jobs, results):
             quality = "unrated"
         if "error" in results[key]:
             quality = "failed"
-        if job.get("mode") != "fresh":
-            record(env, job, quality)
+        record(env, job, quality)
 
 
 def record(env, job, quality, **details):
