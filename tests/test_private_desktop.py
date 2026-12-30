@@ -146,7 +146,7 @@ def test_setup_receipt_is_bound_to_live_grant(mac, reason):
     control = desktop.PrivateDesktop()
     start = control.begin(owner, "device", "grant")
     receipt = "r" * 36
-    control.remember_start(start["lease"], receipt, start)
+    control.remember_reply(start["lease"], receipt, start)
     assert control.progress(owner, "device", receipt) == start
     if reason == "expired":
         control.expires = 0
@@ -154,10 +154,36 @@ def test_setup_receipt_is_bound_to_live_grant(mac, reason):
         owner.desktop_grant.return_value = "another"
     elif reason == "replaced":
         control.begin(owner, "device", "grant")
-        control.remember_start(start["lease"], receipt, start)
+        control.remember_reply(start["lease"], receipt, start)
     else:
         control.close()
     assert control.progress(owner, "device", receipt) == {"state": "ended"}
+
+
+def test_input_receipt_never_replays_or_renews(mac):
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    control.update(owner, "phone", dict(action="frame", lease=lease, sequence=0))
+    expires = control.expires
+    receipt = "a" * 36
+    command = dict(kind="text", text="sample")
+    result = control.update(
+        owner,
+        "phone",
+        dict(action="input", lease=lease, sequence=1, frame=1, input=command, receipt=receipt),
+    )
+    assert result == {"state": "connected", "sequence": 2}
+    assert control.checkpoint == (receipt, result)
+    assert control.progress(owner, "other", receipt) == {"state": "ended"}
+    assert control.progress(owner, "phone", "b" * 36) == {"state": "ended"}
+    assert control.progress(owner, "phone", receipt) == result
+    assert control.progress(owner, "phone", receipt) == result
+    assert control.expires == expires
+    assert mac.CGEventPost.call_count == 2
+    control.update(owner, "phone", dict(action="frame", lease=lease, sequence=2, refresh=True))
+    assert control.progress(owner, "phone", receipt) == {"state": "ended"}
 
 
 def test_lease(mac, monkeypatch):

@@ -2767,7 +2767,7 @@ def serve(
                         if "lease" in result:
                             if sign_in:
                                 result = desktop_control.open_login(owner, result["lease"])
-                            desktop_control.remember_start(
+                            desktop_control.remember_reply(
                                 result.get("lease"), args.get("receipt"), result
                             )
                 elif action == "phone-login":
