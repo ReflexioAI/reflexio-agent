@@ -2326,7 +2326,30 @@ desk.screen_sharing.SignIn=Login
         phone.locator("#chat textarea").press("Enter")
         phone.wait_for_function("panels.length === 1")
         assert phone.evaluate("panels[0].offer.account") == "sample"
-        switch_app(phone, True)
+        # Let the pause reach the host ahead of an in-flight heartbeat.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] === "/private-desktop" &&
+                    JSON.parse(args[1].body).action === "sign-in") {
+                    window.fetch = send;
+                    await new Promise(resolve => window.releaseBeat = resolve);
+                    const reply = await send(...args);
+                    window.beatState = (await reply.clone().json()).state;
+                    return reply;
+                }
+                return send(...args);
+            };
+        }""")
+        phone.wait_for_function("!!window.releaseBeat")
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop") and r.request.post_data_json["action"] == "pause"
+            )
+        ):
+            switch_app(phone, True)
+        phone.evaluate("releaseBeat()")
+        phone.wait_for_function("window.beatState === 'paused'")
         switch_app(phone, False)
         phone.wait_for_function("panels.length === 2")
         assert phone.evaluate("panels[0].offer.scope === panels[1].offer.scope")

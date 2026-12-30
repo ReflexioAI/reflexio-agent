@@ -1,13 +1,31 @@
+import LocalAuthentication
 import UserNotifications
 import XCTest
 import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    private final class TestPasswords: MacPasswordStore {
+        var entries: [String:String] = [:]
+        func forget() -> Bool { entries.removeAll(); return true }
+        func save(_ password: String, scope: String) -> Bool { entries[scope] = password; return true }
+        func has(_ scope: String) -> Bool { entries[scope] != nil }
+        func read(_ scope: String, context: LAContext) async -> String? { entries[scope] }
+    }
+
     @MainActor func testIsolatedMacSignIn() async throws {
         let connection = Connection(.owner)
+        let store = TestPasswords()
+        connection.macLogin.password = store
         let browser = connection.browser
-        browser.frame = CGRect(x:0,y:0,width:390,height:844)
+        // Saved sign-in requires a visible WebView.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(browser)
+        browser.frame = window.bounds
+        window.isHidden = false
+        defer { window.isHidden = true; browser.removeFromSuperview() }
         browser.navigationDelegate = nil
         browser.loadHTMLString("<p>Chat</p>", baseURL: Server.owner.url)
         for _ in 0..<150 {
@@ -25,34 +43,57 @@ final class ReflexioTests: XCTestCase {
             """, arguments:["offer":offer], in:nil, contentWorld:.defaultClient)
         let missing = try await browser.evaluateJavaScript("typeof webkit.messageHandlers.credential")
         XCTAssertEqual(missing as? String, "undefined")
-        _ = try await browser.evaluateJavaScript("""
-            void webkit.messageHandlers.macLogin.postMessage({action:"open",lease:"demo"})
-                .then(value => window.packet = value)
-            """)
-        for _ in 0..<150 {
-            if let panel = connection.macLogin.panel,
-               (try? await panel.evaluateJavaScript("!document.querySelector('main').hidden")) as? Bool == true { break }
-            try await Task.sleep(for: .milliseconds(50))
+        func openForm() async throws -> WKWebView {
+            _ = try await browser.evaluateJavaScript("""
+                delete window.packet;
+                void webkit.messageHandlers.macLogin.postMessage({action:"open",lease:"demo"})
+                    .then(value => window.packet = value)
+                """)
+            for _ in 0..<200 {
+                if let panel = connection.macLogin.panel,
+                   (try? await panel.evaluateJavaScript("!document.querySelector('main').hidden")) as? Bool == true {
+                    _ = try await panel.evaluateJavaScript("""
+                        window.ScreenClient.prototype.sendCredentials = function(credentials) {
+                            if (credentials.username === "sample" && credentials.password === "disposable")
+                                this._sock._websocket.send(new TextEncoder().encode("sample"));
+                        };
+                        """)
+                    return panel
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return try XCTUnwrap(connection.macLogin.panel)
         }
-        let panel = try XCTUnwrap(connection.macLogin.panel)
+        func checkPacket() async throws {
+            for _ in 0..<100 {
+                if try await browser.evaluateJavaScript("Object.hasOwn(window, 'packet')") as? Bool == true { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let packet = try await browser.evaluateJavaScript("window.packet")
+            XCTAssertEqual(packet as? String, "c2FtcGxl")
+            XCTAssertNil(connection.macLogin.panel)
+        }
+        let panel = try await openForm()
         let name = try await panel.evaluateJavaScript("document.querySelector('#account').value")
         XCTAssertEqual(name as? String, "sample")
         let checked = try await panel.evaluateJavaScript("document.querySelector('input[type=checkbox]').checked")
         XCTAssertEqual(checked as? Bool, false)
         _ = try await panel.evaluateJavaScript("""
-            window.ScreenClient.prototype.sendCredentials = function() {
-                this._sock._websocket.send(new TextEncoder().encode("sample"));
-            };
+            document.querySelector('input[type=checkbox]').click();
             document.querySelector('#secret').value = 'disposable';
-            document.querySelector('main button').click();
+            document.querySelector('main button[type=button]').click();
             """)
-        for _ in 0..<100 {
-            if try await browser.evaluateJavaScript("Object.hasOwn(window, 'packet')") as? Bool == true { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        let packet = try await browser.evaluateJavaScript("window.packet")
-        XCTAssertEqual(packet as? String, "c2FtcGxl")
-        XCTAssertNil(connection.macLogin.panel)
+        try await checkPacket()
+        XCTAssertEqual(store.entries.count, 1)
+        XCTAssertTrue(store.has("disposable:sample"))
+        let saved = try await openForm()
+        _ = try await saved.evaluateJavaScript("document.querySelector('main p + button').click()")
+        try await checkPacket()
+        let settings = try await openForm()
+        _ = try await settings.evaluateJavaScript("document.querySelector('main button:last-child').click()")
+        for _ in 0..<100 where !store.entries.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(store.entries.isEmpty)
+        connection.macLogin.close()
     }
 
     @MainActor func testLaunchWordmarkIsTransparent() throws {

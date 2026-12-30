@@ -2,9 +2,16 @@ import LocalAuthentication
 import Security
 import WebKit
 
+protocol MacPasswordStore {
+    func forget() -> Bool
+    func save(_ password: String, scope: String) -> Bool
+    func has(_ scope: String) -> Bool
+    func read(_ scope: String, context: LAContext) async -> String?
+}
+
 // A single device-bound entry for the owner connection. Grant rotation makes
 // the old entry unreachable, even with the same server and Mac short name.
-struct MacPassword {
+struct MacPassword: MacPasswordStore {
     let service: String
     init(service: String = "ai.reflexio.iphone.screen-sharing") { self.service = service }
     private var query: [String: Any] {
@@ -59,7 +66,7 @@ final class MacLogin: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDel
     private var scope = ""
     private var reply: ((Any?, String?) -> Void)?
     private var authentication: LAContext?
-    private let password = MacPassword()
+    var password: MacPasswordStore = MacPassword()
 
     func close() {
         authentication?.invalidate()

@@ -704,11 +704,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         const result = await setupRequest("sign-in", {lease:session.lease, sequence:session.sequence, response});
         if (session !== live) return;
         session.busy = false;
-        session.sequence = result.sequence;
         if (result.state === "paused" && requestedView !== view && !response) {
           if (!pause) void exchange();
           return;
         }
+        session.sequence = result.sequence;
         if (result.state === "waiting" && !response) {
           if (requestedView !== view) return exchange();
           if (session.login && frame.hidden) {
