@@ -282,12 +282,14 @@ class Assignment:
         self.context = {}
         self.role = handoff.role(env, args)
 
-    def prepare(self):
+    def prepare(self, *, recheck=False):
         brief = {}
+        # Finish potentially blocking probes before re-reading private evidence.
         if self.args["agent"] == "opencode":
-            # Finish any cold model startup before reading the authorized evidence.
             brief["local"] = opencode.resolve(self)
-            self.check()
+        if recheck and self.head() != self.base:
+            raise ValueError("The source commit changed. Start a fresh assignment.")
+        self.check()
         if self.args.get("name"):
             instructions = handoff.role(self.env, self.args)
             if (
@@ -307,12 +309,12 @@ class Assignment:
     def validate(self):
         self.check()
         if (
-            self.prepare() != self.context
+            self.prepare(recheck=True) != self.context
             or self.binding != specialists.adapter(self.args.get("name"))
-            or self.head() != self.base
             or executable_id(self.executable) != self.binary
         ):
             raise ValueError("The reviewed client, context or source changed. Start again.")
+        self.check()
 
     def prompt(self):
         evidence = {key: self.context[key] for key in ("role", "evidence") if key in self.context}

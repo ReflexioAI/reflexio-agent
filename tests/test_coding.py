@@ -628,6 +628,26 @@ def test_handoff_is_reviewed_bounded_and_revocable(job):
     assert not any(e["kind"] == "local_result" for e in env.session.events())
 
 
+def test_source_archived_during_git_check(job, monkeypatch):
+    prior = Session(str(uuid4()))
+    prior.add("past", "started", {})
+    prior.add("past", "user", "Acorn retries use a 365 day cap.")
+    prior.add("past", "finished", "complete")
+    job.env.capabilities = replace(job.env.capabilities, chat_recall=True)
+    job.args["context"] = "Acorn retries"
+    job.base = job.head()
+    job.context = job.prepare()
+    assert "365 day" in str(job.context)
+
+    def head():
+        (prior.path / "archived").touch()
+        return job.base
+
+    monkeypatch.setattr(job, "head", head)
+    with pytest.raises(ValueError, match="changed"):
+        job.validate()
+
+
 def test_continue_with_different_client(job, monkeypatch):
     env = job.env
     env.capabilities = replace(env.capabilities, chat_recall=True)
