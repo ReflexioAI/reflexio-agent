@@ -582,11 +582,13 @@ class PrivateDesktop:
                         # An edit may span several key pairs. If the user revokes
                         # access partway through, delivery is uncertain. Never
                         # acknowledge this as a completely unsent edit.
+                        edit_deadline = captured + 3
+
                         def check_edit():
                             if (
                                 not self.active(owner)
                                 or not self.display_allowed(readiness())
-                                or time.monotonic() - captured > 3
+                                or time.monotonic() > edit_deadline
                             ):
                                 raise InterruptedError
 
