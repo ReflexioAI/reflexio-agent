@@ -938,6 +938,50 @@ def switch_app(phone, hidden):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_slow_desktop_tap_is_checked_once(tmp_path, endpoint):
+    extra = """
+original = Display.capture
+Display.capture = lambda self: original(self) + (b"changed" if (root/"changed").exists() else b"")
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#ownerDevices [role=switch]").click()
+        phone.evaluate("refreshDevices()")
+        box = phone.locator("#chat textarea")
+        box.fill("/remote")
+        box.press("Enter")
+        frame = phone.locator("#desktopFrame")
+        viewport = phone.locator("#desktopViewport")
+        expect(frame).to_be_visible(timeout=10000)
+        log = tmp_path / "input"
+        for change in (False, True):
+            hold_desktop_reply(phone, "frame")
+            phone.wait_for_function("!!window.deliverReply")
+            frame.tap()
+            expect(viewport).to_have_attribute("aria-busy", "true")
+            frame.tap()
+            phone.wait_for_timeout(3150)
+            if change:
+                (tmp_path / "changed").touch()
+            with phone.expect_response(
+                lambda r: (
+                    r.url.endswith("/private-desktop")
+                    and (r.request.post_data_json or {}).get("action") == "input"
+                )
+            ) as result:
+                phone.evaluate("deliverReply()")
+            assert result.value.json()["state"] == ("stale" if change else "connected")
+            expect(viewport).not_to_have_attribute("aria-busy", "true")
+            if change:
+                expect(phone.locator("#desktopDropped")).to_contain_text("Tap not sent")
+            else:
+                expect(phone.locator("#desktopDropped")).to_be_hidden()
+            expect(frame).to_be_visible()
+            assert log.read_text() == "tap\n"
+        expect(host.locator("#remoteActive")).to_be_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_idle_desktop_accepts_key_after_slow_read(tmp_path, endpoint):
     with desktop_clients(tmp_path, endpoint) as (host, phone, _):
         host.locator("#ownerDevices [role=switch]").click()
@@ -2069,11 +2113,14 @@ def test_stop_then_control(tmp_path, endpoint):
         expect(phone.locator("#stop")).to_be_hidden()
         expect(phone.locator("#desktopHandoff")).to_be_hidden()
         # Time spent downloading the picture counts toward its freshness.
-        frame.hover()
+        rect = frame.bounding_box()
+        assert rect
+        phone.mouse.move(rect["x"] + 50, rect["y"] + 50)
         phone.mouse.down()
+        phone.mouse.move(rect["x"] + 50, rect["y"] + 100)
         phone.wait_for_timeout(1500)
         phone.mouse.up()
-        # The expired gesture never left the phone. Refresh without ending control.
+        # The expired scroll never left the phone. Refresh without ending control.
         expect(phone.locator("#desktopDropped")).to_be_visible()
         expect(frame).to_be_visible(timeout=7500)
         expect(host.locator("#remoteActive")).to_be_visible()

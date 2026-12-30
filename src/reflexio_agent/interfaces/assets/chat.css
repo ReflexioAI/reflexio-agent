@@ -1389,6 +1389,13 @@ button.close-icon::before { content: "×"; font: 24px/1 system-ui; }
 .desktop-source { min-width: 0; text-align: center; overflow-wrap: anywhere; }
 #privateTitle { font-size: 15px; }
 #desktopTime { display: block; font-size: 13px; }
+#privateDesktop:has(#desktopViewport[aria-busy]) #desktopTime::before {
+  content: ""; display: inline-block; width: .7em; height: .7em; margin-inline-end: .4em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #privateDesktop:has(#desktopViewport[aria-busy]) #desktopTime::before { animation: refresh-spin .85s linear infinite; }
+}
 #desktopKeys, #pausedDesktop, #desktopTimeout { display: flex; gap: 6px; align-items: center; }
 #pausedDesktop { justify-content: space-between; padding-block: 4px; }
 #pausedDesktop button { min-height: 44px; }

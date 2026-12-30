@@ -194,6 +194,7 @@ class PrivateDesktop:
             self.access = ""
             self.grant = ""
             self.digest = b""
+            self.stable_since = 0
             self.sequence = 0
             self.last_poll = False
             self.retry_sequence = None
@@ -429,6 +430,23 @@ class PrivateDesktop:
             return False
         return mac_control.desktop_state() != "unavailable"
 
+    def unchanged_for_tap(self, owner, screen, original):
+        # Compare the same display at the last negotiated resolution. Never
+        # substitute console pixels for an authenticated Screen Sharing view.
+        if not self.last_poll or time.monotonic() - original > 8:
+            return False
+        if self.shared:
+            captured, image = screen.render_shared(self.shared)
+        else:
+            captured = time.monotonic()
+            image = screen.capture()
+        matches = bool(image) and hashlib.sha256(image).digest() == self.digest
+        screen.check()
+        if not self.active(owner) or not self.display_allowed(readiness()):
+            raise InterruptedError
+        now = time.monotonic()
+        return matches and now - captured <= 3 and now - original <= 8
+
     def update(self, owner, access, args, *, busy=False):
         with self.lock:
             if not self.active(owner) or access != self.access or args.get("lease") != self.lease:
@@ -515,7 +533,15 @@ class PrivateDesktop:
                     if captured is None:
                         raise InterruptedError
                     rejection = None
-                    if time.monotonic() - captured > 3:
+                    # Preserve ordinary low-latency interaction (including
+                    # moving pictures). Extra time requires a stable target.
+                    if time.monotonic() - captured > 3 and not (
+                        action == "input"
+                        and args.get("verifyTap") is True
+                        and command.get("kind") in ("tap", "double")
+                        and target >= self.stable_since
+                        and self.unchanged_for_tap(owner, screen, captured)
+                    ):
                         rejection = "stale"
                     elif command.get("kind") == "text":
                         # Browser and host Unicode versions can differ. Reject before dispatch.
@@ -540,6 +566,9 @@ class PrivateDesktop:
                         self.shared.perform(command)
                     else:
                         screen.perform(command)
+                    # A later picture cannot validate a pre-input gesture,
+                    # even if the same pixels return after the action.
+                    self.stable_since = self.sequence + 1
                     if action == "input":
                         # Acknowledge input independently of JPEG capture. It never grants more
                         # time to act on an old frame. Require a new frame before Resume.
@@ -572,15 +601,16 @@ class PrivateDesktop:
                 self.last_poll = "input" not in args
                 self.retry_sequence = sequence
                 self.last_frame = captured
-                # A shared picture may already be nearly three seconds old when
-                # requested. Remember its timestamp through the phone's own
-                # three-second window solely to identify rejected inputs.
+                # Retain timestamps, never frames, through the input and transit
+                # windows. Keeping an old timestamp does not renew its deadline.
                 self.frame_times = {
-                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 6
+                    n: stamp for n, stamp in self.frame_times.items() if captured - stamp <= 12
                 }
                 self.frame_times[self.sequence] = captured
                 self.expires = min(self.deadline, time.monotonic() + 12)
                 digest = hashlib.sha256(image).digest()
+                if digest != self.digest:
+                    self.stable_since = self.sequence
                 frame = image if refresh or digest != self.digest else b""
                 if args.get("binary") is not True:
                     frame = base64.b64encode(frame).decode()
