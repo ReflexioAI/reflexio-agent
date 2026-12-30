@@ -19,7 +19,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   // Keep the original frame identity. Only the Mac may validate a delayed tap.
   const tapWindow = 8000;
   const inputWindow = command => isTap(command) ? tapWindow : 3000;
-  const invalidText = "Text not sent. Enter up to 10 printable characters at a time.";
+  // Keep each request within the host keyboard contract. Count Unicode code points.
+  const textPacket = 1000, queueLimit = 32;
+  const partialText = "Only part of the text was sent. Check the Mac before typing more.";
+  const invalidText = "Text not sent. Use printable characters only.";
   function reportDropped(message = "Screen out of date. Input discarded. Check the screen before continuing.") {
     dropped.textContent = localize(message);
     dropped.hidden = false;
@@ -222,7 +225,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   function discardInput(session) {
     viewport.removeAttribute("aria-busy");
     sessionTime.textContent = "";
-    if (session.queue.length || point || pressedControl) reportDropped();
+    if (session.queue.length || point || pressedControl) reportDropped(session.queue[0]?.continuation ? partialText : undefined);
     session.queue.length = 0;
     clearTouches();
     point = pressedControl = null;
@@ -546,7 +549,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
         discardInput(session);
-        reportDropped(packet.reason === "unsupportedText" ? invalidText :
+        reportDropped(input.continuation ? partialText :
+          packet.reason === "unsupportedText" ? invalidText :
           isTap(input.command) ? "Tap not sent. Check the updated screen and try again." : undefined);
         session.sequence = packet.sequence;
         session.busy = false;
@@ -846,7 +850,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   function send(command, frame = live?.frame) {
     if (!live || live.finishing || viewport.hidden || pause || document.hidden) return;
-    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > inputWindow(command)) {
+    // Reserve room for the whole paste before sending its first part. Avoid
+    // allocating an unbounded array for a clipboard full of text.
+    const typing = command.kind === "text";
+    const letters = typing && command.text.length <= 2 * textPacket * queueLimit
+      ? Array.from(command.text) : null;
+    const packets = letters ? Math.ceil(letters.length / textPacket) : 1;
+    if (typing && (!letters || live.queue.length + packets > queueLimit)) {
+      reportDropped("Text not sent. Try a shorter paste.");
+      return;
+    }
+    if (live.queue.length >= queueLimit || performance.now() - frame.requestedAt > inputWindow(command)) {
       // Nothing in this queue has been sent. Drop it and refresh on the same lease.
       discardInput(live);
       reportDropped();
@@ -857,10 +871,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
+    if (letters) preview("text", command.text);
     const tail = live.queue.at(-1);
-    if (command.kind === "text" && tail?.command.kind === "text" && tail.command.text.length + command.text.length <= 10) {
+    if (letters && tail?.command.kind === "text" && tail.frame === frame &&
+        Array.from(tail.command.text).length + letters.length <= textPacket) {
       tail.command.text += command.text;
       tail.batched = true;
+    } else if (packets > 1) {
+      for (let i = 0; i < letters.length; i += textPacket) {
+        const text = letters.slice(i, i + textPacket).join("");
+        live.queue.push({command:{kind:"text", text}, frame, batched:true, continuation:i > 0});
+      }
     } else live.queue.push({command, frame});
     void pump(live);
   }
@@ -996,11 +1017,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (!event.isTrusted || !text || pause || viewport.hidden) return;
     // Match the Mac's printable-text boundary. An unsupported character
     // must never turn a local edit into a failed remote command.
-    if (Array.from(text).length > 10 || /[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(text)) {
+    if (/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(text)) {
       reportDropped(invalidText);
       return;
     }
-    preview("text", text);
     send({kind:"text", text});
   };
   keyboard.onkeydown = event => {

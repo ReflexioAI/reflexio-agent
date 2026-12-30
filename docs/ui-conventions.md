@@ -363,7 +363,8 @@ change or input. Never replay a sent gesture or extend key deadlines.
 Continue only within the original authorization and timeout. A pause
 preference can shorten the remaining time. Keep remote typing masked
 unless the user chooses to see upcoming input. Keep the preview through
-typing pauses. Clear it on submission, focus change or loss of control.
+typing pauses. Split long edits into bounded packets automatically, preserving
+their order and the original screen deadline. Clear the preview on submission, focus change or loss of control.
 Discard expired unsent input without ending a healthy connection. Require a fresh
 host response before showing the sign-in form or accepting input again.
 Show **Resume** only when the original lookup has finished. Wait for input

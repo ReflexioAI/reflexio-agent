@@ -150,6 +150,24 @@ def test_huge_document_and_invalid_page():
         b.build(m)
 
 
+def test_small_window_preserves_saved_plan_and_browser_text():
+    b, m = build(window=4096)
+    m[0]["content"] += "x" * 5500
+    observe(b, m, "Booked departure at 6 PM", "vault")
+    observe(b, m, "Flight status unknown", "browser")
+    m[-1]["content"] = [{"type": "text", "text": m[-1]["content"]}, {"type": "image_url"}]
+    payload, report = b.build(m)
+    assert "Booked departure" in payload[-3]["content"]
+    assert "Flight status unknown" in payload[-1]["content"]
+    assert "image omitted" in payload[-1]["content"]
+    assert report["estimated"] <= b.budget.available
+    # Do not drop the required screenshot of a native app or modify the original observation.
+    assert m[-1]["content"][1]["type"] == "image_url"
+    m[-2]["content"] = '{"tool":"computer","args":{}}'
+    with pytest.raises(ValueError, match="context window"):
+        b.build(m)
+
+
 def test_50_observations_with_steering_and_image():
     b, m = build()
     for i in range(50):

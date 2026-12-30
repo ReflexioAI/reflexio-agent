@@ -121,7 +121,7 @@ class MacDisplay:
             )
         )
 
-    def perform(self, command):
+    def perform(self, command, *, check_edit=None):
         q = self.q
         kind = command["kind"]
         if kind in ("tap", "double", "scroll"):
@@ -144,22 +144,25 @@ class MacDisplay:
                     mouse(q.kCGEventLeftMouseUp, point, count)
         else:
             if kind == "text":
-                text = command["text"]
-                if not isinstance(text, str) or len(text) > 10:
-                    raise ValueError
-                key, _, text = visual.keyboard({"op": "type", "text": text})[0]
+                keys = visual.keyboard({"op": "type", "text": command["text"]})
             elif kind in ("return", "tab", "backspace", "escape", "up", "down", "left", "right"):
-                key, _, text = visual.keyboard({"op": "key", "key": kind})[0]
+                keys = visual.keyboard({"op": "key", "key": kind})
             else:
                 raise ValueError
-            for down in (True, False):
-                event = q.CGEventCreateKeyboardEvent(None, key, down)
-                q.CGEventSetFlags(event, 0)
-                if text:
-                    q.CGEventKeyboardSetUnicodeString(
-                        event, len(text.encode("utf-16-le")) // 2, text
-                    )
-                q.CGEventPost(q.kCGSessionEventTap, event)
+            # Validate the entire edit before posting any Quartz events.
+            for index, (key, _, text) in enumerate(keys):
+                if index:
+                    self.check()
+                    if check_edit:
+                        check_edit()
+                for down in (True, False):
+                    event = q.CGEventCreateKeyboardEvent(None, key, down)
+                    q.CGEventSetFlags(event, 0)
+                    if text:
+                        q.CGEventKeyboardSetUnicodeString(
+                            event, len(text.encode("utf-16-le")) // 2, text
+                        )
+                    q.CGEventPost(q.kCGSessionEventTap, event)
 
 
 @dataclass
@@ -606,6 +609,21 @@ class PrivateDesktop:
                         return result
                     if self.shared:
                         self.shared.perform(command)
+                    elif command.get("kind") == "text":
+                        # An edit may span several key pairs. If the user revokes
+                        # access partway through, delivery is uncertain. Never
+                        # acknowledge this as a completely unsent edit.
+                        edit_deadline = captured + 3
+
+                        def check_edit():
+                            if (
+                                not self.active(owner)
+                                or not self.display_allowed(readiness())
+                                or time.monotonic() > edit_deadline
+                            ):
+                                raise InterruptedError
+
+                        screen.perform(command, check_edit=check_edit)
                     else:
                         screen.perform(command)
                     # A later picture cannot validate a pre-input gesture,

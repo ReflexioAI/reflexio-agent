@@ -52,7 +52,7 @@ def test_display(mac, monkeypatch):
     for command in [
         dict(kind="tap", x=1, y=0),
         dict(kind="scroll", x=0, y=0, delta=601),
-        dict(kind="text", text="a" * 11),
+        dict(kind="text", text="a" * 1001),
         dict(kind="text", text="\n"),
         dict(kind="shell"),
     ]:
@@ -65,6 +65,54 @@ def test_display(mac, monkeypatch):
     monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
     with pytest.raises(InterruptedError):
         display.check()
+
+
+def test_long_keyboard_edit(mac, monkeypatch):
+    display = desktop.MacDisplay()
+    text = "123456789👍中文测试 Additional text!"
+    display.perform(dict(kind="text", text=text))
+    writes = [call.args[1:] for call in mac.CGEventKeyboardSetUnicodeString.call_args_list]
+    assert writes[::2] == writes[1::2]
+    assert all(units == len(chunk.encode("utf-16-le")) // 2 <= 20 for units, chunk in writes)
+    assert "".join(chunk for _, chunk in writes[::2]) == text
+    mac.reset_mock()
+    monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+    with pytest.raises(desktop.ControlStopped, match="local"):
+        display.perform(dict(kind="text", text=text))
+    assert mac.CGEventPost.call_count == 2
+
+
+@pytest.mark.parametrize("cause", ["revocation", "lock", "stale", "complete"])
+def test_recheck_long_edit_before_more_input(mac, monkeypatch, cause):
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    control.update(owner, "phone", dict(action="frame", lease=lease, sequence=0))
+
+    def interrupt(*args):
+        if mac.CGEventPost.call_count == 2:
+            if cause == "revocation":
+                owner.desktop_grant.return_value = None
+            if cause == "lock":
+                monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+            if cause == "stale":
+                monkeypatch.setattr(
+                    desktop, "time", SimpleNamespace(monotonic=lambda: control.last_frame + 4)
+                )
+
+    mac.CGEventPost.side_effect = interrupt
+    edit = dict(kind="text", text="a" * 30)
+    result = control.update(
+        owner, "phone", dict(action="input", frame=1, lease=lease, sequence=1, input=edit)
+    )
+    if cause == "complete":
+        assert result["state"] == "connected"
+        assert mac.CGEventPost.call_count == 6
+    else:
+        assert result["state"] == "interrupted"
+        assert not control.active(owner)
+        assert mac.CGEventPost.call_count == 2
 
 
 def test_grant_is_persistent_and_device_specific(tmp_path):
