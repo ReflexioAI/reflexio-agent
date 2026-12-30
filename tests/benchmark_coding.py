@@ -1,4 +1,4 @@
-"""Opt-in paired pilot. Only disposable public examples go to Ollama and Codex."""
+"""Opt-in paired pilot. Use only disposable public examples for the selected clients."""
 
 import argparse
 import json
@@ -77,6 +77,50 @@ def verify(isolated, subject, oracle):
     if result["exception_info"]:
         raise RuntimeError("Independent verifier unavailable")
     return result["returncode"] == 0 and result["output"].strip() == marker
+
+
+def followed_route(rows, route):
+    starts = [
+        i for i, r in enumerate(rows) if r["kind"] == "tool_started" and r["data"] == "delegate"
+    ]
+    if route == "native":
+        return not starts
+    if len(starts) != 1:
+        return False
+    start = starts[0]
+    for end, row in enumerate(rows):
+        if row["kind"] != "tool_result" or row["data"].get("call") != rows[start]["id"]:
+            continue
+        result = row["data"]["result"]
+        if route != "internal":
+            return (
+                isinstance(result, dict)
+                and result.get("after") == 0
+                and "patch" in result
+                and any(
+                    r["kind"] == "specialist_check" and r["data"]["agent"] == route
+                    for r in rows[start:end]
+                )
+            )
+        # A failed delegation followed by an edit from the parent isn't an editor success.
+        edits = [
+            i
+            for i, r in enumerate(rows)
+            if r["kind"] == "tool_result"
+            and r["data"]["tool"] == "run_tool"
+            and isinstance(r["data"]["result"], dict)
+            and r["data"]["result"].get("returncode") == 0
+        ]
+        return (
+            isinstance(result, list)
+            and bool(edits)
+            and start < min(edits) <= max(edits) < end
+            and any(
+                r["kind"] == "specialist_used" and r["data"].get("name") == "editor"
+                for r in rows[start:end]
+            )
+        )
+    return False
 
 
 def evaluate(root, case, route) -> dict:
@@ -163,8 +207,7 @@ def evaluate(root, case, route) -> dict:
             }
         cached = [e["data"] for e in rows if e["kind"] == "cache_read"]
         usage["cached_input_tokens"] = sum(cached) if cached else None
-    used = any(r["kind"] == "tool_started" and r["data"] == "delegate" for r in rows)
-    followed = used == (route != "native")
+    followed = followed_route(rows, route)
     subject = work / "subject.py"
     correct = not application_failed and verify(home / "check", subject, check)
     stable = verify(home / "regression", subject, regression)

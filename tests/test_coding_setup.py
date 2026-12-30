@@ -199,8 +199,20 @@ def test_opencode_contract(job, monkeypatch):
     run()
     assert (folder / "hello").read_text() == "new"
     monkeypatch.setattr(opencode, "command", lambda *_a, **_kw: dict(returncode=0, output="2.0"))
-    with pytest.raises(ValueError, match="contract"):
-        opencode.execute("client", "task", job.check, target)
+    with pytest.raises(OSError, match=opencode.VERSION):
+        run()
+    monkeypatch.setattr(
+        opencode,
+        "command",
+        Mock(
+            side_effect=[
+                dict(returncode=0, output=opencode.VERSION),
+                dict(returncode=-1, output="", exception_info="Command timed out"),
+            ]
+        ),
+    )
+    with pytest.raises(OSError, match="timed out"):
+        run()
 
 
 def test_opencode_install(job, monkeypatch):

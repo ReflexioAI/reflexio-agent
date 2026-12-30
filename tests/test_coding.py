@@ -452,6 +452,34 @@ def test_pilot_keeps_going_after_invalid_patch(tmp_path, monkeypatch):
     assert json.loads(good["messages"][-1]["content"])["usage"]["cached_input_tokens"] == 43
 
 
+def test_pilot_attributes_only_the_editor_work(tmp_path, monkeypatch):
+    import benchmark_coding as pilot
+
+    def turn(session, *args, **kwargs):
+        def event(kind, data):
+            return session.add("test", kind, data)["id"]
+
+        def edit():
+            tool = event("tool_started", "run_tool")
+            event("tool_result", dict(tool="run_tool", call=tool, result={"returncode": 0}))
+
+        call = event("tool_started", "delegate")
+        if scenario != "failed":
+            edit()
+            event("specialist_used", dict(name="editor" if scenario != "wrong" else "other"))
+        result = {"error": "failed"} if scenario == "failed" else ["Done"]
+        event("tool_result", dict(tool="delegate", call=call, result=result))
+        if scenario in {"failed", "parent"}:
+            edit()
+
+    monkeypatch.setattr(pilot, "send", turn)
+    monkeypatch.setattr(pilot, "verify", lambda *a: True)
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for scenario in ("failed", "wrong", "parent", "ok"):
+        outcome = pilot.evaluate(tmp_path / scenario, "retry", "internal")["outcome"]
+        assert outcome == ("success" if scenario == "ok" else "failure")
+
+
 def test_local_catalog_discovery_does_not_expose_package_instructions(job):
     from reflexio_agent.components import exchange, packages
 
@@ -606,6 +634,13 @@ def test_continue_with_different_client(job, monkeypatch):
 
     monkeypatch.setattr(coding.specialists, "claude", worker)
     args = dict(job.args, agent="claude", mode="resume")
+    with monkeypatch.context() as stub:
+        stub.setattr(
+            coding.specialists, "claude", lambda exe, folder, *a: (folder / "empty").mkdir()
+        )
+        with pytest.raises(ValueError, match="no tracked changes"):
+            coding.Assignment(env, args).run()
+        assert not any(row["kind"] == "local_result" for row in env.session.events())
     report = coding.Assignment(env, args).run()
     assert report["after"] == 0
     assert "extra" in patch(job).read_text()
@@ -614,6 +649,48 @@ def test_continue_with_different_client(job, monkeypatch):
     git(job.source, "commit", "--allow-empty", "-qm", "advance")
     with pytest.raises(ValueError, match="commit"):
         coding.Assignment(env, args).run()
+
+
+def test_verified_assignment_feedback_follows_role_until_undo(job, monkeypatch):
+    from reflexio_agent.components import target, undo
+    from reflexio_agent.context import Catalog
+    from reflexio_agent.subagents import library
+
+    env = job.env
+    path = target("subagents", "editor")
+    path.parent.mkdir(parents=True)
+    original = "Fix the file."
+    path.write_text(original)
+    env.catalog = Catalog.load()
+    args = dict(job.args, name="editor")
+    assert coding.Assignment(env, args).run()["after"] == 0
+    use = next(r for r in env.session.events() if r["kind"] == "specialist_used")
+    assert use["data"]["agent"] == "codex" and use["data"]["quality"] == "unrated"
+    feedback = env.event("user", "Always check for trailing spaces.")
+    revised = original + "\n## Specialist memory\n" + feedback["data"]
+    evidence = {r["id"]: r for r in (use, feedback)}
+    update = library.stage_change(
+        "editor",
+        revised,
+        list(evidence),
+        evidence,
+        env.catalog.entries,
+        offline=True,
+        quote=feedback["data"],
+        turn=None,
+        versions=None,
+    )
+    monkeypatch.setattr(coding.specialists, "find", lambda _: job.executable)
+
+    def next_role(mode):
+        env.catalog = Catalog.load()
+        follow = coding.Assignment(env, dict(args, agent="claude", mode=mode))
+        return follow.prepare()["role"].strip()
+
+    assert next_role("auto") == revised and next_role("fresh") == original
+    assert isinstance(update, dict)
+    undo(update["change"])
+    assert next_role("auto") == original
 
 
 def test_invalidated_artifact_and_fresh_start(job):

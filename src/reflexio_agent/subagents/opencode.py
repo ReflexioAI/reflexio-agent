@@ -54,7 +54,7 @@ def execute(executable, prompt, check, target):
         }
         version = command([executable, "--version"], timeout=15, env=env, cwd=tmp, check=check)
         if version["returncode"] or version["output"].strip() != VERSION:
-            raise ValueError(f"Use OpenCode {VERSION} for this permission contract.")
+            raise OSError(f"Use OpenCode {VERSION} for this permission contract.")
         check()
         result = command(
             [executable, "run", "--pure", "--format", "json", "--model", "ollama/" + model],
@@ -65,6 +65,8 @@ def execute(executable, prompt, check, target):
             cwd=tmp,
             check=check,
         )
+    if result.get("exception_info") == "Command timed out":
+        raise OSError("OpenCode timed out. Try a smaller task or a faster local model.")
     events = [json.loads(line) for line in result["output"].splitlines() if line.strip()]
     if (
         result["returncode"]

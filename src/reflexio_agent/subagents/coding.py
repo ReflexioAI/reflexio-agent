@@ -450,7 +450,8 @@ class Assignment:
                 path = Path(root) / "previous.patch"
                 path.write_text(prior["patch"])
                 self.git("apply", "--cached", "--", str(path))
-            initial = self.checkout(work)
+            initial_tree = self.git("write-tree") if prior else None
+            self.checkout(work)
             if any((work / p).exists() for p in (".codex", ".agents", ".mcp.json")):
                 raise ValueError("Use a repository without project agent configuration.")
             self.progress("Working on a copy…")
@@ -465,8 +466,7 @@ class Assignment:
             self.validate()
             if not stat.S_ISDIR(work.lstat().st_mode) or (work / ".git").exists():
                 raise ValueError("Invalid source tree.")
-            if snapshot(work) == initial:
-                raise ValueError(f"{self.label} made no tracked changes.")
+            snapshot(work)  # Enforce file type and size limits before staging.
             self.progress("Verifying the change…")
             self.git(
                 "--git-dir=" + str(self.store / ".git"),
@@ -478,7 +478,7 @@ class Assignment:
                 cwd=work,
             )
             diff = self.git("diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv")
-            if not diff:
+            if not diff or (initial_tree and self.git("write-tree") == initial_tree):
                 raise ValueError(f"{self.label} made no tracked changes.")
             if (
                 "Binary files " in diff

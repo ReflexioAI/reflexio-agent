@@ -834,7 +834,7 @@ def _invoke(env, task, context):
             + client
             + '","repository":"<path>",'
             '"test":"python check.py","task":"<requested change>"}} using the supplied path, '
-            "test and task. Include github only if requested. Do not inspect files first."
+            "test and task. Honor requested name, mode and github. Do not inspect files first."
         )
     requests = env.requests
     steering = env.capabilities.steering
