@@ -736,6 +736,7 @@
     "Recently updated": "最近更新",
     "Recents": "最近使った項目",
     "Text not sent. Use printable characters only.": "テキストを送信できませんでした。表示可能な文字のみを入力してください。",
+    "Only part of the text was sent. Check the Mac before typing more.": "テキストの一部のみ送信されました。Mac を確認してから入力を続けてください。",
     "Text not sent. Try a shorter paste.": "テキストを送信できませんでした。短くして貼り付けてください。",
     "Screen out of date. Input discarded. Check the screen before continuing.": "画面が古いため入力を破棄しました。続ける前に画面を確認してください。",
     "Tap not sent. Check the updated screen and try again.": "タップは送信されませんでした。更新された画面を確認して、もう一度お試しください。",

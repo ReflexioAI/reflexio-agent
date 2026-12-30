@@ -121,7 +121,7 @@ class MacDisplay:
             )
         )
 
-    def perform(self, command):
+    def perform(self, command, *, check_edit=None):
         q = self.q
         kind = command["kind"]
         if kind in ("tap", "double", "scroll"):
@@ -153,6 +153,8 @@ class MacDisplay:
             for index, (key, _, text) in enumerate(keys):
                 if index:
                     self.check()
+                    if check_edit:
+                        check_edit()
                 for down in (True, False):
                     event = q.CGEventCreateKeyboardEvent(None, key, down)
                     q.CGEventSetFlags(event, 0)
@@ -576,6 +578,19 @@ class PrivateDesktop:
                         return result
                     if self.shared:
                         self.shared.perform(command)
+                    elif command.get("kind") == "text":
+                        # An edit may span several key pairs. If the user revokes
+                        # access partway through, delivery is uncertain. Never
+                        # acknowledge this as a completely unsent edit.
+                        def check_edit():
+                            if (
+                                not self.active(owner)
+                                or not self.display_allowed(readiness())
+                                or time.monotonic() - captured > 3
+                            ):
+                                raise InterruptedError
+
+                        screen.perform(command, check_edit=check_edit)
                     else:
                         screen.perform(command)
                     # A later picture cannot validate a pre-input gesture,

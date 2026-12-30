@@ -736,6 +736,7 @@
     "Recently updated": "Mis à jour récemment",
     "Recents": "Récents",
     "Text not sent. Use printable characters only.": "Texte non envoyé. Utilisez uniquement des caractères imprimables.",
+    "Only part of the text was sent. Check the Mac before typing more.": "Seule une partie du texte a été envoyée. Vérifiez le Mac avant de continuer.",
     "Text not sent. Try a shorter paste.": "Texte non envoyé. Collez un texte plus court.",
     "Screen out of date. Input discarded. Check the screen before continuing.": "L’image était trop ancienne. La saisie a été ignorée. Vérifiez l’écran avant de continuer.",
     "Tap not sent. Check the updated screen and try again.": "Appui non transmis. Vérifiez l’écran actualisé et réessayez.",

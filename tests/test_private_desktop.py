@@ -82,6 +82,39 @@ def test_long_keyboard_edit(mac, monkeypatch):
     assert mac.CGEventPost.call_count == 2
 
 
+@pytest.mark.parametrize("cause", ["revocation", "lock", "stale", "complete"])
+def test_recheck_long_edit_before_more_input(mac, monkeypatch, cause):
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    control.update(owner, "phone", dict(action="frame", lease=lease, sequence=0))
+
+    def interrupt(*args):
+        if mac.CGEventPost.call_count == 2:
+            if cause == "revocation":
+                owner.desktop_grant.return_value = None
+            if cause == "lock":
+                monkeypatch.setattr(desktop.mac_control, "desktop_locked", lambda: True)
+            if cause == "stale":
+                monkeypatch.setattr(
+                    desktop, "time", SimpleNamespace(monotonic=lambda: control.last_frame + 4)
+                )
+
+    mac.CGEventPost.side_effect = interrupt
+    edit = dict(kind="text", text="a" * 30)
+    result = control.update(
+        owner, "phone", dict(action="input", frame=1, lease=lease, sequence=1, input=edit)
+    )
+    if cause == "complete":
+        assert result["state"] == "connected"
+        assert mac.CGEventPost.call_count == 6
+    else:
+        assert result["state"] == "interrupted"
+        assert not control.active(owner)
+        assert mac.CGEventPost.call_count == 2
+
+
 def test_grant_is_persistent_and_device_specific(tmp_path):
     path = tmp_path / "owner.json"
     owner = Owner(path, "https://example.test", DevicePresence())

@@ -842,7 +842,7 @@ class Display:
         if (root/"interrupt").exists(): raise InterruptedError
         if (root/"takeover").exists(): raise desk.ControlStopped("local")
     def capture(self): return Path({str(icon.resolve())!r}).read_bytes()
-    def perform(self,command):
+    def perform(self,command, **kwargs):
         with (root/"input").open("a") as log: log.write(command["kind"]+"\\n")
 desk.MacDisplay=Display
 if (root/"provider").exists():
@@ -977,10 +977,35 @@ def test_remote_keyboard_long_paste(tmp_path, endpoint):
         ]
         expect(phone.locator("#desktopEcho")).to_be_empty()
         expect(phone.locator("#desktopDropped")).to_be_hidden()
+        hold_desktop_reply(phone, "input")
+        phone.keyboard.insert_text(phrase)
+        phone.wait_for_function("!!window.deliverReply")
         phone.keyboard.insert_text("a" * 32001)
         expect(phone.locator("#desktopDropped")).to_contain_text("shorter paste")
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("input", {}).get("text") == phrase[1000:]
+            )
+        ):
+            phone.evaluate("deliverReply()")
+        assert sent[4:] == sent[1:3]
+
+        # A host with older Unicode tables may decline the second packet.
+        def stale(route):
+            data = route.request.post_data_json
+            if data.get("input", {}).get("text") == phrase[1000:]:
+                route.fulfill(
+                    json=dict(state="stale", reason="unsupportedText", sequence=data["sequence"])
+                )
+            else:
+                route.continue_()
+
+        phone.route("**/private-desktop", stale)
+        phone.keyboard.insert_text(phrase)
+        expect(phone.locator("#desktopDropped")).to_contain_text("Only part")
         expect(keys).to_be_visible()
-        assert len(sent) == 4
+        assert sent[6:] == sent[1:3]
 
 
 @pytest.mark.browser

@@ -736,6 +736,7 @@
     "Recently updated": "最近更新",
     "Recents": "最近",
     "Text not sent. Use printable characters only.": "文字未发送。请只输入可打印字符。",
+    "Only part of the text was sent. Check the Mac before typing more.": "只发送了部分文字。请查看 Mac 后再继续输入。",
     "Text not sent. Try a shorter paste.": "文字未发送。请尝试粘贴较短的内容。",
     "Screen out of date. Input discarded. Check the screen before continuing.": "画面已过期，输入已丢弃。请确认屏幕内容后再继续。",
     "Tap not sent. Check the updated screen and try again.": "未发送点击。请检查更新后的画面，然后重试。",
