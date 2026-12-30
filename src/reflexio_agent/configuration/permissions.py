@@ -198,7 +198,8 @@ def website_origin(url):
     return f"{parsed.scheme}://{host}" + ("" if port in {None, default} else f":{port}")
 
 
-REVIEW_MODES = ("standard", "observe", "automatic", "ask", "read")
+DEFAULT_REVIEW_MODE = "automatic"
+REVIEW_MODES = ("standard", "observe", DEFAULT_REVIEW_MODE, "ask", "read")
 
 
 class PermissionRules:
@@ -214,7 +215,7 @@ class PermissionRules:
 
     def review_policy(self):
         rules = self.read()
-        mode = rules.get("review_mode", "standard")
+        mode = rules.get("review_mode", DEFAULT_REVIEW_MODE)
         return (mode if mode in REVIEW_MODES else "read", rules.get("review_version", 0))
 
     def review_mode(self):
@@ -225,7 +226,7 @@ class PermissionRules:
             raise ValueError("Invalid action review mode.")
         with self.lock:
             rules = self.read()
-            if rules.get("review_mode", "standard") == mode:
+            if rules.get("review_mode", DEFAULT_REVIEW_MODE) == mode:
                 return
             rules["review_version"] = rules.get("review_version", 0) + 1
             rules["review_mode"] = mode

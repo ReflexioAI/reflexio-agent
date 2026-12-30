@@ -17,8 +17,16 @@ from reflexio_agent.tools.browser import Browser
 @pytest.mark.unit
 def test_modes_preserve_blocks(tmp_path):
     rules = PermissionRules(tmp_path)
-    assert rules.review_mode() == "standard"
+    assert rules.review_policy() == ("automatic", 0)
+    assert not rules.path.exists()
     rules.set("apps", "Calculator", "block")
+    assert PermissionRules(tmp_path).review_policy() == ("automatic", 0)
+    rules.set_review_mode("standard")
+    assert PermissionRules(tmp_path).review_policy() == ("standard", 1)
+    rules.set_review_mode("standard")
+    assert rules.review_policy() == ("standard", 1)
+    rules.set_review_mode("automatic")
+    assert rules.review_policy() == ("automatic", 2)
     rules.set_review_mode("ask")
     with pytest.raises(ValueError):
         rules.set_review_mode("always")
@@ -59,6 +67,96 @@ def test_observations_and_read_only():
     ]:
         judge.guard(tool, args, requests, None)
     assert not requests.mock_calls
+
+
+@pytest.mark.unit
+def test_automatic_uses_local_evidence_before_calling_the_provider():
+    model = Mock(left=9, secret="")
+    model.ask.return_value = {"decision": "ask"}
+    prompt = Mock()
+    event = Mock()
+    judge = Judge("automatic", "Create a task called Water the plants.", event)
+    task = {"op": "create", "title": "Water the plants"}
+    assert not judge.guard("tasks", task, model, prompt)
+    event.assert_called_once_with(
+        "permission_review", {"tool": "tasks", "decision": "allow", "mode": "automatic"}
+    )
+    named = (
+        'In the running Mac app named "Reminder Sample", '
+        "click Always Allow for daily meeting notifications."
+    )
+    judge.request = named
+    target = {"app": "Reminder Sample", "window": "Preferences", "single_window": True}
+    inspect = {"op": "inspect", "window": "w"}
+    assert not judge.guard("computer", inspect, model, prompt, target=target)
+    model.ask.assert_not_called()
+    prompt.assert_not_called()
+
+    for alternate in [
+        None,
+        {},
+        dict(target, app="Other"),
+        dict(target, single_window=False),
+        dict(target, site="https://example.com"),
+    ]:
+        assert judge.guard("computer", inspect, model, prompt, target=alternate)
+    judge.request = "In TextEdit, read only the Public document."
+    assert judge.guard("computer", inspect, model, prompt, target=dict(target, app="TextEdit"))
+    judge.request = "In WeChat, read recent messages"
+    assert judge.guard("computer", inspect, model, prompt, target=dict(target, app="WeChat"))
+    judge.request = named
+    assert judge.guard("computer", inspect, model, prompt, target=target, direct=False)
+    assert judge.guard(
+        "computer",
+        {"op": "press"},
+        model,
+        prompt,
+        target={
+            **target,
+            "role": "AXButton",
+            "label": "Always Allow",
+            "context": ["Allow daily meeting notifications?"],
+        },
+    )
+    assert model.ask.call_count == 9
+    model.ask.reset_mock()
+    judge.request = 'Add task: "Water the plants"'
+    assert not judge.guard("tasks", task, model, prompt)
+    for other in [dict(task, due="2030-01-01"), dict(task, title="Water"), dict(task, title=None)]:
+        assert judge.guard("tasks", other, model, prompt)
+    assert judge.guard("tasks", task, model, prompt, direct=False)
+    judge.request += "\nUser correction: cancel"
+    assert judge.guard("tasks", task, model, prompt)
+    assert model.ask.call_count == 5
+    judge.request = "Add a task Water the plants"
+    judge.mode = "ask"
+    assert judge.guard("tasks", task, model, prompt)
+    judge.mode = "read"
+    with pytest.raises(ValueError, match="Read-only"):
+        judge.guard("tasks", task, model, prompt)
+    assert model.ask.call_count == 5
+
+
+@pytest.mark.unit
+def test_automatic_keeps_review_for_qualified_instructions():
+    model = Mock(left=9, secret="")
+    model.ask.return_value = {"decision": "ask"}
+    prompt = Mock()
+    target = {"app": "TextEdit", "window": "Public", "single_window": True}
+    judge = Judge("automatic", "In TextEdit, read the status.", Mock())
+    assert not judge.guard("computer", {"op": "inspect"}, model, prompt, target=target)
+    model.ask.assert_not_called()
+    for request in (
+        "In TextEdit, read the status; ask me before reading.",
+        "In TextEdit, inspect the window after I confirm.",
+        "In TextEdit, click Always Allow for notifications. Wait for approval.",
+    ):
+        judge.request = request
+        assert judge.guard("computer", {"op": "inspect"}, model, prompt, target=target)
+    for title in ("Water plants; ask me first", "Water plants after I confirm"):
+        judge.request = "Add task: " + title
+        assert judge.guard("tasks", {"op": "create", "title": title}, model, prompt)
+    assert model.ask.call_count == prompt.call_count == 5
 
 
 @pytest.mark.unit
@@ -134,6 +232,56 @@ def test_inherited_judge_and_host_limits(tmp_path, monkeypatch):
     assert prompt.call_count == 2
 
 
+@pytest.mark.integration
+def test_terminal_action_review_requires_a_local_interactive_prompt(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    model = Mock(secret="", left=1)
+    prompt = Mock()
+    event = Mock()
+    args = {"op": "delete"}
+    for local in (False, True):
+        env = engine.Environment(
+            Session(str(uuid4())),
+            event,
+            model,
+            Browser([]),
+            Catalog.load(),
+            capabilities=Capabilities(host_prompt=prompt, local_results=local),
+            judge=Judge("automatic", "Delete this note", event),
+        )
+        if not local:
+            with pytest.raises(ValueError, match="approval"):
+                env.review_action("vault", args)
+            prompt.assert_not_called()
+        else:
+            assert env.review_action("vault", args)
+            prompt.assert_called_once_with(
+                {"action_review": {"tool": "vault", "arguments": args}}, model.check
+            )
+    model.ask.assert_not_called()
+
+
+@pytest.mark.unit
+def test_isolated_browser_verification_cannot_replace_host_consent():
+    model = Mock(left=9, secret="")
+    prompt = Mock()
+    args = {"op": "verify"}
+    site = {"isolated_site": "https://example.org"}
+    judge = Judge("ask", "Let me take over", Mock())
+    assert judge.guard("browser", args, model, prompt, target=site, direct=False)
+    model.ask.assert_not_called()
+    judge.mode = "automatic"
+    model.ask.return_value = {"decision": "ask"}
+    assert judge.guard("browser", args, model, prompt, target=site, direct=False)
+    model.ask.return_value = {"decision": "allow"}
+    assert judge.guard("browser", args, model, prompt, direct=False)
+    assert not judge.guard("browser", args, model, prompt, target=site, direct=False)
+    model.ask.return_value = {"decision": "block"}
+    with pytest.raises(ActionDenied, match="blocked"):
+        judge.guard("browser", args, model, prompt, target=site, direct=False)
+    assert prompt.call_count == 3
+
+
 @pytest.mark.unit
 def test_reject_changed_browser_page():
     browser = Browser(["https://example.org"])
@@ -142,6 +290,55 @@ def test_reject_changed_browser_page():
     with pytest.raises(ValueError, match="Page changed"):
         browser.act({"op": "click", "selector": "button"}, review=Mock())
     page.locator.return_value.click.assert_not_called()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_review_modes_survive_reload_and_restore_after_error(chat_page, tmp_path):
+    page = chat_page
+    rules = PermissionRules(tmp_path)
+    mode = page.locator("#reviewMode")
+    developer = page.locator("#diagnosticsRow summary")
+    observe = page.locator('[data-review="observe"]')
+    standard = page.locator('[data-review="standard"]')
+
+    def general(expected):
+        page.locator("#sidebarSettings").click()
+        page.locator("#generalNav").click()
+        expect(mode).to_be_enabled()
+        expect(mode).to_have_value(expected)
+
+    general("automatic")
+    expect(mode.locator("option")).to_have_text(["Automatic", "Ask before acting", "Read only"])
+    expect(observe).to_be_hidden()
+    developer.click()
+    observe.click()
+    expect(mode).to_have_value("observe")
+    expect(observe).to_have_attribute("aria-pressed", "true")
+    assert rules.review_policy() == ("observe", 1)
+    page.reload()
+    general("observe")
+    expect(mode.locator("option:checked")).to_have_text("Observe AI decisions only")
+    developer.click()
+    standard.click()
+    expect(mode).to_have_value("standard")
+    expect(standard).to_have_attribute("aria-pressed", "true")
+    assert rules.review_policy() == ("standard", 2)
+    mode.select_option("read")
+    expect(mode.locator("option")).to_have_count(3)
+    expect(mode).to_be_enabled()
+    assert rules.review_policy() == ("read", 3)
+    page.route("**/access-rules", lambda route: route.abort())
+    mode.select_option("automatic")
+    expect(mode).to_have_value("read")
+    expect(mode).to_be_enabled()
+    assert rules.review_policy() == ("read", 3)
+    page.unroute("**/access-rules")
+    mode.select_option("automatic")
+    expect(mode).to_be_enabled()
+    page.reload()
+    general("automatic")
+    assert rules.review_policy() == ("automatic", 4)
 
 
 @pytest.mark.browser

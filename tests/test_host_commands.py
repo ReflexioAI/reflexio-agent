@@ -386,6 +386,12 @@ def test_terminal_approval_uses_tty_and_scopes_grant(monkeypatch):
             else:
                 approve(details, lambda: None)
         approve(details, pytest.fail)
+        action = {"action_review": {"tool": "tasks", "arguments": {"op": "delete"}}}
+        keyboard.write(b"once\n")
+        approve(action, lambda: None)
+        keyboard.write(b"chat\n")
+        with pytest.raises(ValueError, match="declined"):
+            approve(action, lambda: None)
         fresh = terminal.terminal_host_prompt()
         assert fresh
         keyboard.write(b"\n")

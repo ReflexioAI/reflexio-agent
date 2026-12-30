@@ -11,7 +11,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from reflexio_agent.configuration import home
-from reflexio_agent.configuration.permissions import PermissionRules
+from reflexio_agent.configuration.permissions import DEFAULT_REVIEW_MODE, PermissionRules
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools.notifications import store
 
@@ -161,7 +161,7 @@ class Endpoint:
     check: Callable[[], None]
     handoff: str = field(default="", repr=False)
     run_id: str = ""
-    policy: tuple[str, int] = ("standard", 0)
+    policy: tuple[str, int] = (DEFAULT_REVIEW_MODE, 0)
     requested_at: int = field(default_factory=lambda: math.ceil(time.time()))
 
     @staticmethod

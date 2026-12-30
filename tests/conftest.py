@@ -118,6 +118,8 @@ def wait_for(stage):
         sleep(.02)
     raise RuntimeError("Test timed out")
 def scripted(self, messages, purpose, **kw):
+    if purpose == "host_review":
+        return {"decision": "allow"}
     if purpose != "chat":
         return {"changes": []}
     if "Tool observation:" in str(messages[-1]):

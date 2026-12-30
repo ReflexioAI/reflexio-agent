@@ -485,6 +485,9 @@ def test_personal_instructions_per_turn_and_delegation(tmp_path, monkeypatch):
     ask = engine.Requests.ask
 
     def inspect(self, messages, purpose):
+        if purpose == "host_review":
+            assert "personal preference" not in json.dumps(messages)
+            return {"decision": "allow"}
         seen.append((purpose, json.dumps(messages)))
         reply = ask(self, messages, purpose)
         if len(seen) == 1:

@@ -30,7 +30,7 @@ def test_uploaded_image_survives_tools_and_can_be_used_in_follow_up(tmp_path, mo
     actions = iter(
         [
             {"tool": "list_tools", "args": {}},
-            {"tool": "browser", "args": {}},
+            {"tool": "browser", "args": {"op": "inspect"}},
             {"tool": "list_tools", "args": {}},
             {"reply": "Here's the forecast card."},
             {"reply": "Here's the updated card."},

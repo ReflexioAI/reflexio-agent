@@ -3,6 +3,7 @@
 import json
 import re
 
+from reflexio_agent.configuration.permissions import WECHAT_APPS
 from reflexio_agent.core.capabilities import ActionDenied
 from reflexio_agent.tools import host
 
@@ -23,16 +24,13 @@ INTERNAL = {"search", "read", "search_chats", "list_tools"}
 OBSERVATION = {"inspect", "screenshot", "raise", "move", "scroll", "scroll_up", "scroll_down"}
 
 
-def bounded_input(args, target, request):
-    """An allow can cover a specific, revalidated native control, never arbitrary pixels."""
+def native_instruction(target, request):
+    """Only the user's own words can identify the resolved destination."""
     if not isinstance(target, dict) or not request or target.get("site") or target.get("ambiguous"):
-        return False
-    op = args.get("op")
-    app, label = target.get("app"), target.get("label")
-    if not isinstance(app, str) or not isinstance(label, str):
-        return False
-    if not app or not label or not target.get("window") or "context" not in target:
-        return False
+        return ""
+    app = target.get("app")
+    if not isinstance(app, str) or not app or not target.get("window"):
+        return ""
     # The app must be the destination, not a string in the label or proposed value.
     destination = re.match(
         rf"""\s*(?:please\s+)?in\s+(?:the (?:running )?(?:Mac )?app (?:named )?)?"""
@@ -40,17 +38,65 @@ def bounded_input(args, target, request):
         request,
         re.I,
     )
-    if not destination:
-        return False
-    instruction = request[destination.end() :].strip()
-    if re.search(r"\b(not|never|don['’]t|cancel|instead|avoid)\b|User correction:", request, re.I):
-        return False
+    if not destination or re.search(
+        r"\b(not|never|don['’]t|cancel|instead|avoid)\b|User correction:", request, re.I
+    ):
+        return ""
     # Don't delegate host administration, credential entry or indirect command execution.
     if re.search(
         r"reflexio|system settings|securityagent|keychain|password|terminal|iterm|script editor",
         app,
         re.I,
     ):
+        return ""
+    return request[destination.end() :].strip()
+
+
+def explicit_local_action(tool, args, target, request):
+    """Narrow cases where a second model call adds no decision."""
+    if tool == "tasks" and args.get("op") == "create" and set(args) == {"op", "title"}:
+        match = re.fullmatch(
+            r"(?:please )?(?:add|create) (?:a )?task(?: called| titled| named)?:? +"
+            r'(?:"([^"\r\n]+)"|“([^”\r\n]+)”|([\w -]+))[.!]?',
+            request or "",
+            re.I,
+        )
+        if not match:
+            return False
+        quoted, curly, plain = match.groups()
+        # An unquoted title must not swallow a second instruction.
+        if plain and re.search(
+            r"\b(?:ask|confirm|before|after|unless|wait|if|but|cancel)\b", plain, re.I
+        ):
+            return False
+        return (quoted or curly or plain) == args["title"]
+    if tool == "computer" and args.get("op") == "inspect" and not args.get("focus"):
+        instruction = native_instruction(target, request)
+        # WeChat inspection can navigate conversations. Browser reads have a site.
+        return bool(
+            instruction
+            and target.get("single_window") is True
+            and target["app"] not in WECHAT_APPS
+            # Match the entire instruction. A prefix can hide an approval
+            # condition or a restriction on which document may be read.
+            and re.fullmatch(
+                r"(?:(?:inspect|check|read)(?: the (?:app|status|window))?|"
+                r'(?:click|press) (?:"[^"\n]{1,80}"|(?:always )?allow for '
+                r"(?:[\w-]+ ){0,2}notifications?))(?:[.!] verify the result)?[.!]?",
+                instruction,
+                re.I,
+            )
+        )
+    return False
+
+
+def bounded_input(args, target, request):
+    """An allow can cover a specific, revalidated native control, never arbitrary pixels."""
+    instruction = native_instruction(target, request)
+    if not instruction or "context" not in target:
+        return False
+    op, label = args.get("op"), target.get("label")
+    if not isinstance(label, str) or not label:
         return False
     context = target["context"]
     effect = " ".join(
@@ -192,6 +238,12 @@ class Judge:
             )
         ):
             decision = "block"
+        elif (
+            self.mode == "automatic"
+            and direct
+            and explicit_local_action(tool, args, target, self.request)
+        ):
+            decision = "allow"
         else:
             decision = "ask" if self.mode == "ask" else self.decide(requests, details)
         # A coordinate or DOM reference alone doesn't establish what will happen.
@@ -202,7 +254,13 @@ class Judge:
                 and not (direct and bounded_input(args, target, self.request))
             )
             or (tool == "computer" and op == "screenshot" and args.get("focus"))
-            or (tool == "browser" and op not in ("open", "scroll"))
+            or (
+                tool == "browser"
+                and op not in ("open", "scroll")
+                and not (
+                    op == "verify" and isinstance(target, dict) and target.get("isolated_site")
+                )
+            )
             or tool == "standalone"
             or op in ("delete", "book", "undo_plan")
         ):

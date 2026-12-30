@@ -8,7 +8,8 @@ import httpx
 import pytest
 
 from reflexio_agent.components.access import ComponentAccess
-from reflexio_agent.configuration import settings
+from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.core import engine, jobs, session_notes, topic_notes
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import web
@@ -37,7 +38,7 @@ def queue(chat, callback, lane="memory"):
         chat[0],
         chat[1],
         settings(),
-        ("standard", 0),
+        PermissionRules(home()).review_policy(),
         callback,
         learn=sorted(ComponentAccess.current().learn),
         calls=4,
@@ -301,11 +302,15 @@ def test_composer_override_uses_saved_connection_on_restart(chat, monkeypatch):
     worker = jobs.Worker("title", "")
     seen = []
     worker.prepare(
-        chat[0], chat[1], config, ("standard", 0), lambda job: seen.append(job.connection())
+        chat[0],
+        chat[1],
+        config,
+        PermissionRules(home()).review_policy(),
+        lambda job: seen.append(job.connection()),
     )
     worker.scan()
     assert seen[0]["provider"] == "anthropic"
-    worker.prepare(chat[0], chat[1], config, ("standard", 0), None)
+    worker.prepare(chat[0], chat[1], config, PermissionRules(home()).review_policy(), None)
 
     def title(self, conversation):
         seen.append(self.config)
@@ -419,7 +424,7 @@ def test_recovery_keeps_component_ceiling(chat, monkeypatch):
         chat[0],
         chat[1],
         settings(),
-        ("standard", 0),
+        PermissionRules(home()).review_policy(),
         None,
         learn=list(allowed),
         calls=4,

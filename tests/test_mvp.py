@@ -78,8 +78,11 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
                 "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
             }
         elif len(calls) == 2:
+            assert codec.loads(json["messages"][-1]["content"])["tool"] == "propose"
+            answer = {"decision": "allow"}
+        elif len(calls) == 3:
             answer = {"reply": "Draft ready.", "title": "Ignored premium title"}
-        elif len(calls) == 4:
+        elif len(calls) == 5:
             assert url == "https://api.openai.com/v1/responses"
             assert json["model"] == "gpt-6-luna"
             assert json["reasoning"] == {"effort": "low"}
@@ -129,7 +132,9 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
             200,
             request=httpx.Request("POST", url),
             text="data: "
-            + codec.dumps({"choices": [{"delta": {"content": codec.dumps(answer)}}]})
+            + codec.dumps(
+                {"choices": [{"delta": {"content": codec.dumps(answer)}, "finish_reason": "stop"}]}
+            )
             + "\n\ndata: [DONE]\n",
         )
 
@@ -154,11 +159,11 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
     run(s, "Remember I use CSV.", secret="fixture")
     if previous_title_failure == "recent":
         assert not (s.path / "title.txt").exists()
-        assert len(calls) == 3
+        assert len(calls) == 4
     else:
         assert (s.path / "title.txt").read_text() == "CSV workflow setup"
-        assert len(calls) == 4
-    assert calls[1]["model"] == "gpt-5"
+        assert len(calls) == 5
+    assert calls[2]["model"] == "gpt-5"
     assert len(list((tmp_path / ".internal/learning" / "candidates").iterdir())) == 1
     assert (tmp_path / "memory" / "format.md").read_text() == "Use CSV."
     assert "fixture" not in s.log.read_text()
@@ -495,13 +500,15 @@ def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
     from reflexio_agent.models import Requests
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    monkeypatch.setenv("REFLEXIO_CALLS", "2")
+    monkeypatch.setenv("REFLEXIO_CALLS", "3")
     apply(propose("subagents", "helper", "Summarize the task.", []))
     original = Requests.ask
 
     def scripted(self, messages, purpose):
         original(self, messages, purpose)
-        if self.left == 1:
+        if purpose == "host_review":
+            return {"decision": "allow"}
+        if self.left == 2:
             return {"tool": "delegate", "args": {"name": "helper", "task": "Write a summary"}}
         return {"reply": "Child finished"}
 
@@ -509,7 +516,11 @@ def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
     session = Session(str(uuid4()))
     run(session, "Delegate", demo=True)
     events = session.events()
-    assert sum(e["kind"] == "request" for e in events) == 2
+    assert [e["data"]["purpose"] for e in events if e["kind"] == "request"] == [
+        "chat",
+        "host_review",
+        "chat",
+    ]
     assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
 
 

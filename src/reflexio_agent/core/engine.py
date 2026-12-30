@@ -327,11 +327,18 @@ class Environment:
     def review_action(self, tool, args, target=None, *, confirmed_by_source=False):
         if self.judge.mode == "standard":
             return
+        prompt = self.browser.prompt
+        host_prompt = self.capabilities.host_prompt
+        if not prompt and host_prompt and self.capabilities.local_results:
+            # The interactive CLI has a terminal, but no browser approval cards.
+            def prompt(_action, details, _pump):
+                host_prompt({"action_review": details}, self.requests.check)
+
         prompted = self.judge.guard(
             tool,
             args,
             self.requests,
-            self.browser.prompt,
+            prompt,
             target=target,
             parallel=self.parallel,
             confirmed_by_source=confirmed_by_source,
@@ -380,7 +387,7 @@ class Environment:
                     self.review_action(tool, args, target)
                     return False
                 effect = endpoint.local_effect(target[0])
-                if self.judge.mode not in ("standard", "observe"):
+                if self.judge.mode in ("ask", "read"):
                     # Honor stricter policies once, including the read-only veto.
                     self.review_action(tool, args, effect)
                     return True
@@ -389,7 +396,7 @@ class Environment:
                 decision = self.judge.decide(
                     self.requests, {"tool": tool, "arguments": args, "target": effect}
                 )
-                if self.judge.mode == "observe":
+                if self.judge.mode in ("automatic", "observe"):
                     self.judge.log(tool, decision)
                 if decision == "block":
                     raise ValueError("Permission review blocked this action.")
@@ -420,7 +427,18 @@ class Environment:
             and not (tool == "delegate" and not self.depth)
             and tool not in ("run_tool", "build_tool", "use_tool", "personal")
         ):
-            self.review_action(tool, args)
+            # A phone taking control is separate from a host approval. Only a
+            # resolved site in the host-enabled isolated browser is eligible.
+            review_target = None
+            if (
+                tool == "browser"
+                and args.get("op") == "verify"
+                and self.capabilities.background_browser
+                and self.capabilities.can_take_over
+                and self.browser.target
+            ):
+                review_target = {"isolated_site": self.browser.target.site}
+            self.review_action(tool, args, review_target)
         if tool == "delegate" and not self.depth and "tasks" in args:
             if len(args) != 1:
                 raise ValueError("Supply only tasks for batch delegation.")
