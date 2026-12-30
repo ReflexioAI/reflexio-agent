@@ -721,6 +721,9 @@ def test_requested_alert_needs_no_review(chat_page, client):
     [
         ("standard", "allow"),
         ("automatic", "allow"),
+        ("automatic", "block"),
+        ("automatic", "ask"),
+        ("automatic", "malformed"),
         ("standard", "block"),
         ("observe", "ask"),
         ("standard", "malformed"),

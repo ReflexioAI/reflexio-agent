@@ -129,6 +129,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
     }
     const reviewMode = el("#reviewMode");
     const reviewStatus = el("#reviewStatus");
+    const reviewOptions = el("#reviewDiagnostics").querySelectorAll("button[data-review]");
     let reviewPending;
     function loadReview(change = {}) {
       return reviewPending ??= updateReview(change).finally(() => { reviewPending = null; });
@@ -136,19 +137,37 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
     async function updateReview(change) {
       if (!local) return;
       el("#reviewRow").hidden = false;
+      const focused = document.activeElement;
       reviewMode.disabled = true;
+      for (const option of reviewOptions) option.disabled = true;
       try {
         const {mode} = await post("/access-rules", {group:"review", ...change});
-        reviewMode.value = reviewMode.dataset.saved = mode;
+        reviewMode.dataset.saved = mode;
         reviewStatus.textContent = change.mode ? localize("Permission saved.") : "";
       } catch (error) {
-        reviewMode.value = reviewMode.dataset.saved || "";
         reviewStatus.textContent = error.message;
       } finally {
-        reviewMode.disabled = !reviewMode.dataset.saved;
+        const saved = reviewMode.dataset.saved;
+        reviewMode.querySelector("option[disabled]")?.remove();
+        for (const option of reviewOptions) {
+          const active = saved === option.dataset.review;
+          option.disabled = !saved;
+          option.setAttribute("aria-pressed", String(active));
+          if (active) {
+            const current = new Option(option.textContent, saved);
+            current.disabled = true;
+            reviewMode.add(current);
+          }
+        }
+        reviewMode.value = saved || "";
+        reviewMode.disabled = !saved;
+        if (change.mode && document.activeElement === document.body && !el("#generalPage").hidden) focused?.focus();
       }
     }
     reviewMode.onchange = () => loadReview({mode:reviewMode.value});
+    for (const option of reviewOptions) {
+      option.onclick = () => loadReview({mode:option.dataset.review});
+    }
     const terminalMode = el("#terminalMode");
 
     function refreshTerminalSetting() {

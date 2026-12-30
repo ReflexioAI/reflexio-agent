@@ -16,14 +16,12 @@
         <div class="settings-choice" id="reviewRow" hidden>
           <div>
             <label for="reviewMode">Action review</label>
-            <p id="reviewHint" class="settings-hint">Changing mode stops active turns on this host. Existing restrictions apply. Both AI modes share requests and actions with your model provider.</p>
+            <p id="reviewHint" class="settings-hint">Automatic uses your AI provider when an action needs review. Permissions still apply. Changing this stops active turns on all devices.</p>
             <p id="reviewStatus" class="settings-status" role="status"></p>
           </div>
           <select id="reviewMode" aria-describedby="reviewHint reviewStatus" disabled>
-            <option value="standard">Use existing permissions</option>
-            <option value="observe">Observe AI decisions only</option>
-            <option value="automatic">Automatic AI review</option>
-            <option value="ask">Ask before actions</option>
+            <option value="automatic">Automatic</option>
+            <option value="ask">Ask before acting</option>
             <option value="read">Read only</option>
           </select>
         </div>
@@ -69,6 +67,16 @@
       </section>
       <details id="diagnosticsRow" class="settings-card" hidden>
         <summary>Developer options</summary>
+        <div id="reviewDiagnostics" class="settings-row">
+          <div>
+            <strong>Review diagnostics</strong>
+            <p class="settings-hint">Both options replace Action review with existing permissions. Observe also sends requests and proposed actions to your AI provider and logs its decisions.</p>
+            <div class="settings-actions">
+              <button type="button" data-review="standard" disabled>Use existing permissions</button>
+              <button type="button" data-review="observe" disabled>Observe AI decisions only</button>
+            </div>
+          </div>
+        </div>
         <div class="settings-row">
           <div>
             <label for="contextDiagnostics">Context diagnostics</label>

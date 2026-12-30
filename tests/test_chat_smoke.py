@@ -163,6 +163,7 @@ def test_first_chat(chat_page: Page):
     draft = page.get_by_label("Message", exact=True)
     picker = page.locator("#setupProvider")
     expect(picker).to_have_value("")
+    expect(page.locator("#setupChat .review-notice")).to_contain_text("your AI provider")
     expect(page.locator("#startSetup")).to_be_hidden()
     picker.select_option("anthropic")
     expect(page.locator("#key")).to_be_focused()

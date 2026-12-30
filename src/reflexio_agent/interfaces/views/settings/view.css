@@ -9,6 +9,7 @@
 #chromeHeading + .settings-hint { margin-block-end: 12px; }
 .settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .settings-connected .settings-actions { margin-top: 14px; }
+#reviewDiagnostics [aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
 .settings-connected:not([hidden]) + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--divider); }
 .settings-badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;

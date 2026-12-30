@@ -928,6 +928,10 @@ def test_chat_recovers_after_host_command(
     tmp_path, monkeypatch, budget, followup, recovers, remaining
 ):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    # Isolate retry budgeting after manual terminal approval.
+    PermissionRules(tmp_path).set_review_mode("standard")
     config = settings({"provider": "openai", "calls": budget})
     command = {"tool": "host_command", "args": {"commands": [["printf", "command output"]]}}
     responses = [

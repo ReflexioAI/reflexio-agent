@@ -177,6 +177,8 @@ def test_program_deadline():
 def test_checkpoint_redaction_stops_before_persisting(env, monkeypatch, value):
     from reflexio_agent.core import engine
 
+    monkeypatch.setattr(engine.Judge, "decide", lambda *_: "allow")
+
     def invoke(child, *_):
         return act(child, name="audit-batch")["error"]
 

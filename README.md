@@ -51,6 +51,12 @@ Choose your account type and sign in or save your API key. Reflexio returns
 to chat automatically. Already connected? Just type your first message.
 You can also select **What can you help me with?** to try an editable example.
 
+**Automatic** action review is the default. Reflexio checks permissions
+locally and can send your request and proposed action details to your AI
+provider for review. Those details can include file paths or text to edit.
+On the host, use **Settings → General → Action review** to ask before acting
+or limit the agent to reads. [How review works](docs/permission-judge.md#rollout)
+
 For help with permissions and preferences, choose **Set up Reflexio** in
 the first chat or type `/setup` later. Pick a feature to see what it needs.
 You can skip every optional step. [Set up features in chat](docs/chat.md#settings-from-chat)

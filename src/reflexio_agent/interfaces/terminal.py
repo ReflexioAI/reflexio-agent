@@ -19,7 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from reflexio_agent.core.attachments import MAX_IMAGE_BYTES, image_suffix
-from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.capabilities import ActionDenied, Capabilities
 from reflexio_agent.core.documents import (
     BINARY_DOCUMENT_SUFFIXES,
     DOCUMENT_SUFFIXES,
@@ -149,8 +149,22 @@ def terminal_host_prompt():
         return None
     granted = False
 
+    def read_choice(check):
+        while not select.select([sys.stdin], [], [], 0.2)[0]:
+            check()
+        choice = sys.stdin.readline().strip()
+        check()
+        return choice
+
     def approve(details, check):
         nonlocal granted
+        if "action_review" in details:
+            # A terminal batch grant never applies to other actions.
+            print(json.dumps(details["action_review"], indent=2), file=sys.stderr)
+            print("Type once to allow this action: ", end="", file=sys.stderr, flush=True)
+            if read_choice(check) != "once":
+                raise ActionDenied("Action request declined.")
+            return
         if details.get("tool") == "delegate":
             review = {k: v for k, v in details.items() if k != "patch"}
             print(json.dumps(review, indent=2), file=sys.stderr)
@@ -166,9 +180,7 @@ def terminal_host_prompt():
                     "The specialist may receive all files at this commit.",
                 )
             print(warning, "Type once to allow: ", end="", file=sys.stderr, flush=True)
-            while not select.select([sys.stdin], [], [], 0.2)[0]:
-                check()
-            if sys.stdin.readline().strip() != "once":
+            if read_choice(check) != "once":
                 raise ValueError("Coding assignment declined.")
             return
         sending = "input" in details
@@ -184,10 +196,7 @@ def terminal_host_prompt():
             file=sys.stderr,
             flush=True,
         )
-        while not select.select([sys.stdin], [], [], 0.2)[0]:
-            check()
-        choice = sys.stdin.readline().strip()
-        check()
+        choice = read_choice(check)
         if choice != "once" and (sending or choice != "chat"):
             raise ValueError("Host command declined.")
         granted = granted or choice == "chat"

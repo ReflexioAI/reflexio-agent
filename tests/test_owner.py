@@ -1975,6 +1975,7 @@ async def sample(*args):
     </script>'''
 browser.fetch_resource = sample
 def ask(self,messages,purpose,**kw):
+    if purpose == "host_review": return {"decision":"allow"}
     if purpose != "chat": return {}
     if not hasattr(self,"steps"):
         self.steps = iter([

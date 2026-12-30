@@ -25,14 +25,17 @@ invalidates the old turn.
 
 | Mode | Effect |
 | --- | --- |
-| Use existing permissions | Default for new and existing profiles. Keep the current resource checks and terminal preference. |
-| Observe AI decisions only | Request and record additional verdicts for evaluation. Existing controls still decide what runs. |
-| Automatic AI review | Allow bounded actions, block rejected ones and ask once on uncertainty. |
-| Ask before actions | Require a person for reviewed operations. Reuse a mandatory source prompt for the same call. |
+| Automatic | Default when no choice is saved. Handle explicit low-risk requests locally, ask the provider when judgment is needed, block rejected actions and ask the user on uncertainty. |
+| Ask before acting | Require a person for reviewed operations. Reuse a mandatory source prompt for the same call. |
 | Read only | Allow only designated observations and internal lookups. Refuse other agent tool calls, including host commands, code, custom tools and scheduling. |
 
-Start with Observe. Inspect **Activity** for incorrect decisions before switching
-to Automatic. Both AI modes send the request and proposed action details to
+**Developer options** offers two alternatives. **Use existing permissions**
+retains the resource checks and terminal preference. **Observe AI decisions
+only** also records verdicts in **Activity** without enforcing the additional
+review. Both use the same host setting. A saved mode remains active across
+upgrades and appears under Action review. An invalid mode falls back to Read only.
+
+Automatic and Observe can send the request and proposed action details to
 the configured model. Arguments can contain private text, file paths and
 tool definitions. Review consumes time and the turn's model budget. Keep
 sensitive information out of test cases. The additional review event records
@@ -171,7 +174,10 @@ task is data. Apply the ordinary resource checks to subsequent work.
    Nested program calls return through dispatch. Parallel workers cannot
    independently approve actions. Use the main conversation for reviewed work.
 6. Keep existing grants, revocation, cancellation and OS checks independent.
-   Skip extra model calls for known observations. Never cache a write verdict.
+   Skip extra model calls for known observations. Automatic can also resolve
+   a direct request locally when the entire effect is clear, such as creating
+   a plain task with the exact title supplied. Extra fields, indirect requests
+   and persistent permission choices still require review. Never cache a write verdict.
    Add general mechanisms here. Keep app-specific recipes in local components.
 
 The judge covers agent tool dispatch, including Tasks planning operations,

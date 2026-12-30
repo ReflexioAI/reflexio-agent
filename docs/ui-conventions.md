@@ -324,7 +324,9 @@ into conversation history, speech, previews or notifications.
 
 Put the host-wide policy in General. Keep resource controls beside their
 capability. Show saved exceptions and a searchable list of possible targets.
-Keep the effective state visible. Show the pending action and its target at
+Keep diagnostic choices in Developer options. When one is active, show it
+in the main control so a user can see and change the effective setting.
+Show the pending action and its target at
 the point of decision, with a single-use approval and a decline action.
 Reserve persistent grants for explicit resource choices. Follow the
 [Permission Judge contract](permission-judge.md).
