@@ -2309,6 +2309,31 @@ desk.screen_sharing.SignIn=Login
         exit_button.click()
         expect(phone.locator("#privateDesktop iframe")).to_have_count(0)
         assert locked.exists()
+        # An owner iPhone reads its offer independently. Switching apps must
+        # retire the first panel and ignore its late response.
+        phone.evaluate("""() => {
+            window.panels = [];
+            window.webkit = {messageHandlers:{macLogin:{postMessage:async ({action,lease}) => {
+                if (action === "close") return;
+                const result = await api("/private-desktop", {method:"POST",
+                    headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({action:"phone-login",lease})});
+                const offer = await result.json();
+                return new Promise(resolve => panels.push({resolve,offer}));
+            }}}};
+        }""")
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        phone.wait_for_function("panels.length === 1")
+        assert phone.evaluate("panels[0].offer.account") == "sample"
+        switch_app(phone, True)
+        switch_app(phone, False)
+        phone.wait_for_function("panels.length === 2")
+        assert phone.evaluate("panels[0].offer.scope === panels[1].offer.scope")
+        phone.evaluate("panels[0].resolve('stale')")
+        expect(viewer).to_be_hidden()
+        phone.evaluate("panels[1].resolve(null); delete window.webkit")
+        expect(phone.locator("#privateDesktop")).not_to_be_visible()
         phone.locator("#chat textarea").fill("/remote")
         phone.locator("#chat textarea").press("Enter")
         # A missing or too-long field cannot be silently truncated by the library.

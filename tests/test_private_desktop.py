@@ -530,6 +530,12 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
             owner, "device", dict(lease=begin["lease"], action=action, sequence=sequence, **fields)
         )
 
+    lease = begin["lease"]
+    assert control.phone_login(owner, "other", lease) == {"state": "ended"}
+    assert control.phone_login(owner, "device", lease)["offer"] == "sample"
+    assert update("pause", 0, seconds=180)["remaining"] > 150
+    assert control.phone_login(owner, "device", lease) == {"state": "ended"}
+    assert update("wake", 0)["state"] == "connected"
     assert update("sign-in", 0)["state"] == "waiting"
     receipt = "x" * 36
     opening = update("sign-in", 1, response="sample", receipt=receipt)

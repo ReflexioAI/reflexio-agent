@@ -58,6 +58,7 @@ struct PairingLink {
 final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let server: Server
     let browser: WKWebView
+    let macLogin = MacLogin()
     let microphone = UIButton(type: .system)
     @Published var composerFrame = CGRect.zero
     @Published var dictating = false
@@ -152,6 +153,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         #endif
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
+        if server == .owner {
+            macLogin.connection = self
+            config.userContentController.addScriptMessageHandler(macLogin, contentWorld: .page, name: "macLogin")
+        }
         installMicrophone()
         config.userContentController.add(PhoneActions(self), contentWorld: .defaultClient, name: "phoneActions")
         browser.navigationDelegate = self
@@ -528,6 +533,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        macLogin.close()
         // A replacement can start after WebKit reports the previous load as canceled.
         if let navigation { begin(navigation) }
     }

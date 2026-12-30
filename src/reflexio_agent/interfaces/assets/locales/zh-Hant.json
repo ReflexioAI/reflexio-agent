@@ -1611,6 +1611,12 @@
     "Disconnect from server": "中斷與伺服器的連線",
     "About Reflexio for iPhone": "關於 iPhone 版 Reflexio",
     "From iPhone": "從 iPhone 加入",
-    "iPhone access requires HTTPS": "存取 iPhone 需要 HTTPS"
+    "iPhone access requires HTTPS": "存取 iPhone 需要 HTTPS",
+    "Remember on this iPhone": "在此 iPhone 上記住密碼",
+    "Sign in with saved password": "使用已儲存的密碼登入",
+    "Forget saved password": "忘記已儲存的密碼",
+    "Couldn’t forget the password.": "無法移除密碼。",
+    "Password couldn’t be saved. Check your iPhone passcode settings.": "無法儲存密碼。請檢查 iPhone 密碼設定。",
+    "Continue without saving": "不儲存並繼續"
   }
 }

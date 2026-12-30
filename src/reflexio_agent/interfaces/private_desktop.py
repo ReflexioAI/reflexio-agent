@@ -210,7 +210,7 @@ class PrivateDesktop:
                 # Observe a lock or local takeover even if the console is unlocked again
                 # before the phone returns.
                 try:
-                    if self.screen is None or not self.display_allowed(readiness()):
+                    if self.screen is None or not self.can_pause(owner, readiness()):
                         raise InterruptedError
                     self.screen.check()
                 except Exception:
@@ -369,6 +369,7 @@ class PrivateDesktop:
                 "state": "connected",
                 "lease": lease,
                 "viewer": viewer,
+                "pauseSetup": True,
                 "account": account,
                 "offer": login.offer,
             }
@@ -420,6 +421,36 @@ class PrivateDesktop:
             return {"state": "connected", "sequence": self.sequence}
         return {"state": "opening" if accepted else "verifying", "sequence": self.sequence}
 
+    def can_pause(self, owner, state):
+        if self.awaiting_login:
+            return (
+                self.login is not None
+                and not self.login.submitted
+                and owner.allows_sign_in(self.access)
+                and state == "locked"
+                and mac_control.desktop_state() == "locked"
+            )
+        return self.display_allowed(state)
+
+    def phone_login(self, owner, access, lease):
+        """The isolated iPhone client reads the offer from the active host lease."""
+        with self.lock:
+            if (
+                not self.active(owner)
+                or self.access != access
+                or self.lease != lease
+                or self.paused
+                or not self.awaiting_login
+                or not self.login
+                or not self.can_pause(owner, readiness())
+            ):
+                return {"state": "ended"}
+            return {
+                "account": getpass.getuser(),
+                "offer": self.login.offer,
+                "scope": hashlib.sha256(self.grant.encode()).hexdigest(),
+            }
+
     def display_allowed(self, state):
         if not self.shared:
             return state == "ready"
@@ -458,10 +489,10 @@ class PrivateDesktop:
                     seconds = args.get("seconds")
                     if type(seconds) is not int or seconds not in (10, 60, 180, 300):
                         raise ValueError
-                    if self.awaiting_login or not self.frame_times or self.intervention:
+                    if self.intervention or (not self.awaiting_login and not self.frame_times):
                         raise InterruptedError
                     screen.check()
-                    if not self.display_allowed(state):
+                    if not self.can_pause(owner, state):
                         raise InterruptedError
                     self.paused = True
                     self.frame_times.clear()

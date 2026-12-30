@@ -74,6 +74,8 @@ struct OwnerHome: View {
 
     private func clearLocalData() {
         clearing = true
+        session?.macLogin.close()
+        _ = MacPassword().forget()
         session?.browser.stopLoading()
         session = nil
         let store = WKWebsiteDataStore.default()

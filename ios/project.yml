@@ -1,6 +1,6 @@
 name: Reflexio
 options:
-  preGenCommand: uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py generate
+  preGenCommand: uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py generate && uv run --no-project --python 3.12 python prepare_login.py
   xcodeVersion: "27.2"
   deploymentTarget:
     iOS: "18.0"
@@ -38,6 +38,7 @@ targets:
         NSAlarmKitUsageDescription: Set alarms you request on this iPhone.
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
         NSLocationWhenInUseUsageDescription: Preview your approximate location before attaching it to a chat.
+        NSFaceIDUsageDescription: Verify your identity to use the Mac password saved on this iPhone.
         NSCameraUsageDescription: Scan a pairing QR code or take a photo for a chat or note.
         NSMicrophoneUsageDescription: Record dictation on this iPhone or send audio to your paired computer over HTTPS.
         NSSpeechRecognitionUsageDescription: Transcribe dictation on this iPhone when web recording is unavailable.

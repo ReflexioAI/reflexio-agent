@@ -4,6 +4,57 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    @MainActor func testIsolatedMacSignIn() async throws {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.frame = CGRect(x:0,y:0,width:390,height:844)
+        browser.navigationDelegate = nil
+        browser.loadHTMLString("<p>Chat</p>", baseURL: Server.owner.url)
+        for _ in 0..<150 {
+            if !browser.isLoading && browser.url != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        connection.ready = true
+        let offer = Data("RFB 003.889\n\u{1}\u{1e}\u{0}".utf8).base64EncodedString()
+        _ = try await browser.callAsyncJavaScript("""
+            window.fetch = async (path, options) => {
+                const args = JSON.parse(options.body);
+                if (path !== "/private-desktop" || args.action !== "phone-login" || args.lease !== "demo") throw Error();
+                return {ok:true,json:async () => ({offer, account:"sample", scope:"disposable"})};
+            };
+            """, arguments:["offer":offer], in:nil, contentWorld:.defaultClient)
+        let missing = try await browser.evaluateJavaScript("typeof webkit.messageHandlers.credential")
+        XCTAssertEqual(missing as? String, "undefined")
+        _ = try await browser.evaluateJavaScript("""
+            void webkit.messageHandlers.macLogin.postMessage({action:"open",lease:"demo"})
+                .then(value => window.packet = value)
+            """)
+        for _ in 0..<150 {
+            if let panel = connection.macLogin.panel,
+               (try? await panel.evaluateJavaScript("!document.querySelector('main').hidden")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let panel = try XCTUnwrap(connection.macLogin.panel)
+        let name = try await panel.evaluateJavaScript("document.querySelector('#account').value")
+        XCTAssertEqual(name as? String, "sample")
+        let checked = try await panel.evaluateJavaScript("document.querySelector('input[type=checkbox]').checked")
+        XCTAssertEqual(checked as? Bool, false)
+        _ = try await panel.evaluateJavaScript("""
+            window.ScreenClient.prototype.sendCredentials = function() {
+                this._sock._websocket.send(new TextEncoder().encode("sample"));
+            };
+            document.querySelector('#secret').value = 'disposable';
+            document.querySelector('main button').click();
+            """)
+        for _ in 0..<100 {
+            if try await browser.evaluateJavaScript("Object.hasOwn(window, 'packet')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let packet = try await browser.evaluateJavaScript("window.packet")
+        XCTAssertEqual(packet as? String, "c2FtcGxl")
+        XCTAssertNil(connection.macLogin.panel)
+    }
+
     @MainActor func testLaunchWordmarkIsTransparent() throws {
         let storyboard = UIStoryboard(name: "LaunchScreen", bundle: .main)
         let controller = try XCTUnwrap(storyboard.instantiateInitialViewController())

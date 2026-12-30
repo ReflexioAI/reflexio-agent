@@ -1611,6 +1611,12 @@
     "Disconnect from server": "サーバーから切断",
     "About Reflexio for iPhone": "iPhone 版 Reflexio について",
     "From iPhone": "iPhone から追加",
-    "iPhone access requires HTTPS": "iPhone へのアクセスには HTTPS が必要です"
+    "iPhone access requires HTTPS": "iPhone へのアクセスには HTTPS が必要です",
+    "Remember on this iPhone": "このiPhoneに保存",
+    "Sign in with saved password": "保存したパスワードでサインイン",
+    "Forget saved password": "保存したパスワードを削除",
+    "Couldn’t forget the password.": "パスワードを削除できません。",
+    "Password couldn’t be saved. Check your iPhone passcode settings.": "保存できません。iPhoneのパスコード設定を確認してください。",
+    "Continue without saving": "保存せずに続ける"
   }
 }

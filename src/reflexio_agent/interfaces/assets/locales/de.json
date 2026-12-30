@@ -1611,6 +1611,12 @@
     "Disconnect from server": "Verbindung zum Server trennen",
     "About Reflexio for iPhone": "Über Reflexio für iPhone",
     "From iPhone": "Vom iPhone",
-    "iPhone access requires HTTPS": "Für den iPhone-Zugriff ist HTTPS erforderlich"
+    "iPhone access requires HTTPS": "Für den iPhone-Zugriff ist HTTPS erforderlich",
+    "Remember on this iPhone": "Auf diesem iPhone merken",
+    "Sign in with saved password": "Mit gespeichertem Passwort anmelden",
+    "Forget saved password": "Gespeichertes Passwort löschen",
+    "Couldn’t forget the password.": "Passwort konnte nicht gelöscht werden.",
+    "Password couldn’t be saved. Check your iPhone passcode settings.": "Speichern fehlgeschlagen. Prüfe die Code-Einstellungen des iPhone.",
+    "Continue without saving": "Ohne Speichern fortfahren"
   }
 }
