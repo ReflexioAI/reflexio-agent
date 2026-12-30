@@ -37,6 +37,7 @@
     "Reload": "Neu laden",
     "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "Angemeldet, aber das Bild ist unvollständig. Die Steuerung wurde beendet. Verbinde dich erneut.",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "Angemeldet, aber die Bildschirmfreigabe hat kein Bild gesendet. Verbinde dich erneut.",
+    "Mac · All displays": "Mac · Alle Displays",
     "Mac · Screen Sharing": "Mac · Bildschirmfreigabe",
     "Opening the shared display…": "Freigegebener Bildschirm wird geöffnet…",
     "Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked.": "Nutze die automatische Passworteingabe oder gib deine Mac-Anmeldedaten ein. Der Sperrbildschirm kann erneut danach fragen. Beim Trennen kann macOS den Mac sperren oder entsperrt lassen.",

@@ -29,10 +29,14 @@ class ControlStopped(InterruptedError):
 class MacDisplay:
     """Use the same responsible process and privacy grants as Computer Use."""
 
-    def __init__(self):
+    def __init__(self, *, all_displays=False):
+        self.all_displays = all_displays
         self.mac = mac_control.Mac()
         self.q = self.mac.quartz
-        self.bounds = self.display()
+        self.layout = self.display()
+        self.bounds = self.layout[0][1]
+        for _, rect in self.layout[1:]:
+            self.bounds = self.q.CGRectUnion(self.bounds, rect)
         self.last_input = inputs(self.mac)
         self.compact = False
         self.detail = False
@@ -41,11 +45,18 @@ class MacDisplay:
         self.previous_digest: bytes | None = None
 
     def display(self):
-        display = self.q.CGMainDisplayID()
-        return display, self.q.CGDisplayBounds(display)
+        q = self.q
+        main = q.CGMainDisplayID()
+        ids = [main]
+        if self.all_displays:
+            error, active, count = q.CGGetActiveDisplayList(32, None, None)
+            if error or not count or main not in active:
+                raise ControlStopped("display")
+            ids.extend(sorted(i for i in active if i != main))
+        return [(i, q.CGDisplayBounds(i)) for i in ids]
 
     def check(self):
-        if self.display() != self.bounds:
+        if self.display() != self.layout:
             raise ControlStopped("display")
         if inputs(self.mac) != self.last_input:
             raise ControlStopped("local")
@@ -53,7 +64,7 @@ class MacDisplay:
     def capture(self):
         q = self.q
         image = q.CGWindowListCreateImage(
-            self.bounds[1],
+            self.bounds,
             q.kCGWindowListOptionOnScreenOnly,
             q.kCGNullWindowID,
             q.kCGWindowImageBestResolution
@@ -62,7 +73,7 @@ class MacDisplay:
         )
         if not image:
             raise InterruptedError
-        return self.jpeg(image)
+        return self.jpeg(image, len(self.layout))
 
     def render_shared(self, display):
         # These are Apple's session pixels. Never capture the console as a fallback.
@@ -85,10 +96,14 @@ class MacDisplay:
             False,
             q.kCGRenderingIntentDefault,
         )
-        return captured, self.jpeg(image)
+        return captured, self.jpeg(image, len(display.layout))
 
-    def jpeg(self, image):
+    def jpeg(self, image, displays):
         limit = (2048 if self.zoomed else 1440) if self.detail else 960
+        # A combined desktop shares the frame budget. Keep the small
+        # fallback for a slow link, and bound the extra cost on larger arrays.
+        if displays > 1 and self.detail:
+            limit *= 2
         quality = 0.88 if self.zoomed else 0.78 if self.detail else 0.64
         encoding = (limit if self.compact else 0, quality)
         # A change of bandwidth alone must not invalidate a queued tap.
@@ -128,8 +143,13 @@ class MacDisplay:
             x, y = command["x"], command["y"]
             if not (0 <= x < 1 and 0 <= y < 1):
                 raise ValueError
-            rect = self.bounds[1]
+            rect = self.bounds
             point = (rect.origin.x + x * rect.size.width, rect.origin.y + y * rect.size.height)
+            if len(self.layout) > 1 and not any(
+                q.CGRectContainsPoint(bounds, point) for _, bounds in self.layout
+            ):
+                # Quartz would clamp a click in a gap to the nearest screen.
+                return
             if kind == "scroll":
                 delta = command["delta"]
                 if type(delta) is not int or not -600 <= delta <= 600:
@@ -314,7 +334,8 @@ class PrivateDesktop:
             elif state != "ready":
                 return {"state": state}
             self.close()
-            self.screen = MacDisplay()
+            # Keep provider handoffs and setup scoped to the main display.
+            self.screen = MacDisplay(all_displays=not (pending or sign_in or setup_topic))
             self.awaiting_login = sign_in
             if not pending and setup_topic in (
                 "calendar",
@@ -335,7 +356,10 @@ class PrivateDesktop:
             # Slow uplinks can delay the initial response after verification.
             # Input stays disabled until the client has received a frame.
             self.expires = time.monotonic() + 30
-            return {"state": "connected", "lease": self.lease}
+            result: dict[str, str | int] = {"state": "connected", "lease": self.lease}
+            if len(self.screen.layout) > 1:
+                result["displays"] = len(self.screen.layout)
+            return result
 
     def remember_reply(self, lease, receipt, result):
         # Only the latest setup reply or input acknowledgment. Never store request bodies,

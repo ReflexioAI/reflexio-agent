@@ -629,7 +629,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         if (packet.image) {
           session.imageTime = elapsed;
           // Give a still picture more time, but keep typing responsive on slow links.
-          const slow = elapsed >= (packet.probe ? 2000 : 1000);
+          // The first capture also pays for opening the display. Let the
+          // next frame measure sustained throughput before cutting detail.
+          const slow = elapsed >= (packet.probe || !session.frame ? 2000 : 1000);
           // A 1440px fit image could be larger than a small Mac's native
           // image. Only use the intermediate fallback for a zoomed picture.
           const intermediate = packet.quality === "native" && packet.mode === "zoomQuality" &&
@@ -852,6 +854,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
       if (!result.lease) return reset(errors[result.state]);
       live = {lease: result.lease, pauseSetup:result.pauseSetup, recovery:view - startView, sequence: 0, queue: [], idle:0};
+      if (result.displays > 1) title.textContent = localize("Mac · All displays");
       if (result.viewer && challenge.signIn) signIn(live, result, startView);
       else void pump(live);
     } catch (error) {

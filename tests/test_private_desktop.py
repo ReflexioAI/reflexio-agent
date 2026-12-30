@@ -21,6 +21,7 @@ def mac(monkeypatch):
     agent = MagicMock()
     q = agent.quartz
     q.CGMainDisplayID.return_value = 7
+    q.CGGetActiveDisplayList.return_value = (0, [7], 1)
     q.CGDisplayBounds.return_value = SimpleNamespace(
         origin=SimpleNamespace(x=0, y=0), size=SimpleNamespace(width=800, height=600)
     )
@@ -65,6 +66,64 @@ def test_display(mac, monkeypatch):
     monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
     with pytest.raises(InterruptedError):
         display.check()
+
+
+def test_extended_desktop(mac):
+    def rect(x, y, w, h):
+        return SimpleNamespace(
+            origin=SimpleNamespace(x=x, y=y), size=SimpleNamespace(width=w, height=h)
+        )
+
+    screens = {7: rect(0, 0, 1352, 878), 8: rect(-3840, -202, 3840, 1080)}
+    mac.CGGetActiveDisplayList.return_value = (0, [8, 7], 2)
+    mac.CGDisplayBounds.side_effect = screens.get
+    whole = rect(-3840, -202, 5192, 1080)
+    mac.CGRectUnion.return_value = whole
+    mac.CGRectContainsPoint.side_effect = lambda r, pt: (
+        r.origin.x <= pt[0] < r.origin.x + r.size.width
+        and r.origin.y <= pt[1] < r.origin.y + r.size.height
+    )
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    assert control.begin(owner, "phone", "grant")["displays"] == 2
+    screen = control.screen
+    assert screen is not None
+    assert screen.capture() == b"frame"
+    assert mac.CGWindowListCreateImage.call_args.args[0] == whole
+    for x in (0.25, 0.875):
+        screen.perform(dict(kind="tap", x=x, y=0.5))
+        assert mac.CGEventCreateMouseEvent.call_args.args[2] == (-3840 + x * 5192, 338)
+    # The top right is empty. Do not let Quartz snap a gesture to a screen edge.
+    screen.perform(dict(kind="double", x=0.9, y=0.1))
+    screen.perform(dict(kind="scroll", x=0.9, y=0.1, delta=40))
+    assert mac.CGEventPost.call_count == 4
+    mac.CGGetActiveDisplayList.return_value = (0, [7, 8], 2)
+    screen.check()
+    screens[8] = rect(-3840, 0, 3840, 1080)
+    with pytest.raises(desktop.ControlStopped, match="display"):
+        screen.check()
+    control.close()
+    control.begin(owner, "phone", "grant", setup_topic="calendar")
+    assert control.screen is not None and control.screen.bounds == screens[7]
+
+
+def test_combined_frame_detail(mac):
+    screen = desktop.MacDisplay()
+    screen.compact = screen.detail = True
+    shared = SimpleNamespace(
+        width=5200,
+        height=1080,
+        layout=[(0, 0, 3840, 1080), (3840, 200, 1360, 880)],
+        snapshot=lambda: (1, b"pixels"),
+    )
+    mac.CGImageGetWidth.return_value = shared.width
+    mac.CGImageGetHeight.return_value = shared.height
+    for zoom, detail, limit in [(False, True, 2880), (True, True, 4096), (True, False, 960)]:
+        screen.zoomed, screen.detail = zoom, detail
+        assert screen.render_shared(shared) == (1, b"frame")
+        assert mac.CGRectMake.call_args.args[2] == limit
+    mac.CGWindowListCreateImage.assert_not_called()
 
 
 def test_long_keyboard_edit(mac, monkeypatch):

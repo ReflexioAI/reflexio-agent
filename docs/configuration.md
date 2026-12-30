@@ -305,7 +305,12 @@ Mac password. A Reflexio passkey only signs you in to Reflexio.
 
 ### Remote desktop from a passkey device
 
-On a Mac with owner access, Reflexio includes a viewer for the main display.
+On a Mac with owner access, Remote desktop shows the active displays
+in their Mac arrangement. Pinch to zoom and drag to pan between them.
+Taps in the gaps between displays have no effect. Reconnect after moving
+or unplugging a display. Guided setup and provider handoffs keep the main
+display view. When signing in to a locked Mac, Apple Screen Sharing
+determines which displays are available.
 It uses the existing HTTPS owner connection. It gives you control over other
 apps too. Enable it only for devices you control. A local network pairing,
 an ordinary chat session or an agent's Computer Use approval is insufficient.

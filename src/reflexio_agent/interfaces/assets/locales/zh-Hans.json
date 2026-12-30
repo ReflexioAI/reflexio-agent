@@ -37,6 +37,7 @@
     "Reload": "重新加载",
     "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "已登录，但只收到部分画面。控制已停止。请重新连接。",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "已登录，但屏幕共享未传回画面。请重新连接再试。",
+    "Mac · All displays": "Mac · 所有显示器",
     "Mac · Screen Sharing": "Mac · 屏幕共享",
     "Opening the shared display…": "正在打开共享屏幕…",
     "Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked.": "使用密码自动填充或输入 Mac 登录信息。锁定屏幕可能再次要求输入密码。断开连接时，macOS 可能锁定 Mac，也可能保持解锁。",

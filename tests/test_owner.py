@@ -837,6 +837,8 @@ def owner_time():
 owner.time = SimpleNamespace(monotonic=owner_time, time=time.time)
 desk.readiness = lambda: "capture" if (root/"missing").exists() else "ready"
 class Display:
+    def __init__(self, *, all_displays):
+        self.layout = [1,2] if all_displays else [1]
     previous_digest = None
     def check(self):
         if (root/"interrupt").exists(): raise InterruptedError
@@ -1504,6 +1506,7 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
             connect.click()
             expect(frame).to_be_visible()
         assert renewed.value.ok
+        expect(phone.locator("#privateTitle")).to_have_text("Mac · All displays")
         # Hold an input acknowledgement across an app switch. The subsequent
         # Return must be dropped even if the original key went through.
         hold_desktop_reply(phone, "input")
