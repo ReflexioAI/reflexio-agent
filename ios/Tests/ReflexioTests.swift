@@ -5,6 +5,13 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    private final class SignInPage: NSObject, WKNavigationDelegate {
+        var finished: WKNavigation?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            finished = navigation
+        }
+    }
+
     private final class TestPasswords: MacPasswordStore {
         var entries: [String:String] = [:]
         func forget() -> Bool { entries.removeAll(); return true }
@@ -26,10 +33,12 @@ final class ReflexioTests: XCTestCase {
         browser.frame = window.bounds
         window.isHidden = false
         defer { window.isHidden = true; browser.removeFromSuperview() }
-        browser.navigationDelegate = nil
-        browser.loadHTMLString("<p>Chat</p>", baseURL: Server.owner.url)
-        for _ in 0..<150 {
-            if !browser.isLoading && browser.url != nil { break }
+        let pageLoad = SignInPage()
+        browser.navigationDelegate = pageLoad
+        let navigation = try XCTUnwrap(browser.loadHTMLString("<p>Chat</p>", baseURL: Server.owner.url))
+        let deadline = ContinuousClock.now + .seconds(60)
+        while pageLoad.finished !== navigation {
+            guard ContinuousClock.now < deadline else { return XCTFail("Chat page did not load") }
             try await Task.sleep(for: .milliseconds(50))
         }
         connection.ready = true
@@ -438,12 +447,6 @@ final class ReflexioTests: XCTestCase {
     }
 
     @MainActor func testLaunchWaitsForActionableSignIn() async throws {
-        final class SignInPage: NSObject, WKNavigationDelegate {
-            var finished: WKNavigation?
-            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-                finished = navigation
-            }
-        }
         let connection = Connection(.owner)
         let browser = connection.browser
         let pageLoad = SignInPage()

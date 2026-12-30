@@ -6,6 +6,7 @@ struct OwnerHome: View {
     @Environment(\.scenePhase) private var phase
     @State private var session: Connection?
     @State private var clearing = false
+    @State private var removalFailed = false
     @State private var disconnectFailed = false
 
     var body: some View {
@@ -29,6 +30,14 @@ struct OwnerHome: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Clearing removes local sign-in data and drafts. To revoke access, disconnect this iPhone in Settings → Devices on the computer running Reflexio.")
+        }
+        .alert("Couldn’t remove the saved Mac password", isPresented: $removalFailed) {
+            Button("Retry") {
+                Task { @MainActor in removalFailed = !MacPassword().forget() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This iPhone disconnected. The password may still be in its Keychain.")
         }
         .onChange(of: phase, initial: true) { _, current in
             session?.setForeground(current == .active)
@@ -75,12 +84,13 @@ struct OwnerHome: View {
     private func clearLocalData() {
         clearing = true
         session?.macLogin.close()
-        _ = MacPassword().forget()
+        let removed = MacPassword().forget()
         session?.browser.stopLoading()
         session = nil
         let store = WKWebsiteDataStore.default()
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
             clearing = false
+            removalFailed = !removed
             if phase == .active { showSession() }
         }
     }

@@ -2344,7 +2344,8 @@ desk.screen_sharing.SignIn=Login
         phone.wait_for_function("!!window.releaseBeat")
         with phone.expect_response(
             lambda r: (
-                r.url.endswith("/private-desktop") and r.request.post_data_json["action"] == "pause"
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("action") == "pause"
             )
         ):
             switch_app(phone, True)
