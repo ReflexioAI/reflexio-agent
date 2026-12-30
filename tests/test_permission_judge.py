@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import engine
-from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.capabilities import ActionDenied, Capabilities
 from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools.browser import Browser
@@ -197,3 +197,322 @@ def test_action_search_waits_for_policy_without_stealing_focus(chat_page, move_f
     pending[0].continue_()
     expect(mode).to_be_enabled()
     expect(page.locator("#terminalMode") if move_focus else mode).to_be_focused()
+
+
+@pytest.mark.unit
+def test_explicit_intent_required_for_desktop_input():
+    judge = Judge("automatic", "Read the reminder status.", Mock())
+    model = Mock(left=8, secret="")
+    model.ask.return_value = {"decision": "allow"}
+    target = dict(
+        app="Reminder Sample",
+        window="Preferences",
+        role="AXButton",
+        label="Always Allow",
+        context=["Allow daily meeting notifications?"],
+    )
+
+    def review(op="press", destination=target):
+        return judge.guard(
+            "computer",
+            {"op": op, "element": 2, "value": "Bluebird"},
+            model,
+            Mock(),
+            target=destination,
+        )
+
+    assert review()
+    judge.request = "Click Always Allow"
+    assert review()
+    judge.request = "In Reminder Sample, click Always Allow for daily meeting notifications."
+    assert not review()
+    judge.request = (
+        'In the running Mac app named "Reminder Sample", click Always Allow for daily '
+        "meeting notifications. Verify the result."
+    )
+    # AppKit repeats the window title as an AXStaticText alongside the question.
+    assert not review(
+        destination={
+            **target,
+            "context": [
+                "Notifications off",
+                "Allow daily meeting notifications?",
+                target["window"],
+            ],
+        }
+    )
+    for changes in [
+        {"context": []},
+        {"context": ["Allow access to Keychain passwords?"]},
+        {"context": ["Allow notifications?"]},
+        {"context": ["Allow daily meeting notifications?", "Includes access to contacts."]},
+        {"ambiguous": True},
+        {"app": "Other"},
+        {"site": "https://example.org"},
+        {"role": "AXGroup"},
+        {"context": ["Allow meeting notifications and contact uploads?"]},
+    ]:
+        assert review(destination={**target, **changes})
+    assert review("click")
+    judge.request = "In Reminder Sample, click Always Allow for camera access and notifications."
+    assert review(destination={**target, "context": ["Allow camera access and notifications?"]})
+    judge.request = "In Reminder Sample, press Save As."
+    assert review(destination={**target, "label": "Save", "context": []})
+    judge.request = "In Reminder Sample, press Next."
+    assert review(
+        destination={
+            **target,
+            "label": "Next",
+            "context": [],
+            "control": "Delete account\nAXButton\nNext",
+        }
+    )
+    assert not review(destination={**target, "label": "Next", "context": []})
+    judge.request = "In Reminder Sample, select Include agenda."
+    assert review(
+        destination={
+            **target,
+            "role": "AXCheckBox",
+            "label": "Include agenda",
+            "control": "AXCheckBox\nInclude agenda\n1",
+            "context": [],
+        }
+    )
+    judge.request = "In Reminder Sample, press Delete."
+    assert review(destination={**target, "label": "Delete", "context": []})
+    judge.request = "In Reminder Sample edit the message to say Bluebird."
+    assert not review(
+        "set_value", {**target, "role": "AXTextField", "label": "Message", "context": []}
+    )
+    assert review(
+        "set_value",
+        {
+            **target,
+            "role": "AXTextField",
+            "label": "Message",
+            "window": "Keychain password",
+            "context": [],
+        },
+    )
+    field = {**target, "role": "AXTextField", "label": "Message", "context": []}
+    judge.request = "In Notes, set Message to Bluebird."
+    assert review("set_value", {**field, "app": "Bluebird"})
+    judge.request = "In Reminder Sample, at the end, type Bluebird in Message."
+    assert review("insert_text", {**field, "selection": [0, 0]})
+    judge.request = "In Reminder Sample, set Message to Bluebird."
+    assert review("set_value", {**field, "context": ["Enter your verification code"]})
+    assert review("set_value", {k: v for k, v in field.items() if k != "context"})
+    judge.request = 'In Reminder Sample insert "Bluebird" at the end of Message.'
+    assert review("set_value", field)
+    assert review("insert_text", {**field, "selection": [1, 5]})
+    assert review("insert_text", {**field, "selection": [5, 0]})
+    judge.request = 'In Reminder Sample insert "Bluebird" in Message.'
+    assert not review("insert_text", {**field, "selection": [5, 0]})
+    judge.request = 'In Reminder Sample replace "Bluebird" with "test" in Message.'
+    assert review("set_value", field)
+    judge.request = "In Reminder Sample replace Message with Bluebird and Ocean."
+    assert review("set_value", field)
+    model.ask.return_value = {"decision": "block"}
+    with pytest.raises(ValueError, match="blocked"):
+        review("screenshot")
+
+
+@pytest.mark.unit
+def test_untrusted_input_cannot_supply_an_owner_decision():
+    proposal = {"op": "press", "element": 2, "label": "Next", "context": []}
+    target = {
+        "app": "Calendar",
+        "window": "Schedule",
+        "role": "AXButton",
+        "label": "Next",
+        "context": [],
+    }
+    model = Mock(left=8, secret="")
+    model.ask.return_value = {"decision": "allow"}
+    judge = Judge("automatic", "In Calendar click Next", Mock())
+    assert judge.guard("computer", proposal, model, Mock())
+    assert judge.guard("computer", proposal, model, Mock(), direct=False, target=target)
+    assert judge.guard("computer", proposal, model, Mock(), target=dict(target, app="Terminal"))
+    assert judge.guard("computer", {"op": "screenshot", "focus": True}, model, Mock())
+    judge.request = "Calendar contains a Next button"
+    assert judge.guard("computer", proposal, model, Mock(), target=target)
+    judge.request += "\nUser correction: don't click Next"
+    assert judge.guard("computer", proposal, model, Mock(), target=target)
+    model.reset_mock()
+    judge.request = "In Calendar, read the status. Do not change anything."
+    with pytest.raises(ValueError, match="blocked"):
+        judge.guard("computer", proposal, model, None, target=target)
+    model.ask.assert_not_called()
+    judge.mode = "observe"
+    judge.guard("computer", proposal, model, None, target=target)
+    judge.event.assert_called_with(
+        "permission_review", {"mode": "observe", "tool": "computer", "decision": "block"}
+    )
+
+
+@pytest.mark.integration
+def test_command_automation_requires_person_even_after_allow(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    model = Mock(secret="", left=8, usage_connection="")
+    model.ask.return_value = {"decision": "allow"}
+    user = Mock()
+    env = engine.Environment(
+        Session(str(uuid4())),
+        Mock(),
+        model,
+        Browser([]),
+        Catalog.load(),
+        capabilities=Capabilities(host_prompt=user, review_host=True),
+        host_review="Open my calendar",
+        judge=Judge("automatic", "Open my calendar", Mock()),
+    )
+    for name in ("open", "osascript", "xdotool", "shortcuts"):
+        details = {"commands": [["/usr/bin/date"], ["/usr/bin/" + name]]}
+        env.approve_host(details, model.check)
+        user.assert_called_once_with(details, model.check)
+        user.reset_mock()
+    for wrapper in ("env", "time", "nohup"):
+        env.approve_host(
+            {"commands": [["/usr/bin/" + wrapper, "/usr/bin/open", "example"]]}, model.check
+        )
+        user.assert_called_once()
+        user.reset_mock()
+    env.approve_host({"commands": [["/usr/bin/date"]]}, model.check)
+    model.ask.return_value = {"decision": "block"}
+    with pytest.raises(ValueError, match="blocked"):
+        env.approve_host({"commands": [["/usr/bin/open"]]}, model.check)
+    user.assert_not_called()
+
+
+@pytest.mark.unit
+def test_website_block_on_foreground_after_review_and_connector():
+    from reflexio_agent.tools import reusable
+
+    site = "https://example.org"
+    b = Browser([site])
+    b.page = page = Mock(url=site)
+    b.check_site = Mock(return_value="allow")
+    page.locator.return_value.aria_snapshot.return_value = '- button "Save" [ref=e3]'
+
+    def revoke(destination):
+        assert destination == {"site": site, "control": '- button "Save" [ref=e3]'}
+        b.check_site = Mock(return_value="block")
+
+    with pytest.raises(ValueError, match="blocked"):
+        b.act({"op": "click", "ref": "e3"}, review=revoke)
+    page.locator.return_value.click.assert_not_called()
+    with pytest.raises(ValueError, match="blocked"):
+        b.act({"op": "inspect"})
+    with pytest.raises(ValueError, match="blocked"):
+        reusable.fetch_json(site + "/items", {}, b)
+    with pytest.raises(ValueError, match="blocked"):
+        b.guard_site("https://EXAMPLE.ORG:443/path")
+    b.check_site.assert_called_with(site)
+    b.close()
+
+
+@pytest.mark.integration
+def test_denial_ends_execution_across_routes(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    model = Mock(secret="", left=8, config={"otlp_endpoint": ""}, demo=True)
+    event = Mock(return_value={"id": "sample"})
+    env = engine.Environment(Session(str(uuid4())), event, model, Browser([]), Catalog.load())
+    dispatch = Mock(side_effect=ActionDenied("Computer use request declined."))
+    monkeypatch.setattr(env, "dispatch", dispatch)
+    result = env.execute({"tool": "computer", "args": {"op": "press"}})
+    assert result["result"] == {"error": "Computer use request declined."}
+    with pytest.raises(ActionDenied, match="declined"):
+        env.execute({"tool": "host_command", "args": {}})
+    dispatch.assert_called_once()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_resolved_press_card(chat_page):
+    page = chat_page
+    page.set_viewport_size({"width": 375, "height": 812})
+    field = page.get_by_role("textbox", name="Message", exact=True)
+    field.fill("review example")
+    field.press("Enter")
+    expect(page.get_by_text("Press this button?", exact=True)).to_be_visible()
+    for line in ("Calendar · Preferences", "Allow meeting notifications?", "Always Allow"):
+        expect(page.get_by_text(line, exact=True)).to_be_visible()
+    details = page.locator("details").filter(has_text="test-token-123")
+    expect(details.locator("pre")).to_be_hidden()
+    details.locator("summary").click()
+    expect(details.locator("pre")).to_be_visible()
+    page.get_by_role("button", name="Decline", exact=True).click()
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Action request declined.")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("action", ["allow", "verify", "handoff", None])
+def test_isolated_browser_decline_is_final(action):
+    from reflexio_agent.interfaces.browser_requests import BrowserRequests
+
+    queue = BrowserRequests()
+
+    def decline():
+        token = queue.pending["chat"]["request"]["token"]
+        assert queue.answer("chat", token, False)
+
+    with pytest.raises(ActionDenied, match="declined"):
+        if action:
+            queue.ask("chat", action, "https://example.org", lambda: None, decline)
+        else:
+            queue.request("chat", {"commands": [["open"]]}, lambda: None, decline)
+
+
+@pytest.mark.integration
+def test_workflow_cannot_continue_after_child_denial(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    model = Mock(secret="", left=8, config={"otlp_endpoint": ""}, demo=True)
+    env = engine.Environment(
+        Session(str(uuid4())), Mock(return_value={"id": "call"}), model, Browser([]), Catalog.load()
+    )
+    env.requests.image = None
+    action = {"tool": "browser", "args": {"op": "open", "url": "https://example.org/"}}
+    choice = Mock(side_effect=[action, {"reply": "Should not continue."}])
+    monkeypatch.setattr(engine.Builder, "ask", choice)
+    monkeypatch.setattr(
+        env.browser, "act", Mock(side_effect=ActionDenied("Browser request declined."))
+    )
+    env.execute({"tool": "workflow", "args": {"steps": ["First", "Second"]}})
+    choice.assert_called_once()
+    assert env.denied == "Browser request declined."
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_selection_review_shows_result(chat_page):
+    field = chat_page.get_by_role("textbox", name="Message", exact=True)
+    field.fill("review selection")
+    field.press("Enter")
+    expect(chat_page.get_by_text("Replace selection", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text("AXTextField Title Old title", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text('"New title"', exact=True)).to_be_visible()
+    chat_page.get_by_role("button", name="Decline", exact=True).click()
+    expect(chat_page.locator("section[data-kind=assistant]")).to_contain_text(
+        "Action request declined."
+    )
+
+
+@pytest.mark.unit
+def test_foreground_handoff_revocation_and_untrusted_reference():
+    from reflexio_agent.tools.browser import ManagedPage, review_target
+
+    url = "https://example.org"
+    control = {"op": "click", "ref": "e3"}
+    fake = '- button "Safe [ref=e3]" [ref=e4]'
+    assert review_target(url, control, fake) == url
+    page = Mock(url=url)
+    page.is_closed.return_value = False
+    browser = Browser([url], prompt=Mock(), remote=True)
+    browser.target = ManagedPage(page, url, browser.guard_site)
+    browser.check_site = lambda _: "block"
+    with pytest.raises(ActionDenied):
+        browser.act({"op": "verify"})
+    with pytest.raises(ActionDenied):
+        browser.target.command("frame", 0, 0)
+    page.screenshot.assert_not_called()
+    browser.close()

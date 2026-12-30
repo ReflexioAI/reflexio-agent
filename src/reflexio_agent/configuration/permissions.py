@@ -105,6 +105,9 @@ def resolve_app(name, installed):
     """Speech can join words in app names. Always authorize the canonical app."""
     if name in SUPPORTED_APPS or name in installed:
         return name
+    # Accept a bundle filename without ever interpreting a supplied path.
+    if name.casefold().endswith(".app"):
+        name = name[:-4]
     spoken = name.lower().replace(" ", "")
     matches = [
         app for app in (*SUPPORTED_APPS, *installed) if app.lower().replace(" ", "") == spoken

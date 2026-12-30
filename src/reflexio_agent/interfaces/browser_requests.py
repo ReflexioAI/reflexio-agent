@@ -3,6 +3,8 @@ import time
 from dataclasses import dataclass
 from uuid import uuid4
 
+from reflexio_agent.core.capabilities import ActionDenied
+
 
 @dataclass(frozen=True)
 class OriginDecision:
@@ -107,6 +109,20 @@ class BrowserRequests:
                     pump()
             check()
             if not item["answer"]:
+                if details.get("action") in (
+                    None,
+                    "app",
+                    "computer",
+                    "chrome",
+                    "allow",
+                    "handoff",
+                    "verify",
+                ) or (
+                    details.get("action") == "review"
+                    and details["site"]["tool"]
+                    in ("computer", "open_app", "browser", "use_tool", "build_tool")
+                ):
+                    raise ActionDenied(f"{kind} request declined.")
                 raise ValueError(f"{kind} request declined.")
             return item.get("result")
         finally:

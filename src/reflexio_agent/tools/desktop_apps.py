@@ -11,7 +11,7 @@ from reflexio_agent.configuration.permissions import (
     resolve_app,
     website_origin,
 )
-from reflexio_agent.core.capabilities import ActionRedirected
+from reflexio_agent.core.capabilities import ActionDenied, ActionRedirected
 from reflexio_agent.tools.shell import command
 
 
@@ -49,6 +49,8 @@ def _launch(name, target, identity, check, url=None):
     # already have handed the address to the browser, even if open is killed.
     try:
         result = command(args, timeout=10, check=check)
+    except ActionDenied:
+        raise
     except (ActionRedirected, ValueError) as exc:
         if not url:
             raise
@@ -60,10 +62,18 @@ def _launch(name, target, identity, check, url=None):
     return None
 
 
-def open_app(name, approve, check):
+def open_app(name, approve, check, *, review=None):
     name, target, identity = resolve_target(name)
-    approve("app", name, None)
-    _launch(name, target, identity, check)
+    guard = approve("app", name, None)
+    if review:
+        review("open_app", {"name": name}, {"app": name, "path": str(target)})
+
+    def verify():
+        check()
+        if guard:
+            guard()
+
+    _launch(name, target, identity, verify)
     return {"opened": name}
 
 
@@ -118,6 +128,8 @@ def open_website(args, approve, check, review):
                 guard()
                 return {**result, "verification": "verified"}
             time.sleep(0.15)
+    except ActionDenied:
+        raise
     except (ActionRedirected, ValueError) as exc:
         return {**result, "next": f"Navigation sent. Do not open it again. {exc}"}
     return {**result, "next": "Navigation sent. Do not open it again. Report uncertainty."}

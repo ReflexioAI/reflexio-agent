@@ -22,6 +22,10 @@ class FramePreview(Protocol):
     ) -> None: ...
 
 
+class ActionDenied(ValueError):
+    """Final policy or owner decision. Do not retry through another tool."""
+
+
 class ActionRedirected(InterruptedError):
     """Interrupt the current action while leaving the turn open for a correction."""
 

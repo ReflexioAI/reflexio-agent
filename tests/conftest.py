@@ -192,6 +192,17 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
             if action == "computer":
                 target = {"app":"TextEdit","operation":"set_value","can_preview":True,
                           "value":target,"control":{"Value":"Draft"}}
+            if action == "review" and target == "selection":
+                target = {"tool":"computer", "arguments":{"op":"insert_text","value":"New"},
+                          "target":{"app":"Notes","window":"Draft","role":"AXTextField",
+                                    "label":"Title","control":"AXTextField Title Old title",
+                                    "selection":[0,3],"new_value":"New title","ambiguous":True}}
+            elif action == "review":
+                target = {"tool":"computer",
+                          "arguments":{"op":"press","element":3,"snapshot":"test-token-123"},
+                          "target":{"app":"Calendar","window":"Preferences","role":"AXButton",
+                                    "label":"Always Allow","control":"AXButton Always Allow",
+                                    "context":["Allow meeting notifications?"]}}
             if action == "personal":
                 target = ({"name": "browser"} if target == "location" else
                           {"name": "Reflexio Update Health", "text": target})

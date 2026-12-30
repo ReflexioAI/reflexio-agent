@@ -1,7 +1,9 @@
 """One turn's additional action checks. A pass never replaces a resource grant."""
 
 import json
+import re
 
+from reflexio_agent.core.capabilities import ActionDenied
 from reflexio_agent.tools import host
 
 # Only operations implemented as observations qualify. Unknown tools never
@@ -16,6 +18,109 @@ READS = {
     "terminal": {"list", "read", "wait", "screen"},
 }
 INTERNAL = {"search", "read", "search_chats", "list_tools"}
+
+
+OBSERVATION = {"inspect", "screenshot", "raise", "move", "scroll", "scroll_up", "scroll_down"}
+
+
+def bounded_input(args, target, request):
+    """An allow can cover a specific, revalidated native control, never arbitrary pixels."""
+    if not isinstance(target, dict) or not request or target.get("site") or target.get("ambiguous"):
+        return False
+    op = args.get("op")
+    app, label = target.get("app"), target.get("label")
+    if not isinstance(app, str) or not isinstance(label, str):
+        return False
+    if not app or not label or not target.get("window") or "context" not in target:
+        return False
+    # The app must be the destination, not a string in the label or proposed value.
+    destination = re.match(
+        rf"""\s*(?:please\s+)?in\s+(?:the (?:running )?(?:Mac )?app (?:named )?)?"""
+        rf"""["“']?{re.escape(app)}["”']?,?\s+(?:please\s+)?""",
+        request,
+        re.I,
+    )
+    if not destination:
+        return False
+    instruction = request[destination.end() :].strip()
+    if re.search(r"\b(not|never|don['’]t|cancel|instead|avoid)\b|User correction:", request, re.I):
+        return False
+    # Don't delegate host administration, credential entry or indirect command execution.
+    if re.search(
+        r"reflexio|system settings|securityagent|keychain|password|terminal|iterm|script editor",
+        app,
+        re.I,
+    ):
+        return False
+    context = target["context"]
+    effect = " ".join(
+        [target["window"], label, target.get("control", ""), target.get("container", ""), *context]
+    )
+    if re.search(
+        r"password|keychain|credential|administrator|privilege|full disk|accessibility|"
+        r"security code|verification code|private key|secret|payment|credit card",
+        effect,
+        re.I,
+    ):
+        return False
+    role = target.get("role")
+    field = re.escape(label)
+    if op in ("insert_text", "set_value"):
+        value = args.get("value")
+        if (
+            role not in ("AXTextField", "AXTextArea")
+            or not isinstance(value, str)
+            or not value.strip()
+        ):
+            return False
+        # Match the destination of the edit, never just a substring or source text.
+        literal = rf"""(?:{re.escape(value)}|"{re.escape(value)}"|“{re.escape(value)}”)"""
+        if op == "insert_text":
+            selection = target.get("selection")
+            if not selection or selection[1] != 0:
+                return False
+            edit = (
+                rf"(?i:\b(?:insert|type)\s+){literal}"
+                rf"(?i:\s+(?:in|into) (?:the )?{field}(?: field)?)"
+            )
+        else:
+            edit = (
+                rf"(?i:\b(?:replace|set|edit) (?:the )?{field}(?: field)? "
+                rf"(?:with|to|to say) ){literal}"
+            )
+        return bool(re.fullmatch(edit + r"[.!?]?", instruction))
+    # AXPress can turn off a checked box. Leave toggle decisions to a person.
+    if op != "press" or role != "AXButton":
+        return False
+    choice = rf"""\b(?:click|press|choose|select|tap)\s+["“‘']?{field}["”’']?"""
+    # Ambiguous effects and high-impact controls still require the owner.
+    if re.search(
+        r"\b(delete|erase|remove|pay|buy|purchase|send|submit|publish|share|transfer|install|trust)\b",
+        effect,
+        re.I,
+    ):
+        return False
+    if re.search(r"\b(allow|grant|permission|access|authorize|always)\b", effect, re.I):
+        # A durable preference needs the actual question, resource and lifetime.
+        # A bare "Always Allow" or an instruction from the screen cannot supply those.
+        questions = [
+            line
+            for line in context
+            if line != target["window"]
+            and not re.fullmatch(r"notifications? (?:off|on|disabled|enabled)", line, re.I)
+        ]
+        if len(questions) != 1 or label.casefold() not in ("allow", "always allow"):
+            return False
+        match = re.fullmatch(r"Allow ([\w -]{0,80}notifications?)\?", questions[0], re.I)
+        if not match or re.search(
+            r"\b(and|or|access|camera|location|contacts|microphone|files|photos|grant|"
+            r"permission|trust|authorize)\b",
+            effect,
+            re.I,
+        ):
+            return False
+        choice += r"\s+for\s+" + re.escape(match[1])
+    return bool(re.match(choice + r"(?=[.!?](?:\s|$)|$)", instruction, re.I))
 
 
 class Judge:
@@ -39,6 +144,7 @@ class Judge:
         target=None,
         parallel=False,
         confirmed_by_source=False,
+        direct=True,
     ):
         op = args.get("action" if tool == "terminal" else "op")
         if self.mode == "standard" or tool in INTERNAL or (tool == "computer" and op == "help"):
@@ -56,7 +162,9 @@ class Judge:
         # Interactive input has a mandatory one-use, revision-bound prompt.
         if tool == "host_command" or (tool == "terminal" and op in ("start", "send")):
             return
-        if reading or (tool == "computer" and op == "wait"):
+        if (reading and not (tool == "computer" and op == "screenshot")) or (
+            tool == "computer" and op == "wait"
+        ):
             return
         if parallel:
             # Parallel workers have no interactive decision channel or shared
@@ -73,10 +181,27 @@ class Judge:
                 self.log(tool, "unavailable")
                 return
             raise ValueError("Cannot safely review this action. Split it or remove secrets.")
-        decision = "ask" if self.mode == "ask" else self.decide(requests, details)
+        if (
+            tool == "computer"
+            and op not in OBSERVATION
+            and re.search(
+                r"(?:^|[.!?]\s+)(?:do not change anything|don['’]t change anything|read[ -]only)"
+                r"[.!?]?\s*$",
+                self.request or "",
+                re.I,
+            )
+        ):
+            decision = "block"
+        else:
+            decision = "ask" if self.mode == "ask" else self.decide(requests, details)
         # A coordinate or DOM reference alone doesn't establish what will happen.
         if decision == "allow" and (
-            (tool == "computer" and op not in ("inspect", "raise", "move", "scroll"))
+            (
+                tool == "computer"
+                and op not in OBSERVATION
+                and not (direct and bounded_input(args, target, self.request))
+            )
+            or (tool == "computer" and op == "screenshot" and args.get("focus"))
             or (tool == "browser" and op not in ("open", "scroll"))
             or tool == "standalone"
             or op in ("delete", "book", "undo_plan")
@@ -86,6 +211,8 @@ class Judge:
         if self.mode == "observe":
             return
         if decision == "block":
+            if tool in ("computer", "open_app", "browser", "use_tool", "build_tool"):
+                raise ActionDenied("Permission review blocked this action.")
             raise ValueError("Permission review blocked this action.")
         prompted = decision != "allow" and not confirmed_by_source
         if prompted:

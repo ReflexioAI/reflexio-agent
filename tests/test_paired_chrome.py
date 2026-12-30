@@ -290,7 +290,7 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
     tab.url = a
     reviewed = []
     chrome.act("chat", click, granted=granted, prompt=allow, review=reviewed.append)
-    assert reviewed == [a]
+    assert reviewed == [{"site": a, "control": '- link "Next" [ref=e3]'}]
     assert decisions == [("chrome", a), ("chrome", b)]
     assert tab.actions == ["open", "click"]
     chrome.rules.set("sites", b, "block")

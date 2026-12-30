@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -9,6 +10,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from reflexio_agent.configuration.permissions import website_origin
+from reflexio_agent.core.capabilities import ActionDenied
 from reflexio_agent.tools import web_media
 from reflexio_agent.tools.chromium import (
     BROWSER_AVAILABLE,
@@ -22,6 +25,24 @@ from reflexio_agent.tools.chromium import (
 def origin(url):
     parsed = urlsplit(url)
     return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme in {"http", "https"} else ""
+
+
+def review_target(site, args, snapshot):
+    """Show the resolved main-page reference, with selectors and keys still opaque."""
+    ref = args.get("ref")
+    if args.get("op") in ("click", "fill") and isinstance(ref, str) and re.fullmatch(r"e\d+", ref):
+        matches = [
+            line.strip()
+            for line in snapshot.splitlines()
+            if re.fullmatch(
+                rf'\s*- [\w-]+(?: "(?:[^"\\]|\\.)*")?(?: \[[^\]"]+\])* \[ref={ref}\]'
+                r'(?: \[[^\]"]+\])*:?',
+                line,
+            )
+        ]
+        if len(matches) == 1 and len(matches[0]) <= 400:
+            return {"site": site, "control": matches[0]}
+    return site
 
 
 FETCH_TIMEOUT = 8
@@ -96,7 +117,8 @@ class UncertainAction(ValueError):
 class ManagedPage:
     """Bind an offer to one document, including reloads at the same URL."""
 
-    def __init__(self, page, site):
+    def __init__(self, page, site, guard=None):
+        self.guard = guard
         self.page = page
         self.site = site
         self.url = page.url
@@ -109,6 +131,8 @@ class ManagedPage:
             self.changed = True
 
     def check(self):
+        if self.guard:
+            self.guard(self.site)
         if origin(self.page.url) != self.site:
             raise ValueError("Browser site changed. Request a new handoff.")
         if self.changed or self.page.url != self.url or self.page.is_closed() is True:
@@ -124,6 +148,7 @@ class ManagedPage:
             self.page.mouse.up()
 
     def command(self, action, x, y, guard=None):
+        self.check()
         if action == "frame":
             return self.page.screenshot(type="jpeg", quality=70, scale="css", timeout=4000)
         if action.startswith("scroll-"):
@@ -257,6 +282,15 @@ class Browser:
             self.target.close()
         self.target = target
 
+    def guard_site(self, site):
+        if (
+            self.check_site
+            and site
+            and site != "about:blank"
+            and self.check_site(website_origin(site)) == "block"
+        ):
+            raise ActionDenied("Website access blocked.")
+
     def managed(self, args, review):
         op = args["op"]
         if op == "press" and (
@@ -269,9 +303,7 @@ class Browser:
                 "Use a control reference and a supported key in the background browser."
             )
 
-        def guard_site(site):
-            if self.check_site and self.check_site(site) == "block":
-                raise ValueError("Website access blocked.")
+        guard_site = self.guard_site
 
         if op == "open":
             site = origin(args["url"])
@@ -316,13 +348,12 @@ class Browser:
                     destination = origin(request.request.url)
                     if destination not in self.allowed:
                         return request.abort()
-                    if self.background:
-                        try:
-                            guard_site(destination)
-                            if self.before_action:
-                                self.before_action()
-                        except (ValueError, InterruptedError):
-                            return request.abort()
+                    try:
+                        guard_site(destination)
+                        if self.background and self.before_action:
+                            self.before_action()
+                    except (ValueError, InterruptedError):
+                        return request.abort()
                     req = request.request
                     headers = req.all_headers()
                     headers["accept-encoding"] = "identity"
@@ -360,17 +391,16 @@ class Browser:
                 raise
             self.page = page
         page = self.page
-        if self.background and op != "open":
-            guard_site(origin(page.url))
+        if op != "open":
+            guard_site(page.url)
         if review and op in ("click", "fill", "scroll", "press"):
             before = page.url, page.locator("body").aria_snapshot(mode="ai")
-            review(origin(page.url))
+            review(review_target(origin(page.url), args, before[1]))
             if before != (page.url, page.locator("body").aria_snapshot(mode="ai")):
                 raise ValueError("Page changed during review. Inspect the page again.")
         if self.before_action and (self.background or op in ("open", "click", "fill", "scroll")):
             self.before_action()
-        if self.background:
-            guard_site(origin(args["url"] if op == "open" else page.url))
+        guard_site(args["url"] if op == "open" else page.url)
         if op == "open":
             # Static discovery needs only markup. Don't queue every attachment
             # and script behind the document in the serial transport.
@@ -405,11 +435,10 @@ class Browser:
             self.prompt("handoff", origin(page.url), lambda: page.wait_for_timeout(200))
         elif op != "inspect":
             raise ValueError("Unknown browser operation")
-        if self.background:
-            guard_site(origin(page.url))
+        guard_site(page.url)
         if self.remote:
             site = origin(page.url)
-            self.offer(ManagedPage(page, site) if site in self.allowed else None)
+            self.offer(ManagedPage(page, site, self.guard_site) if site in self.allowed else None)
         if self.state_file:
             state = page.context.storage_state()
             with NamedTemporaryFile(mode="w", dir=self.state_file.parent, delete=False) as temp:

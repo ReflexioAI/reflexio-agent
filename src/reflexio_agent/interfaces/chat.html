@@ -2900,6 +2900,8 @@
           const review = e.data.action === "review";
           const personal = e.data.action === "personal";
           const target = e.data.site;
+          const press = review && target.tool === "computer" && target.arguments.op === "press"
+            && target.target?.control;
           const locate = personal && target.name === "browser";
           const clients = {claude:"Claude Code", opencode:"OpenCode", codex:"Codex"};
           const coding = review && target.tool === "delegate" && Object.hasOwn(clients, target.arguments.agent);
@@ -2907,7 +2909,7 @@
           const setup = coding && ["install","login"].includes(target.target.operation);
           const publish = coding && target.target.operation === "publish";
           const prompt = setup ? (target.target.operation === "install" ? "Install {client} for this profile?" : "Sign in to {client} on this computer?") : coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
-            : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
+            : press ? "Press this button?" : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
             : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
@@ -2964,9 +2966,34 @@
             }
           } else if (review) {
             const {tool, arguments: args, target: destination} = target;
-            s.append(node("strong", [tool, args.op || args.action].filter(Boolean).join(" · ")));
-            if (destination) s.append(node("pre", JSON.stringify(destination, null, 2)));
-            s.append(node("pre", JSON.stringify(args, null, 2)));
+            if (tool === "computer" && destination?.control) {
+              const operation = {set_value: "Replace field contents",
+                insert_text: "Insert text at selection", scroll_up: "Scroll up", scroll_down: "Scroll down"};
+              const insert = args.op === "insert_text" && destination.selection;
+              if (insert?.[1] > 0) operation.insert_text = "Replace selection";
+              if (!press) s.append(node("strong", localize(operation[args.op] || args.op)));
+              s.append(node("p", [destination.app, destination.window, destination.site].filter(Boolean).join(" · ")));
+              for (const line of destination.context || []) {
+                if (line !== destination.window) s.append(node("p", line));
+              }
+              if (destination.container && destination.container !== destination.window) {
+                s.append(node("p", destination.container));
+              }
+              if (destination.ambiguous) s.append(node("pre", destination.control));
+              else s.append(node("strong", destination.label || destination.control));
+              if (destination.description) s.append(node("p", destination.description));
+              if (["set_value", "insert_text"].includes(args.op) && typeof args.value === "string") {
+                const preview = destination.new_value ?? args.value;
+                s.append(node("strong", localize("New value")), node("pre", JSON.stringify(preview)));
+              }
+              const details = node("details", "");
+              details.append(node("summary", localize("Details")), node("pre", JSON.stringify(target, null, 2)));
+              s.append(details);
+            } else {
+              s.append(node("strong", [tool, args.op || args.action].filter(Boolean).join(" · ")));
+              if (destination) s.append(node("pre", JSON.stringify(destination, null, 2)));
+              s.append(node("pre", JSON.stringify(args, null, 2)));
+            }
           }
           if (gmail) {
             const details = node("details", "");
@@ -3045,7 +3072,7 @@
               {label: gmail ? "Allow for all sessions" : "Allow all Mac apps for all sessions", allow: true, scope: gmail ? "gmail_all" : "mac_all"},
               {label: "Decline", allow: false}
             ] : [
-              {label: publish ? "Publish draft" : handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
+              {label: press ? "Press button" : publish ? "Publish draft" : handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
               ...(chrome ? [
                 {label: "Allow for this conversation", allow: true, scope: "conversation"},
                 {label: "Always allow this site", allow: true, remember: true}

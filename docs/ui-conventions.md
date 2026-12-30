@@ -272,6 +272,9 @@ decision it changes. Remove steps that only repeat a choice.
 - Explain what a permission shares, with whom and for how long. Indicate the
   device that owns the permission and how to revoke it. Keep listening,
   screen sharing and delegated work visible and interruptible.
+- When confirming a control in another app, show the app, window, question
+  and actual choice or edit. Name the action on the button. Distinguish one
+  press from the duration of its effect. Put technical details in a disclosure.
 - Use a laptop-and-phone icon for Devices so the shortcut stays recognizable
   across connection methods. Opening Devices never starts sharing. Keep the
   current host and connection status visible. Put technical details under

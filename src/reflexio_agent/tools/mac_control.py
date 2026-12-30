@@ -39,6 +39,15 @@ def validate_bundle(name):
             raise ValueError("Check the installed app and try again.")
 
 
+# Never let the native input tool act as its own approver. Check the running
+# bundle identity even when the application has been renamed.
+OWNER_ONLY = {
+    "ai.reflexio.agent",
+    "com.apple.SecurityAgent",
+    "com.apple.keychainaccess",
+    "com.apple.Passwords",
+}
+
 BROWSERS = {
     "Google Chrome",
     "Google Chrome Canary",
@@ -178,7 +187,12 @@ class Mac:
         extra = discover_apps()
         for path, app in running_bundles():
             name = path.stem
-            if extra.get(name) == path and app.bundleIdentifier() not in BUNDLES.values():
+            identity = app.bundleIdentifier()
+            if (
+                extra.get(name) == path
+                and identity not in BUNDLES.values()
+                and identity not in OWNER_ONLY
+            ):
                 apps[name] = app.processIdentifier()
         return apps
 
@@ -186,7 +200,14 @@ class Mac:
         self.ax.AXUIElementSetMessagingTimeout(item, 0.5)
         error, value = self.ax.AXUIElementCopyAttributeValue(item, "AX" + key, None)
         if error == -25204:  # kAXErrorCannotComplete
-            raise ValueError("App did not respond. Inspect before retrying any action.")
+            # A busy app can miss the first read. Never replay an input.
+            self.ax.AXUIElementSetMessagingTimeout(item, 1.5)
+            try:
+                error, value = self.ax.AXUIElementCopyAttributeValue(item, "AX" + key, None)
+            finally:
+                self.ax.AXUIElementSetMessagingTimeout(item, 0.5)
+            if error == -25204:
+                raise ValueError("App did not respond. Inspect before retrying any action.")
         return None if error else value
 
     def selection(self, item):

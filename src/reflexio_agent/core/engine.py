@@ -33,7 +33,12 @@ from reflexio_agent.conversation_learning import (
 )
 from reflexio_agent.core import jobs, session_notes
 from reflexio_agent.core.attachments import ATTACHED, IMAGE_TYPES, image_suffix
-from reflexio_agent.core.capabilities import NO_CAPABILITIES, ActionRedirected, Capabilities
+from reflexio_agent.core.capabilities import (
+    NO_CAPABILITIES,
+    ActionDenied,
+    ActionRedirected,
+    Capabilities,
+)
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role, without_locked_voice
@@ -140,6 +145,7 @@ class Environment:
         self.computer = computer.Computer(capabilities.companion, capabilities.voice_focus)
         self.computer.live = capabilities.live
         self.visual_checks = 0
+        self.denied = ""
         self.capabilities = capabilities
         self.judge = judge or Judge("standard", host_review, event)
         self.host_review = host_review if capabilities.review_host else None
@@ -177,6 +183,8 @@ class Environment:
 
     def execute(self, action):
         self.requests.check()
+        if self.denied:
+            raise ActionDenied(self.denied)
         tool, args = action["tool"], action["args"]
         record = self.event("tool_started", tool)
         steering = self.capabilities.steering
@@ -187,6 +195,9 @@ class Environment:
                 steering.check_action()
             with span(self.requests.config["otlp_endpoint"], "tool.execute"):
                 value = self.dispatch(tool, args, record["id"])
+        except ActionDenied as exc:
+            self.denied = str(exc)
+            value = {"error": self.denied}
         except ActionRedirected as exc:
             value = {"error": str(exc)}
         except InterruptedError:
@@ -267,7 +278,7 @@ class Environment:
                 decision = self.judge.decide(self.requests, details)
                 self.judge.log("host_command", decision)
                 if self.judge.mode == "automatic" and decision == "block":
-                    raise ValueError("The terminal reviewer blocked this command batch.")
+                    raise ActionDenied("The terminal reviewer blocked this command batch.")
             host_prompt(details, check)
             return
         connection = self.requests.usage_connection
@@ -282,11 +293,13 @@ class Environment:
         self.event("host_review_started", {})
         decision = self.judge.decide(self.requests, details, prior=prior_approvals)
         check()
+        if decision == "allow" and host.requires_operator(details):
+            decision = "ask"
         self.event("host_review", {"decision": decision})
         if decision == "allow":
             return
         if decision == "block":
-            raise ValueError("The terminal reviewer blocked this command batch.")
+            raise ActionDenied("The terminal reviewer blocked this command batch.")
         host_prompt(details, check)
         self.event(
             "host_review_approval",
@@ -322,6 +335,7 @@ class Environment:
             target=target,
             parallel=self.parallel,
             confirmed_by_source=confirmed_by_source,
+            direct=not (self.depth or self.capabilities.remote_browser),
         )
         self.requests.check()
         if self.capabilities.steering:
@@ -398,11 +412,11 @@ class Environment:
             and args.get("op") in ("click", "fill", "scroll", "press")
         )
         review_computer = tool == "computer" and self.judge.mode in ("automatic", "ask", "observe")
-        open_website = tool == "open_app" and "url" in args
+        review_launch = tool == "open_app" and self.judge.mode != "read"
         if (
             not review_page
             and not review_computer
-            and not open_website
+            and not review_launch
             and not (tool == "delegate" and not self.depth)
             and tool not in ("run_tool", "build_tool", "use_tool", "personal")
         ):
@@ -515,11 +529,13 @@ class Environment:
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             if self.capabilities.live:
                 raise ValueError("Stop window sharing before opening another app.")
-            if open_website:
+            if "url" in args:
                 return desktop_apps.open_website(
                     args, self.browser.prompt, self.requests.check, self.review_action
                 )
-            return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
+            return desktop_apps.open_app(
+                args["name"], self.browser.prompt, self.requests.check, review=self.review_action
+            )
         if tool == "run_tool":
             name = args["name"]
             tool, args = reusable.resolve(args, self.catalog.entries, self.temporary_tools)
@@ -776,6 +792,14 @@ def _invoke(env, task, context):
             "\nParallel worker. Only search, read, run_tool "
             "(bash, installed shell and standalone only) and read_result are available."
         )
+    if (
+        isinstance(env, Environment)
+        and env.capabilities.app_access
+        and not (env.depth or env.capabilities.remote_browser or env.capabilities.live)
+        and not env.capabilities.locked_voice
+        and env.judge.request
+    ):
+        context += computer.app_hint(env.judge.request, env.session.id)
     task_content: str | list[dict] = task
     if env.attachment:
         image, label = env.attachment
@@ -1051,6 +1075,10 @@ def _invoke(env, task, context):
                 report("delegating" if action["tool"] == "delegate" else "tool")
             try:
                 observation = env.execute(action)
+                if isinstance(env, Environment) and env.denied:
+                    if env.depth:
+                        raise ActionDenied(env.denied)
+                    return env.denied
                 if (
                     action["tool"] == "search_chats"
                     and not observation["result"]
@@ -1514,7 +1542,7 @@ def run(
         if capabilities.background_browser:
             browser.visible = False
             browser.background = True
-            browser.check_site = permissions.website_decision
+        browser.check_site = permissions.website_decision
         browser.before_action = check
         if paired_chrome:
             chrome_sites: set[str] = set()

@@ -17,9 +17,10 @@ from keyring.errors import KeyringError
 
 from reflexio_agent.configuration.permissions import PermissionRules, website_origin
 from reflexio_agent.configuration.storage import internal
+from reflexio_agent.core.capabilities import ActionDenied
 from reflexio_agent.secrets import credential
 from reflexio_agent.tools import voice_mail, web_media
-from reflexio_agent.tools.browser import UncertainAction, display_available
+from reflexio_agent.tools.browser import UncertainAction, display_available, review_target
 from reflexio_agent.tools.chromium import compute_driver_executable
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -559,7 +560,7 @@ class Chrome:
 
     def blocked(self, site):
         label = "Website" if self.mode.startswith("personal-") else "Chrome website"
-        return ValueError(f"{label} blocked in Settings: {site}")
+        return ActionDenied(f"{label} blocked in Settings: {site}")
 
     def check_website_request(self, site, pairing):
         self.check_pairing(pairing)
@@ -602,7 +603,7 @@ class Chrome:
             except ReviewPage as pending:
                 expected, site = pending.args
                 assert review is not None
-                review(site)
+                review(review_target(site, args, expected[2]))
             except WebsiteApproval as request:
                 if prompt is None:
                     raise
