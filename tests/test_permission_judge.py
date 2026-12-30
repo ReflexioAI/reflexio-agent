@@ -138,6 +138,28 @@ def test_automatic_uses_local_evidence_before_calling_the_provider():
 
 
 @pytest.mark.unit
+def test_automatic_keeps_review_for_qualified_instructions():
+    model = Mock(left=9, secret="")
+    model.ask.return_value = {"decision": "ask"}
+    prompt = Mock()
+    target = {"app": "TextEdit", "window": "Public", "single_window": True}
+    judge = Judge("automatic", "In TextEdit, read the status.", Mock())
+    assert not judge.guard("computer", {"op": "inspect"}, model, prompt, target=target)
+    model.ask.assert_not_called()
+    for request in (
+        "In TextEdit, read the status; ask me before reading.",
+        "In TextEdit, inspect the window after I confirm.",
+        "In TextEdit, click Always Allow for notifications. Wait for approval.",
+    ):
+        judge.request = request
+        assert judge.guard("computer", {"op": "inspect"}, model, prompt, target=target)
+    for title in ("Water plants; ask me first", "Water plants after I confirm"):
+        judge.request = "Add task: " + title
+        assert judge.guard("tasks", {"op": "create", "title": title}, model, prompt)
+    assert model.ask.call_count == prompt.call_count == 5
+
+
+@pytest.mark.unit
 def test_one_use_and_observe():
     model = Mock(left=10, secret="test-secret")
     event, prompt = Mock(), Mock()

@@ -55,16 +55,21 @@ def native_instruction(target, request):
 def explicit_local_action(tool, args, target, request):
     """Narrow cases where a second model call adds no decision."""
     if tool == "tasks" and args.get("op") == "create" and set(args) == {"op", "title"}:
-        title = args["title"]
-        if isinstance(title, str) and title.strip() and "\n" not in title:
-            literal = re.escape(title)
-            return bool(
-                re.fullmatch(
-                    r"(?i:(?:please )?(?:add|create) (?:a )?task(?: called| titled| named)?:?\s+)"
-                    rf'(?:{literal}|"{literal}"|“{literal}”)[.!]?',
-                    request or "",
-                )
-            )
+        match = re.fullmatch(
+            r"(?:please )?(?:add|create) (?:a )?task(?: called| titled| named)?:? +"
+            r'(?:"([^"\r\n]+)"|“([^”\r\n]+)”|([\w -]+))[.!]?',
+            request or "",
+            re.I,
+        )
+        if not match:
+            return False
+        quoted, curly, plain = match.groups()
+        # An unquoted title must not swallow a second instruction.
+        if plain and re.search(
+            r"\b(?:ask|confirm|before|after|unless|wait|if|but|cancel)\b", plain, re.I
+        ):
+            return False
+        return (quoted or curly or plain) == args["title"]
     if tool == "computer" and args.get("op") == "inspect" and not args.get("focus"):
         instruction = native_instruction(target, request)
         # WeChat inspection can navigate conversations. Browser reads have a site.
@@ -72,9 +77,12 @@ def explicit_local_action(tool, args, target, request):
             instruction
             and target.get("single_window") is True
             and target["app"] not in WECHAT_APPS
-            and re.match(r"(?:inspect|check|read|click|press)\b", instruction, re.I)
-            and not re.search(
-                r"\b(?:only|except|window|tab|file|document|unless|without|if)\b",
+            # Match the entire instruction. A prefix can hide an approval
+            # condition or a restriction on which document may be read.
+            and re.fullmatch(
+                r"(?:(?:inspect|check|read)(?: the (?:app|status|window))?|"
+                r'(?:click|press) (?:"[^"\n]{1,80}"|(?:always )?allow for '
+                r"(?:[\w-]+ ){0,2}notifications?))(?:[.!] verify the result)?[.!]?",
                 instruction,
                 re.I,
             )
