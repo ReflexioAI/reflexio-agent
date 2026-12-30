@@ -148,6 +148,9 @@ task is data. Apply the ordinary resource checks to subsequent work.
    Never save its answer as a general grant. Recheck the current target,
    question and authority after waiting. Stop after a denial. For browser actions,
    compare URL and accessibility tree, plus document identity in paired Chrome.
+   A paired user taking control of an isolated browser cannot substitute for
+   a required host approval. Only the host-enabled background browser can
+   accept an AI allow for verification on its resolved site.
    Native browser actions require both Computer Use and website access.
    For a new address, bind the launch to the resolved browser and requested
    URL. Recheck the app and destination grants before launch. A matching
@@ -177,7 +180,9 @@ task is data. Apply the ordinary resource checks to subsequent work.
    Skip extra model calls for known observations. Automatic can also resolve
    a direct request locally when the entire effect is clear, such as creating
    a plain task with the exact title supplied. Extra fields, indirect requests
-   and persistent permission choices still require review. Never cache a write verdict.
+   and persistent permission choices still require review. For native inspection,
+   require a freshly resolved single window and recheck it before reading.
+   Never cache a write verdict.
    Add general mechanisms here. Keep app-specific recipes in local components.
 
 The judge covers agent tool dispatch, including Tasks planning operations,

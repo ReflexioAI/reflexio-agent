@@ -886,6 +886,32 @@ def test_visual_capture_rechecks_identity_and_blocks_wechat(pad):
 
 
 @pytest.mark.unit
+def test_inspection_only_trusts_a_fresh_unique_window(desktop):
+    _, mac, attrs, approve = desktop
+    computer = Computer()
+    review = Mock(return_value=False)
+    inspect = {"op": "inspect", "app": "TextEdit"}
+    computer.execute(inspect, approve, Mock(), review=review)
+    assert review.call_args.args[2]["single_window"] is True
+
+    attrs["other"] = {"Title": "Other", "Role": "AXWindow", "Children": []}
+    mac.windows.return_value.append("other")
+    choices = computer.execute(inspect, approve, Mock(), review=review)["windows"]
+    assert len(choices) == 2
+    computer.execute(
+        dict(inspect, window=next(iter(choices)), single_window=True),
+        approve,
+        Mock(),
+        review=review,
+    )
+    assert "single_window" not in review.call_args.args[2]
+
+    mac.windows.side_effect = [["editor"], ["editor", "other"]]
+    with pytest.raises(ValueError, match="Window or control changed"):
+        computer.execute(inspect, approve, Mock(), review=review)
+
+
+@pytest.mark.unit
 def test_window_preview_requires_opt_in(desktop):
     run, mac, _, approve = desktop
     show = Mock()

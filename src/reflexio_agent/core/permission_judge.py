@@ -70,9 +70,11 @@ def explicit_local_action(tool, args, target, request):
         # WeChat inspection can navigate conversations. Browser reads have a site.
         return bool(
             instruction
+            and target.get("single_window") is True
             and target["app"] not in WECHAT_APPS
-            and re.match(
-                r"(?:read|inspect|check|click|press|select|choose|type|insert|edit|set|replace)\b",
+            and re.match(r"(?:inspect|check|read|click|press)\b", instruction, re.I)
+            and not re.search(
+                r"\b(?:only|except|window|tab|file|document|unless|without|if)\b",
                 instruction,
                 re.I,
             )
@@ -244,7 +246,13 @@ class Judge:
                 and not (direct and bounded_input(args, target, self.request))
             )
             or (tool == "computer" and op == "screenshot" and args.get("focus"))
-            or (tool == "browser" and op not in ("open", "scroll"))
+            or (
+                tool == "browser"
+                and op not in ("open", "scroll")
+                and not (
+                    op == "verify" and isinstance(target, dict) and target.get("isolated_site")
+                )
+            )
             or tool == "standalone"
             or op in ("delete", "book", "undo_plan")
         ):

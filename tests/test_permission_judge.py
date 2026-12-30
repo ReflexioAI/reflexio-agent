@@ -86,7 +86,7 @@ def test_automatic_uses_local_evidence_before_calling_the_provider():
         "click Always Allow for daily meeting notifications."
     )
     judge.request = named
-    target = {"app": "Reminder Sample", "window": "Preferences"}
+    target = {"app": "Reminder Sample", "window": "Preferences", "single_window": True}
     inspect = {"op": "inspect", "window": "w"}
     assert not judge.guard("computer", inspect, model, prompt, target=target)
     model.ask.assert_not_called()
@@ -96,9 +96,12 @@ def test_automatic_uses_local_evidence_before_calling_the_provider():
         None,
         {},
         dict(target, app="Other"),
+        dict(target, single_window=False),
         dict(target, site="https://example.com"),
     ]:
         assert judge.guard("computer", inspect, model, prompt, target=alternate)
+    judge.request = "In TextEdit, read only the Public document."
+    assert judge.guard("computer", inspect, model, prompt, target=dict(target, app="TextEdit"))
     judge.request = "In WeChat, read recent messages"
     assert judge.guard("computer", inspect, model, prompt, target=dict(target, app="WeChat"))
     judge.request = named
@@ -115,7 +118,7 @@ def test_automatic_uses_local_evidence_before_calling_the_provider():
             "context": ["Allow daily meeting notifications?"],
         },
     )
-    assert model.ask.call_count == 7
+    assert model.ask.call_count == 9
     model.ask.reset_mock()
     judge.request = 'Add task: "Water the plants"'
     assert not judge.guard("tasks", task, model, prompt)
@@ -234,6 +237,27 @@ def test_terminal_action_review_requires_a_local_interactive_prompt(tmp_path, mo
                 {"action_review": {"tool": "vault", "arguments": args}}, model.check
             )
     model.ask.assert_not_called()
+
+
+@pytest.mark.unit
+def test_isolated_browser_verification_cannot_replace_host_consent():
+    model = Mock(left=9, secret="")
+    prompt = Mock()
+    args = {"op": "verify"}
+    site = {"isolated_site": "https://example.org"}
+    judge = Judge("ask", "Let me take over", Mock())
+    assert judge.guard("browser", args, model, prompt, target=site, direct=False)
+    model.ask.assert_not_called()
+    judge.mode = "automatic"
+    model.ask.return_value = {"decision": "ask"}
+    assert judge.guard("browser", args, model, prompt, target=site, direct=False)
+    model.ask.return_value = {"decision": "allow"}
+    assert judge.guard("browser", args, model, prompt, direct=False)
+    assert not judge.guard("browser", args, model, prompt, target=site, direct=False)
+    model.ask.return_value = {"decision": "block"}
+    with pytest.raises(ActionDenied, match="blocked"):
+        judge.guard("browser", args, model, prompt, target=site, direct=False)
+    assert prompt.call_count == 3
 
 
 @pytest.mark.unit

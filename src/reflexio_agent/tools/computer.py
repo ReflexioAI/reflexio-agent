@@ -206,6 +206,7 @@ class Computer:
         self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
+        single_window = False
         focus = None
         if op == "inspect" and "app" not in args and "window" not in args:
             focus = self.voice_focus
@@ -230,6 +231,8 @@ class Computer:
                     "windows": choices,
                     "next": "Choose the requested window by ID and inspect it.",
                 }
+            # Only a fresh, unfiltered app lookup can prove the destination is unique.
+            single_window = not focus and not self.live
             args = {**args, "window": next(iter(choices))}
         if op == "watch" or "watch_ms" in args:
             ms = args.get("watch_ms")
@@ -431,6 +434,8 @@ class Computer:
         reviewed_control = None
         if review:
             target = {key: details[key] for key in ("app", "window", "site") if key in details}
+            if single_window:
+                target["single_window"] = True
             if "control" in details:
                 reviewed_control = self.control_target(details["control"], op)
                 target.update(reviewed_control)
@@ -493,6 +498,8 @@ class Computer:
 
             if op == "inspect" or direct:
                 _, owner, window, title = self.windows[args["window"]]
+                if single_window and len(windows) != 1:
+                    raise ValueError(STALE)
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
                 self.items, self.rows = {}, {}
