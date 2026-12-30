@@ -22,7 +22,7 @@ from reflexio_agent.context import Catalog, fit, handoff, interleave, named
 from reflexio_agent.context.budget import cost
 from reflexio_agent.context.builder import RESOURCE, Background, Builder
 from reflexio_agent.context.compact import History, encode
-from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.context.prompt import build_system_prompt, can_browse, note_evidence
 from reflexio_agent.context.related import related
 from reflexio_agent.context.search import match_catalog, search_catalog
 from reflexio_agent.context.working import WorkingContext
@@ -1038,6 +1038,18 @@ def _invoke(env, task, context):
                 report("delegating" if action["tool"] == "delegate" else "tool")
             try:
                 observation = env.execute(action)
+                if (
+                    action["tool"] == "vault"
+                    and action["args"].get("op") in ("search", "read")
+                    and observation["result"].get("content")
+                    and not env.capabilities.companion
+                ):
+                    observation["source"] = note_evidence(
+                        public_lookup=requests.left > 1
+                        and env.judge.mode != "read"
+                        and not env.browser.started
+                        and can_browse(env.browser.origins, env.capabilities)
+                    )
                 if action["tool"] in {"run_tool", "use_tool", "build_tool"}:
                     observation["result"] = weather.for_model(observation["result"])
             finally:
