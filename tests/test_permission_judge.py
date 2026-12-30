@@ -226,6 +226,10 @@ def test_explicit_intent_required_for_desktop_input():
     assert review()
     judge.request = "In Reminder Sample, click Always Allow for daily meeting notifications."
     assert not review()
+    judge.request = (
+        'In the running Mac app named "Reminder Sample", click Always Allow for daily '
+        "meeting notifications. Verify the result."
+    )
     # AppKit repeats the window title as an AXStaticText alongside the question.
     assert not review(
         destination={
@@ -264,6 +268,16 @@ def test_explicit_intent_required_for_desktop_input():
         }
     )
     assert not review(destination={**target, "label": "Next", "context": []})
+    judge.request = "In Reminder Sample, select Include agenda."
+    assert review(
+        destination={
+            **target,
+            "role": "AXCheckBox",
+            "label": "Include agenda",
+            "control": "AXCheckBox\nInclude agenda\n1",
+            "context": [],
+        }
+    )
     judge.request = "In Reminder Sample, press Delete."
     assert review(destination={**target, "label": "Delete", "context": []})
     judge.request = "In Reminder Sample edit the message to say Bluebird."
@@ -281,6 +295,13 @@ def test_explicit_intent_required_for_desktop_input():
         },
     )
     field = {**target, "role": "AXTextField", "label": "Message", "context": []}
+    judge.request = "In Notes, set Message to Bluebird."
+    assert review("set_value", {**field, "app": "Bluebird"})
+    judge.request = "In Reminder Sample, at the end, type Bluebird in Message."
+    assert review("insert_text", {**field, "selection": [0, 0]})
+    judge.request = "In Reminder Sample, set Message to Bluebird."
+    assert review("set_value", {**field, "context": ["Enter your verification code"]})
+    assert review("set_value", {k: v for k, v in field.items() if k != "context"})
     judge.request = 'In Reminder Sample insert "Bluebird" at the end of Message.'
     assert review("set_value", field)
     assert review("insert_text", {**field, "selection": [1, 5]})
@@ -468,6 +489,7 @@ def test_selection_review_shows_result(chat_page):
     field.fill("review selection")
     field.press("Enter")
     expect(chat_page.get_by_text("Replace selection", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text("AXTextField Title Old title", exact=True)).to_be_visible()
     expect(chat_page.get_by_text('"New title"', exact=True)).to_be_visible()
     chat_page.get_by_role("button", name="Decline", exact=True).click()
     expect(chat_page.locator("section[data-kind=assistant]")).to_contain_text(

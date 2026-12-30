@@ -2979,7 +2979,8 @@
               if (destination.container && destination.container !== destination.window) {
                 s.append(node("p", destination.container));
               }
-              s.append(node("strong", destination.label || destination.control));
+              if (destination.ambiguous) s.append(node("pre", destination.control));
+              else s.append(node("strong", destination.label || destination.control));
               if (destination.description) s.append(node("p", destination.description));
               if (["set_value", "insert_text"].includes(args.op) && typeof args.value === "string") {
                 const preview = destination.new_value ?? args.value;

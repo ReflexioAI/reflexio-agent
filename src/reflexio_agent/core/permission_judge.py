@@ -23,10 +23,6 @@ INTERNAL = {"search", "read", "search_chats", "list_tools"}
 OBSERVATION = {"inspect", "screenshot", "raise", "move", "scroll", "scroll_up", "scroll_down"}
 
 
-def named(request, text):
-    return bool(text and re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", request, re.I))
-
-
 def bounded_input(args, target, request):
     """An allow can cover a specific, revalidated native control, never arbitrary pixels."""
     if not isinstance(target, dict) or not request or target.get("site") or target.get("ambiguous"):
@@ -35,8 +31,18 @@ def bounded_input(args, target, request):
     app, label = target.get("app"), target.get("label")
     if not isinstance(app, str) or not isinstance(label, str):
         return False
-    if not named(request, app) or not named(request, label) or not target.get("window"):
+    if not app or not label or not target.get("window") or "context" not in target:
         return False
+    # The app must be the destination, not a string in the label or proposed value.
+    destination = re.match(
+        rf"""\s*(?:please\s+)?in\s+(?:the (?:running )?(?:Mac )?app (?:named )?)?"""
+        rf"""["“']?{re.escape(app)}["”']?,?\s+(?:please\s+)?""",
+        request,
+        re.I,
+    )
+    if not destination:
+        return False
+    instruction = request[destination.end() :].strip()
     if re.search(r"\b(not|never|don['’]t|cancel|instead|avoid)\b|User correction:", request, re.I):
         return False
     # Don't delegate host administration, credential entry or indirect command execution.
@@ -46,8 +52,10 @@ def bounded_input(args, target, request):
         re.I,
     ):
         return False
-    context = target.get("context", [])
-    effect = " ".join([target["window"], label, target.get("control", ""), *context])
+    context = target["context"]
+    effect = " ".join(
+        [target["window"], label, target.get("control", ""), target.get("container", ""), *context]
+    )
     if re.search(
         r"password|keychain|credential|administrator|privilege|full disk|accessibility|"
         r"security code|verification code|private key|secret|payment|credit card",
@@ -80,10 +88,9 @@ def bounded_input(args, target, request):
                 rf"(?i:\b(?:replace|set|edit) (?:the )?{field}(?: field)? "
                 rf"(?:with|to|to say) ){literal}"
             )
-        return bool(re.search(edit + r"[.!?]?\s*$", request))
-    if op != "press" or role not in ("AXButton", "AXCheckBox", "AXRadioButton"):
-        return False
-    if "context" not in target:
+        return bool(re.fullmatch(edit + r"[.!?]?", instruction))
+    # AXPress can turn off a checked box. Leave toggle decisions to a person.
+    if op != "press" or role != "AXButton":
         return False
     choice = rf"""\b(?:click|press|choose|select|tap)\s+["“‘']?{field}["”’']?"""
     # Ambiguous effects and high-impact controls still require the owner.
@@ -113,7 +120,7 @@ def bounded_input(args, target, request):
         ):
             return False
         choice += r"\s+for\s+" + re.escape(match[1])
-    return bool(re.search(choice + r"(?=[.!?](?:\s|$)|$)", request, re.I))
+    return bool(re.match(choice + r"(?=[.!?](?:\s|$)|$)", instruction, re.I))
 
 
 class Judge:

@@ -196,7 +196,7 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
                 target = {"tool":"computer", "arguments":{"op":"insert_text","value":"New"},
                           "target":{"app":"Notes","window":"Draft","role":"AXTextField",
                                     "label":"Title","control":"AXTextField Title Old title",
-                                    "selection":[0,3],"new_value":"New title"}}
+                                    "selection":[0,3],"new_value":"New title","ambiguous":True}}
             elif action == "review":
                 target = {"tool":"computer",
                           "arguments":{"op":"press","element":3,"snapshot":"test-token-123"},

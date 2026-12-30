@@ -135,7 +135,7 @@ class Computer:
         # Questions often sit outside the button group. Compare all static labels in
         # the window that we already read, including text too long to send for review.
         return [
-            text
+            (sibling["parent"], text)
             for sibling in rows.values()
             if sibling.get("Role") == "AXStaticText"
             if (text := sibling.get("Value") or sibling.get("Title") or sibling.get("Description"))
@@ -149,9 +149,15 @@ class Computer:
             "label": row.get("Title") or row.get("Description"),
         }
         parent = self.rows.get(row["parent"], {})
-        group = parent.get("Title") or parent.get("Description")
-        if group and group != self.title:
-            target["container"] = group
+        groups = []
+        ancestor = parent
+        while ancestor:
+            group = ancestor.get("Title") or ancestor.get("Description")
+            if group and group != self.title:
+                groups.append(group)
+            ancestor = self.rows.get(ancestor["parent"], {})
+        if groups:
+            target["container"] = " › ".join(reversed(groups))
         if row.get("Title") and row.get("Description"):
             target["description"] = row["Description"]
         if (
@@ -164,12 +170,25 @@ class Computer:
             > 1
         ):
             target["ambiguous"] = True
-        if op == "press":
+        if op in ("press", "set_value", "insert_text"):
             # Keep large documents local, but still check them for changes before dispatch.
-            context = self.dialog_text(self.rows)
+            labels = self.dialog_text(self.rows)
+            context = [text for _, text in labels]
             if len(context) <= 6 and sum(map(len, context)) <= 600:
                 target["context"] = context
-        elif op == "insert_text":
+            # AppKit sometimes places an unnamed button row directly below the
+            # window. A question from a different group cannot authorize this row.
+            scope = {row["parent"]}
+            if (
+                op == "press"
+                and parent.get("Role") == "AXGroup"
+                and not groups
+                and self.rows.get(parent["parent"], {}).get("Role") == "AXWindow"
+            ):
+                scope.add(parent["parent"])
+            if any(owner not in scope and text != self.title for owner, text in labels):
+                target["ambiguous"] = True
+        if op == "insert_text":
             target["selection"] = row["selection"]
         return target
 
@@ -465,7 +484,7 @@ class Computer:
                         self.validate_window(mac, check)
                         frame = mac.capture(pid, self.window)
                         self.validate_window(mac, check)
-                    except InterruptedError:
+                    except (ActionDenied, InterruptedError):
                         raise
                     except Exception:
                         frame = b""
@@ -689,7 +708,7 @@ class Computer:
                 self.require_unique(self.rows[index])
                 if (
                     review
-                    and op == "press"
+                    and op in ("press", "set_value", "insert_text")
                     and self.dialog_text(approved) != self.dialog_text(self.rows)
                 ):
                     raise ValueError(STALE)

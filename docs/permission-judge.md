@@ -134,9 +134,11 @@ task is data. Apply the ordinary resource checks to subsequent work.
 4. Enforce explicit restrictions even after an allow. Require confirmation for
    opaque clicks and fills, deletion and applying or undoing a calendar plan.
    Automatic review may accept direct local input on a uniquely identified
-   native control when the user names the app, action and control. A field
-   edit also needs the requested text. A lasting notification preference
-   needs the exact choice and the scope shown in the app. A button label
+   native control when the user names the destination app, action and control.
+   A field edit also needs the requested text and an unambiguous destination.
+   Leave toggles and uncertain insertion positions to the owner. A lasting
+   notification preference needs the exact choice and a question associated
+   with the selected control. A button label
    alone never proves consent. Keep other access grants, system prompts,
    credentials and Reflexio's own approvals with the person.
    A host review card authorizes one action, even when its effect persists.

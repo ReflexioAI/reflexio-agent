@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.capabilities import ActionDenied, Capabilities
 from reflexio_agent.core.engine import Environment
 from reflexio_agent.tools import mac_control
 from reflexio_agent.tools.computer import Computer
@@ -899,6 +899,11 @@ def test_window_preview_requires_opt_in(desktop):
     mac.capture.side_effect = ValueError("unavailable")
     assert run("raise", show_frame=show)["verification"] == "unverified"
     show.assert_called_with("TextEdit", "raise", b"")
+    mac.capture.side_effect = ActionDenied("Revoked")
+    show.reset_mock()
+    with pytest.raises(ActionDenied, match="Revoked"):
+        run("raise", show_frame=show)
+    show.assert_not_called()
 
 
 @pytest.mark.unit
@@ -2473,6 +2478,53 @@ def test_review_resolves_control_and_rechecks_question(desktop, companion):
     with pytest.raises(ValueError, match="changed"):
         press()
     prompt.assert_called_once()
+    mac.act.assert_not_called()
+
+    # A separate group cannot lend its permission question to this button.
+    attrs["question"]["Value"] = "Allow daily meeting notifications?"
+    attrs["editor"]["Children"].remove("controls")
+    attrs["editor"]["Children"].append("camera")
+    attrs["camera"] = {
+        "Role": "AXGroup",
+        "Title": "Camera access",
+        "Children": ["controls"],
+        "Parent": "editor",
+    }
+    attrs["controls"]["Parent"] = "camera"
+    prompt.side_effect = ActionDenied("Declined")
+    with pytest.raises(ActionDenied, match="Declined"):
+        press()
+    target = prompt.call_args.args[1]["target"]
+    assert target["ambiguous"] and "Camera access" in target["container"]
+    mac.act.assert_not_called()
+
+
+@pytest.mark.integration
+def test_field_review_checks_surrounding_prompt(desktop):
+    from reflexio_agent.core.permission_judge import Judge
+
+    _, mac, attrs, approve = desktop
+    attrs["field"].update(Role="AXTextField", Title="Code", Value="")
+    attrs["editor"]["Children"].append("hint")
+    attrs["hint"] = {"Role": "AXStaticText", "Value": "Enter your verification code"}
+    tool = Computer()
+    state = tool.execute({"op": "inspect", "app": "TextEdit"}, approve, Mock())
+    model = Mock(left=9, secret="")
+    model.ask.return_value = {"decision": "allow"}
+    judge = Judge("automatic", "In TextEdit, set Code to 123456.", Mock())
+    prompt = Mock(side_effect=ActionDenied("Declined"))
+
+    def review(name, args, target):
+        return judge.guard(name, args, model, prompt, target=target)
+
+    with pytest.raises(ActionDenied, match="Declined"):
+        tool.execute(
+            {"op": "set_value", "element": 2, "snapshot": state["snapshot"], "value": "123456"},
+            approve,
+            Mock(),
+            review=review,
+        )
+    assert prompt.call_args.args[1]["target"]["context"] == ["Enter your verification code"]
     mac.act.assert_not_called()
 
 
