@@ -189,8 +189,8 @@ does not establish that you saw it.
 
 Tap an item to snooze it for an hour, dismiss it or **Change delivery**.
 **Apply** changes just that item. To set a rule for the displayed group,
-choose **Use for all matching items** and **Save rule**. Remove it under
-**Saved rules**. These controls leave tasks,
+choose **Set group default** and **Save rule**. Other items keep any
+individual overrides. Remove the rule under **Saved rules**. These controls leave tasks,
 messages, calendar entries and existing reminders unchanged. Completed
 tasks and canceled events disappear at the next check. **Stop** ends
 regular checks and keeps the other source settings for the next preview.

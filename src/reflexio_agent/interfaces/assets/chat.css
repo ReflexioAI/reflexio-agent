@@ -1563,7 +1563,8 @@ article pre.coding-patch {
 #assistance { width: 32rem; max-height: min(92dvh, calc(100dvh - 32px)); padding: 0 20px; overflow-wrap: anywhere; font-size: .9rem; }
 #assistance header, #assistance .watchBar, #assistance .watchRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #assistance[open] { display: flex; flex-direction: column; }
-#assistance .watchBody { overflow: auto; overscroll-behavior: contain; padding: 2px; }
+#assistance .watchBody { overflow: auto; padding: 2px; }
+#assistance .watchBody:has(> :is([data-setup], [data-review]):not([hidden])) { min-height: min(9rem, 50dvh); }
 #assistance header { padding-block: 10px; }
 #assistance header form, #assistance [data-stop] { margin-left: auto; }
 #assistance h2 { font-size: 1.1rem; margin: 0; }
@@ -1573,7 +1574,7 @@ article pre.coding-patch {
 #assistance legend { padding: 0; font-weight: 600; color: var(--subtle); font-size: .8rem; }
 #assistance .watchRow { min-height: 48px; justify-content: space-between; cursor: pointer; border-bottom: 1px solid var(--divider); padding: 2px 0; width: 100%; }
 #assistance .watchRow > span { min-width: 0; flex: 1; }
-#assistance .watchRow select { max-width: 55%; }
+#assistance .watchRow:has(select) > span, #assistance .watchRow select { flex: 1 1 12rem; }
 #assistance .watchRow input.settings-switch { margin: 0; }
 #assistance #assistancePhone { border-width: 0 0 1px; border-radius: 0; font-weight: normal; color: inherit; }
 #assistance #assistancePhone:enabled::after { content: "›"; font-size: 1.2em; }
@@ -1599,7 +1600,8 @@ article pre.coding-patch {
 #assistance [data-review] input[type=checkbox] { vertical-align: middle; margin: 0 5px 0 0; }
 #assistance :is(select, input:not([type=checkbox])) { background-color: var(--surface-inset); max-width: 100%; min-width: 0; font-size: 1rem; }
 #assistance input:not([type=checkbox]) { padding: 7px; }
-#assistance [data-consent] { font-size: .84rem; }
+#assistance .watchBar p { flex-basis: 100%; margin: 0; font-size: .84rem; }
+#assistance .watchBar:has([type=submit][hidden]) p { display: none; }
 #assistance button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 #assistance summary { cursor: pointer; padding-block: 12px; }
 #assistance .watchItem { border-top: 1px solid var(--divider); }

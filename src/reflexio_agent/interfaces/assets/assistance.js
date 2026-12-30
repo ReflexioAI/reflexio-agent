@@ -146,9 +146,6 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     }
   });
   function card(item) {
-    // Installed iPhone clients check for "section details[open]" before
-    // refreshing the review in response to a notification tap.
-    const section = node("section");
     const row = node("details"), summary = node("summary"), title = node("strong", item.title);
     row.className = "watchItem";
     row.setAttribute("name", "assistance-item");
@@ -164,30 +161,39 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
         const urgent = item.level === "alert" && state.mode === "live";
         (urgent ? summary : row).append(node(urgent ? "small" : "p", localize(item.step)));
       }
-      const change = node("details"), choice = node("select");
+      // Installed iPhones skip refreshing on a notification tap while
+      // "section details[open]" matches. Protect only the delivery editor.
+      const editor = node("section"), change = node("details"), choice = node("select");
       choice.setAttribute("aria-label", localize("Delivery"));
       for (const [kind, label] of Object.entries(labels)) choice.add(new Option(localize(label), kind));
       choice.value = item.level;
       const scope = node("label"), similar = node("input");
       similar.type = "checkbox";
-      scope.append(similar, localize("Use for all matching items") + " · " + item.scope);
+      scope.append(similar, localize("Set group default") + " · " + item.scope);
+      const note = node("small", localize("Other items keep their individual settings."));
+      note.hidden = true;
       const apply = button("Apply", () => correct(choice.value, similar.checked));
       // Applying the current automatic level pins it as the event approaches.
       similar.onchange = () => {
+        note.hidden = !similar.checked;
         apply.textContent = localize(similar.checked ? "Save rule" : "Apply");
       };
-      change.append(node("summary", localize("Change delivery")), choice, scope, apply);
-      row.append(change, button("Snooze 1 hour", () => correct("snooze")), button("Dismiss", () => correct("dismiss")));
+      row.ontoggle = () => {
+        if (!row.open) change.open = false;
+      };
+      change.append(node("summary", localize("Change delivery")), choice, scope, note, apply);
+      editor.append(change);
+      row.append(editor, button("Snooze 1 hour", () => correct("snooze")), button("Dismiss", () => correct("dismiss")));
     }
     if (item.hidden || item.correction === "Just this item") row.append(button("Undo", () => correct("reset")));
-    section.append(row);
-    return section;
+    return row;
   }
   function moreItems(label, items) {
     const list = node("details");
     list.append(node("summary", localize(label) + " · " + items.length));
     list.ontoggle = () => {
       if (list.open && list.childElementCount === 1) list.append(...items.map(card));
+      if (!list.open) list.querySelector(".watchItem[open]")?.removeAttribute("open");
     };
     review.append(list);
   }
