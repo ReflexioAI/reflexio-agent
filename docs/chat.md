@@ -612,7 +612,7 @@ Changing pages, losing the connection or revoking access can end control.
 The request expires after five minutes. If the site changes pages, ask
 Reflexio to inspect the current page and check the result before retrying.
 
-For the entire main display, see [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device).
+For all active displays, see [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device).
 Use `/devices` to see the server name, address, connection status and host
 command availability, or to switch agents. The Devices icon moves to the
 header when you collapse the desktop sidebar. With Settings removed, use

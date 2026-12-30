@@ -37,6 +37,7 @@
     "Reload": "Recharger",
     "Signed in, but only part of the display arrived. Control stopped. Reconnect to try again.": "Connexion établie, mais seule une partie de l’écran est arrivée. Le contrôle a été interrompu. Reconnectez-vous.",
     "Signed in, but Screen Sharing didn’t send a display. Reconnect to try again.": "Connexion établie, mais le partage d’écran n’a envoyé aucune image. Reconnectez-vous pour réessayer.",
+    "Mac · All displays": "Mac · Tous les écrans",
     "Mac · Screen Sharing": "Mac · Partage d’écran",
     "Opening the shared display…": "Ouverture de l’écran partagé…",
     "Use Password AutoFill or enter your Mac login. The lock screen may ask again. macOS may lock the Mac on disconnect or leave it unlocked.": "Utilisez le remplissage automatique ou saisissez vos identifiants Mac. L’écran verrouillé peut les redemander. À la déconnexion, macOS peut verrouiller le Mac ou le laisser déverrouillé.",
