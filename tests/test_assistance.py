@@ -280,7 +280,13 @@ def test_compact_assistance_preview(assistance_page):
     expect(rows).to_have_count(6)
     rows.last.click()
     panel.get_by_text("Change delivery", exact=True).last.click()
-    expect(panel.get_by_role("combobox", name="Delivery")).to_have_count(1)
+    choice = panel.get_by_role("combobox", name="Delivery")
+    expect(choice).to_have_count(1)
+    choice.select_option("ignore")
+    # Installed iPhone clients use this selector to protect unsaved edits.
+    assert panel.locator("[data-review]").evaluate(
+        "review=>!!review.querySelector('section details[open]')"
+    )
     expect(panel.locator("[data-enable]")).to_be_in_viewport()
     assert panel.locator(".watchBody").evaluate("n=>n.scrollWidth<=n.clientWidth")
     with notifications.store() as state:
@@ -322,7 +328,11 @@ def test_assistance_controls(assistance_page):
     click("Cancel")
     adjust()
     card().get_by_text("Change delivery").click()
-    expect(card().get_by_role("button", name="Apply")).to_be_disabled()
+    # Pin the automatic choice for just this item even if its urgency changes later.
+    click("Apply")
+    expect(card()).to_contain_text("Just this item")
+    adjust()
+    card().get_by_text("Change delivery").click()
     card().get_by_label("Delivery").select_option("quiet")
     click("Apply")
     panel.get_by_text("Review only · 1", exact=True).click()

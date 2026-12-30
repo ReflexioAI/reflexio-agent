@@ -146,6 +146,9 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     }
   });
   function card(item) {
+    // Installed iPhone clients check for "section details[open]" before
+    // refreshing the review in response to a notification tap.
+    const section = node("section");
     const row = node("details"), summary = node("summary"), title = node("strong", item.title);
     row.className = "watchItem";
     row.setAttribute("name", "assistance-item");
@@ -169,16 +172,16 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       similar.type = "checkbox";
       scope.append(similar, localize("Use for all matching items") + " · " + item.scope);
       const apply = button("Apply", () => correct(choice.value, similar.checked));
-      apply.disabled = true;
-      change.onchange = () => {
-        apply.disabled = choice.value === item.level && !similar.checked;
+      // Applying the current automatic level pins it as the event approaches.
+      similar.onchange = () => {
         apply.textContent = localize(similar.checked ? "Save rule" : "Apply");
       };
       change.append(node("summary", localize("Change delivery")), choice, scope, apply);
       row.append(change, button("Snooze 1 hour", () => correct("snooze")), button("Dismiss", () => correct("dismiss")));
     }
     if (item.hidden || item.correction === "Just this item") row.append(button("Undo", () => correct("reset")));
-    return row;
+    section.append(row);
+    return section;
   }
   function moreItems(label, items) {
     const list = node("details");
@@ -204,7 +207,8 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     const quiet = state.items.filter(i => i.level === "quiet" && !i.hidden);
     const hidden = state.items.filter(i => i.hidden || i.level === "ignore");
     const alerts = state.quiet && !state.config.interrupt
-      ? localize("Urgent alerts outside") + " " + state.quiet : localize("Urgent alerts");
+      ? localize("Urgent alerts") + " · " + localize("Quiet hours") + " " + state.quiet
+      : localize("Urgent alerts anytime");
     const brief = localize("Daily brief") + " · " + [state.brief_time, state.zone].filter(Boolean).join(" ");
     review.append(node(urgent.length ? "h3" : "p", alerts), ...urgent.map(card));
     review.append(node(daily.length ? "h3" : "p", brief));
