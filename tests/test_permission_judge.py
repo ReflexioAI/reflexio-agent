@@ -415,14 +415,25 @@ def test_workflow_cannot_continue_after_child_denial(tmp_path, monkeypatch):
     env = engine.Environment(
         Session(str(uuid4())), Mock(return_value={"id": "call"}), model, Browser([]), Catalog.load()
     )
-    calls = []
-
-    def step(child, task, context):
-        calls.append(task)
-        assert child.depth == 1
-        raise ActionDenied("Browser request declined.")
-
-    monkeypatch.setattr(engine, "invoke", step)
+    env.requests.image = None
+    action = {"tool": "browser", "args": {"op": "open", "url": "https://example.org/"}}
+    choice = Mock(side_effect=[action, {"reply": "Should not continue."}])
+    monkeypatch.setattr(engine.Builder, "ask", choice)
+    monkeypatch.setattr(
+        env.browser, "act", Mock(side_effect=ActionDenied("Browser request declined."))
+    )
     env.execute({"tool": "workflow", "args": {"steps": ["First", "Second"]}})
-    assert calls == ["First"]
+    choice.assert_called_once()
     assert env.denied == "Browser request declined."
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_selection_review_shows_result(chat_page):
+    field = chat_page.get_by_role("textbox", name="Message", exact=True)
+    field.fill("review selection")
+    field.press("Enter")
+    expect(chat_page.get_by_text("Replace selection", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text('"New title"', exact=True)).to_be_visible()
+    chat_page.get_by_role("button", name="Decline", exact=True).click()
+    expect(chat_page.get_by_text("Action request declined.", exact=True)).to_be_visible()

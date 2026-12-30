@@ -2423,13 +2423,14 @@ def test_review_resolves_control_and_rechecks_question(desktop, companion):
     from reflexio_agent.core.permission_judge import Judge
 
     _, mac, attrs, approve = desktop
-    attrs["editor"]["Children"].extend(["button", "question"])
+    attrs["editor"]["Children"].extend(["controls", "question"])
+    attrs["controls"] = {"Role": "AXGroup", "Children": ["button"], "Parent": "editor"}
     attrs["question"] = {"Role": "AXStaticText", "Value": "Allow daily meeting notifications?"}
     attrs["button"] = {
         "Role": "AXButton",
         "Title": "Always Allow",
         "Window": "editor",
-        "Parent": "editor",
+        "Parent": "controls",
     }
     tool = Computer(Mock() if companion else None)
     request = "In TextEdit, click Always Allow for daily meeting notifications."
