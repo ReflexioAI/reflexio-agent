@@ -104,8 +104,6 @@ def _input(command, width, height, layout):
         return move + (struct.pack(">BBHH", 5, mask, *position) + move) * count
     if kind == "text":
         text = command["text"]
-        if not isinstance(text, str) or len(text) > 10:
-            raise ValueError
         visual.keyboard({"op": "type", "text": text})
         keys = [ord(c) if ord(c) <= 255 else 0x01000000 | ord(c) for c in text]
     else:

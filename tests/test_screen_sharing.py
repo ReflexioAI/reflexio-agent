@@ -370,12 +370,18 @@ def test_bounded_input(display):
     for invalid in [
         dict(kind="scroll", x=0.5, y=0.5, delta=601),
         dict(kind="tap", x=-1, y=0.5),
-        dict(kind="text", text="x" * 11),
+        dict(kind="text", text="x" * 1001),
         dict(kind="text", text="\n"),
         dict(kind="shell"),
     ]:
         with pytest.raises(ValueError):
             screen.perform(invalid)
+    text = "123456789👍中文测试 Additional text!"
+    screen.perform({"kind": "text", "text": text})
+    for letter in text:
+        code = ord(letter)
+        key = (code if code <= 255 else 0x01000000 | code).to_bytes(4)
+        assert receive(peer, 16) == b"\x04\x01\0\0" + key + b"\x04\0\0\0" + key
     screen.perform({"kind": "tap", "x": 0, "y": 0})
     assert receive(peer, 18) == (b"\x05" + bytes(5) + b"\x05\x01" + bytes(4) + b"\x05" + bytes(5))
 
