@@ -395,9 +395,11 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
    On the passkey iPhone app, optionally choose **Remember on this iPhone**
    before **Sign in**. This saves the password for Screen Sharing in
    this iPhone’s Keychain. It requires an iPhone passcode and doesn’t
-   sync to other devices. Next time, choose **Sign in with saved password**
-   and verify your identity with iOS. Choose **Forget saved password** on
-   this form to remove it. Disconnecting the iPhone from the server also
+   sync to other devices. Next time, Reflexio requests the saved password
+   automatically after passkey verification. Follow the iOS prompt for Face ID,
+   Touch ID or your device passcode. The separate passkey prompt may require
+   biometrics under Stolen Device Protection. Cancel the saved-password
+   prompt to enter another password or choose **Forget saved password**. Disconnecting the iPhone from the server also
    removes it. Ending just the desktop session leaves your choice in place.
 4. **Mac · Screen Sharing** shows the session Apple provides. If the Mac lock
    screen appears, unlock it yourself. Reflexio never types the saved password

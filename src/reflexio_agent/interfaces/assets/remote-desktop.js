@@ -711,6 +711,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       }
     }
   });
+  // A rejected or unconfirmed credential needs a manual correction.
+  let manualMacLogin = false;
   function signIn(session, {viewer, offer, account}, startView) {
     title.textContent = localize("Mac · Screen Sharing");
     const native = session.pauseSetup && window.webkit?.messageHandlers?.macLogin;
@@ -757,6 +759,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           }
           session.timer = setTimeout(exchange, 250);
         } else if (result.state === "connected" && session.signedIn) {
+          manualMacLogin = false;
           session.exchange = null;
           clearLogin(session);
           notice.textContent = localize("Opening the shared display…");
@@ -792,11 +795,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (pause || document.hidden || session.phoneLogin) return;
       frame.hidden = false;
       const current = view;
-      const opening = session.phoneLogin = native.postMessage({action:"open", lease:session.lease});
+      const opening = session.phoneLogin = native.postMessage({action:"open", lease:session.lease, manual:manualMacLogin ? "yes" : "no"});
       opening.catch(() => null).then(response => {
         if (session !== live || opening !== session.phoneLogin || current !== view) return;
         session.phoneLogin = null;
         if (!response) return leave();
+        manualMacLogin = true;
         port2.postMessage({response, view:current});
       });
     }
