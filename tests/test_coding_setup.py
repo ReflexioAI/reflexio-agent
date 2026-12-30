@@ -151,3 +151,124 @@ def test_claude_proposal(job, monkeypatch):
     file.write_text("x" * 180001)
     with pytest.raises(ValueError, match="smaller"):
         run({})
+
+
+def test_opencode_managed_model(job, monkeypatch):
+    from reflexio_agent.configuration import model_server, ollama
+    from reflexio_agent.subagents import opencode
+
+    config = dict(base_url=ollama.ENDPOINT, model="group/model:tag", model_server={"id": "local"})
+    job.env = SimpleNamespace(requests=SimpleNamespace(config=config))
+    check = Mock()
+    monkeypatch.setattr(model_server, "check_destination", check)
+    monkeypatch.setattr(opencode.local_setup, "inventory", lambda _: {"group/model:tag": "id"})
+    assert opencode.resolve(job)["identity"] == "id"
+    check.assert_called_once_with(ollama.ENDPOINT, connection="local")
+
+
+def test_opencode_contract(job, monkeypatch):
+    from reflexio_agent.subagents import opencode
+
+    target = dict(endpoint=opencode.DEFAULT, model="example", identity="local")
+    job.env = SimpleNamespace(
+        requests=SimpleNamespace(config=dict(base_url=target["endpoint"], model="example"))
+    )
+    monkeypatch.setattr(opencode.local_setup, "inventory", lambda endpoint: {"example": "local"})
+    assert opencode.resolve(job) == target
+    job.args["model"] = "../other"
+    with pytest.raises(ValueError, match="Ollama"):
+        opencode.resolve(job)
+    folder = job.source / "checkout"
+    folder.mkdir()
+    (folder / "hello").write_text("old")
+    events = [
+        dict(type="step_start"),
+        dict(type="text", part=dict(text='```json\n{"files":{"hello":"new"}}\n```')),
+        dict(type="step_finish", part=dict(reason="stop")),
+    ]
+
+    def call(args, **kwargs):
+        assert Path(kwargs["cwd"]) != folder
+        env = kwargs["env"]
+        assert Path(env["HOME"]) == Path(kwargs["cwd"])
+        config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+        assert config["permission"] == {"*": "deny"}
+        assert config["enabled_providers"] == ["ollama"]
+        if args[1] == "--version":
+            return dict(returncode=0, output=opencode.VERSION)
+        assert "--pure" in args and args[-1] == "ollama/example"
+        assert json.loads(kwargs["stdin"])["files"] == {"hello": "old"}
+        return dict(returncode=0, output="\n".join(map(json.dumps, events)))
+
+    monkeypatch.setattr(opencode, "command", call)
+    recheck = Mock(side_effect=ValueError("Source changed"))
+
+    def run():
+        clients.local(
+            "client", folder, "task", job.check, job.progress, target=target, validate=recheck
+        )
+
+    with pytest.raises(ValueError, match="Source changed"):
+        run()
+    # Revocation can arrive while the approved model is being looked up.
+    probe = Mock(side_effect=call)
+    monkeypatch.setattr(opencode, "command", probe)
+    recheck.side_effect = lambda: setattr(job.check, "side_effect", InterruptedError("Cancelled"))
+    with pytest.raises(InterruptedError):
+        run()
+    assert [c.args[0][1] for c in probe.call_args_list] == ["--version"]
+    job.check.side_effect = None
+    recheck.side_effect = None
+    events.insert(1, dict(type="tool_use"))
+    with pytest.raises(ValueError, match="usable"):
+        run()
+    events.pop(1)
+    run()
+    assert (folder / "hello").read_text() == "new"
+    monkeypatch.setattr(opencode, "command", lambda *_a, **_kw: dict(returncode=0, output="2.0"))
+    with pytest.raises(OSError, match=opencode.VERSION):
+        run()
+    monkeypatch.setattr(
+        opencode,
+        "command",
+        Mock(
+            side_effect=[
+                dict(returncode=0, output=opencode.VERSION),
+                dict(returncode=-1, output="", exception_info="Command timed out"),
+            ]
+        ),
+    )
+    with pytest.raises(OSError, match="timed out"):
+        run()
+
+
+def test_opencode_install(job, monkeypatch):
+    job.args["agent"] = "opencode"
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setattr("platform.system", lambda: "Linux")
+    monkeypatch.setattr("platform.libc_ver", lambda: ("glibc", "2.35"))
+
+    def run(args, **kwargs):
+        if args[1] == "--version":
+            return dict(returncode=0, output=clients.opencode.VERSION)
+        root = Path(kwargs["cwd"]) / "lib/node_modules/opencode-ai/node_modules"
+        for suffix in ("", "-baseline", "-musl", "-baseline-musl"):
+            binary = root / ("opencode-linux-x64" + suffix) / "bin/opencode"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("example")
+            binary.chmod(0o700)
+        (Path(kwargs["cwd"]) / "bin").mkdir()
+        return dict(returncode=0)
+
+    monkeypatch.setattr(clients, "command", run)
+    installed = clients.install(job)
+    assert installed == clients.find("opencode")
+    assert "opencode-linux-x64-baseline" in Path(installed).resolve().parts
+    monkeypatch.setattr("platform.libc_ver", lambda: ("musl", ""))
+    assert clients.opencode.native_package() == "opencode-linux-x64-baseline-musl"
+    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    monkeypatch.setattr("platform.machine", lambda: "arm64")
+    assert clients.opencode.native_package() == "opencode-darwin-arm64"
+    monkeypatch.setattr("platform.machine", lambda: "unknown")
+    with pytest.raises(ValueError, match="installer"):
+        clients.opencode.native_package()

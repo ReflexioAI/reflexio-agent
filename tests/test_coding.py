@@ -218,9 +218,19 @@ def test_check_failure(job, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "outcome", ["published", "declined", "stale", "wrong-head", "unknown", "unavailable"]
+    "outcome", ["published", "declined", "stale", "retired", "wrong-head", "unknown", "unavailable"]
 )
 def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
+    from reflexio_agent.components import digest, target
+    from reflexio_agent.context import Catalog
+    from reflexio_agent.subagents import library
+
+    if outcome == "retired":
+        role = target("subagents", "editor")
+        role.parent.mkdir(parents=True)
+        role.write_text("Fix the file.")
+        job.env.catalog = Catalog.load()
+        job.args["name"] = "editor"
     remote = tmp_path / "remote.git"
     git(tmp_path, "clone", "-q", "--bare", str(job.source), str(remote))
     base = git(remote, "rev-parse", "main")
@@ -238,6 +248,8 @@ def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
                 raise ValueError("Declined")
             if outcome == "stale":
                 git(remote, "update-ref", "-d", "refs/heads/main")
+            if outcome == "retired":
+                library.manage("editor", digest("Fix the file."), "retire")
 
     def scoped(cmd, **kwargs):
         if "ls-remote" in cmd:
@@ -285,7 +297,7 @@ def test_publish_to_disposable_origin(job, tmp_path, monkeypatch, outcome):
     else:
         assert "error" in result and "draft" not in result
     assert len(posts) == int(outcome in {"unknown", "published"})
-    if outcome in {"declined", "unavailable", "stale"}:
+    if outcome in {"declined", "unavailable", "stale", "retired"}:
         assert not git(remote, "branch", "--list", "reflexio/*")
 
 
@@ -452,6 +464,42 @@ def test_pilot_keeps_going_after_invalid_patch(tmp_path, monkeypatch):
     assert json.loads(good["messages"][-1]["content"])["usage"]["cached_input_tokens"] == 43
 
 
+def test_pilot_attributes_only_the_editor_work(tmp_path, monkeypatch):
+    import benchmark_coding as pilot
+
+    def turn(session, *args, **kwargs):
+        subject = (
+            Path(os.environ["REFLEXIO_HOME"]) / ".internal/workspaces" / session.id / "subject.py"
+        )
+
+        def event(kind, data):
+            return session.add("test", kind, data)["id"]
+
+        def edit(text=None):
+            tool = event("tool_started", "run_tool")
+            if text:
+                subject.write_text(text)
+            event("tool_result", dict(tool="run_tool", call=tool, result={"returncode": 0}))
+
+        edit()  # Inspecting a file before delegation is fine.
+        call = event("tool_started", "delegate")
+        if scenario != "failed":
+            edit("worker edit")
+            event("specialist_used", dict(name="editor" if scenario != "wrong" else "other"))
+        result = {"error": "failed"} if scenario == "failed" else ["Done"]
+        event("tool_result", dict(tool="delegate", call=call, result=result))
+        if scenario in {"failed", "parent"}:
+            edit("parent edit")
+        edit()  # The parent may independently run the test.
+
+    monkeypatch.setattr(pilot, "send", turn)
+    monkeypatch.setattr(pilot, "verify", lambda *a: True)
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for scenario in ("failed", "wrong", "parent", "ok"):
+        outcome = pilot.evaluate(tmp_path / scenario, "retry", "internal")["outcome"]
+        assert outcome == ("success" if scenario == "ok" else "failure")
+
+
 def test_local_catalog_discovery_does_not_expose_package_instructions(job):
     from reflexio_agent.components import exchange, packages
 
@@ -548,3 +596,225 @@ cp '{script}' "$target"
     assert marker.is_file()
     assert (job.source / "file").read_text() == "private dirty file\n"
     assert coding.specialists.find(client)
+
+
+def test_handoff_is_reviewed_bounded_and_revocable(job):
+    from reflexio_agent.configuration import home
+
+    source = Session(str(uuid4()))
+    for i, text in enumerate(
+        [
+            "For Acorn retries cap the delay at 365 days.",
+            "Acorn retries password: do-not-copy",
+            "Unrelated holiday booking",
+            "Acorn retries locked",
+        ]
+    ):
+        source.add(str(i), "started", {"locked_voice": True} if i == 3 else {})
+        source.add(str(i), "user", text)
+        source.add(str(i), "finished", "complete")
+    env = job.env
+    env.capabilities = replace(env.capabilities, chat_recall=True)
+
+    def review(_, details, check):
+        reviewed = str(details["context"])
+        assert "365 days" in reviewed and source.id in reviewed
+        assert all(x not in reviewed for x in ("do-not-copy", "holiday", "locked"))
+        (home() / "config.yaml").write_text("chat_recall: false\n")
+
+    env.browser.prompt = review
+    result = env.execute({"tool": "delegate", "args": dict(job.args, context="Acorn retries")})
+    assert "changed" in result["result"]["error"]
+    assert not any(e["kind"] == "local_result" for e in env.session.events())
+
+
+def test_source_archived_during_git_check(job, monkeypatch):
+    prior = Session(str(uuid4()))
+    prior.add("past", "started", {})
+    prior.add("past", "user", "Acorn retries use a 365 day cap.")
+    prior.add("past", "finished", "complete")
+    job.env.capabilities = replace(job.env.capabilities, chat_recall=True)
+    job.args["context"] = "Acorn retries"
+    job.base = job.head()
+    job.context = job.prepare()
+    assert "365 day" in str(job.context)
+
+    def head():
+        (prior.path / "archived").touch()
+        return job.base
+
+    monkeypatch.setattr(job, "head", head)
+    with pytest.raises(ValueError, match="changed"):
+        job.validate()
+
+
+def test_continue_with_different_client(job, monkeypatch):
+    env = job.env
+    env.capabilities = replace(env.capabilities, chat_recall=True)
+    env.session.add("test", "started", {})
+    env.session.add("test", "user", "/code Fix the file")
+    prior = Session(str(uuid4()))
+    prior.add("earlier", "started", {})
+    prior.add("earlier", "user", "Test Acorn retries up to 365 days.")
+    prior.add("earlier", "finished", "complete")
+    job.args["context"] = "Acorn retries"
+    assert job.run()["after"] == 0
+    del job.args["context"]
+    env.session.add("test", "finished", "complete")
+    original = env.session
+    original.add("later", "user", "Another task")
+    reply = original.add("later", "assistant", "Answer")
+    env.session, _, _ = original.retry_branch(reply["id"])
+    assert not any(row["kind"] == "specialist_check" for row in env.session.events())
+    env.event = lambda k, d: env.session.add("again", k, d)
+    monkeypatch.setattr(coding.specialists, "find", lambda _: job.executable)
+    monkeypatch.setattr(coding.specialists, "authenticate", lambda job: None)
+
+    def worker(exe, folder, task, check, progress):
+        assert (folder / "file").read_text() == "fixed\n"
+        assert "365 days" in task
+        (folder / "extra").write_text("ok\n")
+        return {}
+
+    monkeypatch.setattr(coding.specialists, "claude", worker)
+    args = dict(job.args, agent="claude", mode="resume")
+    with monkeypatch.context() as stub:
+        stub.setattr(
+            coding.specialists, "claude", lambda exe, folder, *a: (folder / "empty").mkdir()
+        )
+        with pytest.raises(ValueError, match="no tracked changes"):
+            coding.Assignment(env, args).run()
+        assert not any(row["kind"] == "local_result" for row in env.session.events())
+    report = coding.Assignment(env, args).run()
+    assert report["after"] == 0
+    assert "extra" in patch(job).read_text()
+    assert original.id in str(env.browser.prompt.call_args.args[1]["context"])
+    assert (job.source / "file").read_text() == "private dirty file\n"
+    git(job.source, "commit", "--allow-empty", "-qm", "advance")
+    with pytest.raises(ValueError, match="commit"):
+        coding.Assignment(env, args).run()
+
+
+def test_verified_assignment_feedback_follows_role_until_undo(job, monkeypatch):
+    from reflexio_agent.components import target, undo
+    from reflexio_agent.context import Catalog
+    from reflexio_agent.subagents import library
+
+    env = job.env
+    path = target("subagents", "editor")
+    path.parent.mkdir(parents=True)
+    original = "Fix the file."
+    path.write_text(original)
+    env.catalog = Catalog.load()
+    args = dict(job.args, name="editor")
+    assert coding.Assignment(env, args).run()["after"] == 0
+    use = next(r for r in env.session.events() if r["kind"] == "specialist_used")
+    assert use["data"]["agent"] == "codex" and use["data"]["quality"] == "unrated"
+    feedback = env.event("user", "Always check for trailing spaces.")
+    revised = original + "\n## Specialist memory\n" + feedback["data"]
+    evidence = {r["id"]: r for r in (use, feedback)}
+    update = library.stage_change(
+        "editor",
+        revised,
+        list(evidence),
+        evidence,
+        env.catalog.entries,
+        offline=True,
+        quote=feedback["data"],
+        turn=None,
+        versions=None,
+    )
+    monkeypatch.setattr(coding.specialists, "find", lambda _: job.executable)
+
+    def next_role(mode):
+        env.catalog = Catalog.load()
+        follow = coding.Assignment(env, dict(args, agent="claude", mode=mode))
+        return follow.prepare()["role"].strip()
+
+    assert next_role("auto") == revised and next_role("fresh") == original
+    assert isinstance(update, dict)
+    undo(update["change"])
+    assert next_role("auto") == original
+
+
+def test_invalidated_artifact_and_fresh_start(job):
+    env = job.env
+    env.session.add("test", "started", {})
+    env.session.add("test", "user", "/code Fix the file")
+    job.run()
+    args = dict(job.args, mode="resume")
+    with pytest.raises(ValueError, match="No recent"):
+        coding.Assignment(env, args).run()
+    env.session.add("test", "finished", "complete")
+    patch(job).write_text("edited outside")
+    with pytest.raises(ValueError, match="missing or changed"):
+        coding.Assignment(env, args).run()
+    assert "mode" in coding.direct(env, "/code --resume --fresh repo")
+    assert "Use /code" in coding.direct(env, "/code --untrusted")
+    assert "once" in coding.direct(env, "/code --role a --role b repo")
+    assert "failed before" in coding.direct(
+        env, f'/code --fresh --codex "{job.source}" test.py New change'
+    )
+
+
+def test_attachment_turn_cannot_seed_resume(job):
+    s = job.env.session
+    s.add("test", "started", {})
+    s.add("test", "user", "Fix the file")
+    s.add("test", "attachment", {"artifact": "example"})
+    job.run()
+    s.add("test", "finished", "complete")
+    with pytest.raises(ValueError, match="No recent"):
+        coding.Assignment(job.env, dict(job.args, mode="resume")).run()
+
+
+def test_opencode_role_and_private_receipt(job, monkeypatch):
+    from reflexio_agent.components import packages
+    from reflexio_agent.context import Catalog
+    from reflexio_agent.subagents import library
+
+    env = job.env
+    item = dict(
+        format=1,
+        name="editor",
+        author="Demo",
+        purpose="Edit",
+        revision=1,
+        parts=dict(subagents="Check small files.", adapter=dict(version=1, runtime="opencode")),
+    )
+    packages.mutate("install", "editor", packages.fingerprint(item), item)
+    env.catalog = Catalog.load()
+    monkeypatch.setattr(coding.specialists, "find", lambda _: job.executable)
+    monkeypatch.setattr(coding.opencode, "resolve", lambda job: {"model": job.args["model"]})
+
+    def worker(exe, folder, task, check, progress, target, validate):
+        validate()
+        assert target["model"] == "example" and "Check small files." in task
+        (folder / "file").write_text("fixed\n")
+        return {}
+
+    monkeypatch.setattr(coding.specialists, "local", worker)
+    env.judge.mode = "automatic"
+    judge = Mock(return_value="ask")
+    monkeypatch.setattr(env.judge, "decide", judge)
+    assert "failed before" in coding.direct(
+        env, f'/code --model example --role editor "{job.source}" test.py Repair the file'
+    )
+    reviewed = judge.call_args.args[1]["target"]["context"]
+    assert reviewed["local"]["model"] == "example" and reviewed["role"]
+    assert "Check small files." not in str(reviewed)
+    assert library.info("editor")["runs"][0]["quality"] == "unrated"
+    args = dict(job.args, name="editor", model="example")
+    del args["agent"]
+    assert env.execute({"tool": "delegate", "args": args})["result"]["after"] == 0
+    args.pop("name")
+    assert "Choose" in env.execute({"tool": "delegate", "args": args})["result"]["error"]
+
+    def change(*_args):
+        packages.mutate("disable", "editor", packages.fingerprint(item))
+        packages.mutate("enable", "editor", packages.fingerprint(item))
+
+    env.browser.prompt = change
+    assert "changed" in coding.direct(
+        env, f'/code --role editor --model example "{job.source}" test.py Repair'
+    )

@@ -1,5 +1,6 @@
-"""Opt-in paired pilot. Only disposable public examples go to Ollama and Codex."""
+"""Opt-in paired pilot. Use only disposable public examples for the selected clients."""
 
+import argparse
 import json
 import os
 import shlex
@@ -78,21 +79,77 @@ def verify(isolated, subject, oracle):
     return result["returncode"] == 0 and result["output"].strip() == marker
 
 
+class PilotSession(Session):
+    """Observe the edit at the delegation boundary, apart from parent verification."""
+
+    subject: Path
+    before: bytes | None = None
+    after: bytes | None = None
+
+    def snapshot(self):
+        if self.subject.is_file() and not self.subject.is_symlink():
+            return self.subject.read_bytes()
+
+    def add(self, run, kind, data, *, generations=None):
+        if kind == "tool_started" and data == "delegate":
+            self.before = self.snapshot()
+        if kind == "tool_result" and isinstance(data, dict) and data.get("tool") == "delegate":
+            self.after = self.snapshot()
+        return super().add(run, kind, data, generations=generations)
+
+
+def followed_route(rows, route, session, source):
+    starts = [
+        i for i, r in enumerate(rows) if r["kind"] == "tool_started" and r["data"] == "delegate"
+    ]
+    if route == "native":
+        return not starts
+    if len(starts) != 1:
+        return False
+    start = starts[0]
+    for end, row in enumerate(rows):
+        if row["kind"] != "tool_result" or row["data"].get("call") != rows[start]["id"]:
+            continue
+        result = row["data"]["result"]
+        if route != "internal":
+            return (
+                isinstance(result, dict)
+                and result.get("after") == 0
+                and "patch" in result
+                and any(
+                    r["kind"] == "specialist_check" and r["data"]["agent"] == route
+                    for r in rows[start:end]
+                )
+            )
+        return (
+            isinstance(result, list)
+            and session.before == source.encode()
+            and session.after is not None
+            and session.before != session.after == session.snapshot()
+            and any(
+                r["kind"] == "specialist_used" and r["data"].get("name") == "editor"
+                for r in rows[start:end]
+            )
+        )
+    return False
+
+
 def evaluate(root, case, route) -> dict:
     request, source, check, regression = CASES[case]
     task = request + " Edit only subject.py. Verify with python check.py."
     home = root / f"{case}-{route}"
     os.environ["REFLEXIO_HOME"] = str(home)
-    session = Session(str(uuid4()))
+    session = PilotSession(str(uuid4()))
     work = home / ".internal" / "workspaces" / session.id
     work.mkdir(parents=True)
-    (work / "subject.py").write_text(source)
+    session.subject = work / "subject.py"
+    session.subject.write_text(source)
     (work / "check.py").write_text(check)
     approvals = []
 
     def approve(details, _check):
         if details["target"]["operation"] != "prepare" or details["arguments"] != {
-            "agent": "codex",
+            "agent": route,
             "test": "python check.py",
             "task": task,
             "repository": str(work),
@@ -117,7 +174,13 @@ def evaluate(root, case, route) -> dict:
             capture_output=True,
         )
 
-    delegated = route == "codex"
+    delegated = route in ("codex", "claude", "opencode")
+    if route == "internal":
+        from reflexio_agent.components import target
+
+        role = target("subagents", "editor")
+        role.parent.mkdir(parents=True)
+        role.write_text("Use run_tool bash in this workspace to edit subject.py and verify.")
     if delegated:
         git("init", "-qb", "main")
         git("add", ".")
@@ -125,8 +188,11 @@ def evaluate(root, case, route) -> dict:
     start = time.monotonic()
     send(
         session,
-        f'/code "{work}" check.py {task}'
+        f'/code --{route} "{work}" check.py {task}'
         if delegated
+        else "Delegate to the saved editor specialist using delegate(name=editor, task=...). "
+        + task
+        if route == "internal"
         else task + " Use run_tool bash in the isolated workspace.",
         secret="ollama",
         capabilities=Capabilities(local_results=True, host_prompt=approve if delegated else None),
@@ -153,6 +219,7 @@ def evaluate(root, case, route) -> dict:
             }
         cached = [e["data"] for e in rows if e["kind"] == "cache_read"]
         usage["cached_input_tokens"] = sum(cached) if cached else None
+    followed = followed_route(rows, route, session, source)
     subject = work / "subject.py"
     correct = not application_failed and verify(home / "check", subject, check)
     stable = verify(home / "regression", subject, regression)
@@ -161,19 +228,28 @@ def evaluate(root, case, route) -> dict:
         approvals=len(approvals),
         patch_application_failed=application_failed,
         correct=correct,
+        followed_route=followed,
         regression=not stable,
         usage=usage,
     )
     observation = dict(
         id=f"{case}-{route}",
         user_id="coding-pilot",
-        outcome="success" if correct and stable else "failure",
+        outcome="success" if correct and stable and followed else "failure",
         messages=[dict(role="user", content=task), dict(role="tool", content=json.dumps(metrics))],
     )
     return observation
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--routes",
+        nargs="+",
+        choices=["native", "internal", "codex", "claude", "opencode"],
+        default=["native", "codex"],
+    )
+    options = parser.parse_args()
     os.environ.update(
         REFLEXIO_PROVIDER="openai",
         REFLEXIO_MODEL="qwen3.5:4b",
@@ -183,5 +259,5 @@ if __name__ == "__main__":
     )
     with tempfile.TemporaryDirectory() as directory:
         for case in CASES:
-            for route in ("native", "codex"):
+            for route in dict.fromkeys(options.routes):
                 print(json.dumps(evaluate(Path(directory).resolve(), case, route)), flush=True)

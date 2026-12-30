@@ -6,6 +6,7 @@ from contextlib import suppress
 from heapq import nlargest
 from uuid import UUID
 
+from reflexio_agent.components import digest
 from reflexio_agent.context.lexical import _runs
 from reflexio_agent.core.attachments import ATTACHED
 from reflexio_agent.core.sessions import CORRECTION, run_completed
@@ -44,13 +45,17 @@ def journals(current):
                 yield path.stat().st_mtime_ns, path
 
 
-def messages(path):
+def tail(path):
     with path.open("rb") as stream:
         stream.seek(max(0, stream.seek(0, 2) - TAIL))
         if stream.tell():
             stream.readline()
         lines = stream.read(TAIL).split(b"\n")[:-1]
-    yield from eligible(map(json.loads, lines))
+    return list(map(json.loads, lines))
+
+
+def messages(path):
+    yield from eligible(tail(path))
 
 
 def eligible(events, *, include_slash=False):
@@ -81,14 +86,14 @@ def eligible(events, *, include_slash=False):
             yield {**turn[-1], "data": CORRECTION.join(row["data"] for row in turn)}
 
 
-def related(session, query, scope="other", *, linked=None):
+def related(session, query, scope="other", *, linked=None, pinned=()):
     if scope == "linked" and linked:
         scope = "current" if linked == session.id else "other"
     else:
         linked = None
     if scope not in ("current", "other", "all"):
         raise ValueError("Use current, other or all")
-    if not isinstance(query, str) or len(query) > 300 or not (wanted := terms(query)):
+    if not isinstance(query, str) or len(query) > 300 or not ((wanted := terms(query)) or pinned):
         raise ValueError("Supply specific chat keywords (up to 300 characters)")
     history = session.events()
     local_ids = {e["id"] for e in history}
@@ -131,7 +136,12 @@ def related(session, query, scope="other", *, linked=None):
                     if not 0 < len(text) <= MAX_EXCERPT or text.endswith(("?", "？")):
                         continue
                     score = len(wanted & terms(text))
-                    if score >= min(2, len(wanted)):
+                    if score >= max(1, min(2, len(wanted))) or (
+                        pinned and [path.parent.name, event["id"], digest(text)] in pinned
+                    ):
+                        # On resume rank eligible pins and matches together by recency.
+                        if pinned:
+                            score = 1
                         record = (score, float(event["time"]), path.parent.name, event["id"])
                         matches[text] = max(matches.get(text, record), record)
     return [

@@ -19,6 +19,13 @@ def assignment(session,text,*args,capabilities,**kwargs):
         test="python check.py",github="example/project"),
         target=dict(operation="prepare",
         repository="/work/source",commit="original",executable="/bin/codex"))
+    if text=="Use OpenCode":
+        review["arguments"].update(agent="opencode",name="limits")
+        review["context"]=dict(role="Test bounds",local=dict(model="example",endpoint="loopback"),
+             evidence=[dict(time=1,excerpt="<img id=never-render-this>")],
+             previous=dict(agent="codex",time=1,patch="+previous verified change"))
+        capabilities.browser_prompt("review",review,lambda:None,None)
+        return
     if text=="Use Claude Code":
         review["arguments"]["agent"]="claude"
         review["target"]["executable"]="/bin/claude"
@@ -91,3 +98,26 @@ def test_claude_setup_and_consent(chat_page):
         expect(page.get_by_text(detail).first).to_be_visible()
         page.get_by_role("button", name="Allow once", exact=True).click()
     expect(page.get_by_text("Draft verified")).to_be_visible()
+
+
+def test_included_context(chat_page):
+    page = chat_page
+    page.set_viewport_size(dict(width=375, height=820))
+    field = page.get_by_role("textbox", name="Message", exact=True)
+    field.fill("Use OpenCode")
+    field.press("Enter")
+    expect(page.get_by_text("Send this assignment to OpenCode?")).to_be_visible()
+    expect(page.get_by_text("Ollama · example · loopback")).to_be_visible()
+    page.get_by_text("Included context").click()
+    expect(page.get_by_text("<img id=never-render-this>", exact=True)).to_be_visible()
+    expect(page.locator("#never-render-this")).to_have_count(0)
+    assert page.get_by_text("Previous patch", exact=True).evaluate(
+        """title => {
+          const source = [...title.parentElement.querySelectorAll("small")].at(-1);
+          return source.innerText.startsWith("Codex · ") &&
+            source.getBoundingClientRect().top >= title.getBoundingClientRect().bottom;
+        }"""
+    )
+    expect(page.get_by_text("+previous verified change", exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="Decline", exact=True).click()

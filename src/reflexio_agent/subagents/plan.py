@@ -16,6 +16,8 @@ def validate(tasks, catalog, remaining):
     for item in tasks:
         if not isinstance(item, dict):
             raise ValueError("Expected an assignment object.")
+        if "agent" in item or "repository" in item:
+            raise ValueError("External specialists require an individual host review.")
         key = item["id"]
         if not re.fullmatch("[a-zA-Z0-9_-]{1,48}", key) or key in plan:
             raise ValueError("Use unique short assignment IDs.")

@@ -1262,6 +1262,7 @@ def serve(
                     for row in rows:
                         if row["kind"] in {
                             "host_review_approval",
+                            "specialist_check",
                             "workflow_checkpoint",
                             "context",
                             "cache_read",

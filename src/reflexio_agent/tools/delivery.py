@@ -23,6 +23,7 @@ def publish(env, record, check):
         env.event("local_result", file.name if "patch" in record else file.stem)
         if note:
             env.delivered_notes.add(note)
+        return file.name
     except Exception:
         file.unlink(missing_ok=True)
         raise

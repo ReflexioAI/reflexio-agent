@@ -8,9 +8,30 @@ from pathlib import Path
 
 from reflexio_agent.configuration import home, host_search_path
 from reflexio_agent.configuration.storage import internal
+from reflexio_agent.subagents import opencode
 from reflexio_agent.tools.shell import command
 
-CLIENTS = {"codex": "@openai/codex", "claude": "@anthropic-ai/claude-code"}
+CLIENTS = {
+    "codex": "@openai/codex",
+    "claude": "@anthropic-ai/claude-code",
+    "opencode": "opencode-ai@" + opencode.VERSION,
+}
+LABELS = {"codex": "Codex", "claude": "Claude Code", "opencode": "OpenCode"}
+
+
+def adapter(name):
+    if not name:
+        return None
+    from reflexio_agent.components import packages
+
+    return next(
+        (
+            (value["runtime"], stamp)
+            for n, value, stamp in packages.available("adapter")
+            if n == name
+        ),
+        None,
+    )
 
 
 def runtime(name):
@@ -83,13 +104,18 @@ def install(job):
             check=job.check,
         )
         binary = Path(tmp) / "bin" / name
-        if name == "claude" and not result["returncode"]:
+        if name in ("claude", "opencode") and not result["returncode"]:
             # npm's no-script install leaves a placeholder. Select the one native
             # optional dependency installed for this OS, without running postinstall.
-            root = Path(tmp) / "lib/node_modules/@anthropic-ai/claude-code"
-            targets = list(root.glob("node_modules/@anthropic-ai/claude-code-*/claude"))
+            root = Path(tmp) / "lib/node_modules"
+            pattern = (
+                "@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-*/claude"
+                if name == "claude"
+                else f"opencode-ai/node_modules/{opencode.native_package()}/bin/opencode"
+            )
+            targets = list(root.glob(pattern))
             if len(targets) != 1 or not targets[0].resolve().is_relative_to(tmp):
-                raise ValueError("No matching Claude Code binary for this host.")
+                raise ValueError(f"No matching {LABELS[name]} binary for this host.")
             binary.unlink(missing_ok=True)
             binary.symlink_to(os.path.relpath(targets[0], binary.parent))
         if (
@@ -106,7 +132,11 @@ def install(job):
             timeout=15,
             check=job.check,
         )
-        if version["returncode"] or name not in version["output"].lower():
+        if version["returncode"] or (
+            version["output"].strip() != opencode.VERSION
+            if name == "opencode"
+            else name not in version["output"].lower()
+        ):
             raise ValueError("The installed client did not pass its version check.")
         job.check()
         if job.head() != job.base or folder.exists():
@@ -148,6 +178,28 @@ def authenticate(job):
 
 
 def claude(executable, folder, task, check, progress):
+    return proposal(
+        "Claude Code",
+        folder,
+        task,
+        check,
+        progress,
+        lambda prompt: _claude(executable, prompt, check),
+    )
+
+
+def local(executable, folder, task, check, progress, *, target, validate):
+    return proposal(
+        "OpenCode",
+        folder,
+        task,
+        check,
+        progress,
+        lambda prompt: opencode.execute(executable, prompt, check, target, validate),
+    )
+
+
+def proposal(label, folder, task, check, progress, ask):
     """Tool-free proposal. Only Reflexio may apply replacements to tracked text."""
     files = {}
     for path in folder.rglob("*"):
@@ -157,13 +209,42 @@ def claude(executable, folder, task, check, progress):
         dict(
             request=task,
             files=files,
-            instructions='Return only JSON {"files":{"existing path":"entire replacement text"}}. '
-            "Do not change the acceptance test. No tools or markdown fences.",
+            instructions='Return only a JSON object with one property, "files". Its value is '
+            "an object mapping exact filenames from the input files to their full replacement "
+            "text. Include only changed files. The host runs the acceptance test. "
+            "Leave that test unchanged. No tools or markdown fences.",
         )
     )
     if len(prompt) > 180000:
-        raise ValueError("Choose a smaller text repository for Claude Code.")
+        raise ValueError(f"Choose a smaller text repository for {label}.")
     progress("Preparing edits…")
+    try:
+        text = ask(prompt)
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise ValueError(f"{label} did not return a usable text change.") from exc
+    try:
+        if not isinstance(text, str):
+            raise ValueError
+        text = text.strip()
+        if text.startswith(("```json\n", "```\n")) and text.endswith("\n```"):
+            text = text.partition("\n")[2][:-4]
+        edits = json.loads(text)["files"]
+        if (
+            not isinstance(edits, dict)
+            or not edits
+            or not edits.keys() <= files.keys()
+            or not all(isinstance(item, str) for item in edits.values())
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"{label} did not return a usable text change.") from exc
+    check()
+    for name, body in edits.items():
+        (folder / name).write_text(body)
+    return {}
+
+
+def _claude(executable, prompt, check):
     with tempfile.TemporaryDirectory() as tmp:
         result = command(
             [
@@ -186,21 +267,7 @@ def claude(executable, folder, task, check, progress):
             limit=1 << 20,
             check=check,
         )
-    try:
-        reply = json.loads(result["output"])
-        edits = json.loads(reply["result"])["files"]
-        if (
-            result["returncode"]
-            or reply.get("is_error")
-            or not isinstance(edits, dict)
-            or not edits
-            or not edits.keys() <= files.keys()
-            or not all(isinstance(item, str) for item in edits.values())
-        ):
-            raise ValueError
-    except (ValueError, KeyError, TypeError) as exc:
-        raise ValueError("Claude Code did not return a usable text change.") from exc
-    check()
-    for name, body in edits.items():
-        (folder / name).write_text(body)
-    return {}
+    reply = json.loads(result["output"])
+    if result["returncode"] or not isinstance(reply, dict) or reply.get("is_error"):
+        raise ValueError("Claude Code did not return a usable text change.")
+    return reply["result"]

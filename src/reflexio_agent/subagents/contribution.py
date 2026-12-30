@@ -61,6 +61,7 @@ def publish(job, report, diff):
         "base_branch": "main",
     }
     job.review(target, patch=diff)
+    job.validate()
     verify_base()
     report["branch"] = branch
     job.progress("Publishing draft…")
@@ -69,6 +70,7 @@ def publish(job, report, diff):
     url = target["destination"] + ".git"
     if job.git(*auth, "ls-remote", "--heads", url, ref, network=True):
         raise ValueError("This change already has a branch. Check its existing pull request.")
+    job.validate()
     job.git(
         *auth,
         "push",
@@ -80,6 +82,7 @@ def publish(job, report, diff):
     if api(job, f"git/ref/heads/{branch}", ".object.sha") != commit:
         raise ValueError("Could not verify the new branch.")
     verify_base()
+    job.validate()
     number = api(
         job,
         "pulls",

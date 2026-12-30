@@ -299,8 +299,8 @@ class Session:
                     for event in events:
                         if event["run"] == run:
                             break
-                        if event["kind"] == "local_result":
-                            continue  # Local outputs stay in the original conversation.
+                        if event["kind"] in {"local_result", "specialist_check"}:
+                            continue  # Keep local outputs and receipts in their original chat.
                         data = event["data"]
                         if event["kind"] == "document_attachment":
                             original = self.original_document(data)

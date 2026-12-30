@@ -213,10 +213,43 @@ def test_reject_unsupported_changes(env, monkeypatch, body, quote):
     assert not target("subagents", "week").exists()
 
 
+def test_fresh_role_skips_evaluation(env, monkeypatch):
+    env.requests.demo = False
+    env.requests.left = 4
+    monkeypatch.setattr(env.requests, "ask", lambda *a: pytest.fail("Unexpected disclosure"))
+    jobs = {"a": dict(A, mode="fresh", instructions="Inspect.\n## Specialist memory\nLocal")}
+    library.evaluate(env, jobs, {"a": {"reply": "OK"}})
+    assert not any(r["kind"] == "specialist_used" for r in env.session.events())
+
+
 def test_invalid_history(env):
     apply(propose("subagents", "audit", "Review", []))
     library.metadata("audit").write_text("{}")
     assert ("subagents", "audit") not in Catalog.load().entries
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_internal_approval_binds_excerpts(env, monkeypatch, batch):
+    from dataclasses import replace
+
+    env.capabilities = replace(env.capabilities, chat_recall=True)
+    env.judge.mode = "ask"
+    old = Session(str(uuid4()))
+    old.add("past", "started", {})
+    old.add("past", "user", "Acorn retry limit is 365 days.")
+    old.add("past", "finished", "complete")
+    seen = []
+
+    def approve(_, details, check):
+        seen.append(details)
+        (old.path / "archived").touch()
+
+    env.browser.prompt = approve
+    monkeypatch.setattr(engine, "invoke", lambda *a: pytest.fail("Sent unreviewed context"))
+    job = dict(A, task="Review Acorn retry limit")
+    result = env.execute({"tool": "delegate", "args": {"tasks": [job]} if batch else job})
+    assert len(seen) == 1 and "365 days" in str(seen[0])
+    assert "changed" in str(result)
 
 
 def test_reinstall_retired_role(env):
@@ -226,3 +259,48 @@ def test_reinstall_retired_role(env):
     assert not library.metadata("audit").exists()
     apply(propose("subagents", "audit", "Review again", []))
     assert Catalog.load().entries["subagents", "audit"] == "Review again"
+
+
+@pytest.mark.evaluation
+def test_handoff_scope_and_fresh_review(env, monkeypatch):
+    from dataclasses import replace
+
+    from reflexio_agent.context import handoff
+    from reflexio_agent.subagents import continuity, specialists
+
+    env.capabilities = replace(env.capabilities, chat_recall=True)
+    env.catalog.entries["memory", "units"] = "Use metric units."
+    env.catalog.entries["subagents", "auditor"] = "Inspect.\n## Specialist memory\nCheck signs."
+    env.event("started", {})
+    source = env.event("user", "Confirm Magnolia invoice amounts in euros.")
+    env.event("finished", "complete")
+    args = dict(name="auditor", task="Check Magnolia invoice")
+    brief = handoff.background(env, dict(args, memory="units"), [])
+    assert "Check signs" in brief.selected and "euros" in brief.document
+    assert "metric units" in brief.document and source["id"] in brief.document
+    fresh = handoff.background(env, dict(args, mode="fresh"), [])
+    assert "Check signs" not in fresh.selected and not fresh.document
+    for extra in [
+        dict(mode="fresh", context="test"),
+        dict(mode="resume"),
+        dict(mode="invalid"),
+        dict(context=1),
+        dict(context="a" * 301),
+    ]:
+        with pytest.raises(ValueError):
+            handoff.background(env, dict(args, **extra), [])
+    env.catalog.entries["memory", "units"] = "A" * 5000
+    with pytest.raises(ValueError, match="shorter"):
+        handoff.context(env, dict(args, memory="units"))
+    env.capabilities = replace(env.capabilities, companion=True)
+    assert not handoff.context(env, args)
+    with pytest.raises(ValueError, match="recall"):
+        handoff.context(env, dict(args, context="Magnolia invoice"))
+    with pytest.raises(ValueError, match="individual"):
+        plan.validate([dict(A, agent="codex")], env.catalog, 4)
+    monkeypatch.setattr(specialists, "find", lambda name: name == "claude")
+    assert continuity.routing([], "hello", specialists) == ""
+    for i in range(6):
+        env.event("specialist_check", dict(agent="claude", seconds=i, after=i % 2, approvals=1))
+    hint = continuity.routing(env.session.events(), "fix this repository", specialists)
+    assert "claude passed in 4s" in hint and "claude failed in 5s" in hint and "in 1s" not in hint
