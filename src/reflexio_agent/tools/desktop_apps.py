@@ -60,10 +60,18 @@ def _launch(name, target, identity, check, url=None):
     return None
 
 
-def open_app(name, approve, check):
+def open_app(name, approve, check, *, review=None):
     name, target, identity = resolve_target(name)
-    approve("app", name, None)
-    _launch(name, target, identity, check)
+    guard = approve("app", name, None)
+    if review:
+        review("open_app", {"name": name}, {"app": name, "path": str(target)})
+
+    def verify():
+        check()
+        if guard:
+            guard()
+
+    _launch(name, target, identity, verify)
     return {"opened": name}
 
 

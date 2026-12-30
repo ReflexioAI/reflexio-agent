@@ -557,10 +557,12 @@ def fetch_json(endpoint, inputs, browser):
             or (str(url) not in PUBLIC_ENDPOINTS and origin(str(url)) not in browser.origins)
         ):
             raise ValueError("Use a supported public endpoint or a configured HTTPS origin")
+        browser.guard_site(origin(str(url)))
         request = fetch_resource(
             "GET", str(url.copy_merge_params(inputs)), {"accept-encoding": "identity"}, None
         )
         status, _, body = browser.transport.submit(asyncio.run, request).result()
+        browser.guard_site(origin(str(url)))
     except (httpx.InvalidURL, httpx.HTTPError, TimeoutError) as exc:
         raise ValueError("Could not reach the connector endpoint") from exc
     if not 200 <= status < 300:

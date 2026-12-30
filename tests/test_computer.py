@@ -1051,6 +1051,8 @@ def test_mac_provider(monkeypatch):
     monkeypatch.setattr(mac_control, "discover_apps", lambda: {"Safari": path})
     monkeypatch.setattr(mac_control, "running_bundles", lambda: [(path, safari)])
     assert mac.running() == {"TextEdit": 10, "Safari": 11}
+    safari.bundleIdentifier.return_value = "ai.reflexio.agent"
+    assert mac.running() == {"TextEdit": 10}
     api.AXUIElementCopyAttributeValue.return_value = (0, ["editor"])
     assert mac.windows(10) == ["editor"]
     api.AXUIElementSetAttributeValue.return_value = 0
@@ -2411,3 +2413,129 @@ def test_mac_wait_cannot_inherit_a_replacement_grant(chat_page, tmp_path):
     (tmp_path / "granted").touch()
     (tmp_path / "screen").touch()
     expect(chat_page.get_by_text("Mac app access was revoked.", exact=True)).to_be_visible()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("companion", [False, True])
+def test_review_resolves_control_and_rechecks_question(desktop, companion):
+    import json
+
+    from reflexio_agent.core.permission_judge import Judge
+
+    _, mac, attrs, approve = desktop
+    attrs["editor"]["Children"].extend(["button", "question"])
+    attrs["question"] = {"Role": "AXStaticText", "Value": "Allow daily meeting notifications?"}
+    attrs["button"] = {
+        "Role": "AXButton",
+        "Title": "Always Allow",
+        "Window": "editor",
+        "Parent": "editor",
+    }
+    tool = Computer(Mock() if companion else None)
+    request = "In TextEdit, click Always Allow for daily meeting notifications."
+    judge = Judge("automatic", request, Mock())
+    model = Mock(left=9, secret="")
+    model.ask.return_value = {"decision": "allow"}
+    prompt = Mock()
+
+    def review(name, args, target):
+        return judge.guard(name, args, model, prompt, target=target)
+
+    def press():
+        result = tool.execute({"op": "inspect", "app": "TextEdit.app"}, approve, Mock())
+        index = next(k for k, row in result["elements"].items() if row.get("Role") == "AXButton")
+        return tool.execute(
+            {"op": "press", "snapshot": result["snapshot"], "element": index},
+            approve,
+            Mock(),
+            review=review,
+        )
+
+    assert press()["delivered"]
+    prompt.assert_not_called()
+    payload = json.loads(model.ask.call_args.args[0][-1]["content"])
+    assert payload["target"]["context"] == ["Allow daily meeting notifications?"]
+    assert "private" not in str(payload)
+    mac.act.assert_called_once_with("button", "press", None)
+    mac.act.reset_mock()
+
+    def swap(*_):
+        attrs["question"]["Value"] = "Allow contact uploads?"
+        return {"decision": "allow"}
+
+    model.ask.side_effect = swap
+    with pytest.raises(ValueError, match="changed"):
+        press()
+    attrs["question"]["Value"] = "a" * 601
+    prompt.side_effect = lambda *_: attrs["question"].update(Value="b" * 601)
+    model.ask.side_effect = None
+    with pytest.raises(ValueError, match="changed"):
+        press()
+    prompt.assert_called_once()
+    mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+def test_hints_only_identify_one_already_authorized_app(tmp_path, monkeypatch):
+    from reflexio_agent.tools import computer
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    mac = Mock()
+    mac.running.return_value = {"Example": 100, "Other": 101}
+    monkeypatch.setattr(mac_control, "Mac", lambda: mac)
+    monkeypatch.setattr(mac_control, "desktop_locked", lambda: False)
+    request = 'In the app "Example" click Next'
+    rules = computer.PermissionRules(tmp_path)
+    assert not computer.app_hint(request, "chat")
+    rules.configure_mac("mac_all", True)
+    assert not computer.app_hint("Hello", "chat")
+    mac.running.assert_not_called()
+    hint = computer.app_hint(request, "chat")
+    assert "Example" in hint and "Other" not in hint and "inspect" in hint
+    assert not computer.app_hint(request + " and Other", "chat")
+    rules._write({**rules.read(), "apps": {"Example": "block"}})
+    assert not computer.app_hint(request, "chat")
+    mac.running.side_effect = OSError
+    assert not computer.app_hint(request, "chat")
+
+
+@pytest.mark.unit
+def test_snapshot_is_not_a_click_frame(desktop):
+    run, mac, _, _ = desktop
+    result = run("inspect", app="TextEdit")
+    with pytest.raises(ValueError, match="Use press"):
+        run("click", frame=result["snapshot"], x=10, y=12)
+    mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+def test_launch_review_bound_to_canonical_app_and_prior_grant(monkeypatch):
+    from reflexio_agent.tools import desktop_apps
+
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop_apps, "discover_apps", lambda: {})
+    monkeypatch.setattr(desktop_apps, "command", pytest.fail)
+    guard = Mock()
+
+    def review(tool, args, target):
+        assert tool == "open_app"
+        assert args == {"name": "TextEdit"}
+        assert target["path"].endswith("TextEdit.app")
+        guard.side_effect = ValueError("revoked")
+
+    with pytest.raises(ValueError, match="revoked"):
+        desktop_apps.open_app("text edit.app", Mock(return_value=guard), Mock(), review=review)
+
+
+@pytest.mark.unit
+def test_retry_only_a_timed_out_accessibility_read():
+    mac = object.__new__(mac_control.Mac)
+    mac.ax = ax = Mock()
+    read = ax.AXUIElementCopyAttributeValue
+    read.side_effect = [(-25204, None), (0, "Recovered"), (-25204, None), (-25204, None)]
+    assert mac.get("sheet", "Title") == "Recovered"
+    with pytest.raises(ValueError, match="did not respond"):
+        mac.get("sheet", "Title")
+    assert read.call_count == 4
+    assert ax.AXUIElementSetMessagingTimeout.call_args.args == ("sheet", 0.5)
+    ax.AXUIElementPerformAction.assert_not_called()

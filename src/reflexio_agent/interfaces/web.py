@@ -44,7 +44,7 @@ from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import jobs, session_notes, topic_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
-from reflexio_agent.core.capabilities import Capabilities, Steering
+from reflexio_agent.core.capabilities import ActionDenied, Capabilities, Steering
 from reflexio_agent.core.documents import (
     BINARY_DOCUMENT_SUFFIXES,
     DOCUMENT_SUFFIXES,
@@ -1839,7 +1839,7 @@ def serve(
                 grant = permissions.mac_grant(s.id)
                 if grant is None:
                     if action == "computer" and target.get("requires_grant"):
-                        raise ValueError("Mac app access was revoked.")
+                        raise ActionDenied("Mac app access was revoked.")
                     grant = browser_requests.ask(s.id, action, target, check, pump)
                 return grant
 
@@ -1969,7 +1969,7 @@ def serve(
                         check()
                         desktop.guard()
                         if permissions.read()["apps"].get(target.get("app")) == "block":
-                            raise ValueError("App blocked in Computer Use settings.")
+                            raise ActionDenied("App blocked in Computer Use settings.")
 
                     check_control()
                     if kind := target.get("permission"):
@@ -1981,7 +1981,7 @@ def serve(
                     def check_approved():
                         check_control()
                         if grant is None or permissions.mac_grant(s.id) != grant:
-                            raise ValueError("Mac app access was revoked.")
+                            raise ActionDenied("Mac app access was revoked.")
 
                     while kind and kind not in opened_panes:
                         opened_panes.add(kind)
@@ -1997,16 +1997,26 @@ def serve(
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
                     if decision == "block":
-                        raise ValueError(f"{target} is blocked in Computer Use settings.")
-                    if decision == "allow":
-                        return
-                    grant = approve_mac(action, target, check, pump)
-                    desktop.guard()
-                    if grant is None or permissions.mac_grant(s.id) != grant:
-                        raise ValueError("Mac app access was revoked.")
-                    if permissions.read()["apps"].get(target) == "block":
-                        raise ValueError(f"{target} is blocked in Computer Use settings.")
-                    return
+                        raise ActionDenied(f"{target} is blocked in Computer Use settings.")
+                    grant = (
+                        None if decision == "allow" else approve_mac(action, target, check, pump)
+                    )
+
+                    def check_launch():
+                        check()
+                        desktop.guard()
+                        current = permissions.read()["apps"].get(target)
+                        if current == "block":
+                            raise ActionDenied(f"{target} is blocked in Computer Use settings.")
+                        if decision == "allow":
+                            if current == "allow":
+                                return
+                        elif grant is not None and permissions.mac_grant(s.id) == grant:
+                            return
+                        raise ActionDenied("Mac app access was revoked.")
+
+                    check_launch()
+                    return check_launch
                 if action == "allow" and background and desktop_grant and viewer and key:
                     return browser_requests.request(
                         s.id,

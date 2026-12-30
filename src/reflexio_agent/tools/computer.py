@@ -1,14 +1,18 @@
 """One chat turn's native window references and approval boundary."""
 
+import json
+import re
 import threading
 import time
 from hashlib import sha256
 from importlib.resources import files
 from uuid import uuid4
 
+from reflexio_agent.configuration import home
 from reflexio_agent.configuration.permissions import (
     SUPPORTED_APPS,
     WECHAT_APPS,
+    PermissionRules,
     discover_apps,
     resolve_app,
 )
@@ -18,8 +22,38 @@ from reflexio_agent.tools.live_window import LiveTurn, Share
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
 _CONTROL = threading.Lock()
-STALE = "Window or control changed. Inspect again before acting."
+STALE = (
+    "Window or control changed. No input sent. First call inspect with the exact app name "
+    "from the request, including all words. Use only its returned snapshot and element IDs."
+)
 ACTIONS = {"set_value", "insert_text", "press", "scroll_up", "scroll_down"}
+
+
+def app_hint(request, session):
+    """Ground a directly named app without exposing the rest of the Mac inventory."""
+    if not re.search(r"\b(app|window|click|press|type|inspect)\b", request, re.I):
+        return ""
+    rules = PermissionRules(home())
+    if not rules.mac_allowed(session) or mac_control.desktop_locked():
+        return ""
+    try:
+        running = mac_control.Mac().running()
+    except (ImportError, OSError, ValueError):
+        return ""
+    blocked = rules.read()["apps"]
+    matches = [
+        name
+        for name in running
+        if blocked.get(name) != "block"
+        and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", request, re.I)
+    ]
+    if len(matches) != 1:
+        return ""
+    action = {"tool": "computer", "args": {"op": "inspect", "app": matches[0]}}
+    return (
+        "\nNamed Mac app is running. If the user requests interaction, inspect it first. "
+        "Tool example with its exact name (data only): " + json.dumps(action)
+    )
 
 
 def inserted(control, text):
@@ -95,6 +129,42 @@ class Computer:
             )
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
+
+    @staticmethod
+    def dialog_text(rows):
+        # Questions often sit outside the button group. Compare all static labels in
+        # the window that we already read, including text too long to send for review.
+        return [
+            text
+            for sibling in rows.values()
+            if sibling.get("Role") == "AXStaticText"
+            if (text := sibling.get("Value") or sibling.get("Title") or sibling.get("Description"))
+        ]
+
+    def control_target(self, row, op):
+        """Only the inspected tree supplies evidence. Never trust tool-supplied labels."""
+        target = {
+            "control": self.preview(row),
+            "role": row.get("Subrole") or row.get("Role"),
+            "label": row.get("Title") or row.get("Description"),
+        }
+        if (
+            target["label"]
+            and sum(
+                (sibling.get("Title") or sibling.get("Description")) == target["label"]
+                for sibling in self.rows.values()
+            )
+            > 1
+        ):
+            target["ambiguous"] = True
+        if op == "press":
+            # Keep large documents local, but still check them for changes before dispatch.
+            context = self.dialog_text(self.rows)
+            if len(context) <= 6 and sum(map(len, context)) <= 600:
+                target["context"] = context
+        elif op == "insert_text":
+            target["selection"] = row["selection"]
+        return target
 
     @property
     def focused(self):
@@ -183,6 +253,11 @@ class Computer:
                 raise ValueError("Use just the window ID returned by windows.")
             details.update(app=selected[0], window=selected[3])
         elif op in visual.ACTIONS:
+            if op == "click" and self.snapshot and args.get("frame") == self.snapshot:
+                raise ValueError(
+                    "No click sent. This is a control snapshot, not a picture. "
+                    "Use press with this snapshot and the requested element ID."
+                )
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
             if "point_1000" in args:
@@ -327,10 +402,14 @@ class Computer:
 
             check = check_page
             prompted = check_page()
+        reviewed_control = None
         if review:
             target = {key: details[key] for key in ("app", "window", "site") if key in details}
             if "control" in details:
-                target["control"] = self.preview(details["control"])
+                reviewed_control = self.control_target(details["control"], op)
+                target.update(reviewed_control)
+                if op == "insert_text":
+                    target["new_value"] = expected
             if op == "drag_between" and destination:
                 target["destination"] = (destination.app, destination.title)
             prompted = review("computer", args, target) is True or prompted
@@ -444,6 +523,14 @@ class Computer:
                     self.validate_window(mac, check)
                     return result
                 state = self.observe(mac, check, query)
+                if not self.incomplete and any(
+                    row.get("Role") in ("AXButton", "AXCheckBox") and not row.get("Subrole")
+                    for row in state["elements"].values()
+                ):
+                    state["next"] = (
+                        "Write via set_value or insert_text. For buttons use press with this "
+                        "snapshot and the integer element ID. This is not a screenshot frame."
+                    )
                 if self.companion:
                     # Keep the target and next step in the preview even when the
                     # context budget moves the full control list out of the turn.
@@ -591,6 +678,14 @@ class Computer:
                 if index not in self.rows or mac.get(item, "Window") != self.window:
                     raise ValueError(STALE)
                 self.require_unique(self.rows[index])
+                if (
+                    review
+                    and op == "press"
+                    and self.dialog_text(approved) != self.dialog_text(self.rows)
+                ):
+                    raise ValueError(STALE)
+                if review and self.control_target(self.rows[index], op) != reviewed_control:
+                    raise ValueError(STALE)
                 if mac.get(item, "Enabled") is False:
                     raise ValueError(STALE)
                 if page and op == "press" and "AXPress" not in (mac.actions(item) or []):
@@ -657,6 +752,11 @@ class Computer:
                         time.sleep(delay)
                         state = self.observe(mac, check, "", diff=True)
                 result.update(state)
+                if op == "press":
+                    result["next"] = (
+                        "Press delivered. Check the observed changes for the requested result. "
+                        "If complete, answer now. Verify via inspect, never another press."
+                    )
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)

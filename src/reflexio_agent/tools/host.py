@@ -59,6 +59,36 @@ def operating_system():
     return "macOS" if name == "Darwin" else name
 
 
+def requires_operator(details):
+    # These entry points run outside Computer Use. A command approval cannot
+    # substitute for a verified app, window or site. Keep indirect input manual.
+    return any(
+        Path(argv[0]).resolve().name.casefold()
+        in {
+            "env",
+            "nice",
+            "nohup",
+            "xargs",
+            "timeout",
+            "sudo",
+            "sh",
+            "bash",
+            "zsh",
+            "dash",
+            "fish",
+            "open",
+            "xdg-open",
+            "osascript",
+            "automator",
+            "shortcuts",
+            "cliclick",
+            "xdotool",
+            "ydotool",
+        }
+        for argv in details.get("commands", ())
+    )
+
+
 def prepare(args):
     cwd = Path(args.get("cwd", str(Path.home()))).expanduser().resolve(strict=True)
     if not cwd.is_dir():
