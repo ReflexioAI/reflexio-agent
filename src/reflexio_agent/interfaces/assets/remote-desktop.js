@@ -15,6 +15,10 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     try { localStorage.desktopPauseSeconds = timeout.value; } catch { /* This page only */ }
   };
   const dropped = el("#desktopDropped");
+  const isTap = command => command.kind === "tap" || command.kind === "double";
+  // Keep the original frame identity. Only the Mac may validate a delayed tap.
+  const tapWindow = 8000;
+  const inputWindow = command => isTap(command) ? tapWindow : 3000;
   const invalidText = "Text not sent. Enter up to 10 printable characters at a time.";
   function reportDropped(message = "Screen out of date. Input discarded. Check the screen before continuing.") {
     dropped.textContent = localize(message);
@@ -135,7 +139,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const response = await api("/private-desktop", {
       method: "POST", headers: {"Content-Type":"application/json"},
       body: JSON.stringify({action, ...fields}), redirect: "error",
-      signal: AbortSignal.timeout(action === "frame" && fields.sequence ? 4000 : ["challenge", "start"].includes(action) ? 20000 : 8000),
+      signal: AbortSignal.timeout(action === "frame" && fields.sequence ? 6000 : ["challenge", "start"].includes(action) ? 20000 : 8000),
       keepalive: action === "end" || action === "pause",
     });
     if (response.status === 403) throw Error("denied");
@@ -210,6 +214,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     pause = null;
   }
   function discardInput(session) {
+    viewport.removeAttribute("aria-busy");
     sessionTime.textContent = "";
     if (session.queue.length || point || pressedControl) reportDropped();
     session.queue.length = 0;
@@ -223,6 +228,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     double.setAttribute("aria-pressed", "false");
   }
   function reset(message, {notify = false, expired = false} = {}) {
+    viewport.removeAttribute("aria-busy");
     if (!dock.hidden && message !== initial && !expired) void showMessagePopup(localize(message));
     dock.hidden = chat.hidden = true;
     sessionTime.textContent = "";
@@ -495,7 +501,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     // Keep input ordered. A lost response must never replay a key, click or Resume.
     // Sustained typing must still get fresh visual feedback within the host's input window.
     // A new capture cannot renew a gesture made against an old picture.
-    if (session.queue.length && start - session.queue[0].frame.requestedAt > 3000) {
+    const head = session.queue[0];
+    if (head && start - head.frame.requestedAt > inputWindow(head.command)) {
       discardInput(session);
     }
     // Drain keys from the previous picture and complete queued submissions
@@ -504,7 +511,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const next = session.queue[0];
     const target = next?.frame;
     let refresh = false;
-    if (target && target === session.frame && session.sequence !== target.sequence &&
+    if (target && !isTap(next.command) && target === session.frame && session.sequence !== target.sequence &&
         (target.submitted || !session.queue.some(item => item.command.kind === "return"))) {
       const age = start - target.requestedAt;
       const windowMs = 3000 - target.readTime;
@@ -518,9 +525,11 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       session.sending = !!input;
       const packet = input ? await request("input", {
         lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
+        verifyTap:isTap(input.command) || undefined,
       }) : await readFrame(session);
       session.sending = false;
       if (session !== live) return;
+      if (input && isTap(input.command)) viewport.removeAttribute("aria-busy");
       if (input) session.writeTime = performance.now() - start;
       if (!packet) {
         session.busy = false;
@@ -530,7 +539,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         // The Mac rejected the input before dispatch. Never replay it or the
         // following keys (especially Return) against a different picture.
         discardInput(session);
-        reportDropped(packet.reason === "unsupportedText" ? invalidText : undefined);
+        reportDropped(packet.reason === "unsupportedText" ? invalidText :
+          isTap(input.command) ? "Tap not sent. Check the updated screen and try again." : undefined);
         session.sequence = packet.sequence;
         session.busy = false;
         return pump(session);
@@ -558,10 +568,12 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       // A shared picture can predate even a fast, empty poll. Leave room
       // for input delivery and never give a cached picture a new lifetime.
       const capturedAt = input ? 0 : packet.requestedAt - (packet.age || 0);
-      const budget = 3000 - (performance.now() - capturedAt);
-      // A successful download can already be too old for any input. Consume
-      // its sequence, hide the controls and fetch fresh pixels on this lease.
-      if (!input && budget <= 250) {
+      const age = performance.now() - capturedAt;
+      const budget = 3000 - age;
+      // Slow downloads can still support host-verified taps. Never stretch
+      // the keyboard deadline or make an expired shared capture interactive.
+      if (!input && budget <= 250 && (age >= tapWindow - 250 || packet.age >= 2750 ||
+          (session.queue.length && !isTap(session.queue[0].command)))) {
         discardInput(session);
         session.idle = 0;
         // The Mac is responding. Let its existing lease bound recovery.
@@ -594,7 +606,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
           const slow = elapsed >= (packet.probe ? 2000 : 1000);
           // A 1440px fit image could be larger than a small Mac's native
           // image. Only use the intermediate fallback for a zoomed picture.
-          const intermediate = packet.quality === "native" && packet.mode === "zoomQuality";
+          const intermediate = packet.quality === "native" && packet.mode === "zoomQuality" &&
+            (budget > 250 || packet.probe);
           session[packet.mode] = slow ? (intermediate ? "balanced" : "small") : packet.quality;
           if (packet.probe && !slow) session.probed = false;
         }
@@ -796,13 +809,14 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   function send(command, frame = live?.frame) {
     if (!live || live.finishing || viewport.hidden || pause || document.hidden) return;
-    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > 3000) {
+    if (live.queue.length >= 32 || performance.now() - frame.requestedAt > inputWindow(command)) {
       // Nothing in this queue has been sent. Drop it and refresh on the same lease.
       discardInput(live);
       reportDropped();
       void pump(live);
       return;
     }
+    if (isTap(command)) viewport.setAttribute("aria-busy", "true");
     resume.disabled = true;
     dropped.hidden = true;
     live.idle = 0;
@@ -856,7 +870,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   viewport.onpointerdown = event => {
     if (!event.isTrusted || !live || live.finishing || pause || !live.frame) return;
     viewport.setPointerCapture(event.pointerId);
-    const start = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
+    const start = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame,
+      pendingTap:viewport.hasAttribute("aria-busy")};
     touches.set(event.pointerId, start);
     if (touches.size === 1 && event.isPrimary) {
       point = event.target === image ? start : null;
@@ -897,7 +912,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const rect = image.getBoundingClientRect();
     const delta = Math.round(event.clientY - start.y);
     const scroll = Math.abs(delta) > 8;
-    if (scale > 1 && (scroll || Math.abs(event.clientX - start.x) > 8)) {
+    // A repeat can span either a download or the original acknowledgement.
+    // Release must restart the pump even when this touch produces no input.
+    if ((!scroll && start.pendingTap) || (scale > 1 && (scroll || Math.abs(event.clientX - start.x) > 8))) {
       if (live) void pump(live);
       return;
     }

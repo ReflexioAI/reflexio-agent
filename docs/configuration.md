@@ -341,6 +341,10 @@ Brief connection failures pause input while the phone requests a fresh
 image. Pinch to zoom in for sharper text. On slow connections the viewer
 can switch to smaller images. When the desktop settles, it tries a sharper
 picture without changing your zoom or position.
+On a slow link, a spinner beside the timer means a tap is pending. Wait
+for it to finish. A single or double click can still go through up to
+eight seconds after capture if the Mac verifies the picture is unchanged.
+Typing and scrolling keep their three-second deadline.
 If the Mac rejects input because the picture expired, the phone
 discards that action and any queued input, then refreshes the picture.
 Check the focused field and its contents before continuing.

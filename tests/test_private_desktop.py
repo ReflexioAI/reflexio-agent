@@ -242,6 +242,75 @@ def test_pause_only_same_viewer_without_input(mac, monkeypatch, ending):
     mac.CGEventPost.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        "tap",
+        "double",
+        "changed",
+        "returned",
+        "late",
+        "expired",
+        "revoked",
+        "local",
+        "return",
+        "scroll",
+    ],
+)
+def test_delayed_tap_rechecks_original_view(mac, monkeypatch, case):
+    now = 100.0
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "device", "grant")["lease"]
+
+    def send(action, sequence, **fields):
+        return control.update(
+            owner, "device", dict(lease=lease, action=action, sequence=sequence, **fields)
+        )
+
+    assert send("frame", 0)["image"]
+    screen = control.screen
+    assert screen
+    screen.perform = MagicMock()
+    now += 2
+    if case == "returned":
+        screen.capture = lambda: b"other"
+    send("frame", 1)
+    now += 6.1 if case == "expired" else 2
+
+    def recapture():
+        nonlocal now
+        if case == "revoked":
+            owner.desktop_grant.return_value = None
+        if case == "local":
+            monkeypatch.setattr(desktop, "inputs", lambda mac: 2)
+        if case == "late" and now == 104:
+            now += 5
+        return b"new" if case == "changed" else b"frame"
+
+    screen.capture = MagicMock(side_effect=recapture)
+    kind = case if case in ("double", "return", "scroll") else "tap"
+    tap = dict(kind=kind, x=0.5, y=0.5)
+    args = dict(input=tap, frame=1, reportStale=True, verifyTap=True)
+    result = send("input", 2, **args)
+    if case in ("tap", "double"):
+        assert result == {"state": "connected", "sequence": 3}
+        screen.capture.assert_called_once()
+        # A new sequence cannot renew the same old tap.
+        assert send("input", 3, **args)["state"] == "stale"
+        assert send("input", 2, **args)["state"] == "interrupted"
+        screen.perform.assert_called_once_with(tap)
+    else:
+        screen.perform.assert_not_called()
+        assert result["state"] == {"revoked": "interrupted", "local": "local"}.get(case, "stale")
+        if case in ("expired", "returned", "return", "scroll"):
+            screen.capture.assert_not_called()
+        if result["state"] == "stale":
+            assert send("frame", 3)["image"]
+
+
 def test_refresh_recovers_only_an_unacknowledged_read(mac):
     owner = MagicMock()
     owner.desktop_grant.return_value = "grant"
@@ -317,6 +386,37 @@ def test_adaptive_capture_and_input_without_screen_read(mac, monkeypatch):
     assert mac.CGEventPost.call_count == 2
 
 
+@pytest.mark.parametrize("changed", [False, True])
+def test_tap_during_bandwidth_change(mac, monkeypatch, changed):
+    now = 100
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+    owner = MagicMock()
+    owner.desktop_grant.return_value = "grant"
+    control = desktop.PrivateDesktop()
+    lease = control.begin(owner, "phone", "grant")["lease"]
+    pixels = b"button"
+    mock = MagicMock(side_effect=lambda image, limit, quality: pixels + str(limit).encode())
+    monkeypatch.setattr(desktop.MacDisplay, "encode", mock)
+
+    def send(action, seq, **kwargs):
+        return control.update(
+            owner, "phone", dict(action=action, lease=lease, sequence=seq, **kwargs)
+        )
+
+    assert send("frame", 0, binary=True, compact=True, detail=True)["image"] == b"button1440"
+    now += 3
+    if changed:
+        pixels = b"replacement"
+    assert send("frame", 1, binary=True, compact=True)["image"] == pixels + b"960"
+    assert mock.call_count == 3
+    now += 2
+    result = send(
+        "input", 2, input=dict(kind="tap", x=0, y=0), frame=1, reportStale=True, verifyTap=True
+    )
+    assert result["state"] == ("stale" if changed else "connected")
+    assert mac.CGEventPost.call_count == (0 if changed else 2)
+
+
 def test_phone_text_detail(mac):
     control = desktop.PrivateDesktop()
     owner = MagicMock()
@@ -340,7 +440,8 @@ def test_phone_text_detail(mac):
     assert capture(zoomed=True, compact=True, detail=True) == mac.kCGWindowImageBestResolution
     mac.CGRectMake.assert_called_with(0, 0, 2048, 1280)
     assert capture(zoomed=True) == mac.kCGWindowImageBestResolution
-    assert mac.CGRectMake.call_count == 2
+    # At a transition we also render the previous size for tap validation.
+    assert mac.CGRectMake.call_count == 4
     assert capture(zoomed=True, compact=True) == mac.kCGWindowImageNominalResolution
     mac.CGRectMake.assert_called_with(0, 0, 960, 600)
 
@@ -490,6 +591,8 @@ def test_explicit_sign_in_grant(tmp_path):
         "lost",
         "stale",
         "expired_key",
+        "slow_tap",
+        "missing_view",
         "unsupported_text",
     ],
 )
@@ -584,6 +687,19 @@ def test_sign_in_lifetime(mac, monkeypatch, ending):
         display.snapshot.side_effect = [(captured, b"pixels")]
         assert update("frame", 5)["image"]
         assert update("end", 6)["state"] == "ended"
+    elif ending in ("slow_tap", "missing_view"):
+        now = captured + 5
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
+        display.snapshot.side_effect = [None if ending == "missing_view" else (now, b"pixels")]
+        tap = {"kind": "tap", "x": 0.5, "y": 0.25}
+        result = update("input", 4, input=tap, frame=4, reportStale=True, verifyTap=True)
+        if ending == "slow_tap":
+            assert result["state"] == "connected"
+            display.perform.assert_called_once_with(tap)
+        else:
+            assert result["state"] == "stale"
+            display.perform.assert_not_called()
+        assert update("end", 5)["state"] == "ended"
     elif ending == "expired_key":
         # The phone requested the picture only 200ms ago, but the Mac captured it earlier.
         now = captured + 3.1

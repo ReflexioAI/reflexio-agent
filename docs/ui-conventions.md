@@ -352,6 +352,11 @@ and drags for the remote desktop so they never trigger a local zoom.
 Request more pixels when zooming in. If a slow transfer reduces detail,
 retry once when the picture settles. Preserve the zoom, pan and original
 input deadline through changes in resolution.
+Show one pending tap beside the timer and ignore repeated taps until the
+Mac responds. Keep it only in the current view. Beyond three seconds,
+allow a tap or double-click for up to eight seconds from capture only
+after the host verifies a matching live picture with no intervening
+change or input. Never replay a sent gesture or extend key deadlines.
 Continue only within the original authorization and timeout. A pause
 preference can shorten the remaining time. Keep remote typing masked
 unless the user chooses to see upcoming input. Keep the preview through

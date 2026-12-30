@@ -737,6 +737,7 @@
     "Recents": "最近",
     "Text not sent. Enter up to 10 printable characters at a time.": "文字未发送。每次最多可输入 10 个可打印字符。",
     "Screen out of date. Input discarded. Check the screen before continuing.": "画面已过期，输入已丢弃。请确认屏幕内容后再继续。",
+    "Tap not sent. Check the updated screen and try again.": "未发送点击。请检查更新后的画面，然后重试。",
     "Delivery uncertain. Check the conversation before sending again.": "无法确认是否已发送。请先查看对话，再决定是否重新发送。",
     "Reconnecting…": "正在重新连接…",
     "Recording from your default microphone…": "正在使用默认麦克风录音…",
