@@ -1560,10 +1560,11 @@ article pre.coding-patch {
 .local-result summary { cursor: pointer; font-weight: 600; }
 .local-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
 
-#assistance { width: 32rem; max-height: min(92dvh, calc(100dvh - 32px)); padding: 0 20px 20px; overflow: auto; overflow-wrap: anywhere; font-size: .9rem; }
+#assistance { width: 32rem; max-height: min(92dvh, calc(100dvh - 32px)); padding: 0 20px; overflow-wrap: anywhere; font-size: .9rem; }
 #assistance header, #assistance .watchBar, #assistance .watchRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#assistance header, #assistance .watchBar { position: sticky; z-index: 1; background: var(--surface-elevated); }
-#assistance header { top: 0; padding-block: 10px; }
+#assistance[open] { display: flex; flex-direction: column; }
+#assistance .watchBody { overflow: auto; overscroll-behavior: contain; padding: 2px; }
+#assistance header { padding-block: 10px; }
 #assistance header form, #assistance [data-stop] { margin-left: auto; }
 #assistance h2 { font-size: 1.1rem; margin: 0; }
 #assistance h3 { margin: 14px 0 4px; font-size: .97rem; }
@@ -1579,8 +1580,9 @@ article pre.coding-patch {
 #assistance #assistancePhone:disabled { opacity: 1; cursor: default; }
 #assistance #assistancePhone span { text-align: right; color: var(--subtle); }
 #assistance [data-stop], #assistance [data-edit] { border-color: transparent; background-color: transparent; }
-#assistance .watchBar { bottom: -20px; padding: 12px 0 16px; margin-bottom: -16px; }
-#assistance [data-setup] .primary { flex: 1; }
+#assistance .watchBar { padding: 12px 0 16px; }
+#assistance .watchBar .primary { flex: 1; }
+#assistance button:disabled { opacity: .55; }
 @media (max-width: 360px) {
   #assistance { padding-inline: 12px; }
   #assistance h2 { font-size: 1rem; }
@@ -1591,8 +1593,7 @@ article pre.coding-patch {
 #assistance p { margin: 6px 0; }
 #assistance small { display: block; margin: 3px 0 5px; font-size: .81rem; font-weight: normal; }
 #assistance [data-zone] { display: inline; }
-#assistance [data-setup] :is(summary, select, input:not([type=checkbox])) { min-height: 44px; }
-#assistance [data-setup] summary { padding-block: 10px; }
+#assistance :is(summary, select, input:not([type=checkbox])) { min-height: 44px; }
 #assistance [data-mail] label { display: grid; gap: 4px; margin-bottom: 8px; }
 #assistance [data-review] label { display: block; padding-block: 9px; }
 #assistance [data-review] input[type=checkbox] { vertical-align: middle; margin: 0 5px 0 0; }
@@ -1600,10 +1601,13 @@ article pre.coding-patch {
 #assistance input:not([type=checkbox]) { padding: 7px; }
 #assistance [data-consent] { font-size: .84rem; }
 #assistance button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
-#assistance section { padding-block: 12px; border-top: 1px solid var(--divider); }
-#assistance summary { cursor: pointer; padding-block: 7px; }
+#assistance summary { cursor: pointer; padding-block: 12px; }
+#assistance .watchItem { border-top: 1px solid var(--divider); }
+#assistance .watchItem > summary { color: var(--ink); }
+#assistance .watchItem > summary small { margin: 3px 0 0 1rem; }
+#assistance .watchItem[open] { padding-bottom: 10px; }
 #assistance details button { margin: 3px 6px 3px 0; }
-#assistance [data-review] > details { margin-top: 10px; }
+#assistance [data-review] > small { margin-top: 10px; }
 
 .markdown a.file-preview:not([data-inline]) {
   display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--line);

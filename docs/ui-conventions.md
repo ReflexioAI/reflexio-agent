@@ -111,6 +111,10 @@ When setup leads to an ongoing service, show the choices before activation
 and the result first once configured. Keep one next action in view. Show
 account scope when selected, recovery when blocked and optional filters
 on demand. Keep Stop available during a slow check.
+In a preview, show the outcome and timing first. Use the item itself to
+reveal details and actions, with one item open at a time. Keep changes to
+future behavior separate from a one-time correction. On short screens,
+scroll the list between the header and actions so neither covers a row.
 For optional software downloads, reuse one review in first-run setup,
 chat and Settings. Show what is already installed, the estimated download,
 where data goes and what changes on success. Keep cancellation available

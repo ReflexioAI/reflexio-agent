@@ -255,6 +255,43 @@ def assistance_page(chat_page, monkeypatch, tmp_path):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_compact_assistance_preview(assistance_page):
+    page = assistance_page
+    page.set_viewport_size({"width": 320, "height": 600})
+    panel = page.locator("#assistance")
+    for n in range(4):
+        tasks.sidebar("create", f"Follow up {n}", fields={"flagged": True})
+    panel.locator("[name=brief]").fill("10:00")
+    panel.get_by_role("button", name="Preview", exact=True).click()
+    expect(panel.locator("[data-mode]")).to_have_text("Preview")
+    expect(panel.get_by_text("Daily brief · 10:00", exact=True)).to_be_visible()
+    expect(panel.get_by_text("File report", exact=True)).to_be_visible()
+    expect(panel.locator(".watchItem")).to_have_count(4)  # All urgent plus three brief items.
+    expect(panel.get_by_text("More in your brief · 2")).to_be_visible()
+    expect(panel.get_by_role("button", name="Dismiss")).to_have_count(0)
+    expect(panel.locator("[data-stop]")).to_be_hidden()
+    rows = panel.locator(".watchItem > summary")
+    rows.first.press("Enter")
+    expect(panel.get_by_role("button", name="Dismiss")).to_have_count(1)
+    rows.nth(1).click()
+    expect(panel.locator(".watchItem[open]")).to_have_count(1)
+    assert rows.nth(1).evaluate("el=>el.parentElement.open")
+    panel.get_by_text("More in your brief · 2").click()
+    expect(rows).to_have_count(6)
+    rows.last.click()
+    panel.get_by_text("Change delivery", exact=True).last.click()
+    expect(panel.get_by_role("combobox", name="Delivery")).to_have_count(1)
+    expect(panel.locator("[data-enable]")).to_be_in_viewport()
+    assert panel.locator(".watchBody").evaluate("n=>n.scrollWidth<=n.clientWidth")
+    with notifications.store() as state:
+        assert state["assistance"]["mode"] == "preview"
+    panel.locator("[data-enable]").click()
+    expect(panel.locator("[data-mode]")).to_have_text("Enabled")
+    expect(rows).to_have_count(6)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_assistance_controls(assistance_page):
     page = assistance_page
     draft = page.locator("#chat textarea")
@@ -264,19 +301,19 @@ def test_assistance_controls(assistance_page):
         panel.get_by_role("button", name=label, exact=True).click()
 
     def card():
-        return panel.locator("section").filter(has_text="Review the quote")
+        return panel.locator(".watchItem").filter(has_text="Review the quote")
 
     def adjust():
-        card().get_by_text("Adjust").click()
+        card().get_by_text("Review the quote", exact=True).click()
 
     expect(panel.locator('[name="tasks"]')).to_be_checked()
     panel.locator('[name="tasks"]').uncheck()
     expect(panel.locator('[name="calendar"]')).to_be_hidden()
     expect(panel.locator('[name="account"]')).to_be_hidden()
     expect(panel).to_contain_text("Gmail is unavailable in demo mode.")
-    click("Preview")
-    expect(panel).to_contain_text("Choose at least one source")
-    click("Refresh")
+    expect(panel.get_by_role("button", name="Preview")).to_be_disabled()
+    expect(panel.get_by_text("Choose at least one source.")).to_be_visible()
+    panel.locator('[name="tasks"]').check()
     panel.locator('[name="brief"]').fill("00:00")
     click("Preview")
     expect(card()).to_be_visible()
@@ -284,16 +321,20 @@ def test_assistance_controls(assistance_page):
     click("Edit")
     click("Cancel")
     adjust()
+    card().get_by_text("Change delivery").click()
+    expect(card().get_by_role("button", name="Apply")).to_be_disabled()
     card().get_by_label("Delivery").select_option("quiet")
     click("Apply")
+    panel.get_by_text("Review only · 1", exact=True).click()
     expect(card()).to_contain_text("Just this item")
     adjust()
     click("Undo")
     expect(card()).not_to_contain_text("Just this item")
     adjust()
+    card().get_by_text("Change delivery").click()
     card().get_by_label("Delivery").select_option("ignore")
-    card().get_by_role("checkbox").check()
-    click("Apply")
+    card().get_by_role("checkbox", name="Use for all matching items").check()
+    click("Save rule")
     panel.get_by_text("Ignored, snoozed or dismissed", exact=False).click()
     expect(card()).to_contain_text("Saved rule")
     panel.get_by_text("Saved rules", exact=True).click()
@@ -757,6 +798,7 @@ def test_select_gmail_and_review_sources(chat_page):
     expect(panel.locator("[data-consent]")).to_be_hidden()
     panel.get_by_text("Pause and preview").click()
     expect(panel).to_contain_text("Nothing needs your attention")
+    panel.get_by_text("Edit", exact=True).click()
     panel.get_by_text("Stop", exact=True).click()
     expect(select).not_to_be_checked()
     panel.get_by_text("More options", exact=True).click()

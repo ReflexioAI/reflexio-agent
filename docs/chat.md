@@ -138,12 +138,14 @@ grouped. Missed repeats collapse to one when the app reopens.
 On the host or an [authorized device](#workspace-access), choose **Proactive
 assistance** under `/notifications` or **Settings → Notifications**. Select
 sources and a brief time in the host computer's time zone. Choose
-**Preview** or **Allow and preview**. Review the reasons and suggested next steps,
-including the collapsed list of ignored items. **Enable assistance** starts
-regular checks while Reflexio Desktop is running. After that, the review
-opens first. **Edit** changes sources or delivery. Applying changes pauses
-checks until you enable them again. **More options** holds Gmail filters,
-quiet-hour exceptions and calendar management.
+**Preview** or **Allow and preview** to check once. The preview shows urgent
+alerts first, then the daily brief and its scheduled time. Open **More in your
+brief** for the remaining items. Tap any item for a suggested next step.
+
+**Enable assistance** starts regular checks while Reflexio Desktop is running.
+**Edit** changes sources or delivery. Applying changes pauses checks until
+you enable them again. **More options** holds Gmail filters, quiet-hour
+exceptions and calendar management.
 
 | Source | What gets checked |
 | --- | --- |
@@ -155,7 +157,8 @@ quiet-hour exceptions and calendar management.
 On the host or a passkey device, turn on **Google Calendar** or **Gmail**.
 Check the displayed address. **Allow and preview** grants read access for
 previews and enabled checks. Chat permissions stay unchanged. **Stop**
-removes assistance-only access. To remove one source, switch it off and
+removes assistance-only access. In Preview, choose **Edit → Stop**.
+To remove one source, switch it off and
 preview again. Existing all-chat Gmail access has its own
 [revocation control](#privacy-and-delivery). Accounts linked in Tasks
 use **Connected calendars** and keep their selection and privacy settings.
@@ -172,7 +175,7 @@ Insurance updates, invitations and topic matches usually go into a single
 daily brief. Production alarm subjects such as `ALARM: "prod-api"` get a
 separate urgent notice. A matching newer `OK` clears that alarm. Verify
 the report in CloudWatch. Mail can be delayed or misleading, so keep your
-existing incident paging. Quiet items appear only in the review.
+existing incident paging. **Review only** items never send a notification.
 
 Checks run about once a minute. Unavailable sources and inbox searches
 over 1,000 results show a warning. The brief waits for a complete check.
@@ -184,9 +187,10 @@ hours instead.
 Desktop previews follow your lock-screen preference. A notification attempt
 does not establish that you saw it.
 
-Use **Adjust** to change one decision, snooze for an hour or dismiss.
-Check **Also apply to** only when the displayed group should follow the
-same rule. Remove it under **Saved rules**. These controls leave tasks,
+Tap an item to snooze it for an hour, dismiss it or **Change delivery**.
+**Apply** changes just that item. To set a rule for the displayed group,
+choose **Use for all matching items** and **Save rule**. Remove it under
+**Saved rules**. These controls leave tasks,
 messages, calendar entries and existing reminders unchanged. Completed
 tasks and canceled events disappear at the next check. **Stop** ends
 regular checks and keeps the other source settings for the next preview.

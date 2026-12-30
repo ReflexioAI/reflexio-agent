@@ -6,16 +6,16 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
   const mode = part("[data-mode]"), status = part("[role=status]");
   const stop = part("[data-stop]"), retry = part("[data-retry]");
   const field = name => setup.elements.namedItem(name);
-  const labels = {alert:"Alert now", brief:"Personal brief", quiet:"Quiet", ignore:"Ignore"};
+  const labels = {alert:"Urgent alert", brief:"Daily brief", quiet:"Review only", ignore:"Ignore"};
   let state, generation = 0, pending = false, next = 0, intent = 0;
 
-  function button(label, click, primary = false) {
+  function button(label, click) {
     const control = node("button", localize(label));
-    if (primary) control.className = "primary";
     control.onclick = click;
     return control;
   }
-  const controls = part("[data-controls]"), phone = part("#assistancePhone");
+  const phone = part("#assistancePhone"), submit = part("[type=submit]");
+  const cancel = part("[data-cancel]"), editButton = part("[data-edit]");
   const enable = part("[data-enable]"), check = part("[data-check]");
   const options = part("[data-options]");
   function calendars({calendars, files}) {
@@ -106,25 +106,26 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     calendars(state.sources);
     if (empty && !state.revision) connected.checked = false;
     part("[data-connected]").hidden = empty && !connected.checked;
-    part("[data-zone]").textContent = state.zone || localize("host time");
+    part("[data-zone]").textContent = "· " + (state.zone || localize("host time"));
     part("[data-quiet]").hidden = !state.quiet;
     part("[data-hours]").textContent = state.quiet;
     options.open = false;
-    const cancel = part("[data-cancel]");
-    cancel.hidden = state.mode === "off";
-    if (!stop.hidden) cancel.after(stop);
-    setup.hidden = false;
+    cancel.hidden = stop.hidden = state.mode === "off";
+    setup.hidden = submit.hidden = false;
     updateChoice();
   }
   function updateChoice() {
-    const account = selected("account");
+    const account = selected("account"), google = selected("google");
     part("[data-mail]").hidden = !account;
-    const allow = selected("google") || (account && !state.accounts.includes(account));
+    const allow = google || (account && !state.accounts.includes(account));
     part("[data-consent]").hidden = !allow;
     const live = state.mode === "live";
-    part("[type=submit]").textContent = localize(allow ?
+    submit.disabled = !account && !google && !field("tasks").checked && !field("calendar").checked;
+    part("[data-empty]").hidden = !submit.disabled;
+    submit.textContent = localize(allow ?
       (live ? "Pause, allow and preview" : "Allow and preview") : (live ? "Pause and preview" : "Preview"));
   }
+  field("calendar").onchange = field("tasks").onchange = updateChoice;
   setup.onsubmit = event => {
     event.preventDefault();
     const changes = {};
@@ -145,42 +146,78 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     }
   });
   function card(item) {
-    const row = node("section"), title = node("strong", item.title);
+    const row = node("details"), summary = node("summary"), title = node("strong", item.title);
+    row.className = "watchItem";
+    row.setAttribute("name", "assistance-item");
     title.translate = false;
     const reason = node("small", [item.source, item.reason, item.correction, item.hidden,
       item.attempted && localize("Notification attempted")].filter(Boolean).join(" · "));
     reason.translate = false;
-    row.append(title, reason);
-    if (item.step && !item.hidden) row.append(node("p", localize(item.step)));
-    const actions = node("details");
-    actions.append(node("summary", localize("Adjust")));
+    summary.append(title, reason);
+    row.append(summary);
     const correct = (kind, similar = false) => request("correct", {id:item.id, kind, similar, scope:item.scope});
     if (!item.hidden) {
-      const choice = node("select");
+      if (item.step) {
+        const urgent = item.level === "alert" && state.mode === "live";
+        (urgent ? summary : row).append(node(urgent ? "small" : "p", localize(item.step)));
+      }
+      const change = node("details"), choice = node("select");
       choice.setAttribute("aria-label", localize("Delivery"));
       for (const [kind, label] of Object.entries(labels)) choice.add(new Option(localize(label), kind));
       choice.value = item.level;
       const scope = node("label"), similar = node("input");
       similar.type = "checkbox";
-      scope.append(similar, localize("Also apply to") + " " + item.scope);
-      actions.append(choice, scope, button("Apply", () => correct(choice.value, similar.checked)),
-        button("Snooze 1 hour", () => correct("snooze")), button("Dismiss", () => correct("dismiss")));
+      scope.append(similar, localize("Use for all matching items") + " · " + item.scope);
+      const apply = button("Apply", () => correct(choice.value, similar.checked));
+      apply.disabled = true;
+      change.onchange = () => {
+        apply.disabled = choice.value === item.level && !similar.checked;
+        apply.textContent = localize(similar.checked ? "Save rule" : "Apply");
+      };
+      change.append(node("summary", localize("Change delivery")), choice, scope, apply);
+      row.append(change, button("Snooze 1 hour", () => correct("snooze")), button("Dismiss", () => correct("dismiss")));
     }
-    if (item.hidden || item.correction === "Just this item") actions.append(button("Undo", () => correct("reset")));
-    row.append(actions);
+    if (item.hidden || item.correction === "Just this item") row.append(button("Undo", () => correct("reset")));
     return row;
+  }
+  function moreItems(label, items) {
+    const list = node("details");
+    list.append(node("summary", localize(label) + " · " + items.length));
+    list.ontoggle = () => {
+      if (list.open && list.childElementCount === 1) list.append(...items.map(card));
+    };
+    review.append(list);
   }
   function render() {
     const live = state.mode === "live";
-    controls.hidden = false;
     enable.hidden = live || !!state.errors.length || !state.enabled;
     check.hidden = !enable.hidden;
     check.classList.toggle("primary", state.enabled || !!state.errors.length);
+    editButton.hidden = false;
+    stop.hidden = !live;
     review.replaceChildren();
     for (const error of state.errors) review.append(node("p", localize(error)));
     if (!state.enabled) review.append(node("p", localize("Checks paused. Turn on notifications and reminders to resume.")));
+    const target = state.hasPhones == null ? "Checks on Desktop" : state.hasPhones ? "Desktop + iPhone" : "Desktop";
+    const urgent = state.items.filter(i => i.level === "alert" && !i.hidden);
+    const daily = state.items.filter(i => i.level === "brief" && !i.hidden);
+    const quiet = state.items.filter(i => i.level === "quiet" && !i.hidden);
+    const hidden = state.items.filter(i => i.hidden || i.level === "ignore");
+    const alerts = state.quiet && !state.config.interrupt
+      ? localize("Urgent alerts outside") + " " + state.quiet : localize("Urgent alerts");
+    const brief = localize("Daily brief") + " · " + [state.brief_time, state.zone].filter(Boolean).join(" ");
+    review.append(node(urgent.length ? "h3" : "p", alerts), ...urgent.map(card));
+    review.append(node(daily.length ? "h3" : "p", brief));
     if (state.brief_time !== state.config.brief) review.append(node("small",
-      localize("Brief moved to the end of quiet hours") + " · " + state.brief_time));
+      localize("Brief moved to the end of quiet hours") + " · " + state.quiet));
+    if (daily.length) {
+      const limit = live ? daily.length : 3;
+      review.append(...daily.slice(0, limit).map(card));
+      if (daily.length > limit) moreItems("More in your brief", daily.slice(limit));
+    }
+    if (!urgent.length && !daily.length && !quiet.length && !state.errors.length) review.append(node("p", localize("Nothing needs your attention right now.")));
+    if (quiet.length) moreItems("Review only", quiet);
+    if (hidden.length) moreItems("Ignored, snoozed or dismissed", hidden);
     const rules = node("details");
     rules.append(node("summary", localize("Saved rules")));
     for (const [scope, level] of Object.entries(state.rules)) {
@@ -189,28 +226,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       rules.append(row);
     }
     if (rules.childElementCount > 1) review.append(rules);
-    const hidden = node("details");
-    let count = 0;
-    for (const [kind, label] of Object.entries(labels)) {
-      const group = state.items.filter(i => i.level === kind && !i.hidden && kind !== "ignore");
-      if (!group.length) continue;
-      count += group.length;
-      review.append(node("h3", localize(label) + (kind === "brief" ? " · " + state.brief_time : "")));
-      for (const item of group) review.append(card(item));
-    }
-    if (!count && !state.errors.length) review.append(node("p", localize("Nothing needs your attention right now.")));
-    if (count < state.items.length) {
-      hidden.append(node("summary", localize("Ignored, snoozed or dismissed") + " · " + (state.items.length - count)));
-      hidden.ontoggle = () => {
-        if (hidden.open && hidden.childElementCount === 1) {
-          for (const item of state.items) if (item.hidden || item.level === "ignore") hidden.append(card(item));
-        }
-      };
-      review.append(hidden);
-    }
-    const target = state.hasPhones == null ? "Checks on Desktop" : state.hasPhones ? "Desktop + iPhone" : "Desktop";
-    review.append(node("small", localize(live ? target : "Keep Reflexio Desktop open for checks.") +
-      (live && state.zone ? " · " + state.zone : "")));
+    review.append(node("small", localize(live ? target : "Checks run while Reflexio Desktop is open.")));
     review.hidden = false;
   }
   let saving;
@@ -237,9 +253,9 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     if (!["review","read","sources"].includes(action)) intent++;
     const expired = () => !dialog.open || version !== generation;
     retry.hidden = review.hidden = setup.hidden = true;
-    controls.append(stop);
-    controls.hidden = stop.hidden || ["read", "stop"].includes(action);
-    enable.hidden = check.hidden = part("[data-edit]").hidden = true;
+    submit.hidden = cancel.hidden = enable.hidden = check.hidden = editButton.hidden = true;
+    stop.hidden = !state || state.mode === "off" || action === "stop";
+    part(".watchBody").scrollTop = 0;
     status.textContent = localize("Checking…");
     try {
       const data = await send(action, args);
@@ -247,12 +263,8 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       state = data;
       delivery(state.phoneEnabled);
       mode.textContent = localize({live:state.enabled ? "Enabled" : "Paused", preview:"Preview", off:"Off"}[state.mode]);
-      stop.hidden = state.mode === "off";
-      dialog.scrollTop = 0;
       status.textContent = "";
       if (state.mode === "off") link.hidden = true;
-      controls.hidden = true;
-      part("[data-edit]").hidden = false;
       if (state.sources) edit();
       else if (state.mode === "off") void request("sources");
       else if (state.items) render();
@@ -264,14 +276,16 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       if (expired()) return;
       status.textContent = error.message;
       retry.hidden = false;
-      controls.hidden = stop.hidden;
-      part("[data-edit]").hidden = true;
+      stop.hidden = !state || state.mode === "off";
       if (error.status === 403) {
-        controls.hidden = stop.hidden = true;
+        stop.hidden = true;
         mode.textContent = "";
         review.replaceChildren();
         state = null;
-      } else if (action === "preview" || action === "allow") setup.hidden = false;
+      } else if (action === "preview" || action === "allow") {
+        setup.hidden = submit.hidden = false;
+        cancel.hidden = state.mode === "off";
+      }
     }
   }
   function open() {
@@ -285,8 +299,8 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
   }
   enable.onclick = () => request("enable");
   check.onclick = () => request("review");
-  part("[data-edit]").onclick = () => request("sources");
-  retry.onclick = part("[data-cancel]").onclick = open;
+  editButton.onclick = () => request("sources");
+  retry.onclick = cancel.onclick = open;
   stop.onclick = () => request("stop");
   for (const entry of [el("#chatAssistance"), el("#settingsAssistance"), link]) {
     if (!entry) continue;
