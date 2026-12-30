@@ -755,8 +755,14 @@ def _invoke(env, task, context):
     if env.capabilities.voice_task:
         return env.capabilities.voice_task(env, task, context)
     compact = env.capabilities.live or (env.attachment and builder.budget.window <= 8192)
+    allow_navigation = not isinstance(env, Environment) or (
+        env.judge.mode != "read" and not env.parallel
+    )
     base = build_system_prompt(
-        env.browser.origins, env.capabilities, references=builder.results.items if compact else None
+        env.browser.origins,
+        env.capabilities,
+        references=builder.results.items if compact else None,
+        allow_navigation=allow_navigation,
     )
     instructions = base
     if env.capabilities.companion and (visible := env.working.describe(env.requests.check)):
@@ -827,7 +833,10 @@ def _invoke(env, task, context):
     ):
         messages[0]["content"] = (
             build_system_prompt(
-                env.browser.origins, env.capabilities, references=builder.results.items
+                env.browser.origins,
+                env.capabilities,
+                references=builder.results.items,
+                allow_navigation=allow_navigation,
             )
             + instructions[len(base) :]
         )
@@ -1056,7 +1065,7 @@ def _invoke(env, task, context):
                 ):
                     observation["source"] = note_evidence(
                         public_lookup=requests.left > 1
-                        and env.judge.mode != "read"
+                        and allow_navigation
                         and not env.browser.started
                         and can_browse(env.browser.origins, env.capabilities)
                     )

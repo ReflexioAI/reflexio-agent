@@ -229,6 +229,7 @@ def test_saved_plan_and_live_checks_use_separate_sources(tmp_path, monkeypatch, 
     def ask(self, messages, purpose, **kwargs):
         if purpose != "chat":
             return {"changes": []}
+        assert ("official public site via" in messages[0]["content"]) == (access == "online")
         captured.append(messages[-1]["content"])
         if len(captured) == 1:
             return {"tool": "search_chats", "args": {"query": "flight"}}
