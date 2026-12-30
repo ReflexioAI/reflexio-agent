@@ -249,6 +249,46 @@ def test_saved_plan_and_live_checks_use_separate_sources(tmp_path, monkeypatch, 
     assert "PRIVATE123" not in session.log.read_text()
 
 
+def test_small_model_can_compare_two_saved_plans():
+    from reflexio_agent.context.builder import Background, Builder
+    from reflexio_agent.context.compact import encode
+
+    caps = Capabilities(
+        vault_access=True,
+        local_results=True,
+        host_prompt=bool,
+        html_preview=True,
+        task_access=True,
+        chat_recall=True,
+        browser_prompt=bool,
+    )
+    builder = Builder({"context_window": 4096}, Background.assignment("", None))
+    system = prompt.build_system_prompt([], caps, references=builder.results.items)
+    assert "ref=coding" in system and "delegate" in builder.results.items["coding"]
+    evidence = [
+        {"path": name, "passage": text, "revision": "a" * 64}
+        for name, text in (
+            ("Old.md", "Past event. " * 14),
+            ("Plan.md", "Upcoming event. " * 10),
+        )
+    ]
+    observed = {"result": {"content": evidence}, "source": prompt.note_evidence(public_lookup=True)}
+    builder.indices.append(4)
+    payload, _ = builder.build(
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": "Background for the current task:"},
+            {"role": "user", "content": "What should I prepare for my trip tomorrow?"},
+            {
+                "role": "assistant",
+                "content": '{"tool":"vault","args":{"op":"search","query":"trip"}}',
+            },
+            {"role": "user", "content": "Tool observation: " + encode([observed])},
+        ]
+    )
+    assert "Past event" in payload[-1]["content"] and "Upcoming event" in payload[-1]["content"]
+
+
 def test_compact_note_lookup_respects_available_sources(monkeypatch):
     caps = Capabilities(
         vault_access=True, html_preview=True, phone_time="2026-12-29T12:00", phone_city=lambda _: ""

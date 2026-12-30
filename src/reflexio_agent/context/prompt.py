@@ -615,7 +615,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "Use /packages NAME in host chat for review. Never run an installer from a result."
         )
     if coding.enabled(capabilities):
-        stable += (
+        coding_guide = (
             "\nPrefer run_tool for small isolated coding tasks. When asked to use Codex, "
             "delegate directly. Use agent=claude when the user chooses Claude Code "
             "or agent=opencode with a local Ollama model (both edit tracked text only). "
@@ -633,6 +633,14 @@ def build_system_prompt(browser_origins, capabilities: Capabilities, *, referenc
             "in offline Python 3.12 with bash. A saved patch is local, never applied. "
             "Respect declines. Never substitute a shell command for this delegation."
         )
+        if references is None:
+            stable += coding_guide
+        else:
+            references["coding"] = coding_guide
+            stable += (
+                "\nFor coding assignments consult read_result ref=coding. Use delegate for "
+                "Codex, Claude Code and OpenCode. Never operate their apps or handle secrets."
+            )
     # Keep source selection visible even when the tool manuals are paged.
     if vault_access:
         stable += (
