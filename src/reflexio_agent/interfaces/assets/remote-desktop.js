@@ -809,8 +809,6 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   }
   function send(command, frame = live?.frame) {
     if (!live || live.finishing || viewport.hidden || pause || document.hidden) return;
-    // A second touch while a tap is pending must not queue another click.
-    if (isTap(command) && viewport.hasAttribute("aria-busy")) return;
     if (live.queue.length >= 32 || performance.now() - frame.requestedAt > inputWindow(command)) {
       // Nothing in this queue has been sent. Drop it and refresh on the same lease.
       discardInput(live);
@@ -872,7 +870,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   viewport.onpointerdown = event => {
     if (!event.isTrusted || !live || live.finishing || pause || !live.frame) return;
     viewport.setPointerCapture(event.pointerId);
-    const start = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame};
+    const start = {x:event.clientX, y:event.clientY, id:event.pointerId, frame:live.frame,
+      pendingTap:viewport.hasAttribute("aria-busy")};
     touches.set(event.pointerId, start);
     if (touches.size === 1 && event.isPrimary) {
       point = event.target === image ? start : null;
@@ -913,7 +912,9 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const rect = image.getBoundingClientRect();
     const delta = Math.round(event.clientY - start.y);
     const scroll = Math.abs(delta) > 8;
-    if (scale > 1 && (scroll || Math.abs(event.clientX - start.x) > 8)) {
+    // A repeat can span either a download or the original acknowledgement.
+    // Release must restart the pump even when this touch produces no input.
+    if ((!scroll && start.pendingTap) || (scale > 1 && (scroll || Math.abs(event.clientX - start.x) > 8))) {
       if (live) void pump(live);
       return;
     }

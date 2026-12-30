@@ -959,7 +959,8 @@ Display.capture = lambda self: original(self) + (b"changed" if (root/"changed").
             phone.wait_for_function("!!window.deliverReply")
             frame.tap()
             expect(viewport).to_have_attribute("aria-busy", "true")
-            frame.tap()
+            frame.hover()
+            phone.mouse.down()
             phone.wait_for_timeout(3150)
             if change:
                 (tmp_path / "changed").touch()
@@ -970,6 +971,10 @@ Display.capture = lambda self: original(self) + (b"changed" if (root/"changed").
                 )
             ) as result:
                 phone.evaluate("deliverReply()")
+                # The read finishes under the second press. Release must
+                # unblock the original tap without enqueueing a duplicate.
+                phone.wait_for_timeout(150)
+                phone.mouse.up()
             assert result.value.json()["state"] == ("stale" if change else "connected")
             expect(viewport).not_to_have_attribute("aria-busy", "true")
             if change:
