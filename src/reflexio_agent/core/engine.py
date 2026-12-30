@@ -765,7 +765,11 @@ def _invoke(env, task, context):
         allow_navigation=allow_navigation,
     )
     instructions = base
-    if env.capabilities.companion and (visible := env.working.describe(env.requests.check)):
+    if (
+        env.capabilities.companion
+        and env.working
+        and (visible := env.working.describe(env.requests.check))
+    ):
         context = visible + "\n" + context
     if getattr(env, "parallel", False):
         instructions += (
