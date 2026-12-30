@@ -1650,8 +1650,8 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
         phone.evaluate("privateDesktop.recover(true)")
         phone.locator("#controlRecovery").click()
         expect(frame).to_be_visible()
-        # A failed read gets a fresh frame. A lost input reply must stop
-        # control, even if the Mac applied the click successfully.
+        # A failed read gets a fresh frame. Recover a lost acknowledgment
+        # only when the Mac confirms that exact action.
         # The last network retry can still need a fresh Screen Sharing capture.
         phone.route(
             "**/private-desktop", lambda r: r.fulfill(json={"state": "refreshing"}), times=1
@@ -1681,8 +1681,32 @@ def test_owner_private_desktop(tmp_path, endpoint, route):
                 return response;
             };
         }""")
+        checks = phone.evaluate("desktopChecks")
+        with phone.expect_response(
+            lambda r: (
+                r.url.endswith("/private-desktop")
+                and (r.request.post_data_json or {}).get("action") == "progress"
+            )
+        ) as confirmed:
+            frame.tap()
+        assert confirmed.value.json()["state"] == "connected"
+        expect(frame).to_be_visible()
+        assert phone.evaluate("desktopChecks") == checks
+        assert (tmp_path / "input").read_text().splitlines().count("tap") == 2
+
+        # Losing the request itself leaves no acknowledgment. No automatic replay.
+        phone.evaluate("""() => {
+            const send = window.fetch;
+            window.fetch = async (...args) => {
+                if (args[0] === "/private-desktop" && JSON.parse(args[1].body).input) {
+                    window.fetch = send;
+                    throw new TypeError("Lost request");
+                }
+                return send(...args);
+            };
+        }""")
         frame.tap()
-        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted", timeout=9000)
         expect(host.locator("#remoteActive")).to_be_hidden()
         assert (tmp_path / "input").read_text().splitlines().count("tap") == 2
         connect.click()

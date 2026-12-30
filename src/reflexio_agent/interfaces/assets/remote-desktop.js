@@ -158,26 +158,41 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     }
     return response.json();
   }
-  // If a setup reply was lost, ask for that reply only. Never resubmit
-  // a passkey assertion or Mac sign-in, even if delivery is uncertain.
-  async function setupRequest(action, fields) {
-    const attempt = generation;
+  // Ask for a missing acknowledgment without ever resending the action.
+  async function requestWithReceipt(action, fields) {
+    const attempt = generation, initialView = view;
+    const input = action === "input";
     const receipt = crypto.randomUUID();
     try {
       return await request(action, {...fields, receipt});
     } catch (error) {
       if (error.message === "denied" || error.message === "rejected") throw error;
+      if (attempt !== generation) throw error;
+      if (input) {
+        if (view !== initialView || !live || pause || document.hidden) throw error;
+        // Hide the old target and drop unsent edits. Require fresh pixels
+        // before enabling any more input, even after confirmed delivery.
+        discardInput(live);
+        live.recovery++;
+        intro.hidden = false;
+        notice.textContent = localize("Reconnecting…");
+      }
       for (const delay of [250, 750, 1500]) {
         await new Promise(resolve => setTimeout(resolve, delay));
-        if (attempt !== generation) throw error;
+        if (attempt !== generation || (input && view !== initialView)) throw error;
         if (pause) await pause.visible;
         if (attempt !== generation || document.hidden) throw error;
+        let result;
         try {
-          const result = await request("progress", {receipt});
-          if (result.state !== "ended") return result;
+          result = await request("progress", {receipt});
         } catch (failure) {
           if (failure.message === "denied" || failure.message === "rejected") throw failure;
+          continue;
         }
+        if (input) {
+          if (view !== initialView) throw error;
+          if (result.state === "connected" && result.sequence === fields.sequence + 1) return result;
+        } else if (result.state !== "ended") return result;
       }
       throw error;
     }
@@ -533,7 +548,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     const input = refresh ? null : session.queue.shift();
     try {
       session.sending = !!input;
-      const packet = input ? await request("input", {
+      const packet = input ? await requestWithReceipt("input", {
         lease:session.lease, sequence:session.sequence, frame:input.frame.sequence, input:input.command, reportStale:true,
         verifyTap:isTap(input.command) || undefined,
       }) : await readFrame(session);
@@ -718,7 +733,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       if (response) session.signedIn = true;
       pending = undefined;
       try {
-        const result = await setupRequest("sign-in", {lease:session.lease, sequence:session.sequence, response});
+        const result = await requestWithReceipt("sign-in", {lease:session.lease, sequence:session.sequence, response});
         if (session !== live) return;
         session.busy = false;
         if (result.state === "paused" && requestedView !== view && !response) {
@@ -828,7 +843,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
       verifying = false;
       notice.textContent = localize(challenge.signIn ? "Connecting to Screen Sharing…" : "Waiting for the Mac…");
       const startView = view;
-      const result = await setupRequest("start", {response, signIn:challenge.signIn, ticket:ticket || undefined,setupTopic});
+      const result = await requestWithReceipt("start", {response, signIn:challenge.signIn, ticket:ticket || undefined,setupTopic});
       if (pause) await pause.visible;
       if (generation !== attempt || document.hidden) {
         if (result.lease) void release(result);

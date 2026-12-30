@@ -366,7 +366,10 @@ Discard expired unsent input without ending a healthy connection. Require a fres
 host response before showing the sign-in form or accepting input again.
 Show **Resume** only when the original lookup has finished. Wait for input
 to settle and a fresh view before returning control. Reconnect a lost view
-without replaying a gesture. Make uncertain outcomes explicit.
+without replaying a gesture. If an input reply is lost, hide the old view,
+discard queued edits and check only the receipt for that action. Continue
+after confirmed delivery and a fresh picture. Stop and explain when delivery
+remains uncertain. Never store the input or image in the receipt.
 Show optional Mac account sign-in alongside an enabled remote desktop grant. Show the effect on the physical display before enabling it.
 Identify the source in the viewer header. Keep the same touch, keyboard
 and Disconnect controls for the local display and Apple Screen Sharing.

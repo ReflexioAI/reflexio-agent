@@ -337,8 +337,8 @@ class PrivateDesktop:
             self.expires = time.monotonic() + 30
             return {"state": "connected", "lease": self.lease}
 
-    def remember_start(self, lease, receipt, result):
-        # Only the latest successful setup reply. Never store request bodies,
+    def remember_reply(self, lease, receipt, result):
+        # Only the latest setup reply or input acknowledgment. Never store request bodies,
         # credentials, input or pixels. Reads cannot renew the lease.
         with self.lock:
             if lease == self.lease and lease and isinstance(receipt, str) and len(receipt) == 36:
@@ -536,7 +536,7 @@ class PrivateDesktop:
                 if self.awaiting_login:
                     screen.check()
                     result = self.sign_in(owner, args, state)
-                    self.remember_start(args["lease"], args.get("receipt"), result)
+                    self.remember_reply(args["lease"], args.get("receipt"), result)
                     return result
                 if not self.display_allowed(state):
                     self.close()
@@ -634,7 +634,9 @@ class PrivateDesktop:
                         # time to act on an old frame. Require a new frame before Resume.
                         self.sequence += 1
                         self.last_poll = False
-                        return {"state": "connected", "sequence": self.sequence}
+                        result = {"state": "connected", "sequence": self.sequence}
+                        self.remember_reply(self.lease, args.get("receipt"), result)
+                        return result
                 sampled = time.monotonic()
                 screen.compact = args.get("compact") is True
                 screen.detail = args.get("detail") is True
