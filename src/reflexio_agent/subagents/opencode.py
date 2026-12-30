@@ -77,6 +77,7 @@ def execute(executable, prompt, check, target, validate):
         if version["returncode"] or version["output"].strip() != VERSION:
             raise OSError(f"Use OpenCode {VERSION} for this permission contract.")
         validate()
+        check()  # Model inventory can block while the host cancels or revokes access.
         result = command(
             [executable, "run", "--pure", "--format", "json", "--model", "ollama/" + model],
             stdin=prompt,

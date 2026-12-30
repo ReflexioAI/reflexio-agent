@@ -284,6 +284,10 @@ class Assignment:
 
     def prepare(self):
         brief = {}
+        if self.args["agent"] == "opencode":
+            # Finish any cold model startup before reading the authorized evidence.
+            brief["local"] = opencode.resolve(self)
+            self.check()
         if self.args.get("name"):
             instructions = handoff.role(self.env, self.args)
             if (
@@ -298,17 +302,15 @@ class Assignment:
             brief["previous"], pinned = continuity.previous(self)
         if evidence := handoff.context(self.env, self.args, pinned=pinned):
             brief["evidence"] = evidence
-        if self.args["agent"] == "opencode":
-            brief["local"] = opencode.resolve(self)
         return brief
 
     def validate(self):
         self.check()
         if (
-            self.binding != specialists.adapter(self.args.get("name"))
+            self.prepare() != self.context
+            or self.binding != specialists.adapter(self.args.get("name"))
             or self.head() != self.base
             or executable_id(self.executable) != self.binary
-            or self.prepare() != self.context
         ):
             raise ValueError("The reviewed client, context or source changed. Start again.")
 

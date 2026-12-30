@@ -2900,8 +2900,9 @@
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const coding = review && target.tool === "delegate" && ["codex", "claude", "opencode"].includes(target.arguments.agent);
-          const specialist = coding ? {claude:"Claude Code", opencode:"OpenCode", codex:"Codex"}[target.arguments.agent] : "Codex";
+          const clients = {claude:"Claude Code", opencode:"OpenCode", codex:"Codex"};
+          const coding = review && target.tool === "delegate" && Object.hasOwn(clients, target.arguments.agent);
+          const specialist = coding ? clients[target.arguments.agent] : "Codex";
           const setup = coding && ["install","login"].includes(target.target.operation);
           const publish = coding && target.target.operation === "publish";
           const prompt = setup ? (target.target.operation === "install" ? "Install {client} for this profile?" : "Sign in to {client} on this computer?") : coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
@@ -2951,7 +2952,9 @@
                   if (previous) {
                     const diff = node("pre", "");
                     patchView(diff, previous.patch);
-                    context.append(node("strong", localize("Previous patch")), node("small", previous.agent + " · " + new Date(previous.time * 1000).toLocaleString()), diff);
+                    const client = clients[previous.agent] || previous.agent;
+                    context.append(node("strong", localize("Previous patch")), node("br", ""),
+                      node("small", client + " · " + new Date(previous.time * 1000).toLocaleString()), diff);
                   }
                   s.append(context);
                 }

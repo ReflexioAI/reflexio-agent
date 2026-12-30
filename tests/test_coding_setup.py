@@ -210,6 +210,14 @@ def test_opencode_contract(job, monkeypatch):
 
     with pytest.raises(ValueError, match="Source changed"):
         run()
+    # Revocation can arrive while the approved model is being looked up.
+    probe = Mock(side_effect=call)
+    monkeypatch.setattr(opencode, "command", probe)
+    recheck.side_effect = lambda: setattr(job.check, "side_effect", InterruptedError("Cancelled"))
+    with pytest.raises(InterruptedError):
+        run()
+    assert [c.args[0][1] for c in probe.call_args_list] == ["--version"]
+    job.check.side_effect = None
     recheck.side_effect = None
     events.insert(1, dict(type="tool_use"))
     with pytest.raises(ValueError, match="usable"):

@@ -111,6 +111,13 @@ def test_included_context(chat_page):
     page.get_by_text("Included context").click()
     expect(page.get_by_text("<img id=never-render-this>", exact=True)).to_be_visible()
     expect(page.locator("#never-render-this")).to_have_count(0)
+    assert page.get_by_text("Previous patch", exact=True).evaluate(
+        """title => {
+          const source = [...title.parentElement.querySelectorAll("small")].at(-1);
+          return source.innerText.startsWith("Codex · ") &&
+            source.getBoundingClientRect().top >= title.getBoundingClientRect().bottom;
+        }"""
+    )
     expect(page.get_by_text("+previous verified change", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="Decline", exact=True).click()
