@@ -189,7 +189,13 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (notify && generation === attempt) void showMessagePopup(localize("Couldn’t confirm disconnect. The connection will expire automatically."));
     return false;
   }
+  function hidePhoneLogin(session) {
+    if (!session.phoneLogin) return;
+    session.phoneLogin = null;
+    void window.webkit.messageHandlers.macLogin.postMessage({action:"close", lease:session.lease}).catch(() => {});
+  }
   function clearLogin(session) {
+    hidePhoneLogin(session);
     clearTimeout(session.timeout);
     session.port?.close();
     session.login?.remove();
@@ -338,8 +344,8 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     if (pause) return;
     if (live?.finishing) return leave();
     view++;
-    const park = live?.frame && !ticket;
-    const seconds = park ? Number(timeout.value) : 10;
+    const park = !ticket && (live?.frame || (live?.login && live.pauseSetup));
+    const seconds = ticket ? 10 : Number(timeout.value);
     let resolve;
     const visible = new Promise(done => { resolve = done; });
     const hold = pause = {visible, resolve, until:Date.now() + seconds * 1000,
@@ -351,6 +357,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
     URL.revokeObjectURL(image.src);
     image.removeAttribute("src");
     if (live.login) live.login.hidden = true;
+    hidePhoneLogin(live);
     chat.hidden = true;
     intro.hidden = false;
     notice.textContent = localize("Reconnecting…");
@@ -685,6 +692,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
   });
   function signIn(session, {viewer, offer, account}, startView) {
     title.textContent = localize("Mac · Screen Sharing");
+    const native = session.pauseSetup && window.webkit?.messageHandlers?.macLogin;
     const frame = session.login = node("iframe");
     // A late start reply can predate revocation during a switch.
     frame.hidden = startView !== view;
@@ -709,10 +717,17 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         const result = await setupRequest("sign-in", {lease:session.lease, sequence:session.sequence, response});
         if (session !== live) return;
         session.busy = false;
+        if (result.state === "paused" && requestedView !== view && !response) {
+          if (!pause) void exchange();
+          return;
+        }
         session.sequence = result.sequence;
         if (result.state === "waiting" && !response) {
           if (requestedView !== view) return exchange();
-          if (session.login && frame.hidden) port1.postMessage(view);
+          if (session.login && frame.hidden) {
+            if (native) showPhoneLogin();
+            else port1.postMessage(view);
+          }
           session.timer = setTimeout(exchange, pending ? 0 : 3000);
         } else if (result.state === "opening" || result.state === "verifying") {
           if (result.state === "opening" && !session.opening) {
@@ -752,6 +767,28 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         void exchange();
       } else reset(errors.interrupted);
     };
+    function showPhoneLogin() {
+      if (pause || document.hidden || session.phoneLogin) return;
+      frame.hidden = false;
+      const current = view;
+      const opening = session.phoneLogin = native.postMessage({action:"open", lease:session.lease});
+      opening.catch(() => null).then(response => {
+        if (session !== live || opening !== session.phoneLogin || current !== view) return;
+        session.phoneLogin = null;
+        if (!response) return leave();
+        port2.postMessage({response, view:current});
+      });
+    }
+    if (native) {
+      clearTimeout(session.timeout);
+      exit.textContent = localize("Disconnect");
+      if (frame.hidden) void exchange();
+      else {
+        showPhoneLogin();
+        session.timer = setTimeout(exchange, 3000);
+      }
+      return;
+    }
     frame.onload = () => {
       if (session === live) frame.contentWindow.postMessage({offer, account, view, acknowledgeView:true, labels:{
         title:frame.title, name:localize("Mac account name"), password:localize("Mac password"),
@@ -795,7 +832,7 @@ window.setupPrivateDesktop = function ({el, node, api, local, localize, showMess
         return;
       }
       if (!result.lease) return reset(errors[result.state]);
-      live = {lease: result.lease, recovery:view - startView, sequence: 0, queue: [], idle:0};
+      live = {lease: result.lease, pauseSetup:result.pauseSetup, recovery:view - startView, sequence: 0, queue: [], idle:0};
       if (result.viewer && challenge.signIn) signIn(live, result, startView);
       else void pump(live);
     } catch (error) {

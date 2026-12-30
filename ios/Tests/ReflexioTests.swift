@@ -1,9 +1,110 @@
+import LocalAuthentication
 import UserNotifications
 import XCTest
 import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    private final class SignInPage: NSObject, WKNavigationDelegate {
+        var finished: WKNavigation?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            finished = navigation
+        }
+    }
+
+    private final class TestPasswords: MacPasswordStore {
+        var entries: [String:String] = [:]
+        func forget() -> Bool { entries.removeAll(); return true }
+        func save(_ password: String, scope: String) -> Bool { entries[scope] = password; return true }
+        func has(_ scope: String) -> Bool { entries[scope] != nil }
+        func read(_ scope: String, context: LAContext) async -> String? { entries[scope] }
+    }
+
+    @MainActor func testIsolatedMacSignIn() async throws {
+        let connection = Connection(.owner)
+        let store = TestPasswords()
+        connection.macLogin.password = store
+        let browser = connection.browser
+        // Saved sign-in requires a visible WebView.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(browser)
+        browser.frame = window.bounds
+        window.isHidden = false
+        defer { window.isHidden = true; browser.removeFromSuperview() }
+        let pageLoad = SignInPage()
+        browser.navigationDelegate = pageLoad
+        let navigation = try XCTUnwrap(browser.loadHTMLString("<p>Chat</p>", baseURL: Server.owner.url))
+        let deadline = ContinuousClock.now + .seconds(60)
+        while pageLoad.finished !== navigation {
+            guard ContinuousClock.now < deadline else { return XCTFail("Chat page did not load") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        connection.ready = true
+        let offer = Data("RFB 003.889\n\u{1}\u{1e}\u{0}".utf8).base64EncodedString()
+        _ = try await browser.callAsyncJavaScript("""
+            window.fetch = async (path, options) => {
+                const args = JSON.parse(options.body);
+                if (path !== "/private-desktop" || args.action !== "phone-login" || args.lease !== "demo") throw Error();
+                return {ok:true,json:async () => ({offer, account:"sample", scope:"disposable"})};
+            };
+            """, arguments:["offer":offer], in:nil, contentWorld:.defaultClient)
+        let missing = try await browser.evaluateJavaScript("typeof webkit.messageHandlers.credential")
+        XCTAssertEqual(missing as? String, "undefined")
+        func openForm() async throws -> WKWebView {
+            _ = try await browser.evaluateJavaScript("""
+                delete window.packet;
+                void webkit.messageHandlers.macLogin.postMessage({action:"open",lease:"demo"})
+                    .then(value => window.packet = value)
+                """)
+            for _ in 0..<200 {
+                if let panel = connection.macLogin.panel,
+                   (try? await panel.evaluateJavaScript("document.querySelector('main')?.hidden === false")) as? Bool == true {
+                    _ = try await panel.evaluateJavaScript("""
+                        void (window.ScreenClient.prototype.sendCredentials = function(credentials) {
+                            if (credentials.username === "sample" && credentials.password === "disposable")
+                                this._sock._websocket.send(new TextEncoder().encode("sample"));
+                        });
+                        """)
+                    return panel
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return try XCTUnwrap(connection.macLogin.panel)
+        }
+        func checkPacket() async throws {
+            for _ in 0..<100 {
+                if try await browser.evaluateJavaScript("Object.hasOwn(window, 'packet')") as? Bool == true { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let packet = try await browser.evaluateJavaScript("window.packet")
+            XCTAssertEqual(packet as? String, "c2FtcGxl")
+            XCTAssertNil(connection.macLogin.panel)
+        }
+        let panel = try await openForm()
+        let name = try await panel.evaluateJavaScript("document.querySelector('#account').value")
+        XCTAssertEqual(name as? String, "sample")
+        let checked = try await panel.evaluateJavaScript("document.querySelector('input[type=checkbox]').checked")
+        XCTAssertEqual(checked as? Bool, false)
+        _ = try await panel.evaluateJavaScript("""
+            document.querySelector('input[type=checkbox]').click();
+            document.querySelector('#secret').value = 'disposable';
+            document.querySelector('main button[type=button]').click();
+            """)
+        try await checkPacket()
+        XCTAssertEqual(store.entries.count, 1)
+        XCTAssertTrue(store.has("disposable:sample"))
+        let saved = try await openForm()
+        _ = try await saved.evaluateJavaScript("document.querySelector('main p + button').click()")
+        try await checkPacket()
+        let settings = try await openForm()
+        _ = try await settings.evaluateJavaScript("document.querySelector('main button:last-child').click()")
+        for _ in 0..<100 where !store.entries.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(store.entries.isEmpty)
+        connection.macLogin.close()
+    }
+
     @MainActor func testLaunchWordmarkIsTransparent() throws {
         let storyboard = UIStoryboard(name: "LaunchScreen", bundle: .main)
         let controller = try XCTUnwrap(storyboard.instantiateInitialViewController())
@@ -346,12 +447,6 @@ final class ReflexioTests: XCTestCase {
     }
 
     @MainActor func testLaunchWaitsForActionableSignIn() async throws {
-        final class SignInPage: NSObject, WKNavigationDelegate {
-            var finished: WKNavigation?
-            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-                finished = navigation
-            }
-        }
         let connection = Connection(.owner)
         let browser = connection.browser
         let pageLoad = SignInPage()

@@ -1612,6 +1612,12 @@
     "Disconnect from server": "서버 연결 해제",
     "About Reflexio for iPhone": "iPhone용 Reflexio 정보",
     "From iPhone": "iPhone에서 추가",
-    "iPhone access requires HTTPS": "iPhone에 접근하려면 HTTPS가 필요합니다"
+    "iPhone access requires HTTPS": "iPhone에 접근하려면 HTTPS가 필요합니다",
+    "Remember on this iPhone": "이 iPhone에 암호 저장",
+    "Sign in with saved password": "저장된 암호로 로그인",
+    "Forget saved password": "저장된 암호 삭제",
+    "Couldn’t forget the password.": "암호를 삭제하지 못했습니다.",
+    "Password couldn’t be saved. Check your iPhone passcode settings.": "암호를 저장하지 못했습니다. iPhone 암호 설정을 확인하세요.",
+    "Continue without saving": "저장하지 않고 계속"
   }
 }

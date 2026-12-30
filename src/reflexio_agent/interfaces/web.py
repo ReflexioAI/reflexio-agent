@@ -2760,6 +2760,8 @@ def serve(
                             desktop_control.remember_start(
                                 result.get("lease"), args.get("receipt"), result
                             )
+                elif action == "phone-login":
+                    result = desktop_control.phone_login(owner, access, args.get("lease"))
                 elif action == "progress":
                     result = desktop_control.progress(owner, access, args.get("receipt"))
                 elif action in {"pause", "wake"}:

@@ -27,7 +27,7 @@ window.initial.then(event => {
   const port = event.ports[0];
   const {offer, labels} = event.data;
   const field = selector => document.querySelector(selector);
-  const account = field("#account"), secret = field("#secret"), submit = field("button");
+  const account = field("#account"), secret = field("#secret"), submit = field('main button[type="button"]');
   const fail = () => {
     secret.value = "";
     port.postMessage(null);

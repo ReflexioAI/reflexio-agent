@@ -352,11 +352,13 @@ A lost reply to a tap or keystroke stops control. Check the result
 before repeating the action.
 
 Switching apps hides the picture and sign-in form and cancels queued input.
-After the first picture, **Pause limit** sets how long you can switch apps
-or return to chat on this device. Choose 10 seconds or 1, 3 (default) or
+**Pause limit** sets how long you can switch apps during Mac account entry
+or return to chat after the first picture on this device. Choose 10 seconds or 1, 3 (default) or
 5 minutes. The timer under the display name shows the time left in the five-minute
 session. Pausing cannot extend it.
-During sign-in or a task handoff the app switch limit stays at 10 seconds.
+Task handoffs retain a 10-second switch limit. The host can end a sign-in
+earlier if the passkey challenge or Apple connection expires. A submitted
+sign-in has its own verification deadline and is never sent twice.
 Control waits for a fresh picture. An interrupted system prompt may need
 another attempt. Leaving for longer, closing the page or choosing
 **Disconnect** ends the connection. The five-minute limit still applies.
@@ -382,13 +384,23 @@ start a sleeping or powered-off Mac, or unlock FileVault after a restart.
    phone. Choose **Allow Mac sign-in**. Existing
    device grants don't include this permission.
 3. When the Mac is locked, open **Remote desktop** on your phone and
-   verify your passkey. **Mac sign-in** shows the Mac account name. On
-   iPhone, tap the password field, then **Passwords** above the keyboard.
-   Choose your saved Mac login, check the account and tap **Sign in**.
-   You can also enter the password manually. Never enter credentials in chat.
-4. **Mac · Screen Sharing** shows the session Apple provides. If you see
-   the Mac lock screen, sign in there yourself. These are separate checks.
-   Reflexio doesn't store your password or replay it on the remote screen.
+   verify your passkey.
+   **Mac sign-in** shows your account name. Enter your password or use
+   Password AutoFill. Never enter credentials in chat.
+   On the passkey iPhone app, optionally choose **Remember on this iPhone**
+   before **Sign in**. This saves the password for Screen Sharing in
+   this iPhone’s Keychain. It requires an iPhone passcode and doesn’t
+   sync to other devices. Next time, choose **Sign in with saved password**
+   and verify your identity with iOS. Choose **Forget saved password** on
+   this form to remove it. Disconnecting the iPhone from the server also
+   removes it. Ending just the desktop session leaves your choice in place.
+4. **Mac · Screen Sharing** shows the session Apple provides. If the Mac lock
+   screen appears, unlock it yourself. Reflexio never types the saved password
+   into the remote screen. An unlocked Mac skips both Mac login prompts.
+   A Reflexio passkey authenticates to Reflexio. Apple’s
+   [Platform SSO](https://support.apple.com/guide/deployment/dep7bbb05313/web)
+   supports separate managed lock-screen authentication and requires a
+   device management service and compatible identity provider extension.
    Screen Sharing can wake the display and Reflexio keeps it awake during
    the connection. People nearby may see it. If no picture arrives, control
    stops. The agent cannot see the session or send it input.
