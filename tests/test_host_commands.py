@@ -225,7 +225,8 @@ serve(0, True, '')
                 ask_again()
                 banner.get_by_role("button", name="Decline").click()
                 expect(banner).to_be_hidden()
-                expect(page.get_by_text("Host check finished.")).to_have_count(2)
+                expect(page.get_by_text("Command request declined.", exact=True)).to_be_visible()
+                expect(page.get_by_text("Host check finished.")).to_have_count(1)
                 open_general()
                 mode.select_option("workspace")
                 expect(
@@ -256,16 +257,22 @@ serve(0, True, '')
                 message = page.get_by_role("textbox", name="Message")
                 for prompt, decision, count in (
                     ("Review routine action", "allow", 1),
-                    ("Review blocked", "block", 2),
-                    ("Review uncertain", "ask", 3),
-                    ("Review unavailable", "unavailable", 4),
+                    ("Review blocked", "block", 1),
+                    ("Review uncertain", "ask", 1),
+                    ("Review unavailable", "unavailable", 2),
                 ):
                     message.fill(prompt)
                     message.press("Enter")
                     if decision in ("ask", "unavailable"):
                         banner.get_by_role("button", name="Run once").wait_for()
                         banner.get_by_role("button", name="Decline").click()
-                    expect(page.get_by_text("Host check finished.")).to_have_count(count)
+                    response = {
+                        "allow": "Host check finished.",
+                        "block": "The terminal reviewer blocked this command batch.",
+                        "ask": "Command request declined.",
+                        "unavailable": "Command request declined.",
+                    }[decision]
+                    expect(page.get_by_text(response, exact=True)).to_have_count(count)
                     expect(banner).to_be_hidden()
                     latest = activity.last
                     latest.get_by_text("Activity", exact=True).click()
@@ -292,7 +299,7 @@ serve(0, True, '')
                 message.press("Enter")
                 banner.get_by_role("button", name="Run once").click()
                 finished = page.get_by_text("Host check finished.")
-                expect(finished).to_have_count(5)
+                expect(finished).to_have_count(2)
                 page.wait_for_function("""async () => {
                   const response = await fetch("/" + localStorage.session, {
                     headers: {
@@ -304,7 +311,7 @@ serve(0, True, '')
                 }""")
                 message.fill("Review recurring action")
                 message.press("Enter")
-                expect(finished).to_have_count(6)
+                expect(finished).to_have_count(3)
                 expect(banner).to_be_hidden()
                 open_general()
                 mode.select_option("ask")

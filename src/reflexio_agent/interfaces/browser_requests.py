@@ -109,9 +109,18 @@ class BrowserRequests:
                     pump()
             check()
             if not item["answer"]:
-                if details.get("action") in ("app", "computer", "chrome", "allow") or (
+                if details.get("action") in (
+                    None,
+                    "app",
+                    "computer",
+                    "chrome",
+                    "allow",
+                    "handoff",
+                    "verify",
+                ) or (
                     details.get("action") == "review"
-                    and details["site"]["tool"] in ("computer", "open_app", "browser")
+                    and details["site"]["tool"]
+                    in ("computer", "open_app", "browser", "use_tool", "build_tool")
                 ):
                     raise ActionDenied(f"{kind} request declined.")
                 raise ValueError(f"{kind} request declined.")

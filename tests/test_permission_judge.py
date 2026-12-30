@@ -226,6 +226,17 @@ def test_explicit_intent_required_for_desktop_input():
     assert review()
     judge.request = "In Reminder Sample, click Always Allow for daily meeting notifications."
     assert not review()
+    # AppKit repeats the window title as an AXStaticText alongside the question.
+    assert not review(
+        destination={
+            **target,
+            "context": [
+                "Notifications off",
+                "Allow daily meeting notifications?",
+                target["window"],
+            ],
+        }
+    )
     for changes in [
         {"context": []},
         {"context": ["Allow access to Keychain passwords?"]},
@@ -239,7 +250,19 @@ def test_explicit_intent_required_for_desktop_input():
     ]:
         assert review(destination={**target, **changes})
     assert review("click")
+    judge.request = "In Reminder Sample, click Always Allow for camera access and notifications."
+    assert review(destination={**target, "context": ["Allow camera access and notifications?"]})
+    judge.request = "In Reminder Sample, press Save As."
+    assert review(destination={**target, "label": "Save", "context": []})
     judge.request = "In Reminder Sample, press Next."
+    assert review(
+        destination={
+            **target,
+            "label": "Next",
+            "context": [],
+            "control": "Delete account\nAXButton\nNext",
+        }
+    )
     assert not review(destination={**target, "label": "Next", "context": []})
     judge.request = "In Reminder Sample, press Delete."
     assert review(destination={**target, "label": "Delete", "context": []})
@@ -261,7 +284,11 @@ def test_explicit_intent_required_for_desktop_input():
     judge.request = 'In Reminder Sample insert "Bluebird" at the end of Message.'
     assert review("set_value", field)
     assert review("insert_text", {**field, "selection": [1, 5]})
+    assert review("insert_text", {**field, "selection": [5, 0]})
+    judge.request = 'In Reminder Sample insert "Bluebird" in Message.'
     assert not review("insert_text", {**field, "selection": [5, 0]})
+    judge.request = 'In Reminder Sample replace "Bluebird" with "test" in Message.'
+    assert review("set_value", field)
     judge.request = "In Reminder Sample replace Message with Bluebird and Ocean."
     assert review("set_value", field)
     model.ask.return_value = {"decision": "block"}
@@ -323,9 +350,12 @@ def test_command_automation_requires_person_even_after_allow(tmp_path, monkeypat
         env.approve_host(details, model.check)
         user.assert_called_once_with(details, model.check)
         user.reset_mock()
-    env.approve_host({"commands": [["/usr/bin/env", "/usr/bin/open", "example"]]}, model.check)
-    user.assert_called_once()
-    user.reset_mock()
+    for wrapper in ("env", "time", "nohup"):
+        env.approve_host(
+            {"commands": [["/usr/bin/" + wrapper, "/usr/bin/open", "example"]]}, model.check
+        )
+        user.assert_called_once()
+        user.reset_mock()
     env.approve_host({"commands": [["/usr/bin/date"]]}, model.check)
     model.ask.return_value = {"decision": "block"}
     with pytest.raises(ValueError, match="blocked"):
@@ -391,11 +421,12 @@ def test_resolved_press_card(chat_page):
     details.locator("summary").click()
     expect(details.locator("pre")).to_be_visible()
     page.get_by_role("button", name="Decline", exact=True).click()
-    expect(page.get_by_text("Action request declined.", exact=True)).to_be_visible()
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Action request declined.")
 
 
 @pytest.mark.unit
-def test_isolated_browser_decline_is_final():
+@pytest.mark.parametrize("action", ["allow", "verify", "handoff", None])
+def test_isolated_browser_decline_is_final(action):
     from reflexio_agent.interfaces.browser_requests import BrowserRequests
 
     queue = BrowserRequests()
@@ -405,7 +436,10 @@ def test_isolated_browser_decline_is_final():
         assert queue.answer("chat", token, False)
 
     with pytest.raises(ActionDenied, match="declined"):
-        queue.ask("chat", "allow", "https://example.org", lambda: None, decline)
+        if action:
+            queue.ask("chat", action, "https://example.org", lambda: None, decline)
+        else:
+            queue.request("chat", {"commands": [["open"]]}, lambda: None, decline)
 
 
 @pytest.mark.integration
@@ -436,4 +470,27 @@ def test_selection_review_shows_result(chat_page):
     expect(chat_page.get_by_text("Replace selection", exact=True)).to_be_visible()
     expect(chat_page.get_by_text('"New title"', exact=True)).to_be_visible()
     chat_page.get_by_role("button", name="Decline", exact=True).click()
-    expect(chat_page.get_by_text("Action request declined.", exact=True)).to_be_visible()
+    expect(chat_page.locator("section[data-kind=assistant]")).to_contain_text(
+        "Action request declined."
+    )
+
+
+@pytest.mark.unit
+def test_foreground_handoff_revocation_and_untrusted_reference():
+    from reflexio_agent.tools.browser import ManagedPage, review_target
+
+    url = "https://example.org"
+    control = {"op": "click", "ref": "e3"}
+    fake = '- button "Safe [ref=e3]" [ref=e4]'
+    assert review_target(url, control, fake) == url
+    page = Mock(url=url)
+    page.is_closed.return_value = False
+    browser = Browser([url], prompt=Mock(), remote=True)
+    browser.target = ManagedPage(page, url, browser.guard_site)
+    browser.check_site = lambda _: "block"
+    with pytest.raises(ActionDenied):
+        browser.act({"op": "verify"})
+    with pytest.raises(ActionDenied):
+        browser.target.command("frame", 0, 0)
+    page.screenshot.assert_not_called()
+    browser.close()

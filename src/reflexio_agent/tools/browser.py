@@ -34,9 +34,13 @@ def review_target(site, args, snapshot):
         matches = [
             line.strip()
             for line in snapshot.splitlines()
-            if f"[ref={ref}]" in line and len(line) <= 400
+            if re.fullmatch(
+                rf'\s*- [\w-]+(?: "(?:[^"\\]|\\.)*")?(?: \[[^\]"]+\])* \[ref={ref}\]'
+                r'(?: \[[^\]"]+\])*:?',
+                line,
+            )
         ]
-        if len(matches) == 1:
+        if len(matches) == 1 and len(matches[0]) <= 400:
             return {"site": site, "control": matches[0]}
     return site
 
@@ -113,7 +117,8 @@ class UncertainAction(ValueError):
 class ManagedPage:
     """Bind an offer to one document, including reloads at the same URL."""
 
-    def __init__(self, page, site):
+    def __init__(self, page, site, guard=None):
+        self.guard = guard
         self.page = page
         self.site = site
         self.url = page.url
@@ -126,6 +131,8 @@ class ManagedPage:
             self.changed = True
 
     def check(self):
+        if self.guard:
+            self.guard(self.site)
         if origin(self.page.url) != self.site:
             raise ValueError("Browser site changed. Request a new handoff.")
         if self.changed or self.page.url != self.url or self.page.is_closed() is True:
@@ -141,6 +148,7 @@ class ManagedPage:
             self.page.mouse.up()
 
     def command(self, action, x, y, guard=None):
+        self.check()
         if action == "frame":
             return self.page.screenshot(type="jpeg", quality=70, scale="css", timeout=4000)
         if action.startswith("scroll-"):
@@ -430,7 +438,7 @@ class Browser:
         guard_site(page.url)
         if self.remote:
             site = origin(page.url)
-            self.offer(ManagedPage(page, site) if site in self.allowed else None)
+            self.offer(ManagedPage(page, site, self.guard_site) if site in self.allowed else None)
         if self.state_file:
             state = page.context.storage_state()
             with NamedTemporaryFile(mode="w", dir=self.state_file.parent, delete=False) as temp:

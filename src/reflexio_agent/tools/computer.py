@@ -16,7 +16,7 @@ from reflexio_agent.configuration.permissions import (
     discover_apps,
     resolve_app,
 )
-from reflexio_agent.core.capabilities import ActionRedirected
+from reflexio_agent.core.capabilities import ActionDenied, ActionRedirected
 from reflexio_agent.tools import desktop_apps, mac_control, visual, wechat
 from reflexio_agent.tools.live_window import LiveTurn, Share
 
@@ -148,10 +148,17 @@ class Computer:
             "role": row.get("Subrole") or row.get("Role"),
             "label": row.get("Title") or row.get("Description"),
         }
+        parent = self.rows.get(row["parent"], {})
+        group = parent.get("Title") or parent.get("Description")
+        if group and group != self.title:
+            target["container"] = group
+        if row.get("Title") and row.get("Description"):
+            target["description"] = row["Description"]
         if (
             target["label"]
             and sum(
-                (sibling.get("Title") or sibling.get("Description")) == target["label"]
+                (sibling.get("Title") or sibling.get("Description") or "").casefold()
+                == target["label"].casefold()
                 for sibling in self.rows.values()
             )
             > 1
@@ -646,6 +653,8 @@ class Computer:
                         # The view that just left the screen is evidence only.
                         # Retain no extra action token or scroll history.
                         self.before_scroll = frame.image
+                except ActionDenied:
+                    raise
                 except ActionRedirected as exc:
                     result["observation_error"] = f"Input sent. Do not repeat it. {exc}"
                 except InterruptedError:
@@ -757,6 +766,8 @@ class Computer:
                         "Press delivered. Check the observed changes for the requested result. "
                         "If complete, answer now. Verify via inspect, never another press."
                     )
+            except ActionDenied:
+                raise
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
@@ -769,6 +780,8 @@ class Computer:
             if mac.running().get(self.app) != self.pid or self.window not in mac.windows(self.pid):
                 return
             title = mac.get(self.window, "Title")
+        except ActionDenied:
+            raise
         except ActionRedirected as exc:
             result["observation_error"] = f"Input sent. Do not repeat it. {exc}"
             return

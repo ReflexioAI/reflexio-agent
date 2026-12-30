@@ -2976,8 +2976,12 @@
               for (const line of destination.context || []) {
                 if (line !== destination.window) s.append(node("p", line));
               }
-              s.append(node("strong", destination.ambiguous ? destination.control : destination.label || destination.control));
-              if (typeof args.value === "string") {
+              if (destination.container && destination.container !== destination.window) {
+                s.append(node("p", destination.container));
+              }
+              s.append(node("strong", destination.label || destination.control));
+              if (destination.description) s.append(node("p", destination.description));
+              if (["set_value", "insert_text"].includes(args.op) && typeof args.value === "string") {
                 const preview = destination.new_value ?? args.value;
                 s.append(node("strong", localize("New value")), node("pre", JSON.stringify(preview)));
               }

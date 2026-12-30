@@ -47,7 +47,7 @@ def bounded_input(args, target, request):
     ):
         return False
     context = target.get("context", [])
-    effect = " ".join([target["window"], label, *context])
+    effect = " ".join([target["window"], label, target.get("control", ""), *context])
     if re.search(
         r"password|keychain|credential|administrator|privilege|full disk|accessibility|"
         r"security code|verification code|private key|secret|payment|credit card",
@@ -56,41 +56,36 @@ def bounded_input(args, target, request):
     ):
         return False
     role = target.get("role")
+    field = re.escape(label)
     if op in ("insert_text", "set_value"):
         value = args.get("value")
+        if (
+            role not in ("AXTextField", "AXTextArea")
+            or not isinstance(value, str)
+            or not value.strip()
+        ):
+            return False
+        # Match the destination of the edit, never just a substring or source text.
+        literal = rf"""(?:{re.escape(value)}|"{re.escape(value)}"|“{re.escape(value)}”)"""
         if op == "insert_text":
             selection = target.get("selection")
             if not selection or selection[1] != 0:
                 return False
-            verb = r"\b(type|insert)\b"
-        else:
-            if re.search(r"\b(append|insert|add)\b", request, re.I):
-                return False
-            verb = r"\b(edit|fill|set|replace)\b"
-        return (
-            role in ("AXTextField", "AXTextArea")
-            and bool(re.search(verb, request, re.I))
-            and isinstance(value, str)
-            and bool(value.strip())
-            and (
-                f'"{value}"' in request
-                or f"“{value}”" in request
-                or bool(
-                    re.search(
-                        r"(?i:\b(?:with|to|say|enter|type|insert|write)\s+)"
-                        + re.escape(value)
-                        + r"[.!?]?\s*$",
-                        request,
-                    )
-                )
+            edit = (
+                rf"(?i:\b(?:insert|type)\s+){literal}"
+                rf"(?i:\s+(?:in|into) (?:the )?{field}(?: field)?)"
             )
-        )
+        else:
+            edit = (
+                rf"(?i:\b(?:replace|set|edit) (?:the )?{field}(?: field)? "
+                rf"(?:with|to|to say) ){literal}"
+            )
+        return bool(re.search(edit + r"[.!?]?\s*$", request))
     if op != "press" or role not in ("AXButton", "AXCheckBox", "AXRadioButton"):
         return False
-    if "context" not in target or not re.search(
-        r"\b(click|press|select|choose|tap)\b", request, re.I
-    ):
+    if "context" not in target:
         return False
+    choice = rf"""\b(?:click|press|choose|select|tap)\s+["“‘']?{field}["”’']?"""
     # Ambiguous effects and high-impact controls still require the owner.
     if re.search(
         r"\b(delete|erase|remove|pay|buy|purchase|send|submit|publish|share|transfer|install|trust)\b",
@@ -104,24 +99,21 @@ def bounded_input(args, target, request):
         questions = [
             line
             for line in context
-            if not re.fullmatch(r"[\w -]{1,80} (?:off|on|disabled|enabled)", line, re.I)
+            if line != target["window"]
+            and not re.fullmatch(r"notifications? (?:off|on|disabled|enabled)", line, re.I)
         ]
         if len(questions) != 1 or label.casefold() not in ("allow", "always allow"):
             return False
         match = re.fullmatch(r"Allow ([\w -]{0,80}notifications?)\?", questions[0], re.I)
-        if not match:
+        if not match or re.search(
+            r"\b(and|or|access|camera|location|contacts|microphone|files|photos|grant|"
+            r"permission|trust|authorize)\b",
+            effect,
+            re.I,
+        ):
             return False
-        choice = re.escape(label) + r"""["”’']?\s+for\s+""" + re.escape(match[1])
-        return bool(
-            re.search(
-                r"""\b(?:click|press|choose|select|tap)\s+["“‘']?"""
-                + choice
-                + r"(?=[.!?](?:\s|$)|$)",
-                request,
-                re.I,
-            )
-        )
-    return True
+        choice += r"\s+for\s+" + re.escape(match[1])
+    return bool(re.search(choice + r"(?=[.!?](?:\s|$)|$)", request, re.I))
 
 
 class Judge:
@@ -212,7 +204,7 @@ class Judge:
         if self.mode == "observe":
             return
         if decision == "block":
-            if tool in ("computer", "open_app", "browser"):
+            if tool in ("computer", "open_app", "browser", "use_tool", "build_tool"):
                 raise ActionDenied("Permission review blocked this action.")
             raise ValueError("Permission review blocked this action.")
         prompted = decision != "allow" and not confirmed_by_source
