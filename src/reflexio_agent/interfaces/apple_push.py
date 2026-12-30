@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 import httpx
 import jwt
 
-from reflexio_agent.tools import notifications
+from reflexio_agent.tools import assistance, notifications
 
 
 def configured():
@@ -29,7 +30,33 @@ def _provider_token(_period: int):  # Cache key rotates the token every 45 minut
     )
 
 
-def send(device: str, *, unlock=False, attention=False):
+def deliver(registry, attempt):
+    def deliver_one(registration):
+        device = registry.destinations().get(registration)
+        if not device:
+            return
+        for kind in attempt["kinds"]:
+            status = send(
+                device,
+                kind=kind,
+                current=lambda: (
+                    assistance.phone_current(attempt, datetime.now())
+                    and registry.destinations().get(registration) == device
+                ),
+            )
+            if status == 410:
+                registry.expire_assistance(registration)
+                return
+
+    # Phones share a short deadline. Preserve order within each phone only.
+    registrations = attempt["destinations"]
+    if len(registrations) == 1:
+        return deliver_one(registrations[0])
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        list(pool.map(deliver_one, registrations))
+
+
+def send(device: str, *, unlock=False, attention=False, kind="", current=lambda: False):
     if not configured() or not re.fullmatch(r"[0-9a-f]{32,512}", device):
         return
     production = os.getenv("REFLEXIO_APNS_ENV") == "production"
@@ -37,7 +64,9 @@ def send(device: str, *, unlock=False, attention=False):
     try:
         with notifications.store() as state:
             prefs = state["prefs"]
-        if not prefs["enabled"] or not prefs["tasks"] or notifications.quiet(prefs, datetime.now()):
+        if not prefs["enabled"] or not prefs["reminders" if kind else "tasks"]:
+            return
+        if not kind and notifications.quiet(prefs, datetime.now()):
             return
         aps = {
             "alert": "Unlock your Mac to continue Computer Use."
@@ -46,15 +75,24 @@ def send(device: str, *, unlock=False, attention=False):
             if attention
             else "Reflexio has a chat update."
         }
+        if kind:
+            aps = {
+                "alert": "Your daily brief is ready."
+                if kind == "briefing"
+                else "An urgent item needs your attention.",
+                "category": "REFLEXIO_ASSISTANCE",
+            }
         if prefs["sound"]:
             aps["sound"] = "default"
         headers = {
             "authorization": "bearer " + _provider_token(int(time.time()) // 2700),
             "apns-topic": os.getenv("REFLEXIO_APNS_TOPIC", "ai.reflexio.iphone"),
             "apns-push-type": "alert",
-            "apns-expiration": str(int(time.time()) + 3600),
+            "apns-expiration": "0" if kind else str(int(time.time()) + 3600),
         }
         with httpx.Client(http2=True, trust_env=False, timeout=8) as client:
+            if kind and not current():
+                return
             response = client.post(
                 f"https://{domain}/3/device/{device}",
                 headers=headers,
@@ -62,5 +100,6 @@ def send(device: str, *, unlock=False, attention=False):
             )
         if not response.is_success:
             logging.warning("Apple push rejected (HTTP %s)", response.status_code)
+        return response.status_code
     except (OSError, ValueError, TypeError, jwt.PyJWTError, httpx.HTTPError):
         logging.warning("Apple push unavailable. Check provider settings and network.")

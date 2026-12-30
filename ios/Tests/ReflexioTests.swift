@@ -66,6 +66,86 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testAssistanceTapOpensReviewOnceAndPreservesEdits() async throws {
+        let browser = WKWebView()
+        _ = try await browser.evaluateJavaScript("""
+            document.body.innerHTML = '<button id="chatAssistance" hidden></button><dialog id="assistance"><input><div data-review hidden></div></dialog>';
+            document.querySelector('#chatAssistance').onclick = () => {
+                document.querySelector('input').value = '';
+                document.querySelector('#assistance').showModal();
+            };
+            true;
+            """)
+        for index in 0..<2 {
+            let opened = try await browser.callAsyncJavaScript(Connection.reviewAssistance,
+                arguments: [:], in: nil, contentWorld: .defaultClient)
+            XCTAssertEqual(opened as? Bool, true)
+            let value = try await browser.evaluateJavaScript("document.querySelector('input').value += 'x'")
+            XCTAssertEqual(value as? String, index == 0 ? "x" : "xx")
+        }
+        _ = try await browser.evaluateJavaScript("document.querySelector('[data-review]').hidden = false")
+        _ = try await browser.callAsyncJavaScript(Connection.reviewAssistance,
+            arguments: [:], in: nil, contentWorld: .defaultClient)
+        let refreshed = try await browser.evaluateJavaScript("document.querySelector('input').value")
+        XCTAssertEqual(refreshed as? String, "")
+        let connection = Connection(.owner)
+        XCTAssertFalse(connection.ownerChatReady)
+        do {
+            _ = try await connection.assistanceStatus()
+            XCTFail("An unsigned session cannot enroll for alerts")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+    }
+
+    @MainActor func testAssistanceRenewalStaysWithOriginalConnection() async throws {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.navigationDelegate = nil
+        let url = Server.owner.url.appendingPathComponent("")
+        browser.loadHTMLString("""
+            <button id="assistancePhone"></button>
+            <script>
+            sessionStorage.reflexioConnection = "first";
+            window.api = async (_, options) => {
+                if (options.body !== '{}') throw Error('Unexpected enrollment');
+                sessionStorage.access = 'fresh';
+                return {ok:true};
+            };
+            </script>
+            """, baseURL: url)
+        let deadline = ContinuousClock.now + .seconds(60)
+        while browser.isLoading || browser.url != url {
+            guard ContinuousClock.now < deadline else { return XCTFail("Test page did not load") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        connection.ready = true
+        _ = try await browser.callAsyncJavaScript("""
+            window.fetch = async (_, options) => {
+                if (sessionStorage.access !== 'fresh') return {status:401};
+                const {token,refresh} = JSON.parse(options.body);
+                if (token === 'test') window.current = 'initial';
+                if (token === 'new' && refresh === 'initial') window.current = 'rotated';
+                return {ok:true, json:async()=>({enabled:!!window.current,configured:true,registration:window.current})};
+            };
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let initial = try await connection.assistanceStatus()
+        XCTAssertFalse(initial.enabled)
+        await connection.refreshAssistanceToken { XCTFail("Disabled alerts asked for a token"); return "new" }
+        let result = try await connection.assistanceStatus(initial, token: "test")
+        XCTAssertTrue(result.enabled)
+        await connection.refreshAssistanceToken { "new" }
+        let refreshed = try await connection.assistanceStatus()
+        XCTAssertEqual(refreshed.registration, "rotated")
+        _ = try await browser.evaluateJavaScript("sessionStorage.reflexioConnection='replaced'")
+        do {
+            _ = try await connection.assistanceStatus(result, token: "")
+            XCTFail("Changed connection accepted the old decision")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .badServerResponse)
+        }
+    }
+
     @MainActor func testChatCanPlayInlineVideoOnBothConnections() throws {
         let paired = try XCTUnwrap(Server("http://192.168.1.4:8765"))
         for server in [Server.owner, paired] {

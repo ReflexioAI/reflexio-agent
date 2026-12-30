@@ -92,6 +92,7 @@ struct Session: View {
     @ObservedObject var connection: Connection
     let disconnect: () -> Void
 
+    @EnvironmentObject private var push: PhonePush
     @State private var showCancel = false
 
     var body: some View {
@@ -162,6 +163,14 @@ struct Session: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(connection.notice ?? "")
+        }
+        .task(id: connection.ownerChatReady && phase == .active) {
+            guard connection.ownerChatReady, phase == .active else { return }
+            await connection.refreshAssistanceToken { try await push.register(prompt: false) }
+        }
+        .task(id: push.reviewRequested && connection.ownerChatReady && phase == .active) {
+            guard push.reviewRequested, phase == .active, connection.ownerChatReady else { return }
+            if await connection.openAssistance() { push.reviewRequested = false }
         }
         .sheet(isPresented: $connection.permissions) {
             PhonePermissions(secure: connection.server.secure, connection: connection)
