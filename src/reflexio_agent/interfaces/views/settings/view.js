@@ -128,6 +128,22 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       });
     }
     const reviewMode = el("#reviewMode");
+    function labelPermissions() {
+      for (const {control, title, hint, values} of settingCards.policies.values()) {
+        const label = el('label[for="' + control + '"]');
+        label.textContent = localize(title);
+        label.nextElementSibling.textContent = localize(hint);
+        if (!values) continue;
+        const select = el("#" + control);
+        for (const [id, text] of values) {
+          const option = select.querySelector('option[value="' + id + '"]');
+          if (option) option.textContent = localize(text);
+          else select.add(new Option(localize(text),id));
+        }
+      }
+    }
+    labelPermissions();
+    document.addEventListener("interface-language-change", labelPermissions);
     const reviewStatus = el("#reviewStatus");
     const reviewOptions = el("#reviewDiagnostics").querySelectorAll("button[data-review]");
     let reviewPending;
@@ -141,10 +157,13 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       reviewMode.disabled = true;
       for (const option of reviewOptions) option.disabled = true;
       try {
-        const {mode} = await post("/access-rules", {group:"review", ...change});
+        const {mode,revision} = await post("/access-rules", {group:"review", ...change,
+          ...(change.mode && {revision:Number(reviewMode.dataset.revision)})});
+        reviewMode.dataset.revision = revision;
         reviewMode.dataset.saved = mode;
         reviewStatus.textContent = change.mode ? localize("Permission saved.") : "";
       } catch (error) {
+        if (change.mode && error.status === 409) await updateReview({});
         reviewStatus.textContent = error.message;
       } finally {
         const saved = reviewMode.dataset.saved;
@@ -804,10 +823,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         }
         for (const op of operations) {
           const target = op + ":" + source;
-          const values = [["block", "Off"], ["ask", "Ask every time"]];
-          if (op === "read" && (provider === "system" || (provider === "files" && !["finance", "health"].includes(source)))) {
-            values.push(["allow", source === "region" ? "Use in every chat" : "Allow reading"]);
-          }
+          const values = settingCards.personalChoices(source,provider,op);
           choice(op === "read" ? "Read" : "Changes", op + "-" + source, values, rules[target] || "block",
             decision => local ? {target, decision} : {target, decision, provider, previous:rules[target] || "block"});
         }

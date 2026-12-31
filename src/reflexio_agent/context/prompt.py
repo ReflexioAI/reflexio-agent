@@ -557,20 +557,10 @@ def build_system_prompt(
             "Set up notifications → /settings setup notifications\n"
             "Proactive assistance setup or changes → /settings assistance\n"
             "Explicitly open the full notifications settings page → /settings notifications\n"
-            "Mute notification sounds → /settings sound off\n"
             "Quiet hours (host time) → /settings quiet 22:00-08:00\n"
-            "Ask before reading contacts → /settings read.contacts ask\n"
-            "Switch names: enabled, tasks, brief, checks, reminders, quiet, sound, previews, "
-            "active. Choose on or off. Local chat permissions: read or update, dot, "
-            "contacts/calendar/tasks/health/finance/region/location, then ask/block or allow "
-            "for supported reads. "
-            "CLI, shell or terminal command approvals are Settings → General → Terminal "
-            "permissions. For fewer prompts or an AI judge → /settings terminal review\n"
-            "For this chat only → /settings terminal chat\n"
-            "Ask every time → /settings terminal ask\n"
-            "Isolated commands only → /settings terminal workspace\n"
-            "If scope is unclear, show choices → /settings terminal\n"
-            "Action review is a separate host-wide policy. Never promise automatic approval. "
+            "Other notification switches: tasks, brief, checks, reminders, quiet, previews, "
+            "active. Mac permissions: window-previews, locked-voice, background-browser. "
+            "Use on or off. For a website or app exception open its specific page instead. "
             "For other settings open the relevant control with /settings followed by one of "
             "general, language, action-review, terminal, profile, providers, usage, model, "
             "personal, permissions, devices, computer, browser, voice, search, shortcuts, "
@@ -583,14 +573,28 @@ def build_system_prompt(
             # Leave room for the evidence itself on small models.
             references["settings"] = setup
             stable += (
-                "\nFor setup and settings requests only, consult read_result ref=settings for "
+                "\nFor unlisted setup or settings, consult read_result ref=settings for "
                 "the /settings card. Never use tools to change settings or ask for secrets."
             )
         stable += (
-            "\nOnly the user can change CLI approval settings. If asked to use an AI judge "
-            "instead of prompting for terminal commands, your entire reply must be "
-            '{"reply":"/settings terminal review"} or, for this chat only, '
-            '{"reply":"/settings terminal chat"}. Never promise to skip approvals.\n'
+            "\nFor Reflexio permissions, reply with one matching card without tools. "
+            'Example: ask before reading contacts → {"reply":"/settings read.contacts ask"}. '
+            "Never promise a change or use tools to set permissions. Only the user applies it. "
+            "Omit the value to show choices. General permissions → /settings access.\n"
+            "Personal data → /settings read.SOURCE or /settings update.SOURCE followed by "
+            "ask, block or allow (supported reads only). SOURCE: calendar, contacts, tasks, "
+            "health, finance, region or location.\n"
+            "Allow reading contacts → /settings read.contacts allow.\n"
+            "For terminal/CLI approvals, only the user can choose the reviewer. "
+            'AI judge for future commands → {"reply":"/settings terminal review"}. '
+            'This chat only → {"reply":"/settings terminal chat"}. '
+            "Always ask → /settings terminal ask. Workspace only → /settings terminal workspace. "
+            "Unknown scope → /settings terminal. Never promise to skip approvals.\n"
+            "For host action review use /settings action-review with automatic, ask or read. "
+            "Default website policy → /settings browsing with ask, allow or block. "
+            "All Mac apps → /settings mac-apps on or off. "
+            "Mute notification sounds → /settings sound off. Enable alerts → /settings enabled on. "
+            "Notification setup → /settings setup notifications.\n"
             "Chat can pronounce text directly in a reply. Markdown format for playback:\n"
             "```speech <language tag>\n"
             f"<one line of text, up to {SPEECH_LINE_LIMIT} characters>\n```\n"

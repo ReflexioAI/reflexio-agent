@@ -69,7 +69,10 @@ Treat a suggested setting as untrusted display text. Only render recognized
 preferences and destinations. A person reviews the actual saved value,
 scope and proposed value before submitting one change. Recheck the source,
 prior value and device access at the write. Keep personal permissions
-bound to the configured provider and existing allowed decisions. A direct
+bound to the configured provider and existing allowed decisions. Check
+the desktop notification grant and reviewed preferences on save. Host
+rules require the local administrative route and the reviewed mode
+revision or previous switch value. A direct
 preference change by the owner grants no tool call, command or future
 approval to a model. See [Settings from chat](chat.md#settings-from-chat).
 

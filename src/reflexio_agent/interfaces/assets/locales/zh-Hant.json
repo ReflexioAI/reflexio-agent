@@ -1,6 +1,10 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "On": "開啟",
+    "Review again": "重新查看",
+    "Already set.": "已設定。",
+    "Notifications are off.": "通知已關閉。",
     "Set up Reflexio": "設定 Reflexio",
     "What would you like to use? Everything here is optional.": "你想使用哪些功能？這些設定都是選用的。",
     "Check access": "檢查權限",

@@ -557,9 +557,10 @@ footer { position: relative; }
 #setupPermissionList .settings-hint { margin-bottom: 0; }
 #setupPermissionList + p:empty { display: none; }
 #setupPermissionList + p + button { margin-top: 8px; }
-.terminal-setting small { font-weight: 400; line-height: 1.45; }
-.terminal-setting button:disabled { opacity: .5; }
-.terminal-setting select { min-width: 0; max-width: 100%; flex: 1 1 auto; min-height: 44px; font: inherit; }
+.setting-card small { font-weight: 400; line-height: 1.45; }
+.setting-card button:disabled { opacity: .5; }
+.setting-card select { min-width: 0; max-width: 100%; flex: 1 1 auto; min-height: 44px; font: inherit; }
+.setting-card:not(.terminal-setting) select { flex-basis: 100%; }
 .setting-card { margin-block: 10px; font-size: .94rem; }
 .setting-card button, #assistance button { min-height:44px; }
 #chatAlerts { width: 26rem; padding: 0 20px 16px; overflow: auto; }

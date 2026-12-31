@@ -236,7 +236,7 @@ def test_terminal_settings_in_chat(chat_page, tmp_path, monkeypatch):
     cards.last.locator("select").select_option("workspace")
     cards.last.get_by_text("Apply").click()
     expect(cards.last).to_contain_text("Saved")
-    cards.first.get_by_text("Apply").click()
+    cards.first.get_by_role("button", name="Apply").click()
     expect(cards.first).to_contain_text("Review expired")
     assert page.evaluate("terminalOptionsFor(id).terminal_mode") == "workspace"
     page.set_viewport_size({"width": 320, "height": 680})
@@ -258,3 +258,78 @@ def test_terminal_settings_in_chat(chat_page, tmp_path, monkeypatch):
     review.get_by_text("Apply").click()
     expect(review).to_contain_text("Saved")
     assert page.evaluate("terminalPreference()") == "ask"
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_inline_policy_review_and_replay(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    rules = PermissionRules(tmp_path)
+    session = Session(str(uuid4()))
+    for question, answer in (
+        ("Show the permissions I can change in chat.", "/settings mac-apps on"),
+        ("Ask before opening websites by default", "/settings terminal review"),
+        ("Change action review to read only", "/settings action-review read"),
+        ("Show previews", "/settings window-previews on\n\n/settings window-previews on"),
+        ("帮我关闭通知声音。", "可以去设置修改。"),
+        ("Ask before updates to my calendar", "Open settings."),
+        ("What is a Unix file permission?", "File modes."),
+        ("Example", "/settings action-review observe\n\n/settings update.location ask"),
+    ):
+        run = str(uuid4())
+        session.add(run, "user", question)
+        session.add(run, "assistant", answer)
+        session.add(run, "finished", "complete")
+    page = chat_page
+    page.set_viewport_size({"width": 320, "height": 640})
+    reads = []
+    page.on("request", lambda r: reads.append(r) if "/access-rules" in r.url else None)
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    cards = page.locator("article .setting-card")
+    expect(cards).to_have_count(6)
+    expect(cards.first.locator("select")).to_have_value("")
+    expect(cards.nth(4)).to_contain_text("Play sound")
+    expect(cards.nth(5)).to_contain_text("Calendar · Changes")
+    assert not reads
+    assert not rules.read().get("mac_all")
+    for i, key, current, choice in (
+        (1, "Default browsing policy", "ask", "block"),
+        (2, "Action review", "automatic", "read"),
+        (3, "Show window previews", "off", "on"),
+    ):
+        card = cards.nth(i)
+        expect(card).to_contain_text(key)
+        card.get_by_text("Review change").click()
+        select = card.get_by_role("combobox")
+        expect(select).to_be_enabled()
+        apply = card.get_by_role("button", name="Apply")
+        assert card.evaluate("c => c.scrollWidth <= c.clientWidth + 1")
+        if i == 1:
+            expect(select).to_have_value(current)
+            expect(apply).to_be_disabled()
+            select.select_option(choice)
+            rules.set_browser_default("allow")
+        elif i == 2:
+            rules.set_review_mode("observe")
+            rules.set_review_mode(current)
+        else:
+            rules.configure_mac("mac_preview", True)
+        apply.click()
+        expect(card).to_contain_text("Review expired")
+        card.get_by_text("Review again").click()
+        if i == 3:
+            expect(card).to_contain_text("Already set")
+            continue
+        expect(select).to_be_enabled()
+        select.select_option(choice)
+        apply.evaluate("b => { b.click(); b.click(); }")
+        expect(card).to_contain_text("Saved")
+    assert rules.review_policy() == ("read", 3)
+    assert rules.read()["browser_default"] == "block"
+    assert len([r for r in reads if r.post_data_json.get("mode")]) == 2
+    page.reload()
+    expect(cards).to_have_count(6)
+    expect(cards.nth(2)).not_to_contain_text("Saved")
+    cards.first.locator("select").select_option("action-review")
+    expect(cards.first.get_by_role("combobox")).to_have_value("read")
+    expect(cards.first.get_by_role("button", name="Apply")).to_be_disabled()

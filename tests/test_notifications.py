@@ -666,27 +666,30 @@ def test_native_settings_cards(chat_page, tmp_path, monkeypatch):
     expect(contact).to_contain_text("Local files")
     assert not rules.read()["personal"]
     rules.set("personal", "read:contacts", "allow")
-    contact.get_by_text("Allow and apply").click()
+    contact.get_by_text("Apply").click()
     expect(contact).to_contain_text("changed")
     assert rules.read()["personal"]["read:contacts"] == "allow"
     contact.get_by_text("Review again").click()
     expect(contact).to_contain_text("Allow reading → Ask every time")
-    contact.get_by_text("Allow and apply").click()
+    contact.get_by_text("Apply").click()
     expect(contact).to_contain_text("Saved")
     assert rules.read()["personal"]["read:contacts"] == "ask"
     quiet = cards.nth(5)
     quiet.get_by_text("Review change").click()
     expect(quiet).to_contain_text("22:00–08:00 → 23:00–06:00")
     call("save", changes={"sound": False})
-    quiet.get_by_text("Allow and apply").click()
+    quiet.get_by_text("Apply").click()
     expect(quiet).to_contain_text("changed")
     quiet.get_by_text("Review again").click()
-    quiet.get_by_text("Allow and apply").click()
+    quiet.get_by_text("Apply").click()
     expect(quiet).to_contain_text("Saved")
     assert call("read")["prefs"]["start"] == "23:00"
     cards.last.get_by_text("Review change").click()
     expect(cards.last).to_contain_text("Choose an available")
-    expect(cards.last.get_by_text("Allow and apply")).to_have_count(0)
+    expect(cards.last.get_by_text("Apply")).to_have_count(0)
+    cards.last.get_by_text("Review again").click()
+    expect(cards.last.locator("option")).to_have_text(["Off", "Ask every time"])
+    expect(cards.last.get_by_role("button", name="Apply")).to_be_disabled()
     cards.nth(2).get_by_text("Review assistance").click()
     expect(page.locator("#assistance [name=tasks]")).to_be_checked()
     page.keyboard.press("Escape")
@@ -708,11 +711,10 @@ def test_native_settings_cards(chat_page, tmp_path, monkeypatch):
     ]:
         draft.fill("/settings " + command)
         draft.press("Enter")
-        modal.get_by_text("Review change").click()
         if command in {"sound off", "quiet on"}:
             if command == "quiet on":
                 expect(modal).to_contain_text("23:00–06:00")
-            expect(modal.get_by_text("Allow and apply")).to_have_count(0)
+            expect(modal.get_by_text("Apply")).to_have_count(0)
         else:
             if command == "read.region allow":
                 expect(modal).to_contain_text("Use in every chat")
@@ -720,7 +722,7 @@ def test_native_settings_cards(chat_page, tmp_path, monkeypatch):
                 expect(modal).to_contain_text("lock screen")
             if command == "tasks off":
                 expect(modal).to_contain_text("Notifications are off.")
-            modal.get_by_text("Allow and apply").click()
+            modal.get_by_text("Apply").click()
             expect(modal).to_contain_text("Saved")
         modal.get_by_text("Done").click()
     assert not call("read")["prefs"]["enabled"]

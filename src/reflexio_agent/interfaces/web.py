@@ -2305,32 +2305,48 @@ def serve(
             if group == "review":
                 if not self.local() or not self.access().administer:
                     return self.reply(403, {})
-                if "mode" in args:
-                    permissions.set_review_mode(args["mode"])
-                return self.reply(200, {"mode": permissions.review_mode()})
-            mac_settings = {
-                "mac_all",
-                "mac_preview",
-                "mac_voice_locked",
-                "mac_background",
-                "clear_sessions",
-            }.intersection(args)
+                with permissions.lock:
+                    if "mode" in args:
+                        if "revision" in args and (
+                            type(args["revision"]) is not int
+                            or args["revision"] != permissions.review_policy()[1]
+                        ):
+                            return self.reply(409, {"error": "Review expired. Try again."})
+                        permissions.set_review_mode(args["mode"])
+                    mode, revision = permissions.review_policy()
+                return self.reply(200, {"mode": mode, "revision": revision})
+            switches = {"mac_all", "mac_preview", "mac_voice_locked", "mac_background"}
+            # A one-field review doesn't need app discovery or a list of exceptions.
+            field = args.get("field")
+            if field is not None:
+                if len(args) != 2 or not (
+                    (group == "apps" and mac_apps and field in switches)
+                    or (group == "sites" and field == "browser_default")
+                ):
+                    raise ValueError()
+                return self.reply(200, {field: permissions.read().get(field, False)})
+            mac_settings = (switches | {"clear_sessions"}).intersection(args)
             if mac_settings:
                 if not self.local() or not self.access().administer:
                     return self.reply(403, {})
-                if group != "apps" or not mac_apps or len(args) != 2:
+                if group != "apps" or not mac_apps or len(args.keys() - {"previous"}) != 2:
                     raise ValueError()
                 setting = mac_settings.pop()
-                if (
-                    setting in {"mac_voice_locked", "mac_background"}
-                    and args[setting] is True
-                    and desktop_state() != "unlocked"
-                ):
-                    return self.reply(409, {"error": "Unlock your Mac to enable access."})
-                permissions.configure_mac(setting, args[setting])
+                with permissions.lock:
+                    if "previous" in args and args["previous"] is not permissions.read().get(
+                        setting, False
+                    ):
+                        raise BadRequest("Review expired. Try again.")
+                    if (
+                        setting in {"mac_voice_locked", "mac_background"}
+                        and args[setting] is True
+                        and desktop_state() != "unlocked"
+                    ):
+                        return self.reply(409, {"error": "Unlock your Mac to enable access."})
+                    permissions.configure_mac(setting, args[setting])
                 # Saving continuity doesn't change app rules. A failed native app
                 # discovery must not report a saved grant as a failed request.
-                if setting in {"mac_voice_locked", "mac_background"}:
+                if "previous" in args or setting in {"mac_voice_locked", "mac_background"}:
                     return self.reply(200, {setting: args[setting]})
             if group == "personal" and personal_host:
                 if "revoke_gmail" in args:
@@ -2354,7 +2370,13 @@ def serve(
             if "browser_default" in args:
                 if group != "sites" or "decision" in args:
                     raise ValueError()
-                permissions.set_browser_default(args["browser_default"])
+                with permissions.lock:
+                    if (
+                        "previous" in args
+                        and args["previous"] != permissions.read()["browser_default"]
+                    ):
+                        raise BadRequest("Review expired. Try again.")
+                    permissions.set_browser_default(args["browser_default"])
             if "decision" in args:
                 permissions.set(group, args["target"], args["decision"])
             rules = permissions.read()

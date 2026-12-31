@@ -90,14 +90,22 @@ message, and viewing a previous reply never requests access.
 
 Ask “Mute notification sounds”, “Set quiet hours from 10 PM to 7 AM” or
 “Ask before reading my contacts”. Choose **Review change** to see the
-current and proposed values, scope and any effect on privacy. **Allow and
-apply** saves that one change. **Cancel** leaves the preference alone.
+current and proposed values, scope and any effect on privacy. **Apply** saves
+that one change. **Cancel** leaves the preference alone.
 If the value changes on another device, review it again. Personal data
 rules apply to local chats on the host. The model never receives the
 permission list through a card.
 
+Use `/settings access` for a list of permissions in chat. Pick a field to
+inspect it, change the selection and choose **Apply**. A passkey device
+can set the existing personal data rules and desktop alerts. Host-wide
+action review, website defaults and Mac controls require the host. On the
+phone, the card shows the path on that computer. A phone cannot delegate
+terminal approvals to itself.
+
 You can also type a command directly in graphical chat, even with no
-model connected. Try `/settings sound off`, `/settings quiet 22:00-07:00`,
+model connected. Omit the value to review the choices. Try
+`/settings sound off`, `/settings quiet 22:00-07:00`,
 `/settings read.contacts ask` or `/settings assistance`.
 
 For CLI approvals, ask “Use AI review for terminal commands” or enter

@@ -1,6 +1,10 @@
 {
   "label": "Português",
   "messages": {
+    "On": "Ativado",
+    "Review again": "Revisar novamente",
+    "Already set.": "Já configurado.",
+    "Notifications are off.": "As notificações estão desativadas.",
     "Set up Reflexio": "Configurar o Reflexio",
     "What would you like to use? Everything here is optional.": "O que você quer usar? Tudo aqui é opcional.",
     "Check access": "Verificar acesso",

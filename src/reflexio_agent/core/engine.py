@@ -1038,6 +1038,16 @@ def _invoke(env, task, context):
             env.session.clear_draft()
             action = {"tool": "browser", "args": {"op": "verify"}}
         reply = action.get("reply")
+        # Some providers emit the settings reply as a fictitious tool call.
+        # Discard its arguments. Offer only the client's own picker, never an
+        # action approval for a configuration write.
+        if (
+            action.get("tool") == "settings"
+            and not env.depth
+            and env.capabilities.html_preview
+            and not env.capabilities.spoken_reply
+        ):
+            reply = "/settings access"
         if redirect(finishing=isinstance(reply, str)):
             # Discard a decision made before the correction arrived.
             env.session.clear_draft()
