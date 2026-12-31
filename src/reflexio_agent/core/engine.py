@@ -243,7 +243,7 @@ class Environment:
             and args["op"] in execution.OPERATIONS
         ):
             detail["op"] = args["op"]
-        if tool == "host_command" and self.approval_wait:
+        if self.approval_wait:
             detail["approval_ms"] = round(self.approval_wait * 1000)
             self.approval_wait = 0.0
         if not self.depth:
@@ -292,19 +292,18 @@ class Environment:
             )
         return observation
 
-    def approve_host(self, details, check):
+    def prompt_host(self, details, check):
         prompt = self.capabilities.host_prompt
         assert prompt is not None
+        start = time.monotonic()
+        try:
+            prompt(details, check)
+        finally:
+            self.approval_wait += time.monotonic() - start
 
-        def host_prompt(details, check):
-            start = time.monotonic()
-            try:
-                prompt(details, check)
-            finally:
-                self.approval_wait += time.monotonic() - start
-
+    def approve_host(self, details, check):
         if self.judge.mode == "ask":
-            host_prompt(details, check)
+            self.prompt_host(details, check)
             return
         if self.host_review is None:
             if self.judge.mode in ("automatic", "observe"):
@@ -312,7 +311,7 @@ class Environment:
                 self.judge.log("host_command", decision)
                 if self.judge.mode == "automatic" and decision == "block":
                     raise ActionDenied("The terminal reviewer blocked this command batch.")
-            host_prompt(details, check)
+            self.prompt_host(details, check)
             return
         connection = self.requests.usage_connection
         prior_approvals = [
@@ -333,7 +332,7 @@ class Environment:
             return
         if decision == "block":
             raise ActionDenied("The terminal reviewer blocked this command batch.")
-        host_prompt(details, check)
+        self.prompt_host(details, check)
         self.event(
             "host_review_approval",
             {"connection": connection, "approval": {"request": self.judge.request, **details}},
@@ -519,7 +518,7 @@ class Environment:
                 args,
                 self.approve_host,
                 self.requests.check,
-                self.capabilities.host_prompt,
+                self.prompt_host,
             )
         if tool == "host_command" and self.capabilities.host_prompt:
 

@@ -115,11 +115,16 @@ def summarize(rows, failures=False) -> dict:
     stopped = None
     for row in rows:
         kind, data = row["kind"], row["data"]
-        if kind in {"assistant", "finished"}:
+        if kind == "finished":
             if run_failed(row):
                 stopped = stop_reason(data)
             ended = True
             break
+        # Don't charge post-reply learning to the user-facing work. A crash
+        # during that interval still needs to surface in the final status.
+        if ended or kind == "assistant":
+            ended = True
+            continue
         if kind == "request":
             purpose = data.get("purpose")
             requests[

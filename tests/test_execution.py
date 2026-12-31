@@ -287,6 +287,40 @@ def test_command_failure_without_error_field(session, tool, result, signal):
     assert signal in execution.continuation(rows) and "private" not in str(report)
 
 
+def test_approval_wait_and_status_after_reply(session, monkeypatch):
+    def event(kind, data):
+        return session.add("a", kind, data)
+
+    def start(owner, args, approve, check, manual):
+        approve({}, check)
+        return {"status": "running"}
+
+    event("user", "Run two checks")
+    requests = Requests(settings({}), event, Mock())
+    env = Environment(
+        session,
+        event,
+        requests,
+        SimpleNamespace(prompt=None),
+        None,
+        capabilities=Capabilities(host_prompt=Mock(), terminals=SimpleNamespace(execute=start)),
+        judge=Judge("ask", "Run two checks", event),
+    )
+    monkeypatch.setattr(
+        "reflexio_agent.core.engine.time", SimpleNamespace(monotonic=Mock(side_effect=[0, 2, 5, 6]))
+    )
+    env.execute({"tool": "terminal", "args": {"action": "start"}})
+    env.execute({"tool": "host_command", "args": {"commands": [["true"]]}})
+    event("assistant", "Reply saved.")
+    event("request", {"purpose": "extract", "remaining": 0})
+    event("finished", "Interrupted before completion")
+    rows = session.events()
+    assert [r["data"]["approval_ms"] for r in rows if r["kind"] == "tool_result"] == [2000, 1000]
+    report = execution.inspect(rows, {"filter": "failures"})["attempts"][0]
+    assert report["host_approval_ms"] == 3000 and not report["requests"]
+    assert report["stopped"] == "interrupted before completion"
+
+
 @pytest.mark.evaluation
 def test_feedback_after_inspection_only(session):
     for turn in ("a", "b"):
