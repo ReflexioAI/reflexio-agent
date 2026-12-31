@@ -2764,8 +2764,16 @@ engine.Requests.ask = ask
         assert phone.evaluate("terminalPreference()") == "ask"
         phone.locator("#generalNav").evaluate("button => button.click()")
         setting = phone.locator("#terminalMode")
-        setting.select_option("review")
-        phone.wait_for_function("terminalPreference() === 'review'")
+        pending = []
+        phone.route("**/device-presence", lambda route: pending.append(route), times=1)
+        with phone.expect_request("**/device-presence"):
+            setting.select_option("review")
+        phone.evaluate("document.dispatchEvent(new Event('interface-language-change'))")
+        expect(setting).to_be_disabled()
+        expect(setting).to_have_value("review")
+        pending.pop().continue_()
+        expect(setting).to_be_enabled()
+        assert phone.evaluate("terminalPreference()") == "review"
         revoke.click()
         expect(grant).to_be_visible()
         phone.evaluate("refreshDevices()")
@@ -2882,6 +2890,14 @@ engine.Requests.ask = ask
         expect(revoke).to_be_visible()
         expect(phone.locator("#stop")).to_be_hidden()
         phone.evaluate("refreshDevices()")
+        assert phone.evaluate("terminalPreference()") == "ask"
+        draft.fill("/settings terminal chat")
+        draft.press("Enter")
+        review = phone.locator("#settingReview")
+        review.get_by_text("Apply").tap()
+        expect(review).to_contain_text("Saved")
+        phone.keyboard.press("Escape")
+        assert phone.evaluate("terminalPreference()") == "chat"
         (tmp_path / "verdict").write_text("allow")
         (tmp_path / "replace").touch()
         stop = phone.locator("#stop")

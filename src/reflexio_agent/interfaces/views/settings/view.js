@@ -169,8 +169,10 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       option.onclick = () => loadReview({mode:option.dataset.review});
     }
     const terminalMode = el("#terminalMode");
+    let savingTerminal = false;
 
     function refreshTerminalSetting() {
+      if (savingTerminal) return;
       const mode = terminal.current();
       terminalMode.disabled = !hostCommandsEnabled;
       for (const option of terminalMode.options) option.hidden = !terminal.available(option.value);
@@ -182,11 +184,16 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       refreshTerminalSetting();
     });
     terminalMode.onchange = async () => {
-      const selected = terminalMode.value;
-      terminalMode.disabled = true;
-      const saved = await terminal.apply(selected, terminal.snapshot(), () => !el("#generalPage").hidden);
-      refreshTerminalSetting();
-      if (!saved) el("#terminalHint").prepend(localize("Review expired. Try again.") + " ");
+      if (savingTerminal) return;
+      savingTerminal = terminalMode.disabled = true;
+      let saved;
+      try {
+        saved = await terminal.apply(terminalMode.value, terminal.snapshot(), () => !el("#generalPage").hidden);
+      } finally {
+        savingTerminal = false;
+        refreshTerminalSetting();
+        if (!saved) el("#terminalHint").prepend(localize("Review expired. Try again.") + " ");
+      }
     };
     refreshTerminalSetting();
     document.addEventListener("terminal-change", refreshTerminalSetting);
