@@ -1,13 +1,14 @@
 """Budget pressure, evidence selection and recovery with disposable journals."""
 
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 
-from reflexio_agent import learning_evidence
+from reflexio_agent import cli, learning_evidence
 from reflexio_agent.configuration import settings
 from reflexio_agent.configuration.model_server import MODEL_TIMEOUT
 from reflexio_agent.context.prompt import build_system_prompt
@@ -286,6 +287,20 @@ def test_command_failure_without_error_field(session, tool, result, signal):
     report = execution.inspect(rows, {"filter": "failures"})
     assert report["attempts"][0]["timeline"] == [[3, tool, "", signal]]
     assert signal in execution.continuation(rows) and "private" not in str(report)
+
+
+@pytest.mark.parametrize("flags", [[], ["--json"]])
+def test_ask_recovers_previous_run_without_failing_the_new_one(session, monkeypatch, capsys, flags):
+    session.add("old", "started", {})
+    session.add("old", "assistant", "Saved reply.")
+    args = ["reflexio-agent", "ask", "--demo", "--session", session.id, "Hello", *flags]
+    monkeypatch.setattr(sys, "argv", args)
+    cli.agent_main()
+    output = capsys.readouterr()
+    assert "Hello" in output.out
+    assert "Interrupted" not in output.out + output.err
+    report = execution.inspect(session.events(), {"filter": "failures"})
+    assert report["attempts"][0]["stopped"] == "interrupted before completion"
 
 
 def test_approval_wait_and_status_after_reply(session, monkeypatch):
