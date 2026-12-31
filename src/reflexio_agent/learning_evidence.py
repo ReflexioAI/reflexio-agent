@@ -406,7 +406,8 @@ def product_failure(error):
         and bool(error)
         and not re.search(
             "declin|denied|revok|cancel|permission|blocked|disabled|"
-            "expired|approval|changed direction",
+            "expired|approval|changed direction|outcome unknown|page changed|"
+            "request budget|repeated click",
             error,
             re.I,
         )
@@ -419,24 +420,40 @@ def engineering_hint(history, feedback):
         return ""
     failures = []
     runs = set()
+    observed = set()
     for row in reversed(history[-160:]):
         if row["kind"] != "tool_result" or row["run"] in runs:
             continue
-        runs.add(row["run"])
         data = row["data"]
+        value = data.get("result")
+        if data.get("tool") == "inspect_execution":
+            continue
+        operation = data.get("tool"), data.get("op")
+        if (
+            data.get("tool") in {"browser", "vault", "tasks"}
+            and data.get("op") in {"inspect", "list", "read", "search"}
+            and isinstance(value, dict)
+            and not value.get("error")
+        ):
+            # Inspection cannot establish that a write succeeded. A successful
+            # retry of the read itself, however, supersedes its earlier error.
+            observed.add(operation)
+            continue
+        if operation in observed:
+            return ""
+        runs.add(row["run"])
         if data.get("tool") not in {"tasks", "vault", "run_tool", "workflow", "browser"}:
             return ""
-        value = data.get("result")
         error = value.get("error") if isinstance(value, dict) else None
         if error is True and data.get("failure_id"):
             error = data["failure_id"]
         elif not product_failure(error):
             return ""
-        failures.append((data["tool"], error))
+        failures.append((operation, error))
         if len(failures) == 2:
             if failures[0] == failures[1]:
                 return (
-                    f"\nTwo separate turns ended with the same {data['tool']} error. "
+                    f"\nTwo separate turns reported the same {data['tool']} error. "
                     "If relevant, distinguish a personal configuration or learned component issue "
                     "from a reproducible product defect. For a possible defect propose a minimal "
                     "reproduction and expected behavior. Ask before starting any engineering work. "

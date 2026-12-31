@@ -183,10 +183,17 @@ browser_origins:
   - https://example.org
 ```
 
-By default a turn has 12 model requests. Screenshot-guided Mac input can
-use up to 12 additional requests, one per returned action frame, to check
-the result or reconsider a changed screen. Setting `calls` or
-`REFLEXIO_CALLS` explicitly caps the whole turn, including these checks.
+A chat starts with 12 model decisions including a final reply. A shared
+reserve covers reviews, search preparation, retries and follow-up checks
+of Mac action frames, up to 24 foreground requests in total. Workers share
+the turn's allowance. Setting `calls` or `REFLEXIO_CALLS` replaces both
+allowances with a single hard limit. Background chat naming is independent.
+
+Ask “Why did the last attempt stop?” to diagnose a stalled task. With
+chat recall enabled, Reflexio can inspect recent activity in this chat,
+including review counts, repeated commands and failure categories. This
+lookup excludes raw outputs, commands, screenshots and other conversations.
+If work needs another turn, ask to continue. Check uncertain effects first.
 
 Copy the repository's `.env.example` to the data directory as `.env` for nonsecret overrides. Process variables take precedence. Keep provider credentials in the OS credential store: the Keychain on macOS, or a Secret Service keyring such as GNOME Keyring or KWallet on Linux. On a Linux server without a keyring, **Settings → AI providers** shows **Keyring unavailable**. Start the service with `--session-key` to use a key that is not saved. OTLP export is off by default. To enable it, set `REFLEXIO_OTLP_ENDPOINT` to an OTLP/HTTP traces endpoint. Local history works independently of the exporter.
 

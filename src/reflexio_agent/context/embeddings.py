@@ -118,10 +118,7 @@ def semantic_matches(entries, query, requests, *, expansion=""):
             if not local:
                 if requests.left <= 3:
                     raise ValueError("No budget for hosted embeddings")
-                requests.left -= 1
-                requests.event(
-                    "request", {"purpose": "memory_embedding", "remaining": requests.left}
-                )
+                requests.charge("memory_embedding")
 
         # Scope reuse to the embedding endpoint and model, separate from chat credentials.
         namespace = digest(f"e5:v1:{endpoint}:{model}")

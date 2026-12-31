@@ -318,7 +318,7 @@ def dispatch(p, a):
             chat(a.session, a.demo, secret)
         else:
             s = Session(a.session or str(uuid4()))
-            offset = len(s.events())
+            previous_runs = {e["run"] for e in s.events()}
             from reflexio_agent.interfaces.terminal import terminal_host_prompt
 
             host_prompt = terminal_host_prompt()
@@ -335,7 +335,8 @@ def dispatch(p, a):
                     manage_tools=True,
                 ),
             )
-            events = s.events()[offset:]
+            # Recovery can append a failure for an older run during this request.
+            events = [e for e in s.events() if e["run"] not in previous_runs]
             if not a.json:
                 for item in events:
                     if item["kind"] == "assistant":
@@ -379,5 +380,5 @@ def dispatch(p, a):
                     if item["kind"] == "workflow_checkpoint":
                         item["data"] = None
                 print(json.dumps({"session": s.id, "events": events}))
-            if any(run_failed(e) for e in s.events()[offset:]):
+            if any(run_failed(e) for e in events):
                 raise SystemExit(1)

@@ -303,6 +303,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
                 "request",
                 "usage",
                 "tool_started",
+                "specialist_check",
                 "workflow_checkpoint",
                 "learning_error",
                 "skill_used",

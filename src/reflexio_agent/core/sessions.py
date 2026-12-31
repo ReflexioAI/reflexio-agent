@@ -133,11 +133,11 @@ class Session:
         return lock
 
     def close_abandoned_runs(self, history):
-        """Record runs in history that started but never finished, such as after a crash."""
+        """Close interrupted runs in both the journal and the caller's current snapshot."""
         started = {e["run"] for e in history if e["kind"] == "started"}
         ended = {e["run"] for e in history if e["kind"] == "finished"}
         for abandoned in started - ended:
-            self.add(abandoned, "finished", "Interrupted before completion")
+            history.append(self.add(abandoned, "finished", "Interrupted before completion"))
 
     def write_draft(self, text: str):
         """Publish the streaming reply so other processes can show it while the run continues."""

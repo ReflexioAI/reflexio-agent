@@ -18,7 +18,7 @@ READS = {
     "browser": {"inspect"},
     "terminal": {"list", "read", "wait", "screen"},
 }
-INTERNAL = {"search", "read", "search_chats", "list_tools"}
+INTERNAL = {"search", "read", "search_chats", "inspect_execution", "list_tools"}
 
 
 OBSERVATION = {"inspect", "screenshot", "raise", "move", "scroll", "scroll_up", "scroll_down"}

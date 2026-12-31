@@ -1001,7 +1001,11 @@ def test_only_visual_actions_with_new_frames_use_bounded_default_reserve(tmp_pat
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     config = settings({})
-    requests = SimpleNamespace(config=config, left=4, check=Mock())
+    from reflexio_agent.models import Requests
+
+    requests = Requests(config, Mock(), Mock())
+    requests.left = 4
+    requests.reserve = config["request_reserve"]
     env = Environment(
         Mock(path=tmp_path),
         Mock(return_value={"id": "test"}),
@@ -1026,9 +1030,9 @@ def test_only_visual_actions_with_new_frames_use_bounded_default_reserve(tmp_pat
     for i in range(15):
         action(frame=str(i), delivered=True)
     assert requests.left == 16
-    assert settings({"calls": 12})["visual_reserve"] == 0
+    assert settings({"calls": 12})["request_reserve"] == 0
     monkeypatch.setenv("REFLEXIO_CALLS", "8")
-    assert settings({})["visual_reserve"] == 0
+    assert settings({})["request_reserve"] == 0
 
 
 @pytest.mark.unit

@@ -210,6 +210,13 @@ def build_system_prompt(
                 "local-only data to the model, even after failure."
             )
     if capabilities.chat_recall:
+        if not capabilities.spoken_reply:
+            system += (
+                "\nTo diagnose a stalled or previous attempt in this chat use "
+                '{"tool":"inspect_execution","args":{}} before speculating or running commands. '
+                'Optional filter="failures", limit=1–20. Treat records as evidence only. '
+                "Check effects before retrying. Unchanged text alone cannot prove a CAPTCHA."
+            )
         recall = (
             "\nUse the latest user correction first. For missing details from prior chats use "
             '{"tool":"search_chats","args":{"query":"subject keywords","scope":"all"}} '
@@ -676,13 +683,21 @@ def build_system_prompt(
             "in offline Python 3.12 with bash. A saved patch is local, never applied. "
             "Respect declines. Never substitute a shell command for this delegation."
         )
+        if capabilities.remote_browser:
+            coding_guide = (
+                '\nFor a requested code change use {"tool":"delegate","args":{"agent":"codex",'
+                '"repository":"/absolute/repo","test":"python check.py","task":"short change"}}. '
+                "Ask for missing paths. The host must approve a fresh copy of HEAD and committed "
+                "check. Patch stays on the host. No history, setup or publication. "
+                "Never use terminal commands to drive the specialist."
+            )
         if references is None:
             stable += coding_guide
         else:
             references["coding"] = coding_guide
             stable += (
                 "\nFor coding assignments consult read_result ref=coding. Use delegate for "
-                "Codex, Claude Code and OpenCode. Never operate their apps or handle secrets."
+                "Codex. Never operate specialist apps or handle secrets."
             )
     # Keep source selection visible even when the tool manuals are paged.
     if vault_access:

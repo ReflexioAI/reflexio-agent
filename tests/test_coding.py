@@ -818,3 +818,51 @@ def test_opencode_role_and_private_receipt(job, monkeypatch):
     assert "changed" in coding.direct(
         env, f'/code --role editor --model example "{job.source}" test.py Repair'
     )
+
+
+@pytest.mark.evaluation
+def test_remote_assignment_needs_host_and_current_terminal_grant(job):
+    env = job.env
+    review = Mock()
+    check = Mock()
+    env.capabilities = replace(
+        env.capabilities,
+        remote_browser=True,
+        local_results=False,
+        workspace_interfaces=True,
+        browser_prompt=review,
+        host_check=check,
+    )
+    assert "fresh copy" in build_system_prompt([], env.capabilities)
+    assert not coding.enabled(env.capabilities.delegated())
+    for forbidden in (
+        dict(mode="resume"),
+        dict(context="secret"),
+        dict(github="example/source"),
+        dict(agent="claude"),
+        dict(name="helper"),
+    ):
+        with pytest.raises(ValueError, match="fresh Codex"):
+            coding.Assignment(env, {**job.args, **forbidden})
+
+    def revoke(action, details, guard, pump):
+        assert action == "review" and details["arguments"]["mode"] == "fresh"
+        assert details["target"]["commit"] == job.head()
+        check.side_effect = InterruptedError("revoked")
+        guard()
+
+    review.side_effect = revoke
+    with pytest.raises(InterruptedError, match="revoked"):
+        coding.Assignment(env, job.args).run()
+    assert not any(r["kind"] == "local_result" for r in env.session.events())
+    check.side_effect = None
+    review.side_effect = None
+    fresh = coding.Assignment(env, job.args)
+    assert fresh.run()["after"] == 0
+    env.capabilities.host_prompt.assert_not_called()
+    assert patch(job)
+    with pytest.raises(ValueError, match="on the host"):
+        fresh.review({"operation": "login"})
+    fresh.executable = ""
+    with pytest.raises(ValueError, match="Set up Codex"):
+        fresh.run()

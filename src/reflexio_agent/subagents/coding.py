@@ -50,9 +50,16 @@ OPTIONS = [
 
 def enabled(capabilities):
     return bool(
-        capabilities.local_results
-        and not capabilities.remote_browser
-        and capabilities.host_prompt
+        capabilities.host_prompt
+        and (
+            (capabilities.local_results and not capabilities.remote_browser)
+            or (
+                capabilities.remote_browser
+                and capabilities.workspace_interfaces
+                and capabilities.host_check
+                and capabilities.browser_prompt
+            )
+        )
         and not capabilities.companion
         and not capabilities.spoken_reply
         and "subagents" in capabilities.components.use
@@ -213,6 +220,19 @@ class Assignment:
             raise ValueError(
                 f"{self.label} requires an interactive host chat with terminal access."
             )
+        if env.capabilities.remote_browser:
+            # A passkey workspace with a live terminal grant may request a
+            # fresh assignment. It cannot install, disclose history or publish.
+            if (
+                args.get("agent") != "codex"
+                or args.get("mode", "fresh") != "fresh"
+                or args.keys() - {"agent", "repository", "test", "task", "mode"}
+            ):
+                raise ValueError(
+                    "Request a fresh Codex patch. Use the host for setup, context or publishing."
+                )
+            args = dict(args, mode="fresh")
+            self.check()
         if env.judge.mode == "read":
             raise ValueError("Read-only mode prevents this action.")
         if (
@@ -381,7 +401,16 @@ class Assignment:
         self.env.review_action("delegate", self.args, guarded, confirmed_by_source=True)
         if patch:
             details["patch"] = patch
-        if self.env.browser.prompt:
+        if self.env.capabilities.remote_browser:
+            # A terminal grant never lets the requesting phone approve this
+            # disclosure. The action review queue is restricted to the host.
+            if target["operation"] != "prepare":
+                raise ValueError("Complete specialist setup or publication on the host.")
+            self.progress("Waiting for approval on the host…")
+            prompt = self.env.capabilities.browser_prompt
+            assert prompt is not None
+            prompt("review", details, self.check, None)
+        elif self.env.browser.prompt:
             self.env.browser.prompt("review", details, None)
         else:
             self.env.capabilities.host_prompt(details, self.check)
@@ -417,6 +446,8 @@ class Assignment:
             verify_origin(self)
         self.context = self.prepare()
         if not self.executable:
+            if self.env.capabilities.remote_browser:
+                raise ValueError("Set up Codex on the host first.")
             self.executable = str(Path(specialists.install(self)).resolve(strict=True))
             self.binary = executable_id(self.executable)
         self.review(

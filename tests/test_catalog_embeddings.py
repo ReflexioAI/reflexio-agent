@@ -63,7 +63,13 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
         ("skills", "export"): "請求書を出力します。",
         ("tools", "internal"): "this tool is outside the searchable catalog",
     }
-    requests = Mock(demo=False, left=1, config={"memory_embedding_url": "http://127.0.0.1:8072/v1"})
+    from reflexio_agent.configuration import settings
+    from reflexio_agent.models import Requests
+
+    requests = Requests(
+        settings({"calls": 1, "memory_embedding_url": "http://127.0.0.1:8072/v1"}), Mock(), Mock()
+    )
+    requests.ask = Mock()
     client = httpx.Client
     calls = []
     unavailable = False

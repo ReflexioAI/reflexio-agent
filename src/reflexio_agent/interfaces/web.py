@@ -2207,6 +2207,7 @@ def serve(
                 task_access=access.workspace and personal_host,
                 vault_access=access.workspace,
                 chat_recall=access.workspace,
+                workspace_check=check_access if viewer and access.workspace else None,
             )
 
             def work():
