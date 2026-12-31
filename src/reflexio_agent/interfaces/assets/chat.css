@@ -1660,6 +1660,8 @@ article pre.coding-patch {
 .audio-clip a { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; border-radius: inherit; }
 .audio-clip a svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; fill: none; }
 
+/* A paused turn keeps its state for recovery. Announce only the shared outage. */
+#chat:has(> #connectionStatus:not([hidden])) :is(#runActivity, #commandPending, article > [data-pending-send]) { display:none; }
 #connectionStatus:not([hidden]) {
   display:flex; align-items:center; justify-content:center; gap:4px;
   color:var(--subtle); font-size:.875rem;
@@ -1669,7 +1671,12 @@ body > #connectionStatus:not([hidden]) {
   left:50%; transform:translateX(-50%); width:max-content; max-width:90vw;
   padding:4px 12px; border:1px solid var(--line); border-radius:16px; background:var(--surface-page);
 }
-#connectionStatus button { min-width:44px; min-height:44px; font-size:1.35rem; }
+#connectionStatus button {
+  display:grid; place-items:center; order:-1; width:44px; height:44px;
+  padding:0; border:0; background:transparent; color:inherit;
+}
+#connectionStatus button svg { width:18px; height:18px; }
+#connectionStatus button:not(:disabled):hover { color:var(--ink); background:var(--surface-page); }
 #sidebarDevices[data-offline] { position:relative; }
 #sidebarDevices[data-offline]::after {
   content:""; position:absolute; width:24px; height:2px; background:currentColor;

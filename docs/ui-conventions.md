@@ -152,8 +152,11 @@ during downloads and tests. A failed test must leave the current choice intact.
 
 ## Actions and state
 
-Keep the current view and unfinished work visible during a connection loss.
-Show one shared status and offer retry when a connection is possible. Recover
+Show progress once per operation. Prefer the specific step over a generic
+busy indicator. When a connection loss pauses the operation, replace its
+progress with the shared connection status. Keep the current view and
+unfinished work visible. Avoid showing an unconfirmed draft as sent.
+Offer retry when a connection is possible. Recover
 reads automatically. If delivery is uncertain, tell the user how to check
 before repeating an action. Never silently repeat a send, approval or input.
 
