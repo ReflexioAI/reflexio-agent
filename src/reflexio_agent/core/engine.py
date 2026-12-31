@@ -1182,7 +1182,7 @@ def _invoke(env, task, context):
             and not redirect(finishing=True)
         ):
             return coding.answer(observation["result"])
-        value = observation["result"]
+        value = observation.get("result") if isinstance(observation, dict) else None
         failure = None
         if isinstance(value, dict) and value.get("error"):
             failure = (action["tool"], value["error"])

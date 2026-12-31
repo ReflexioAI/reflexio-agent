@@ -51,7 +51,7 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     catalog = Catalog.load()
     assert "Project terminology" in catalog.retrieve("glossary")
     requests = SimpleNamespace(
-        config={"otlp_endpoint": ""}, check=lambda: None, image=None, demo=True
+        config={"otlp_endpoint": ""}, check=lambda: None, image=None, demo=True, left=4
     )
     browser = Mock()
     browser.act.return_value = ("Example page", b"screen")
@@ -103,13 +103,14 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
 def test_inline_assignments_copy_and_remove_workspace(tmp_path, monkeypatch, tool, args):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
-    env = engine.Environment(session, Mock(), Mock(), Mock(), Catalog.load())
+    env = engine.Environment(session, Mock(), Mock(left=3), Mock(), Catalog.load())
     source = env.workspace if tool == "delegate" else env.workspace.with_suffix(".previous")
     source.mkdir(parents=True)
     (source / "source.txt").write_text("original")
     children = []
 
     def invoke(child, task, context):
+        assert child.requests.left == 2
         assert (child.workspace / "source.txt").read_text() == "original"
         if children:
             assert (child.workspace / "scratch.txt").read_text() == "temporary"
@@ -676,7 +677,7 @@ def test_delegated_environment_derives_child_capabilities(tmp_path, monkeypatch,
     env = engine.Environment(
         Session(str(uuid4())),
         Mock(),
-        Mock(),
+        Mock(left=2),
         Mock(),
         Catalog.load(),
         capabilities=turn,
@@ -694,6 +695,7 @@ def test_delegated_environment_derives_child_capabilities(tmp_path, monkeypatch,
 
     monkeypatch.setattr(engine, "invoke", invoke)
     assert env.dispatch("workflow", {"steps": ["Collect"]}, "") == ["Done"]
+    assert env.requests.left == 2
     [child] = children
     assert child.depth == 1
     assert child.capabilities == turn.delegated()

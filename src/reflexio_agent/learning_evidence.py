@@ -420,19 +420,27 @@ def engineering_hint(history, feedback):
         return ""
     failures = []
     runs = set()
+    observed = set()
     for row in reversed(history[-160:]):
         if row["kind"] != "tool_result" or row["run"] in runs:
             continue
         data = row["data"]
         value = data.get("result")
-        if data.get("tool") == "inspect_execution" or (
+        if data.get("tool") == "inspect_execution":
+            continue
+        operation = data.get("tool"), data.get("op")
+        if (
             data.get("tool") in {"browser", "vault", "tasks"}
             and data.get("op") in {"inspect", "list", "read", "search"}
             and isinstance(value, dict)
             and not value.get("error")
         ):
-            # A later observation is neither a retry nor proof of repair.
+            # Inspection cannot establish that a write succeeded. A successful
+            # retry of the read itself, however, supersedes its earlier error.
+            observed.add(operation)
             continue
+        if operation in observed:
+            return ""
         runs.add(row["run"])
         if data.get("tool") not in {"tasks", "vault", "run_tool", "workflow", "browser"}:
             return ""
@@ -441,7 +449,7 @@ def engineering_hint(history, feedback):
             error = data["failure_id"]
         elif not product_failure(error):
             return ""
-        failures.append((data["tool"], error))
+        failures.append((operation, error))
         if len(failures) == 2:
             if failures[0] == failures[1]:
                 return (

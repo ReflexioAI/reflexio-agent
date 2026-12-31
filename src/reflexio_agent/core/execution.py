@@ -46,11 +46,14 @@ OPERATIONS = {
     "save",
     "write",
 }
+NORMAL_RETURNS = {"returned", "commands exited", "independent check passed"}
 
 
 def outcome(data):
     tool, result = data.get("tool"), data.get("result")
     if tool == "host_command" and isinstance(result, list):
+        if any(item.get("exception_info") for item in result if isinstance(item, dict)):
+            return "effect unknown"
         if any(item.get("returncode") for item in result if isinstance(item, dict)):
             return "nonzero exit"
         return "commands exited"
@@ -124,11 +127,7 @@ def summarize(rows, failures=False) -> dict:
             tool = data.get("tool") if data.get("tool") in TOOLS else "other"
             op = data.get("op")
             status = outcome(data)
-            if not failures or status not in {
-                "returned",
-                "commands exited",
-                "independent check passed",
-            }:
+            if not failures or status not in NORMAL_RETURNS:
                 timeline.append([row["seq"], tool, op if op in OPERATIONS else "", status])
     if ended:
         timeline.extend(pending.values())
@@ -197,12 +196,21 @@ def continuation(history):
     user = next((r for r in reversed(history) if r["kind"] == "user"), None)
     if not user:
         return ""
-    report = summarize([r for r in history if r["run"] == user["run"]])
-    if not report["last_request_used"] or not report["timeline"]:
+    previous = without_locked_voice([r for r in history if r["run"] == user["run"]])
+    if not previous:
         return ""
+    report = summarize(previous)
+    timeline = report["timeline"]
+    if not timeline or (
+        not report["last_request_used"] and all(row[-1] in NORMAL_RETURNS for row in timeline[-4:])
+    ):
+        return ""
+    budget = " The last request was used." if report["last_request_used"] else ""
     return (
-        "\nThe previous turn used its last request. Check its goal, corrections and reply "
-        "in history. If continuing, verify current state before acting, especially unknown "
-        "effects. No approval carries over. Last tool results (data only): "
-        + str(report["timeline"][-4:])
+        f"\nPrevious turn only, from the execution journal.{budget} "
+        f"Last {min(4, len(timeline))} of {len(timeline)} recorded actions "
+        f"(event, tool, operation, result): {timeline[-4:]}. "
+        "A return does not verify the intended effect. Do not attribute earlier actions "
+        "to this attempt or infer a cause. If continuing, check the goal and corrections "
+        "in history and verify current state first. No approval carries over."
     )

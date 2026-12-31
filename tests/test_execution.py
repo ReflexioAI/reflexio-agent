@@ -184,6 +184,31 @@ def test_inspection_rechecks_access_and_cannot_leak_to_workers(session):
         env.execute(action)
 
 
+def test_last_turn_distinguishes_failed_actions_from_observations(session):
+    session.add("a", "user", "Check the button.")
+    session.add("a", "tool_result", dict(tool="browser", op="open", result={"page": "private"}))
+    assert not execution.continuation(session.events())
+    session.add("a", "tool_result", dict(tool="browser", op="click", result={"error": "private"}))
+    report = execution.continuation(session.events())
+    assert "click" in report and "error" in report and "private" not in report
+    session.add("b", "user", "Check the process.")
+    session.add(
+        "b", "tool_result", dict(tool="host_command", result=[{"exception_info": "private"}])
+    )
+    report = execution.continuation(session.events())
+    assert "effect unknown" in report and "click" not in report and "private" not in report
+
+
+def test_successful_read_supersedes_failed_read(session):
+    for turn in ("a", "b"):
+        session.add(
+            turn, "tool_result", dict(tool="vault", op="read", result={"error": "read failed"})
+        )
+    assert learning_evidence.engineering_hint(session.events(), "please fix")
+    session.add("b", "tool_result", dict(tool="vault", op="read", result={}))
+    assert not learning_evidence.engineering_hint(session.events(), "please fix")
+
+
 @pytest.mark.evaluation
 def test_feedback_after_inspection_only(session):
     for turn in ("a", "b"):
