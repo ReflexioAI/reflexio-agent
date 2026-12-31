@@ -83,6 +83,7 @@ struct OwnerHome: View {
 
     private func clearLocalData() {
         clearing = true
+        session?.setForeground(false)
         session?.macLogin.close()
         let removed = MacPassword().forget()
         session?.browser.stopLoading()

@@ -1773,6 +1773,9 @@
       chatFind.open();
     }
     let followLatest = true, viewportHeight = transcriptView.clientHeight;
+    // WebKit can lose sessionStorage with its content process. Keep only
+    // the last phone chat ID and offset, alongside the existing saved draft.
+    const readingPosition = localStorage.getItem("phoneReadingPosition");
     function fitInterface(frame) {
       // Fit on open, commit and window resize, never during a drag.
       // Very tall pages flow with the chat at a readable scale.
@@ -1825,6 +1828,13 @@
       // A changing composer or approval bar can resize the viewport without a reader gesture.
       if (transcriptView.clientHeight === viewportHeight) {
         followLatest = atLatest();
+        if (id && transcriptView.dataset.sessionId === id && document.documentElement.dataset.alertInstall) {
+          if (followLatest) localStorage.removeItem("phoneReadingPosition");
+          else {
+            try { localStorage.setItem("phoneReadingPosition", id + ":" + transcriptView.scrollTop); }
+            catch { /* A full store should not interrupt scrolling. */ }
+          }
+        }
         // Reaching the end by hand should stick there as the composer grows.
         const preview = followLatest && latestInterface();
         if (preview && preview.getBoundingClientRect().top < transcriptView.getBoundingClientRect().top - 1) {
@@ -1947,6 +1957,7 @@
         renderTopics(null);
         taskView?.clear();
         pinnedReply = null;
+        localStorage.removeItem("phoneReadingPosition");
         followLatest = true;
         chatFind.close();
         jumpToLatest.hidden = true;
@@ -3413,7 +3424,10 @@
       photos.enhance(a);
       if (!a.querySelector(".previewing:not(.automatic-preview)")) {
         if (keepScroll) a.scrollTop = scrollTop;
-        else scrollToLatest();
+        else if (!a.dataset.sessionId && active && readingPosition?.startsWith(active + ":")) {
+          a.scrollTop = Number(readingPosition.slice(active.length + 1));
+          followLatest = atLatest();
+        } else scrollToLatest();
       }
       updateJumpToLatest();
       restoreFocus?.focus({preventScroll: true});

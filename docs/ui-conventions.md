@@ -298,8 +298,10 @@ decision it changes. Remove steps that only repeat a choice.
   approval. If setup stops, leave retry available and offer the browser as
   an explicit alternative. After setup, show the sign-in address and place
   Disconnect under **Manage connection**.
-- Keep connection recovery distinct from permission requests. Offer **Try
-  again** for a network error. When an action requires a fresh passkey check,
+- Keep connection recovery distinct from permission requests. Resume chat
+  automatically when the app is active and online. Show progress, allow
+  cancellation and offer **Try again** during backoff. Stop automatic recovery
+  after repeated crashes or an explicit cancellation. When an action requires a fresh passkey check,
   name the action on its button and explain the check beside it.
 
 For an action that finishes on another device, show the destination and

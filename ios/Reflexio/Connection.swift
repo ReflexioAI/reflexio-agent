@@ -77,13 +77,16 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
     private var deadline: Task<Void, Never>?
     private let monitor = NWPathMonitor()
-    private var reachable: Bool?
+    @Published private var reachable: Bool?
+    var offline: Bool { reachable == false }
+    var recovering: Bool { failures > 0 }
+    private var terminations: [ContinuousClock.Instant] = []
     private var foreground = false
     private var retry: Task<Void, Never>?
-    private var failures = 0
+    @Published private var failures = 0
     private var outage = Date()
 
-    // Only the native shell can recover before the first page has loaded.
+    // Native recovery is needed when no live page can reconnect itself.
     // Once loaded, let the page keep the current chat and its unsent work.
     func observeNetwork() {
         monitor.pathUpdateHandler = { [weak self] path in
@@ -424,7 +427,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         """
 
     func cancelOwnerConnection() {
-        guard server == .owner, loading else { return }
+        guard server == .owner, loading || recovering else { return }
         fail(String(localized: "Connection cancelled."))
         browser.stopLoading()
     }
@@ -674,7 +677,16 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        fail(String(localized: "Chat closed unexpectedly. Connect again."))
+        guard webView === browser, failure == nil else { return }
+        macLogin.close()
+        // Sign-in can finish successfully before chat crashes again. Keep this
+        // separate from network backoff, which resets on successful navigation.
+        let now = ContinuousClock.now
+        terminations.removeAll { $0.duration(to: now) >= .seconds(60) }
+        let automatic = server == .owner && terminations.count < 2
+        if automatic { terminations.append(now) }
+        fail(String(localized: "Chat closed unexpectedly."), transient: automatic)
+        if automatic && terminations.count == 1 { recover() }
     }
 
     // No handlers callable by page scripts. Stage through the
