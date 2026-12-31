@@ -2048,6 +2048,15 @@ def serve(
                 else None
             )
 
+            # A phone may send before its next presence refresh after a revoke/regrant.
+            if (
+                command_grant
+                and terminal_mode == "review"
+                and args.get("terminal_revision")
+                != hashlib.sha256(command_grant.encode()).hexdigest()
+            ):
+                terminal_mode = "ask"
+
             def check_command():
                 try:
                     check_access()
@@ -2908,9 +2917,11 @@ def serve(
                 if self.remote:
                     state.pop("code", None)
                     state["owner"] = self.owner_label
-                    state["commands"] = bool(
-                        host_commands and owner and owner.command_grant(self.bearer())
-                    )
+                    grant = host_commands and owner and owner.command_grant(self.bearer())
+                    state["commands"] = bool(grant)
+                    if grant:
+                        # An opaque revision for preferences, never an approval credential.
+                        state["commandRevision"] = hashlib.sha256(grant.encode()).hexdigest()
                     if owner and mac_apps:
                         state["desktop"] = bool(owner.desktop_grant(self.presented_token()))
                 elif self.local() and owner and mac_apps:

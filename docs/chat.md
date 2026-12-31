@@ -98,7 +98,17 @@ permission list through a card.
 
 You can also type a command directly in graphical chat, even with no
 model connected. Try `/settings sound off`, `/settings quiet 22:00-07:00`,
-`/settings read.contacts ask` or `/settings assistance`. To open the
+`/settings read.contacts ask` or `/settings assistance`.
+
+For CLI approvals, ask “Use AI review for terminal commands” or enter
+`/settings terminal`. Pick the scope and choose **Apply**. This changes
+**Settings → General → Terminal permissions** on this client for future
+commands. AI can run a command without asking, ask you or block it. A
+pending command still needs its original decision. If AI review is
+missing, check [device authorization](tools-and-memory.md#approved-commands-on-the-service-computer).
+The host’s **Action review** policy still applies.
+
+To open the
 original controls, use `/settings`, `/settings voice` or
 `/settings providers`. Enter credentials only in the account setup flow.
 From a passkey device you can use [Remote desktop](configuration.md#remote-desktop-from-a-passkey-device)

@@ -1,7 +1,54 @@
+// A browser preference can narrow an existing grant. It cannot delegate command access.
+window.setupTerminalPermissions = function ({localize, local, enabled, chat, revision, current, save, refresh}) {
+  const labels = new Map([
+    ["ask", "Ask for approval"], ["chat", "AI review for this chat"],
+    ["review", "AI review for all chats"], ["workspace", "Workspace only"],
+  ]);
+  // A topic hint may display the picker even for an old reply. Only a human can apply it.
+  function request(question) {
+    const relevant = question.length <= 300 &&
+      /\b(cli|terminal|shell|host commands?)\b|终端|終端|命令行|命令列/i.test(question) &&
+      /approv|permission|ai (?:review|judge)|ask me|权限|權限|批准|审批|審批|审核|審核|确认|確認/i.test(question) &&
+      !/action review|操作审核|操作審核/i.test(question);
+    if (!relevant) return;
+    return "/settings terminal";
+  }
+  function available(mode) {
+    if (!enabled()) return mode === "workspace";
+    return mode === "ask" || mode === "workspace" ||
+      (!!revision() && (mode === "review" || (mode === "chat" && !!chat())));
+  }
+  function description(mode, compact = false) {
+    if (!enabled()) return localize("Host commands are disabled on this agent.");
+    if (!revision() && mode !== "workspace") {
+      if (!window.resumeOwner) return localize("Open this setting on the host computer.");
+      return localize("Open this setting on the host computer.") + " " +
+        ["Devices","This device","Manage connection","Allow terminal approvals"].map(key => localize(key)).join(" → ");
+    }
+    const detail = mode === "workspace" ? "Keep terminal commands in the isolated Docker workspace." :
+      mode === "ask" ? "Review each batch before it runs on the agent host." :
+      "AI can run future commands on this device’s behalf without asking. It may also ask or block.";
+    if (compact && mode === "review") return localize(detail);
+    return localize(detail) + " " + localize(mode === "chat" ? "Applies to this chat until you close this tab." :
+      "This preference is saved in this browser and applies to new messages and regenerated replies.");
+  }
+  function snapshot() {
+    return {chat: chat(), previous: current(), revision: revision()};
+  }
+  async function apply(mode, before = snapshot(), active = () => true) {
+    if (!local && (mode === "chat" || mode === "review") && !(await refresh())) return false;
+    if (!enabled() || !available(mode) || before.chat !== chat() || before.revision !== revision() ||
+        before.previous !== current() || !active()) return false;
+    save(mode);
+    return true;
+  }
+  return {request, labels, current, available, description, snapshot, apply};
+};
+
 // Reply text may describe a choice. Only these controls can resolve and submit it.
 // Never interpolate a model-provided selector, URL, label, or request body.
 window.setupSettingCards = function ({el, node, localize, post, requestAlerts, openChatAlerts,
-  assistance, features, settings, local, localSetup, allowed, privateDesktop, devicePermissions}) {
+  terminal, assistance, features, settings, local, localSetup, allowed, privateDesktop, devicePermissions}) {
   const dialog = el("#settingReview");
   const flags = {
     enabled:"Allow notifications", tasks:"Your tasks", brief:"Morning brief", checks:"Check-ins",
@@ -130,6 +177,8 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   // Small models sometimes explain permissions without including the card.
   // Only offer a check for a named feature. Never infer a change or read grants.
   function setupHint(question, paragraphs) {
+    const picker = terminal.request(question);
+    if (picker) return card(picker);
     if (!topics.size && !window.resumeOwner) return;
     const text = question.toLowerCase();
     const mentions = label => [label, localize(label)].some(name => text.includes(name.toLowerCase()));
@@ -169,9 +218,58 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     }
     function fallback() {
       const remote = !local && window.resumeOwner;
+      if (key === "action-review") {
+        row.append(node("strong", ["Settings","General","Action review"].map(name => localize(name)).join(" → ")));
+      }
       row.append(node("small", localize(remote ? "Manage this setting on the host computer with Remote desktop." :
         "Open this setting on the host computer.")));
       if (remote) button("Remote desktop",open(privateDesktop.open));
+    }
+    if (key === "terminal") {
+      if (value && !terminal.labels.has(value)) return;
+      row.classList.add("terminal-setting");
+      function render(message = "") {
+        const before = terminal.snapshot();
+        const title = node("strong",localize("Terminal permissions"));
+        const status = node("small");
+        const current = [message || localize("Current"),localize(terminal.labels.get(before.previous))].join(" · ");
+        status.textContent = current;
+        status.setAttribute("role","status");
+        const choice = node("select");
+        choice.setAttribute("aria-label",title.textContent);
+        for (const [mode,label] of terminal.labels) {
+          if (terminal.available(mode)) choice.add(new Option(localize(label), mode));
+        }
+        const detail = node("small");
+        row.replaceChildren(title,status);
+        if (choice.length > 1) {
+          choice.value = !message && value && terminal.available(value) ? value : before.previous;
+          const apply = node("button",localize("Apply"));
+          apply.type = "button";
+          apply.className = "primary";
+          choice.onchange = () => {
+            detail.textContent = terminal.description(choice.value, true);
+            apply.disabled = choice.value === before.previous;
+            status.textContent = apply.disabled ? current : current + " · " + localize("Awaiting confirmation");
+          };
+          choice.onchange();
+          apply.onclick = async () => {
+            apply.disabled = choice.disabled = true;
+            const mode = choice.value;
+            const active = () => choice.isConnected && (!dialog.contains(row) || dialog.open);
+            status.textContent = localize("Saving preference…");
+            if (!await terminal.apply(mode, before, active)) {
+              render(localize("Review expired. Try again."));
+              return;
+            }
+            render(localize("Saved"));
+          };
+          row.append(detail,choice,apply);
+        } else row.append(node("small",terminal.description("workspace")));
+      }
+      row.addEventListener("access-changed", () => render());
+      render();
+      return row;
     }
     if (key === "setup") {
       const priority = /^local-(fast|balanced|quality)$/.exec(value)?.[1];

@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ select, settingCards, devicePermissions, commandSettings, refreshHost, privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ select, settingCards, devicePermissions, commandSettings, refreshHost, privateDesktop, api, models, terminal, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -171,30 +171,27 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
     const terminalMode = el("#terminalMode");
 
     function refreshTerminalSetting() {
-      el("#reviewTerminalMode").hidden = !canReviewCommands();
-      el("#chatTerminalMode").hidden = !canReviewCommands() || !session.id;
-      terminalMode.value = terminalPreference();
-      el("#terminalHint").textContent = !hostCommandsEnabled
-        ? localize("Host commands are disabled on this agent.")
-        : localize({
-          ask: "Review each batch before it runs on the agent host.",
-          review: "Your model reviews the request, commands, and recent approvals in this chat. It can run, ask, or block.",
-          workspace: "Keep terminal commands in the isolated Docker workspace.",
-        }[terminalMode.value === "chat" ? "review" : terminalMode.value]) +
-          " " + localize(terminalMode.value === "chat" ? "Applies to this chat until you close this tab." : "This preference is saved in this browser and applies to new messages and regenerated replies.");
+      const mode = terminal.current();
+      terminalMode.disabled = !hostCommandsEnabled;
+      for (const option of terminalMode.options) option.hidden = !terminal.available(option.value);
+      terminalMode.value = mode;
+      el("#terminalHint").textContent = terminal.description(mode);
     }
-    terminalMode.disabled = !hostCommandsEnabled;
     document.addEventListener("owner-renewed", () => {
       hostCommandsEnabled = sessionStorage.ownerCommands === "true";
-      terminalMode.disabled = !hostCommandsEnabled;
       refreshTerminalSetting();
     });
-    terminalMode.onchange = () => {
-      setTerminalPreference(terminalMode.value);
+    terminalMode.onchange = async () => {
+      const selected = terminalMode.value;
+      terminalMode.disabled = true;
+      const saved = await terminal.apply(selected, terminal.snapshot(), () => !el("#generalPage").hidden);
       refreshTerminalSetting();
+      if (!saved) el("#terminalHint").prepend(localize("Review expired. Try again.") + " ");
     };
+    refreshTerminalSetting();
+    document.addEventListener("terminal-change", refreshTerminalSetting);
     window.addEventListener("storage", event => {
-      if (event.key === "terminalMode") refreshTerminalSetting();
+      if (event.key === "terminalMode" || event.key === "terminalRevision") refreshTerminalSetting();
     });
     document.addEventListener("interface-language-change", refreshTerminalSetting);
     let state, busy = false;
@@ -1285,7 +1282,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         if (!local) {
           if (state.owner) {
             refreshTerminalSetting();
-            deviceTerminal.hidden = !canReviewCommands();
+            deviceTerminal.hidden = !hostCommandsEnabled;
             deviceHint.hidden = el("#refreshAccess").hidden = true;
             el("#connectionRole").textContent = localize("This device") + " · " + state.owner;
             el("#connectionCode").textContent = typeof state.desktop === "boolean"
@@ -2344,7 +2341,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
         ...(local ? [settingsItem("diagnostics", "Context diagnostics", "General", ["developer", "tokens", "debug", "context_diagnostics"], "#generalNav", "#contextDiagnostics")] : []),
         ...(local ? [settingsItem("action-review", "Action review", "General", ["permissions", "approval", "read only"], "#generalNav", "#reviewMode")] : []),
-        settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
+        settingsItem("terminal", "Terminal permissions", "General", ["terminal", "cli", "shell", "host commands", "workspace only", "approval", "AI judge"], "#generalNav", "#terminalMode"),
         ...(alertsNav.hidden ? [] : [
           settingsItem("notifications", "Notifications", "Proactive assistance", ["quiet", "alerts", "brief", "proactive assistance", "reminders"], "#alertsNav"),
         ]),
