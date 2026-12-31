@@ -106,3 +106,34 @@ def test_recovery_clock_sleeps_and_backs_off(chat_page):
         delays.push(probes, restored, clock.offline);
         return delays;
     }""") == [1000, 2000, 4000, 8000, 16000, 30000, 120000, 300000, 0, 7, 8, 1, False]
+
+
+@pytest.mark.parametrize("text", ["Keep this draft", "/summarize", "/extract", "/tune"])
+def test_one_status_while_sending_and_reconnecting(chat_page, text):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.route("**/models", lambda route: route.fulfill(status=503))
+    # Hold the write while a separate read detects an outage.
+    page.evaluate("""() => {
+        const send = window.fetch;
+        window.fetch = (url, options) => url === "/send" ?
+            new Promise((resolve, reject) => { window.drop = () => reject(new TypeError()); })
+            : send(url, options);
+    }""")
+    draft = page.locator("#chat textarea")
+    draft.fill(text)
+    draft.press("Enter")
+    page.wait_for_function("!!window.drop")
+    progress = page.locator("#runActivity:visible, #commandPending:visible")
+    expect(progress).to_have_count(1)
+    if text.startswith("/"):
+        expect(progress).to_contain_text(text)
+    page.evaluate("connection.lost()")
+    status = page.locator("#connectionStatus")
+    expect(status).to_be_visible()
+    expect(progress).to_have_count(0)
+    expect(page.locator("article section[data-kind=user]")).to_be_hidden()
+    expect(status.get_by_role("button", name="Try again")).to_be_visible()
+    page.evaluate("drop()")
+    expect(page.locator(".message-popup")).to_contain_text("Delivery uncertain")
+    expect(draft).to_have_value(text)
