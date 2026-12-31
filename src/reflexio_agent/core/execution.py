@@ -59,6 +59,16 @@ def outcome(data):
             return "nonzero exit"
         return "commands exited"
     if isinstance(result, dict):
+        if tool in {"terminal", "shell", "run_tool", "use_tool", "run_code"}:
+            status = result.get("status")
+            if result.get("exception_info") or status == "unknown":
+                return "effect unknown"
+            if status in ("timed_out", "interrupted"):
+                return "timed out" if status == "timed_out" else "interrupted"
+            if result.get("returncode"):
+                return "nonzero exit"
+            if status == "failed":
+                return "error"
         if tool == "browser":
             # The browser adds this prefix itself on a repeated click. It
             # establishes only unchanged text, never the cause of the stall.

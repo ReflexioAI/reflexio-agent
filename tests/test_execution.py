@@ -266,6 +266,27 @@ def test_successful_read_supersedes_failed_read(session):
     assert not learning_evidence.engineering_hint(session.events(), "please fix")
 
 
+@pytest.mark.parametrize(
+    "tool,result,signal",
+    [
+        ("shell", {"returncode": 1}, "nonzero exit"),
+        ("run_tool", {"returncode": -1, "exception_info": "private"}, "effect unknown"),
+        ("terminal", {"status": "failed", "returncode": None}, "error"),
+        ("terminal", {"status": "unknown"}, "effect unknown"),
+        ("terminal", {"status": "timed_out", "returncode": -9}, "timed out"),
+        ("terminal", {"status": "interrupted"}, "interrupted"),
+    ],
+)
+def test_command_failure_without_error_field(session, tool, result, signal):
+    session.add("a", "user", "Verify the result.")
+    session.add("a", "tool_result", dict(tool="terminal", result={"status": "running"}))
+    session.add("a", "tool_result", dict(tool=tool, result={**result, "output": "private"}))
+    rows = session.events()
+    report = execution.inspect(rows, {"filter": "failures"})
+    assert report["attempts"][0]["timeline"] == [[3, tool, "", signal]]
+    assert signal in execution.continuation(rows) and "private" not in str(report)
+
+
 @pytest.mark.evaluation
 def test_feedback_after_inspection_only(session):
     for turn in ("a", "b"):
