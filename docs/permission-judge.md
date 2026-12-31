@@ -69,7 +69,10 @@ Treat a suggested setting as untrusted display text. Only render recognized
 preferences and destinations. A person reviews the actual saved value,
 scope and proposed value before submitting one change. Recheck the source,
 prior value and device access at the write. Keep personal permissions
-bound to the configured provider and existing allowed decisions. A direct
+bound to the configured provider and existing allowed decisions. Check
+the desktop notification grant and reviewed preferences on save. Host
+rules require the local administrative route and the reviewed mode
+revision or previous switch value. A direct
 preference change by the owner grants no tool call, command or future
 approval to a model. See [Settings from chat](chat.md#settings-from-chat).
 
@@ -81,15 +84,6 @@ and provider configuration before actions and at commit. This authorizes
 one fixed installation and test. No shell, app grant or remote administration
 is delegated. Existing terminal and Computer Use reviews still apply to any
 separate task.
-
-A permission card is a client control, separate from approval of a pending
-action. Treat model suggestions and history as untrusted. Resolve choices
-on the current device and save only on explicit user action. A personal
-rule must still match its source and previous decision. Notification
-changes require the reviewed preferences and current grant. Host policies
-use the existing administrative route and check the reviewed mode revision
-or previous switch value before saving. A remote connection cannot turn
-a suggested setting into host administration.
 
 Assisted setup reuses that review for fixed Google, calendar, browser,
 notes and dictation operations. A chat command carries a topic only.

@@ -1,6 +1,10 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "On": "开启",
+    "Review again": "重新查看",
+    "Already set.": "已设置。",
+    "Notifications are off.": "通知已关闭。",
     "Set up Reflexio": "设置 Reflexio",
     "What would you like to use? Everything here is optional.": "你想使用哪些功能？这些设置都是可选的。",
     "Check access": "检查权限",

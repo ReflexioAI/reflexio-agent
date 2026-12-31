@@ -1,6 +1,10 @@
 {
   "label": "한국어",
   "messages": {
+    "On": "켜짐",
+    "Review again": "다시 검토",
+    "Already set.": "이미 설정됨.",
+    "Notifications are off.": "알림이 꺼져 있습니다.",
     "Set up Reflexio": "Reflexio 설정",
     "What would you like to use? Everything here is optional.": "어떤 기능을 사용하시겠어요? 모두 선택 사항입니다.",
     "Check access": "접근 권한 확인",

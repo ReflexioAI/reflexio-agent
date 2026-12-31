@@ -1,6 +1,10 @@
 {
   "label": "日本語",
   "messages": {
+    "On": "オン",
+    "Review again": "もう一度確認",
+    "Already set.": "設定済みです。",
+    "Notifications are off.": "通知はオフです。",
     "Set up Reflexio": "Reflexio を設定",
     "What would you like to use? Everything here is optional.": "どの機能を使いますか？ すべて任意です。",
     "Check access": "アクセスを確認",

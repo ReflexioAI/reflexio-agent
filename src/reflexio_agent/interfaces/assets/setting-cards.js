@@ -252,7 +252,6 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     if (!question || question.length > 300) return;
     if (terminal.request(question)) return "terminal";
     const text = question.toLowerCase();
-    if (/^(?:show|configure|manage|change|review) (?:me )?(?:(?:the|my|reflexio) )?permissions?\b|^(?:显示|管理|查看|设置)(?:我的)?权限/.test(text)) return "access";
     if (/\b(?:mute|unmute|turn|change|disable|enable|set up|configure)\b|开|開|关|關|静音|靜音|设置|設定/.test(text)) {
       if (/notification sounds?|alert sounds?|通知声|通知聲/.test(text)) return "sound";
       if (/\b(?:set up|configure) notifications\b|设置通知|設定通知/.test(text)) return "setup notifications";
@@ -265,6 +264,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
     const matches = Object.keys(sources).filter(id =>
       [sources[id],localize(sources[id]),id].some(name => text.includes(name.toLowerCase())) ||
       (id === "location" && text.includes("位置")));
+    if (!matches.length && /^(?:show|configure|manage|change|review) (?:me )?(?:(?:the|my|reflexio) )?permissions?(?:[.!?]| i can change| in (?:chat|reflexio)|$)|^(?:显示|管理|查看|设置)(?:我的)?权限[。？]?$/.test(text)) return "access";
     if (matches.length !== 1 || !/permissions?|read|edit|updat|writ|权限|權限|读取|讀取|修改/.test(text)) return;
     const update = /\b(?:edit|chang|updat|writ)\w* (?:to )?(?:my |the )?(?:contacts|calendar|tasks|health|finance)|修改|编辑|編輯/.test(text);
     return (update ? "update." : "read.") + matches[0];
@@ -292,10 +292,20 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
         p.replaceWith(row);
       }
     }
-    if (!seen.size) {
-      const hint = setupHint(question, paragraphs);
-      if (hint) section.append(hint);
-    }
+    if (seen.size) return;
+    const hint = setupHint(question, paragraphs);
+    if (!hint) return;
+    // A prose reply cannot certify a permission change. Lead with the real
+    // control and retain the explanation, even if a provider claimed success.
+    if (topic && paragraphs.length === 1 && section.children.length === 1) {
+      const paragraph = section.firstElementChild;
+      if (paragraphs[0].startsWith("/settings ")) paragraph.replaceWith(hint);
+      else {
+        const explanation = node("details");
+        explanation.append(node("summary",localize("Assistant reply")),paragraph);
+        section.append(hint,explanation);
+      }
+    } else section.append(hint);
   }
 
   // Small models sometimes explain permissions without including the card.
@@ -459,6 +469,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
       return row;
     }
     if (choice) {
+      const chooseAgain = () => row.replaceWith(card("/settings " + (key === "tasks" ? "alerts.tasks" : key),true));
       row.setAttribute("aria-label",choice.title);
       const title = node("strong",choice.title);
       const status = node("span");
@@ -468,6 +479,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
         reset();
         status.textContent = label;
         if (dialog.open && dialog.contains(row)) button("Done", () => dialog.close());
+        else button("Review again",chooseAgain,false);
       };
       const describe = (values,id) => localize(values.find(([v]) => id === v)?.[1] || "");
       async function review() {
@@ -476,7 +488,11 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
         try {
           const saved = await choice.review();
           const values = saved.values || choice.values;
-          if (value && !values.some(([v]) => v === value)) throw Error(localize("Choose an available personal permission."));
+          if (value && !values.some(([v]) => v === value)) {
+            status.textContent = localize("Choose an available personal permission.");
+            button("Review again",chooseAgain);
+            return;
+          }
           const select = node("select");
           select.setAttribute("aria-label",choice.title);
           const current = saved.currentLabel || describe(values,saved.current) || localize(saved.extra || "");
@@ -527,15 +543,16 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
       }
       function failed(error) {
         reset();
-        status.textContent = error.status === 403 && Object.hasOwn(flags,key) ?
+        status.textContent = error.status === 403 && (key === "alerts.tasks" || Object.hasOwn(flags,key)) ?
           alertFailure(error).message : error.message;
         if (error.status === 403 && el("#devicesNav")) button("Devices",open(() => el("#devicesNav").click()));
         else button("Review again",review);
       }
       reset();
-      if (reviewNow) void review();
-      else {
-        status.textContent = value ? describe(choice.values,value) : "";
+      if (reviewNow) {
+        queueMicrotask(() => { if (row.isConnected) void review(); });
+      } else {
+        status.textContent = value ? describe(choice.values,value) : localize("Awaiting confirmation");
         button("Review change",review);
       }
       return row;

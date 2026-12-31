@@ -104,7 +104,8 @@ phone, the card shows the path on that computer. A phone cannot delegate
 terminal approvals to itself.
 
 You can also type a command directly in graphical chat, even with no
-model connected. Omit the value to review the choices. Try `/settings sound off`, `/settings quiet 22:00-07:00`,
+model connected. Omit the value to review the choices. Try
+`/settings sound off`, `/settings quiet 22:00-07:00`,
 `/settings read.contacts ask` or `/settings assistance`.
 
 For CLI approvals, ask “Use AI review for terminal commands” or enter
