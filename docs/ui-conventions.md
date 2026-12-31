@@ -104,6 +104,9 @@ For guided setup, start with the feature the person wants. Reuse the
 existing review or permission controls in chat. Read device grants only
 after a choice, keep them out of the transcript and offer the exact system
 pane for missing access. Recheck on return before showing success.
+For a device preference, show the current value and available choices
+directly in the chat card. Label its scope and make saving explicit. When
+access is missing, name the device and the exact control that grants it.
 Keep settings discoverable on restricted devices and explain
 where to grant access. Label times with the clock that drives the schedule.
 

@@ -2704,6 +2704,89 @@ desk.screen_sharing.SignIn=Login
 
 @pytest.mark.browser
 @pytest.mark.e2e
+def test_own_terminal_preference(tmp_path, endpoint, route):
+    """A suggested reviewer cannot grant the phone permission to approve commands."""
+    extra = """
+from reflexio_agent.core import engine
+def ask(self, messages, purpose, **kw):
+    if purpose != "chat": return {}
+    return {"reply": (root/"reply").read_text()}
+engine.Requests.ask = ask
+"""
+    with desktop_clients(tmp_path, endpoint, extra=extra) as (host, phone, _):
+        host.locator("#devicesNav").click()
+        grant = host.get_by_text("Allow terminal approvals", exact=True)
+        revoke = host.get_by_text("Revoke terminal approvals", exact=True)
+        draft = phone.locator("#chat textarea")
+        cards = phone.locator("article .terminal-setting")
+
+        def send(question, reply):
+            count = cards.count()
+            (tmp_path / "reply").write_text(reply)
+            draft.fill(question)
+            draft.press("Enter")
+            expect(cards).to_have_count(count + 1)
+            expect(phone.locator("#stop")).to_be_hidden()
+            return cards.last
+
+        card = send(
+            "Can you review CLI commands instead of asking for approval?", "/settings action-review"
+        )
+        expect(card).to_contain_text("Allow terminal approvals")
+        expect(card.locator("option[value=review]")).to_have_count(0)
+        expect(card).not_to_contain_text("Remote desktop")
+        grant.click()
+        expect(revoke).to_be_visible()
+        phone.evaluate("refreshDevices()")
+        expect(card.locator("select")).to_have_value("ask")
+        card = send("Use the AI judge for CLI", "/settings terminal review")
+        expect(card.locator("select")).to_have_value("review")
+        expect(card).to_contain_text("Ask for approval")
+        expect(card).to_contain_text("Awaiting confirmation")
+        assert phone.evaluate("terminalPreference()") == "ask"
+        card.get_by_text("Apply").tap()
+        expect(card).to_contain_text("Saved")
+        assert phone.evaluate("terminalOptionsFor(id).terminal_mode") == "review"
+        assert host.evaluate("terminalPreference()") == "ask"
+        card = send("How to change CLI approval?", "Check your settings.")
+        card.locator("select").select_option("chat")
+        card.get_by_text("Apply").tap()
+        expect(card).to_contain_text("Saved")
+        assert phone.evaluate("terminalPreference()") == "chat"
+        assert phone.evaluate("terminalOptionsFor('other').terminal_mode") == "ask"
+        card.locator("select").select_option("review")
+        revoke.click()
+        expect(grant).to_be_visible()
+        grant.click()
+        expect(revoke).to_be_visible()
+        card.get_by_text("Apply").tap()
+        expect(card).to_contain_text("Review expired")
+        assert phone.evaluate("terminalPreference()") == "ask"
+        phone.locator("#generalNav").evaluate("button => button.click()")
+        setting = phone.locator("#terminalMode")
+        pending = []
+        phone.route("**/device-presence", lambda route: pending.append(route), times=1)
+        with phone.expect_request("**/device-presence"):
+            setting.select_option("review")
+        phone.evaluate("document.dispatchEvent(new Event('interface-language-change'))")
+        expect(setting).to_be_disabled()
+        expect(setting).to_have_value("review")
+        pending.pop().continue_()
+        expect(setting).to_be_enabled()
+        assert phone.evaluate("terminalPreference()") == "review"
+        revoke.click()
+        expect(grant).to_be_visible()
+        phone.evaluate("refreshDevices()")
+        expect(setting).to_have_value("ask")
+        expect(phone.locator("#terminalHint")).to_contain_text("Allow terminal approvals")
+        grant.click()
+        expect(revoke).to_be_visible()
+        phone.evaluate("refreshDevices()")
+        expect(setting).to_have_value("ask")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_phone_command_approval(tmp_path, endpoint, route):
     extra = """
 from reflexio_agent.core import engine
@@ -2784,6 +2867,18 @@ engine.Requests.ask = ask
         expect(phone.get_by_text("Finished check.", exact=True)).to_have_count(2)
         assert marker.exists()
         marker.unlink()
+        # A stale tab must not reuse its previous AI selection on a new grant.
+        revoke.click()
+        expect(enable).to_be_visible()
+        enable.click()
+        expect(revoke).to_be_visible()
+        send()
+        expect(run).to_be_visible()
+        assert not marker.exists()
+        phone.locator("#stop").click()
+        expect(banner).to_be_hidden()
+        expect(phone.locator("#stop")).to_be_hidden()
+        phone.evaluate("refreshDevices()")
         (tmp_path / "verdict").write_text("ask")
         send()
         expect(run).to_be_visible()
@@ -2795,6 +2890,14 @@ engine.Requests.ask = ask
         expect(revoke).to_be_visible()
         expect(phone.locator("#stop")).to_be_hidden()
         phone.evaluate("refreshDevices()")
+        assert phone.evaluate("terminalPreference()") == "ask"
+        draft.fill("/settings terminal chat")
+        draft.press("Enter")
+        review = phone.locator("#settingReview")
+        review.get_by_text("Apply").tap()
+        expect(review).to_contain_text("Saved")
+        phone.keyboard.press("Escape")
+        assert phone.evaluate("terminalPreference()") == "chat"
         (tmp_path / "verdict").write_text("allow")
         (tmp_path / "replace").touch()
         stop = phone.locator("#stop")

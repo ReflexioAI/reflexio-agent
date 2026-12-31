@@ -920,8 +920,8 @@
     }
     const attachments = createAttachments();
     let hostCommandsEnabled = window.resumeOwner ? sessionStorage.ownerCommands === "true" : "{{host_commands}}" === "true";
-    let commandPermission = local;
-    const canReviewCommands = () => hostCommandsEnabled && commandPermission;
+    let commandRevision = local ? "local" : "";
+    const canReviewCommands = () => hostCommandsEnabled && !!commandRevision;
     document.addEventListener("owner-renewed", () => {
       hostCommandsEnabled = sessionStorage.ownerCommands === "true";
       features.task_host = sessionStorage.ownerTasks === "true";
@@ -932,22 +932,27 @@
     function terminalPreference(chat = id) {
       if (!hostCommandsEnabled || localStorage.terminalMode === "workspace") return "workspace";
       if (!canReviewCommands()) return "ask";
-      if (localStorage.terminalMode === "review") return "review";
-      return chat && sessionStorage.getItem("review:" + chat) ? "chat" : "ask";
+      if (localStorage.terminalMode === "review" &&
+          (local || localStorage.terminalRevision === commandRevision)) return "review";
+      return chat && sessionStorage.getItem("review:" + chat) === (local ? "true" : commandRevision) ? "chat" : "ask";
     }
     function setTerminalPreference(mode, chat = id) {
       if (mode === "chat" && chat) {
-        sessionStorage.setItem("review:" + chat, "true");
+        sessionStorage.setItem("review:" + chat, local ? "true" : commandRevision);
       } else {
         for (const key of Object.keys(sessionStorage)) {
           if (key.startsWith("review:")) sessionStorage.removeItem(key);
         }
       }
+      if (!local && mode === "review") localStorage.terminalRevision = commandRevision;
       localStorage.terminalMode = mode === "chat" ? "ask" : mode;
+      document.dispatchEvent(new Event("terminal-change"));
     }
-    function terminalModeFor(chat) {
+    function terminalOptionsFor(chat) {
       const preference = terminalPreference(chat);
-      return preference === "chat" ? "review" : preference;
+      const mode = preference === "chat" ? "review" : preference;
+      return !local && mode === "review"
+        ? {terminal_mode: mode, terminal_revision: commandRevision} : {terminal_mode: mode};
     }
     const voiceService = createVoiceService(api);
     const composer = createComposer(voiceService, () =>
@@ -1414,7 +1419,11 @@
         const state = await post("/device-presence", {id: deviceId, ipad}, undefined, AbortSignal.timeout(10000));
         if (version !== accessVersion) return;
         if (!local) {
-          commandPermission = state.commands === true;
+          const previous = commandRevision;
+          commandRevision = state.commands && state.workspace ? state.commandRevision || "" : "";
+          if (previous !== commandRevision) {
+            for (const card of document.querySelectorAll(".terminal-setting")) card.dispatchEvent(new Event("access-changed"));
+          }
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
           applyAccess(state.workspace === true);
           if (alertAccess && !state.alerts) {
@@ -1430,6 +1439,7 @@
         void deviceAlerts.sync();
         privateDesktop.presence(state);
         await settingsView?.presence(state);
+        return true;
       } catch (error) {
         // Presence alone can fail while files and other services remain available.
         if (retry && error instanceof TypeError) setTimeout(() => {
@@ -1733,7 +1743,7 @@
       activity.hidden = false;
       try {
         const original = id, selection = models.selection();
-        const branch = await post("/retry", {id, reply: eventId, selection, terminal_mode: terminalModeFor(id)});
+        const branch = await post("/retry", {id, reply: eventId, selection, ...terminalOptionsFor(id)});
         models.sent(original, branch, selection);
         if (view === chatView) await select(branch, {retry: {prompt, runStart, failed: false}});
         await list();
@@ -3270,6 +3280,7 @@
         if (e.kind === "assistant" && typeof e.data === "string") {
           // Only a standalone paragraph can propose a change. Code examples stay inert.
           latestPreview = previewSource(s) ?? latestPreview;
+          const question = userTurns.get(e.run)?.querySelector("p")?.textContent || "";
           const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
           for (const paragraph of s.querySelectorAll(":scope > p")) {
@@ -3279,11 +3290,11 @@
               .replace(/^.*→\s*(?=\/settings setup [a-z-]+$)/, "")
               .replace(/^→\s*(?=\/settings setup\b)/, "");
             if (!command.startsWith("/settings ") && command !== "/setup") continue;
-            const card = settingCards.card(command);
+            const card = settingCards.card(command === "/settings action-review"
+              ? terminal.request(question) || command : command);
             if (card) paragraph.replaceWith(card);
           }
           if (!s.querySelector(".setting-card")) {
-            const question = userTurns.get(e.run)?.querySelector("p")?.textContent || "";
             const hint = settingCards.setupHint(question, paragraphs);
             if (hint) s.append(hint);
           }
@@ -4067,7 +4078,7 @@
       const input = el("#chat form textarea");
       const text = spoken || input.value;
       const voiceError = companion?.submissionError(spoken);
-      const terminal_mode = terminalModeFor(target);
+      const commandOptions = terminalOptionsFor(target);
       const pending = el("#commandPending");
       if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
         closeCommands();
@@ -4104,7 +4115,7 @@
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
-        const session = await post("/send", { id: target, ...message, selection, terminal_mode },
+        const session = await post("/send", { id: target, ...message, selection, ...commandOptions },
           sent ? after => { sent.after = after; } : undefined, undefined, messageHeaders);
         // Admin commands can create a session without making a model request.
         const admin = ["/candidates", "/library", "/show", "/apply", "/undo"].includes(text.split(" ")[0]);
@@ -4365,7 +4376,17 @@
     });
     el("#firstLocalAI").hidden = !localSetup;
     el("#firstLocalAI").onclick = () => localSetup();
+    const terminal = window.setupTerminalPermissions({
+      localize, local, enabled: () => hostCommandsEnabled, chat: () => id,
+      revision: () => commandRevision, current: terminalPreference, save: setTerminalPreference,
+      async refresh() {
+        if (local) return true;
+        await checkingDevices;
+        return refreshDevices(false);
+      },
+    });
     const settingCards = window.setupSettingCards({
+      terminal,
       localSetup, allowed:() => terminalPreference() !== "workspace",
       el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
       privateDesktop, devicePermissions, settings:() => settingsView,
@@ -4780,7 +4801,7 @@
       }
     }
     const notesView = window.mountNotes?.({ bindRefresh, closeButton, local, openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ select, settingCards, devicePermissions, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, setTerminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ select, settingCards, devicePermissions, commandSettings: palette.commandSettings, refreshHost, privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, terminal, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

@@ -211,3 +211,50 @@ def test_setup_linux_retries_mic_in_chat(chat_page, query_supported):
         page.evaluate("dispatchEvent(new Event('focus'))")
         expect(review.get_by_text("Request access")).to_be_visible()
     expect(page.locator("#voicePage")).to_be_hidden()
+
+
+def test_terminal_settings_in_chat(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    for question, answer in (
+        ("Use AI review for CLI commands.", "/settings terminal review"),
+        ("配置终端命令审批", "可以在设置中更改。"),
+        ("Explain host commands", "/settings terminal always"),
+        ("Quote an example", "```\n/settings terminal review\n```"),
+    ):
+        run = str(uuid4())
+        session.add(run, "user", question)
+        session.add(run, "assistant", answer)
+        session.add(run, "finished", "complete")
+    page = chat_page
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    cards = page.locator("article .terminal-setting")
+    expect(cards).to_have_count(2)
+    expect(cards.first.locator("select")).to_have_value("review")
+    assert page.evaluate("terminalPreference()") == "ask"
+    cards.last.locator("select").select_option("workspace")
+    cards.last.get_by_text("Apply").click()
+    expect(cards.last).to_contain_text("Saved")
+    cards.first.get_by_text("Apply").click()
+    expect(cards.first).to_contain_text("Review expired")
+    assert page.evaluate("terminalOptionsFor(id).terminal_mode") == "workspace"
+    page.set_viewport_size({"width": 320, "height": 680})
+    draft = page.locator("#chat textarea")
+    draft.fill("/settings terminal ask")
+    draft.press("Enter")
+    review = page.locator("#settingReview")
+    expect(review).to_contain_text("Workspace only")
+    assert review.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.keyboard.press("Escape")
+    assert page.evaluate("terminalPreference()") == "workspace"
+    draft.fill("/interface remove settings")
+    draft.press("Enter")
+    with page.expect_navigation():
+        page.locator("dialog[open]").get_by_role("button", name="Apply", exact=True).click()
+    expect(page.locator("#terminalMode")).to_have_count(0)
+    draft.fill("/settings terminal ask")
+    draft.press("Enter")
+    review.get_by_text("Apply").click()
+    expect(review).to_contain_text("Saved")
+    assert page.evaluate("terminalPreference()") == "ask"

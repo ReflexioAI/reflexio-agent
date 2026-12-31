@@ -273,7 +273,7 @@ and scripts. The provider receives output, which also appears in chat history.
 | --- | --- |
 | Workspace only | Keep commands in the isolated Docker workspace. |
 | Ask for approval | Inspect each host batch. Choose **Run once** or **Decline**. The first failed command stops the batch. |
-| Review commands with AI | The provider reviews the request, arguments, directory and recent approvals. It can allow, block or ask. Unavailable reviews require human approval. |
+| AI review for this chat or all chats | The provider reviews the request, arguments, directory and recent approvals. It can allow, block or ask. Unavailable reviews require human approval. |
 
 On the host, open **Devices**, find the trusted passkey device and choose
 **Allow terminal approvals**. This grants substantial power. Commands run
@@ -282,7 +282,12 @@ can approve batches it requests from then on, including through the relay.
 Choose **Revoke terminal approvals** on that device to stop pending
 requests and return future approvals to the host.
 
-On the requesting device, **After this run** can enable AI review for
+On the requesting device, enter `/settings terminal review` in chat to
+preview the all-chats choice or `/settings terminal chat` for this chat.
+Choose **Apply** to save it. Revoking and restoring terminal approvals
+requires selecting AI review again.
+
+**After this run** can also enable AI review for
 this chat in this tab or for all chats in this browser. The choice takes
 effect only after **Run once** succeeds in approving the displayed batch.
 Each future batch gets a fresh decision. The model can make mistakes.

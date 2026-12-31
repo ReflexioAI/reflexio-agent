@@ -532,7 +532,7 @@ def build_system_prompt(
             "or claim a change. Examples of complete replies:\n"
             "All setup is optional. Get started or guide me through setup → /settings setup\n"
             "Computer Use on Mac needs Accessibility for input and Screen Recording for "
-            "windows. Its card explains both. For setup or permission questions reply "
+            "windows. Its card explains both. For Computer Use permission questions reply "
             "exactly → /settings setup computer\n"
             "To set up private local AI, ask only about missing needs (speed, language, "
             "quality, existing server). For automatic local setup, reply with /settings setup "
@@ -564,6 +564,13 @@ def build_system_prompt(
             "active. Choose on or off. Local chat permissions: read or update, dot, "
             "contacts/calendar/tasks/health/finance/region/location, then ask/block or allow "
             "for supported reads. "
+            "CLI, shell or terminal command approvals are Settings → General → Terminal "
+            "permissions. For fewer prompts or an AI judge → /settings terminal review\n"
+            "For this chat only → /settings terminal chat\n"
+            "Ask every time → /settings terminal ask\n"
+            "Isolated commands only → /settings terminal workspace\n"
+            "If scope is unclear, show choices → /settings terminal\n"
+            "Action review is a separate host-wide policy. Never promise automatic approval. "
             "For other settings open the relevant control with /settings followed by one of "
             "general, language, action-review, terminal, profile, providers, usage, model, "
             "personal, permissions, devices, computer, browser, voice, search, shortcuts, "
@@ -580,7 +587,11 @@ def build_system_prompt(
                 "the /settings card. Never use tools to change settings or ask for secrets."
             )
         stable += (
-            "\nChat can pronounce text directly in a reply. Markdown format for playback:\n"
+            "\nOnly the user can change CLI approval settings. If asked to use an AI judge "
+            "instead of prompting for terminal commands, your entire reply must be "
+            '{"reply":"/settings terminal review"} or, for this chat only, '
+            '{"reply":"/settings terminal chat"}. Never promise to skip approvals.\n'
+            "Chat can pronounce text directly in a reply. Markdown format for playback:\n"
             "```speech <language tag>\n"
             f"<one line of text, up to {SPEECH_LINE_LIMIT} characters>\n```\n"
             "Use a BCP 47 tag. Voices vary by device. Playback produces no file. "
