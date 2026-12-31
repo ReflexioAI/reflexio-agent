@@ -410,9 +410,14 @@ requires named filesystem permissions and the sandbox command. If a chosen
 client is missing, Reflexio can install it in this profile with npm after
 approval. Complete sign-in in the host browser when prompted. The original
 assignment continues once verified. See [setup](architecture/specialist-delegation.md). The GitHub option
-also needs a signed-in GitHub CLI. These are optional. The request runs in
-host chat or an interactive terminal. Paired devices, voice, background jobs
-and other specialists cannot approve or run it.
+also needs a signed-in GitHub CLI. These are optional.
+
+A passkey device with workspace access and terminal approvals can request
+a fresh Codex patch. Open the same chat on the host to approve it. The
+host must already have Codex installed and signed in. No earlier excerpts
+or roles are sent. Review the patch on the host. Setup, reuse of prior
+patches and publication require a host chat or interactive host terminal.
+Voice, background jobs and other specialists cannot start assignments.
 
 OpenCode uses a local Ollama model. Select it in chat or give its installed
 name with `--model`. Use `--role` for a saved specialist and `--memory` for a

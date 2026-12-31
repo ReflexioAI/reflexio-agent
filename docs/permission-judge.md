@@ -55,6 +55,10 @@ source or failed isolation. Keep the Git database and publishing credentials
 out of the working copy. A second host decision binds the exact candidate
 commit, displayed diff, GitHub repository and new branch. A saved patch,
 learning signal or prior assignment cannot authorize publication.
+A passkey client with a current workspace and terminal grant may request
+a fresh Codex assignment. Only the host reviews the resolved action.
+Recheck both grants while waiting and before delivery. Keep setup, saved
+context, patch access and publication local.
 
 For passkey clients, only the local host can delegate terminal approval to
 a remembered device. Bind the resolved batch to the requesting workspace

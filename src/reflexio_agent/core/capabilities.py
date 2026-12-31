@@ -133,6 +133,7 @@ class Capabilities:
     notifications: bool = False
     task_access: bool = False
     chat_recall: bool = False
+    workspace_check: Callable[[], None] | None = None
     steering: Steering | None = None
     live: "LiveTurn | None" = None
 

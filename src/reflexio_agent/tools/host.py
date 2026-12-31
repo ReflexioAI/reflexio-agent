@@ -113,6 +113,11 @@ def prepare(args):
             exe = str(cwd / exe)
         resolved = shutil.which(exe, path=env["PATH"])
         if not resolved:
+            if len(argv) == 1 and " " in argv[0]:
+                raise ValueError(
+                    'Use separate strings like ["printf", "hello"]. '
+                    "Keep actual paths containing spaces together."
+                )
             raise ValueError(f"Host executable not found: {argv[0]}")
         commands.append([resolved, *argv[1:]])
     details = {"host": socket.gethostname(), "cwd": str(cwd), "commands": commands}
@@ -121,16 +126,55 @@ def prepare(args):
     return details, env
 
 
-def execute(args, approve, check, event):
+class Progress:
+    """One active turn only. Compare resolved commands and actual outputs."""
+
+    def __init__(self):
+        self.results = {}
+        self.repeated = 0
+        self.stalled = None
+        self.uncertain = set()
+
+    def start(self, cwd, commands):
+        self.repeated = 0
+        if any((cwd, tuple(argv)) in self.uncertain for argv in commands):
+            raise ValueError(
+                "Command outcome unknown. Inspect its effect. Do not repeat in this turn."
+            )
+        if self.stalled == (cwd, commands):
+            raise ValueError(
+                "This batch already returned unchanged results twice. Reuse them or "
+                "inspect a different signal. For intentional polling use a bounded wait."
+            )
+
+    def observe(self, key, result):
+        if result.get("exception_info"):
+            return
+        self.uncertain.discard(key)
+        if self.results.get(key) == result:
+            self.repeated += 1
+        self.results[key] = result
+
+
+def execute(args, approve, check, event, *, progress=None):
     details, env = prepare(args)
     cwd, commands = details["cwd"], details["commands"]
+    if progress:
+        progress.start(cwd, commands)
     approve(details, check)
     results = []
     for argv in commands:
         check()
         event("host_command", {"cwd": str(cwd), "argv": argv})
+        key = cwd, tuple(argv)
+        if progress:
+            progress.uncertain.add(key)
         result = command(argv, timeout=30, cwd=cwd, env=env, check=check, limit=8192, tail=True)
+        if progress:
+            progress.observe(key, result)
         results.append(result)
         if result["returncode"]:
             break
+    if progress:
+        progress.stalled = (cwd, commands) if progress.repeated == len(commands) else None
     return results

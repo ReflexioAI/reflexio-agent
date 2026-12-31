@@ -521,7 +521,10 @@ def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
         "host_review",
         "chat",
     ]
-    assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
+    assert events[-1]["data"] == "complete"
+    assert "reserve the parent" in next(
+        e["data"]["result"]["error"] for e in events if e["kind"] == "tool_result"
+    )
 
 
 @pytest.mark.integration

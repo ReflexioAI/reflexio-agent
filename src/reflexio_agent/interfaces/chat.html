@@ -2021,6 +2021,7 @@
       shell: ["Running a command in the workspace…", "Workspace command"],
       open_app: ["Opening an app…", "Open app"],
       forecast: ["Checking the forecast…", "Weather lookup"],
+      inspect_execution: ["Checking recent activity…", "Execution history"],
       search: ["Searching saved information…", "Search saved information"],
       read: ["Reading saved information…", "Read saved information"],
       list_tools: ["Checking available tools…", "List available tools"],
@@ -2841,7 +2842,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["context", "cache_read", "usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "memory_used", "tool_used", "workflow_used", "tuning_attempted", "tuning_checked", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
+          ["context", "cache_read", "usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "memory_used", "tool_used", "workflow_used", "tuning_attempted", "tuning_checked", "host_grant", "host_request", "host_review_approval", "specialist_check", "workflow_checkpoint"].includes(e.kind) ||
           e.kind === "title_updated" || e.kind === "skill_undone" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")

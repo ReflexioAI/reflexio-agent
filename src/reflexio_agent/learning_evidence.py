@@ -406,7 +406,8 @@ def product_failure(error):
         and bool(error)
         and not re.search(
             "declin|denied|revok|cancel|permission|blocked|disabled|"
-            "expired|approval|changed direction",
+            "expired|approval|changed direction|outcome unknown|page changed|"
+            "request budget|repeated click",
             error,
             re.I,
         )
@@ -422,11 +423,19 @@ def engineering_hint(history, feedback):
     for row in reversed(history[-160:]):
         if row["kind"] != "tool_result" or row["run"] in runs:
             continue
-        runs.add(row["run"])
         data = row["data"]
+        value = data.get("result")
+        if data.get("tool") == "inspect_execution" or (
+            data.get("tool") in {"browser", "vault", "tasks"}
+            and data.get("op") in {"inspect", "list", "read", "search"}
+            and isinstance(value, dict)
+            and not value.get("error")
+        ):
+            # A later observation is neither a retry nor proof of repair.
+            continue
+        runs.add(row["run"])
         if data.get("tool") not in {"tasks", "vault", "run_tool", "workflow", "browser"}:
             return ""
-        value = data.get("result")
         error = value.get("error") if isinstance(value, dict) else None
         if error is True and data.get("failure_id"):
             error = data["failure_id"]
@@ -436,7 +445,7 @@ def engineering_hint(history, feedback):
         if len(failures) == 2:
             if failures[0] == failures[1]:
                 return (
-                    f"\nTwo separate turns ended with the same {data['tool']} error. "
+                    f"\nTwo separate turns reported the same {data['tool']} error. "
                     "If relevant, distinguish a personal configuration or learned component issue "
                     "from a reproducible product defect. For a possible defect propose a minimal "
                     "reproduction and expected behavior. Ask before starting any engineering work. "
