@@ -15,23 +15,40 @@ final class PhonePush: NSObject, UIApplicationDelegate, ObservableObject, UNUser
         return true
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    // UIKit updates its snapshot when the callback finishes. The async delegate
+    // bridge can invoke that completion off the main thread and crash on iOS 27.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
         let content = notification.request.content
+        let options: UNNotificationPresentationOptions
         if content.categoryIdentifier == Self.assistanceCategory {
-            return content.sound == nil ? [.banner] : [.banner, .sound]
+            options = content.sound == nil ? [.banner] : [.banner, .sound]
+        } else {
+            options = notification.request.trigger is UNPushNotificationTrigger ? [] : [.banner, .sound]
         }
-        return notification.request.trigger is UNPushNotificationTrigger ? [] : [.banner, .sound]
+        Task { @MainActor in completionHandler(options) }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              response.notification.request.trigger is UNPushNotificationTrigger,
-              response.notification.request.content.categoryIdentifier == Self.assistanceCategory else { return }
-        await requestReview()
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let request = response.notification.request
+        handleResponse(action: response.actionIdentifier, remote: request.trigger is UNPushNotificationTrigger,
+                       category: request.content.categoryIdentifier, completionHandler: completionHandler)
     }
 
-    private func requestReview() {
-        reviewRequested = true
+    nonisolated func handleResponse(
+        action: String, remote: Bool, category: String, completionHandler: @escaping @Sendable () -> Void
+    ) {
+        Task { @MainActor in
+            if action == UNNotificationDefaultActionIdentifier, remote, category == Self.assistanceCategory {
+                reviewRequested = true
+            }
+            completionHandler()
+        }
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
