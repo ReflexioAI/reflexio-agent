@@ -96,6 +96,13 @@ end of a conversation and after opening or dismissing the keyboard.
 
 ## Settings cards
 
+Use one field definition for the Settings page and the chat control. A
+suggestion identifies a known field and optionally one value. The client
+owns the wording, choices and save operation. A missing or ambiguous
+suggestion can offer a picker with no change selected. Keep the picker
+usable when Settings is removed. Where the client cannot make a change,
+show the exact path on the owning device before offering a remote session.
+
 For a setting proposed in chat, name the control and proposed value using
 client labels. Show the current state, destination, scope and consequences
 before the user can approve. Offer cancellation and show the saved result

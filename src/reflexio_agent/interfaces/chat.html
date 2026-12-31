@@ -3298,21 +3298,7 @@
           const question = userTurns.get(e.run)?.querySelector("p")?.textContent || "";
           const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
             .filter(p => !p.childElementCount).map(p => p.textContent.trim());
-          for (const paragraph of s.querySelectorAll(":scope > p")) {
-            if (paragraph.childElementCount) continue;
-            // Some assistants echo the example separator before a setup link.
-            const command = paragraph.textContent.trim()
-              .replace(/^.*→\s*(?=\/settings setup [a-z-]+$)/, "")
-              .replace(/^→\s*(?=\/settings setup\b)/, "");
-            if (!command.startsWith("/settings ") && command !== "/setup") continue;
-            const card = settingCards.card(command === "/settings action-review"
-              ? terminal.request(question) || command : command);
-            if (card) paragraph.replaceWith(card);
-          }
-          if (!s.querySelector(".setting-card")) {
-            const hint = settingCards.setupHint(question, paragraphs);
-            if (hint) s.append(hint);
-          }
+          settingCards.proposals(s, question, paragraphs);
           const proposal = paragraphs.find(text => pageCommand.test(text));
           if (proposal && (local || (workspace && proposal.startsWith("/interface open ")))) {
             const apply = node("button", proposal.slice(11));
@@ -4408,7 +4394,7 @@
     const settingCards = window.setupSettingCards({
       terminal,
       localSetup, allowed:() => terminalPreference() !== "workspace",
-      el, node, localize, post, requestAlerts, openChatAlerts, assistance, features, local,
+      el, node, localize, post, requestAlerts, openChatAlerts, alertFailure, assistance, features, local,
       privateDesktop, devicePermissions, settings:() => settingsView,
     });
     const startSetup = el("#startSetup");
@@ -4436,7 +4422,7 @@
     }
     function navigateFromDraft(command) {
       const destination = canonicalCommand(command);
-      const card = (destination === "/setup" || destination.startsWith("/settings ")) && settingCards.card(destination);
+      const card = (destination === "/setup" || destination.startsWith("/settings ")) && settingCards.card(destination, true);
       const open = local && /^\/packages(?: |$)/.test(destination) ? () => personal.packages(destination.slice(9).trim()) :
         card ? () => settingCards.show(card) : destinations.get(destination)?.open;
       if (!open) return false;

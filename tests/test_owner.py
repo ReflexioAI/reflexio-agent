@@ -390,14 +390,28 @@ def check_phone_settings(page, host):
     draft.press("Enter")
     expect(page.locator("#chatAlerts [role=status]")).to_contain_text("Host time")
     page.keyboard.press("Escape")
+    draft.fill("/settings access")
+    draft.press("Enter")
+    dialog = page.locator("#settingReview")
+    chooser = dialog.get_by_role("combobox", name="Permissions")
+    expect(chooser).to_have_value("")
+    chooser.select_option("read.contacts")
+    expect(dialog).to_contain_text("Access from local chats")
+    expect(dialog).not_to_contain_text("Remote desktop")
+    expect(dialog.locator("select")).to_be_enabled()
+    page.keyboard.press("Escape")
     draft.fill("/settings action-review")
     draft.press("Enter")
+    expect(page.locator("#settingReview")).to_contain_text("Settings → General → Action review")
+    expect(page.locator("#settingReview select")).to_have_count(0)
     expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
     page.keyboard.press("Escape")
     draft.fill("/setup")
     draft.press("Enter")
     expect(page.locator("#settingReview")).to_contain_text("Remote desktop")
-    expect(page.locator("#settingReview .setup-guide")).to_have_count(0)
+    expect(page.locator("#settingReview .setup-guide")).to_have_count(1)
+    page.locator("#settingReview").get_by_role("button", name="Notifications", exact=True).click()
+    expect(page.locator("#chatAlerts [role=status]")).to_contain_text("Host time")
     page.keyboard.press("Escape")
 
 
@@ -2715,6 +2729,8 @@ def test_own_terminal_preference(tmp_path, endpoint, route):
 from reflexio_agent.core import engine
 def ask(self, messages, purpose, **kw):
     if purpose != "chat": return {}
+    if (root/"reply").read_text() == "unsupported tool":
+        return {"tool":"settings","args":{"terminal":"review","browser_default":"allow"}}
     return {"reply": (root/"reply").read_text()}
 engine.Requests.ask = ask
 """
@@ -2740,6 +2756,10 @@ engine.Requests.ask = ask
         expect(card).to_contain_text("Allow terminal approvals")
         expect(card.locator("option[value=review]")).to_have_count(0)
         expect(card).not_to_contain_text("Remote desktop")
+        card = send("Show me the CLI permission", "unsupported tool")
+        expect(card.locator("select")).to_have_value("ask")
+        expect(card.get_by_text("Apply")).to_be_disabled()
+        assert phone.evaluate("terminalPreference()") == "ask"
         grant.click()
         expect(revoke).to_be_visible()
         phone.evaluate("refreshDevices()")

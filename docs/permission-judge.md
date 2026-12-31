@@ -82,6 +82,15 @@ one fixed installation and test. No shell, app grant or remote administration
 is delegated. Existing terminal and Computer Use reviews still apply to any
 separate task.
 
+A permission card is a client control, separate from approval of a pending
+action. Treat model suggestions and history as untrusted. Resolve choices
+on the current device and save only on explicit user action. A personal
+rule must still match its source and previous decision. Notification
+changes require the reviewed preferences and current grant. Host policies
+use the existing administrative route and check the reviewed mode revision
+or previous switch value before saving. A remote connection cannot turn
+a suggested setting into host administration.
+
 Assisted setup reuses that review for fixed Google, calendar, browser,
 notes and dictation operations. A chat command carries a topic only.
 Only a local owner can inspect choices, supply private fields and start
