@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import time
+from collections import Counter
 from contextlib import nullcontext, suppress
 from dataclasses import replace
 from uuid import uuid4
@@ -953,6 +954,7 @@ def _invoke(env, task, context):
         )
     requests = env.requests
     steering = env.capabilities.steering
+    browser_calls = Counter()
 
     def redirect(finishing=False, last=False):
         if not steering:
@@ -975,6 +977,12 @@ def _invoke(env, task, context):
         # Rebuild the context with any corrections before spending that call.
         if redirect(last=True):
             raise ActionRedirected("Update the last request with the user correction.")
+        if browser_calls:
+            return (
+                f" Browser tool requests in this invocation only: {dict(browser_calls)}. "
+                f"Click requests: {browser_calls['click']}. Report only observed effects."
+            )
+        return ""
 
     initial_count = len(messages)
     first_decision = True
@@ -1068,7 +1076,7 @@ def _invoke(env, task, context):
                 and not (live or env.attachment or requests.image)
             )
             try:
-                if steering:
+                if steering or browser_calls:
                     requests.before_last_chat = before_last_chat
                 action = builder.ask(requests, payload, earlier_views=earlier_views)
             except ActionRedirected:
@@ -1078,7 +1086,7 @@ def _invoke(env, task, context):
                     env.session.retry_delay = jobs.retry(exc, 0)[1]
                 raise
         finally:
-            if steering:
+            if steering or browser_calls:
                 requests.before_last_chat = None
             takeover = offer and offer("")
         first_decision = False
@@ -1183,6 +1191,8 @@ def _invoke(env, task, context):
         ):
             return coding.answer(observation["result"])
         value = observation.get("result") if isinstance(observation, dict) else None
+        if action["tool"] == "browser" and isinstance(observation, dict):
+            browser_calls[observation.get("operation", "other")] += 1
         failure = None
         if isinstance(value, dict) and value.get("error"):
             failure = (action["tool"], value["error"])

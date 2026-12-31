@@ -224,6 +224,38 @@ def test_last_turn_distinguishes_failed_actions_from_observations(session):
     assert "effect unknown" in report and "click" not in report and "private" not in report
 
 
+@pytest.mark.evaluation
+def test_first_chat_after_crash_sees_unknown_effect_and_counts_new_actions(session, monkeypatch):
+    session.add("lost", "started", {})
+    session.add("lost", "user", "Submit the form.")
+    session.add("lost", "tool_started", "browser")
+    prompts = []
+
+    def ask(self, messages, purpose):
+        self.charge(purpose)
+        prompts.append(str(messages))
+        if self.left:
+            return {"tool": "browser", "args": {"op": "open", "url": "https://example.org"}}
+        prompts.append(self.before_last_chat())
+        return {"reply": "Reopened only."}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    monkeypatch.setattr("reflexio_agent.core.engine.Browser.act", lambda *a, **kw: ("page", None))
+    run(
+        Session(session.id),
+        "Reopen the page without submitting.",
+        config=settings({"calls": 2, "browser_origins": ["https://example.org"]}),
+        demo=True,
+        capabilities=Capabilities(chat_recall=True),
+    )
+    assert "effect unknown" in prompts[0] and "interrupted before completion" in prompts[0]
+    assert "Click requests: 0" in prompts[-1] and "'open': 1" in prompts[-1]
+    assert [r["data"] for r in session.events() if r["kind"] == "finished"] == [
+        "Interrupted before completion",
+        "complete",
+    ]
+
+
 def test_successful_read_supersedes_failed_read(session):
     for turn in ("a", "b"):
         session.add(

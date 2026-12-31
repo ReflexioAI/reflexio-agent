@@ -85,6 +85,8 @@ def stop_reason(data):
     # sign-in failed. Never pass arbitrary exception messages to the model.
     if data == MODEL_TIMEOUT:
         return "model request timed out"
+    if data == "Interrupted before completion":
+        return "interrupted before completion"
     name = str(data).partition(":")[0]
     if name in {"ConnectTimeout", "ReadTimeout", "WriteTimeout", "PoolTimeout"}:
         return "request timed out"

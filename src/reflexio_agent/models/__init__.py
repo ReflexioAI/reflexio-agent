@@ -149,7 +149,7 @@ class Requests:
     ):
         self.config = config
         self.compatibility = {}
-        self.before_last_chat: Callable[[], None] | None = None
+        self.before_last_chat: Callable[[], str] | None = None
         self.usage_connection = provider_usage.connection_id(
             config["provider"], config["base_url"], plan_identity or secret
         )
@@ -291,8 +291,7 @@ class Requests:
             self.secret = self.refresh()
 
         def final_messages():
-            if self.before_last_chat:
-                self.before_last_chat()
+            evidence = self.before_last_chat() if self.before_last_chat else ""
             return [
                 *messages,
                 {
@@ -304,6 +303,7 @@ class Requests:
                         "preserve the goal, completed "
                         "actions and relevant revisions, uncertain effects, blocker and next safe "
                         "check for continuation. There is no budget for another tool action."
+                        + evidence
                     ),
                 },
             ]
