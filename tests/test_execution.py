@@ -18,6 +18,7 @@ from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.models import Requests
 from reflexio_agent.tools import host
+from reflexio_agent.tools.terminal import Terminals
 
 pytestmark = pytest.mark.integration
 
@@ -291,25 +292,25 @@ def test_approval_wait_and_status_after_reply(session, monkeypatch):
     def event(kind, data):
         return session.add("a", kind, data)
 
-    def start(owner, args, approve, check, manual):
-        approve({}, check)
-        return {"status": "running"}
-
     event("user", "Run two checks")
     requests = Requests(settings({}), event, Mock())
+    terminals = Terminals()
     env = Environment(
         session,
         event,
         requests,
         SimpleNamespace(prompt=None),
         None,
-        capabilities=Capabilities(host_prompt=Mock(), terminals=SimpleNamespace(execute=start)),
+        capabilities=Capabilities(host_prompt=Mock(), terminals=terminals),
         judge=Judge("ask", "Run two checks", event),
     )
     monkeypatch.setattr(
         "reflexio_agent.core.engine.time", SimpleNamespace(monotonic=Mock(side_effect=[0, 2, 5, 6]))
     )
-    env.execute({"tool": "terminal", "args": {"action": "start"}})
+    with terminals.managed():
+        env.execute(
+            {"tool": "terminal", "args": {"action": "start", "job": "demo", "command": ["true"]}}
+        )
     env.execute({"tool": "host_command", "args": {"commands": [["true"]]}})
     event("assistant", "Reply saved.")
     event("request", {"purpose": "extract", "remaining": 0})
