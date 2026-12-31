@@ -459,6 +459,56 @@ final class ReflexioTests: XCTestCase {
         XCTAssertFalse(connection.loading)
     }
 
+    @MainActor func testOwnerRestartsAfterTerminationAndStopsCrashLoop() {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.navigationDelegate = nil
+        connection.setForeground(true)
+        connection.webViewWebContentProcessDidTerminate(browser)
+        XCTAssertTrue(connection.loading)
+        XCTAssertTrue(connection.recovering)
+        XCTAssertNil(connection.failure)
+        connection.webViewWebContentProcessDidTerminate(browser)
+        XCTAssertFalse(connection.loading)
+        XCTAssertTrue(connection.recovering)
+        connection.networkChanged(true)
+        XCTAssertTrue(connection.loading)
+        connection.webViewWebContentProcessDidTerminate(browser)
+        XCTAssertFalse(connection.recovering)
+        connection.networkChanged(true)
+        XCTAssertFalse(connection.loading)
+        XCTAssertNotNil(connection.failure)
+        connection.resumeOwner()
+        XCTAssertTrue(connection.loading)
+        connection.cancelOwnerConnection()
+    }
+
+    @MainActor func testChatRecoveryWaitsAndHonorsCancellation() throws {
+        let connection = Connection(.owner)
+        let browser = connection.browser
+        browser.navigationDelegate = nil
+        connection.webViewWebContentProcessDidTerminate(browser)
+        XCTAssertFalse(connection.loading)
+        XCTAssertTrue(connection.recovering)
+        connection.networkChanged(false)
+        connection.setForeground(true)
+        XCTAssertFalse(connection.loading)
+        connection.networkChanged(true)
+        XCTAssertTrue(connection.loading)
+        connection.networkChanged(false)
+        connection.webViewWebContentProcessDidTerminate(browser)
+        connection.cancelOwnerConnection()
+        connection.webViewWebContentProcessDidTerminate(browser)
+        connection.networkChanged(true)
+        XCTAssertFalse(connection.loading)
+        XCTAssertFalse(connection.recovering)
+        let pairing = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
+        pairing.setForeground(true)
+        pairing.webViewWebContentProcessDidTerminate(pairing.browser)
+        XCTAssertFalse(pairing.recovering)
+        XCTAssertFalse(pairing.loading)
+    }
+
     func testOwnerOrigin() {
         let host = Server.owner
         XCTAssertTrue(host.permits(host.url.appendingPathComponent("owner")))

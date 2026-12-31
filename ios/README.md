@@ -58,6 +58,11 @@ For the personal server build, generate the project with `xcodegen generate --sp
 On launch, **Connecting…** stays under Reflexio while sign-in resumes. If it
 takes more than three seconds, you can cancel. Successful sign-in opens chat
 directly. If you need to retry or use a passkey, the action appears in place.
+If iOS closes the chat page, Reflexio reopens it when the app is active and
+online. It restores saved text drafts and tries to return to your reading
+position. It never resends a message. After repeated crashes, use **Try again**
+to restart manually. Cancel stops automatic retries.
+
 For first use, open the desktop app or local web app on the computer running
 Reflexio and choose **Settings → Devices → Create passkey**.
 Sign in once on your phone with that passkey. Returning to the app on an unlocked iPhone restores

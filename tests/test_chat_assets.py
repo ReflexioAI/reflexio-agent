@@ -36,6 +36,30 @@ def open_session(page: Page, tmp_path, monkeypatch, *events):
     return session
 
 
+def test_phone_recovers_reading_position_and_draft(chat_page, tmp_path, monkeypatch):
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.add_init_script(
+        """document.addEventListener("DOMContentLoaded", () => {
+          document.documentElement.dataset.alertInstall = "fixture";
+        })"""
+    )
+    open_session(page, tmp_path, monkeypatch, ("assistant", "Paragraph.\n\n" * 80))
+    transcript = page.locator("#chat article")
+    page.wait_for_function("document.querySelector('#chat article').scrollTop > 400")
+    draft = page.locator("#chat textarea")
+    draft.fill("Unsent draft")
+    transcript.evaluate("a => a.scrollTop = 210")
+    page.wait_for_function("localStorage.phoneReadingPosition?.endsWith(':210')")
+    page.reload()
+    expect(draft).to_have_value("Unsent draft")
+    page.wait_for_function("document.querySelector('#chat article').scrollTop === 210")
+    transcript.evaluate("a => a.scrollTop = a.scrollHeight")
+    page.wait_for_function("!localStorage.phoneReadingPosition")
+    page.reload()
+    page.wait_for_function("document.querySelector('#chat article').scrollTop > 400")
+
+
 COMMONS_CLIP = "https://commons.wikimedia.org/wiki/File:Bird_call.ogg#file"
 MP3_CLIP = "https://cdn.freesound.org/previews/41/41528_108319-lq.mp3"
 

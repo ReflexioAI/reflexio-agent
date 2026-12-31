@@ -99,12 +99,19 @@ struct Session: View {
         Group {
             if let failure = connection.failure {
                 LaunchSurface {
-                    Text(failure).foregroundStyle(.secondary)
-                    if connection.server == .owner {
-                        Text("Check your internet connection and make sure Reflexio is running on your computer.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                    if connection.recovering {
+                        if connection.offline {
+                            Label("Waiting for internet…", systemImage: "wifi.slash")
+                        } else {
+                            ProgressView("Reconnecting…")
+                            Button("Try again") { connection.resumeOwner() }
+                        }
+                        Button("Cancel", action: connection.cancelOwnerConnection)
+                    } else if connection.server == .owner {
+                        Text(failure).foregroundStyle(.secondary)
                         Button("Try again") { connection.resumeOwner() }.buttonStyle(.borderedProminent)
                     } else {
+                        Text(failure).foregroundStyle(.secondary)
                         Text("Use the same Wi-Fi on both devices. Check that Reflexio is running on your computer and Local Network is on in iPhone Settings.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button("Back to QR setup", action: disconnect).buttonStyle(.borderedProminent)
@@ -126,7 +133,11 @@ struct Session: View {
                     .overlay {
                         if connection.loading {
                             LaunchSurface {
-                                Text("Connecting…").foregroundStyle(.secondary)
+                                if connection.recovering {
+                                    ProgressView("Reconnecting…")
+                                } else {
+                                    Text("Connecting…").foregroundStyle(.secondary)
+                                }
                                 if showCancel {
                                     Button("Cancel", action: connection.server == .owner ? connection.cancelOwnerConnection : disconnect)
                                         .controlSize(.large)
