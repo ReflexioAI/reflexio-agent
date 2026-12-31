@@ -196,6 +196,33 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testNotificationResponsesCompleteOnMainEvenWithoutReview() async {
+        let push = PhonePush()
+        // Keep both explicit UIKit completion handlers. An async delegate
+        // implementation moves the final callback outside our main actor.
+        _ = push.userNotificationCenter(_:didReceive:withCompletionHandler:)
+        _ = push.userNotificationCenter(_:willPresent:withCompletionHandler:)
+        let tap = UNNotificationDefaultActionIdentifier
+        let category = PhonePush.assistanceCategory
+        for (action, remote, kind, review) in [
+            (tap, true, "", false),
+            (tap, false, category, false),
+            (UNNotificationDismissActionIdentifier, true, category, false),
+            (tap, true, category, true)
+        ] {
+            let done = expectation(description: "Notification response completed")
+            done.assertForOverFulfill = true
+            await Task.detached {
+                push.handleResponse(action: action, remote: remote, category: kind) {
+                    XCTAssertTrue(Thread.isMainThread)
+                    done.fulfill()
+                }
+            }.value
+            await fulfillment(of: [done], timeout: 3)
+            XCTAssertEqual(push.reviewRequested, review)
+        }
+    }
+
     @MainActor func testAssistanceTapOpensReviewOnceAndPreservesEdits() async throws {
         let browser = WKWebView()
         _ = try await browser.evaluateJavaScript("""
