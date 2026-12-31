@@ -2,7 +2,8 @@
 
 from collections import Counter
 
-from reflexio_agent.core.sessions import without_locked_voice
+from reflexio_agent.configuration.model_server import MODEL_TIMEOUT
+from reflexio_agent.core.sessions import run_failed, without_locked_voice
 
 # Never copy arbitrary tool names, arguments, page text, output or exception messages.
 TOOLS = {
@@ -79,6 +80,19 @@ def outcome(data):
     return "returned"
 
 
+def stop_reason(data):
+    # A turn can end before the first action, even before the user event if
+    # sign-in failed. Never pass arbitrary exception messages to the model.
+    if data == MODEL_TIMEOUT:
+        return "model request timed out"
+    name = str(data).partition(":")[0]
+    if name in {"ConnectTimeout", "ReadTimeout", "WriteTimeout", "PoolTimeout"}:
+        return "request timed out"
+    if name in {"MissingCredential", "InvalidProviderReply", "InterruptedError"}:
+        return name
+    return "turn failed"
+
+
 def summarize(rows, failures=False) -> dict:
     requests, decisions = Counter(), Counter()
     pending, timeline = {}, []
@@ -86,9 +100,12 @@ def summarize(rows, failures=False) -> dict:
     repeats = tokens = approval_ms = 0
     limit = False
     ended = False
+    stopped = None
     for row in rows:
         kind, data = row["kind"], row["data"]
-        if kind == "assistant" or kind == "finished":
+        if kind in {"assistant", "finished"}:
+            if run_failed(row):
+                stopped = stop_reason(data)
             ended = True
             break
         if kind == "request":
@@ -134,6 +151,7 @@ def summarize(rows, failures=False) -> dict:
         timeline.sort(key=lambda entry: entry[0])
     return dict(
         turn=rows[0]["seq"],
+        stopped=stopped,
         requests=dict(requests),
         reported_tokens=tokens,
         host_approval_ms=approval_ms,
@@ -141,6 +159,14 @@ def summarize(rows, failures=False) -> dict:
         repeated_commands=repeats,
         last_request_used=limit,
         timeline=timeline,
+    )
+
+
+def chat_start(row):
+    return row["kind"] == "user" or (
+        row["kind"] == "started"
+        and isinstance(row["data"], dict)
+        and not row["data"].get("command")
     )
 
 
@@ -158,8 +184,8 @@ def inspect(history, args):
     failures = args.get("filter") == "failures"
     turns = {}
     for row in without_locked_voice(history):
-        if row["kind"] == "user":
-            if len(turns) >= 12:
+        if chat_start(row):
+            if row["run"] not in turns and len(turns) >= 12:
                 del turns[next(iter(turns))]
             turns[row["run"]] = [row]
         elif row["run"] in turns:
@@ -169,6 +195,7 @@ def inspect(history, args):
         report = summarize(rows, failures)
         if not (
             report["timeline"]
+            or report["stopped"]
             or report["last_request_used"]
             or report["reviews"].get("block")
             or (not failures and report["repeated_commands"])
@@ -193,22 +220,27 @@ def inspect(history, args):
 def continuation(history):
     # The original request, corrections and final handoff remain in History.
     # Rebuild evidence from those same records so deletion needs no extra cleanup.
-    user = next((r for r in reversed(history) if r["kind"] == "user"), None)
-    if not user:
+    last = next((r for r in reversed(history) if chat_start(r)), None)
+    if not last:
         return ""
-    previous = without_locked_voice([r for r in history if r["run"] == user["run"]])
+    previous = without_locked_voice([r for r in history if r["run"] == last["run"]])
     if not previous:
         return ""
     report = summarize(previous)
     timeline = report["timeline"]
-    if not timeline or (
+    intro = "\nPrevious turn only, from the execution journal."
+    if report["stopped"]:
+        intro += f" Stopped ({report['stopped']})."
+    elif not timeline or (
         not report["last_request_used"] and all(row[-1] in NORMAL_RETURNS for row in timeline[-4:])
     ):
         return ""
-    budget = " The last request was used." if report["last_request_used"] else ""
+    if not timeline:
+        return intro + " No tool actions recorded."
+    if report["last_request_used"]:
+        intro += " The last request was used."
     return (
-        f"\nPrevious turn only, from the execution journal.{budget} "
-        f"Last {min(4, len(timeline))} of {len(timeline)} recorded actions "
+        f"{intro} Last {min(4, len(timeline))} of {len(timeline)} recorded actions "
         f"(event, tool, operation, result): {timeline[-4:]}. "
         "A return does not verify the intended effect. Do not attribute earlier actions "
         "to this attempt or infer a cause. If continuing, check the goal and corrections "

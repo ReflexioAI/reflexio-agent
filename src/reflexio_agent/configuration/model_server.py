@@ -47,6 +47,9 @@ def keyless(config):
     return not config["model_server"]["authenticated"]
 
 
+MODEL_TIMEOUT = "The model server took too long. Check whether the model is still loading."
+
+
 def request_error(exc):
     """Describe a failed turn without printing the server's response or URL."""
     if isinstance(exc, httpx.HTTPStatusError):
@@ -57,7 +60,7 @@ def request_error(exc):
             return "Check the model ID and API URL in AI providers. The server returned 404."
         return f"The model server returned HTTP {status}. Check the model and server settings."
     if isinstance(exc, httpx.TimeoutException):
-        return "The model server took too long. Check whether the model is still loading."
+        return MODEL_TIMEOUT
     return "Could not reach the model server. Check that it is running and the API URL is correct."
 
 

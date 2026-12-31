@@ -9,6 +9,7 @@ import pytest
 
 from reflexio_agent import learning_evidence
 from reflexio_agent.configuration import settings
+from reflexio_agent.configuration.model_server import MODEL_TIMEOUT
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.core import execution
 from reflexio_agent.core.capabilities import Capabilities
@@ -182,6 +183,30 @@ def test_inspection_rechecks_access_and_cannot_leak_to_workers(session):
     requests.check.side_effect = [None, None, InterruptedError("revoked")]
     with pytest.raises(InterruptedError):
         env.execute(action)
+
+
+@pytest.mark.parametrize(
+    "failure,signal",
+    [
+        (MODEL_TIMEOUT, "model request timed out"),
+        ("ReadTimeout", "request timed out"),
+        ("MissingCredential: private provider details", "MissingCredential"),
+        ("InterruptedError: private reason", "InterruptedError"),
+        ("RuntimeError: private path", "turn failed"),
+    ],
+)
+def test_diagnose_stop_before_first_tool(session, failure, signal):
+    session.add("a", "started", {"model": "private"})
+    if not failure.startswith("MissingCredential"):
+        session.add("a", "user", "private question")
+        session.add("a", "request", {"purpose": "chat", "remaining": 11})
+    session.add("a", "finished", failure)
+    rows = session.events()
+    hint = execution.continuation(rows)
+    assert signal in hint and "No tool actions" in hint and "private" not in hint
+    session.add("b", "user", "Why did the attempt stop?")
+    report = execution.inspect(session.events(), {"filter": "failures"})
+    assert report["attempts"][0]["stopped"] == signal and "private" not in str(report)
 
 
 def test_last_turn_distinguishes_failed_actions_from_observations(session):
