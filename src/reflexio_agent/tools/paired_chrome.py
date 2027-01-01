@@ -70,6 +70,12 @@ DOCUMENT_OPERATION = """async (page, input) => {
     page.context()[task] = new Map([[page, {document: page[key]}]]);
   const tabs = input.temporary || input.op === "finish" ? page.context()[task] : null;
   const owned = tabs?.get(page);
+  // Chrome can announce a popup after click() has resolved. Follow the click
+  // through the bridge's settle period, stopping at the next operation.
+  if (owned?.popup) {
+    page.off("popup", owned.popup);
+    owned.popup = null;
+  }
   const guard = tab => tab.evaluateHandle(() => {
     // Only record whether interaction occurred. Never collect input values.
     const controller = new AbortController();
@@ -188,12 +194,15 @@ DOCUMENT_OPERATION = """async (page, input) => {
         const document = child[key];
         guard(child).then(handle => tabs.set(child, {document, guard: handle})).catch(() => {});
       };
-      if (owned) page.on("popup", popup);
+      if (owned) {
+        owned.popup = popup;
+        page.on("popup", popup);
+      }
       try {
         await element.click({timeout: 5000});
         if (owned) Object.assign(owned, {document: page[key], guard: null});
       } finally {
-        if (owned) page.off("popup", popup);
+        if (owned) setTimeout(() => page.off("popup", popup), 250);
       }
     }
     if (input.op === "fill") await element.fill(input.value, {timeout: 5000});

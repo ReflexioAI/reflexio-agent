@@ -539,3 +539,36 @@ def test_chrome_keeps_edits_inside_a_dynamic_frame(monkeypatch):
         )
         tab.document("finish")
         assert "Editor" in tab.tool("browser_tabs", action="list")
+
+
+@pytest.mark.unit
+def test_only_popups_from_the_click_are_retired():
+    script = f"""
+    const run = {pc.DOCUMENT_OPERATION};
+    const context = {{}};
+    const tab = url => Object.assign(new (require('events').EventEmitter)(), {{
+      url: () => url, context: () => context, isClosed() {{ return !!this.closed; }},
+      async close() {{ this.closed = true; }},
+      async goto(target) {{ url = target; }},
+      async evaluateHandle() {{ return {{evaluate: async () => true}}; }},
+      async ariaSnapshot() {{ return 'Sample'; }},
+      locator: () => ({{elementHandle: async () => ({{
+        click: async () => {{}}, dispose: async () => {{}}}})}})
+    }});
+    (async () => {{
+      const page = tab('about:blank'), target = 'https://one.example/';
+      const dispatch = input => run(page, {{...input, temporary:true}});
+      const state = await dispatch({{op:'open',target}});
+      await dispatch({{op:'click', ...state, target:'button'}});
+      const child = tab(target), other = tab('https://two.example/'), user = tab(target);
+      page.emit('popup', child);
+      page.emit('popup', other);
+      await dispatch({{op:'inspect', ...state}});
+      page.emit('popup', user);
+      await run(page, {{op:'finish'}});
+      console.log(JSON.stringify([page,child,other,user].map(t => t.isClosed())));
+    }})();
+    """
+    node, _ = pc.compute_driver_executable()
+    result = subprocess.check_output([node, "-e", script], timeout=5)
+    assert json.loads(result) == [True, True, False, False]
