@@ -109,7 +109,12 @@ DOCUMENT_OPERATION = """async (page, input) => {
     if ([...tabs.keys()].every(tab => tab.isClosed()) &&
         page.context().pages().length === 1 && page.url() === "about:blank")
       await page.close({runBeforeUnload: true});
-    for (const [tab, record] of tabs) {
+    // A popup is only attributable to the click if its opener also stayed
+    // under agent control. Check children before closing their openers.
+    for (const [tab, record] of [...tabs].reverse()) {
+      const source = record.source;
+      if (source && (!source.confirmed || !tabs.has(source.page) ||
+          !await untouched(source.page, tabs.get(source.page)))) continue;
       if (await untouched(tab, record)) await tab.close({runBeforeUnload: true});
     }
     return {};
@@ -198,11 +203,12 @@ DOCUMENT_OPERATION = """async (page, input) => {
     if (input.op === "click") {
       if (owned && !await untouched(page, owned)) tabs.delete(page);
       if (!matches()) return moved();
+      const source = {page, confirmed: false};
       const popup = child => {
         if (!tabs?.has(page) || !child.url() ||
             new URL(child.url()).origin !== new URL(input.url).origin) return;
         identify(child);
-        tabs.set(child, {document: child[key], site: owned.site, clicks: 0});
+        tabs.set(child, {document: child[key], site: owned.site, clicks: 0, source});
       };
       if (owned) {
         owned.popup = popup;
@@ -211,7 +217,12 @@ DOCUMENT_OPERATION = """async (page, input) => {
       try {
         await element.click({timeout: 5000});
         if (owned) {
-          owned.clicks = owned.document === page[key] ? owned.clicks + 1 : 0;
+          // A history change invalidates page references but retains the
+          // document's pointer counter. The old element survives only there.
+          const sameDocument = owned.document === page[key] ||
+            await element.evaluate(() => true).catch(() => false);
+          source.confirmed = sameDocument;
+          owned.clicks = sameDocument ? owned.clicks + 1 : 0;
           owned.document = page[key];
         }
       } finally {

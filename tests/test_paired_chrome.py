@@ -510,8 +510,13 @@ def test_temporary_page_cleanup_checks_document_and_user_activity(monkeypatch):
         assert "Research" in tab.tool("browser_tabs", action="list")
     with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
         tab.temporary_for = "turn"
-        state = tab.document("open", target=url)
+        state = tab.document(
+            "open",
+            target=url + """<button onclick="history.pushState(null,null,'%23next')">Go</button>""",
+        )
         tab.document("inspect", **state)
+        state = tab.document("click", **state, target="button")
+        assert state["url"].endswith("#next")
         tab.document("finish")
         assert "Research" not in tab.tool("browser_tabs", action="list")
 
@@ -543,7 +548,8 @@ def test_chrome_keeps_edits_inside_a_dynamic_frame(monkeypatch):
 
 
 @pytest.mark.unit
-def test_only_popups_from_the_click_are_retired():
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_only_popups_from_the_click_are_retired(interrupted):
     script = f"""
     const run = {pc.DOCUMENT_OPERATION};
     const context = {{addInitScript: async () => {{}}}};
@@ -566,10 +572,11 @@ def test_only_popups_from_the_click_are_retired():
       page.emit('popup', other);
       await dispatch({{op:'inspect', ...state}});
       page.emit('popup', user);
+      if ({json.dumps(interrupted)}) page.evaluate = async () => false;
       await run(page, {{op:'finish'}});
       console.log(JSON.stringify([page,child,other,user].map(t => t.isClosed())));
     }})();
     """
     node, _ = pc.compute_driver_executable()
     result = subprocess.check_output([node, "-e", script], timeout=5)
-    assert json.loads(result) == [True, True, False, False]
+    assert json.loads(result) == [not interrupted, not interrupted, False, False]
