@@ -31,6 +31,14 @@ def verify(app: Path, previous: str):
     metadata = plistlib.loads(info.read_bytes())
     if metadata["CFBundleIdentifier"] != BUNDLE or metadata["DTPlatformName"] != "iphoneos":
         raise ValueError("Expected the Reflexio iPhone device app")
+    if (
+        metadata.get("ITSAppUsesNonExemptEncryption") is not False
+        or "ITSEncryptionExportComplianceCode" in metadata
+    ):
+        raise ValueError(
+            "Check the iPhone export declaration in ios/project.yml. "
+            "Expected ITSAppUsesNonExemptEncryption=false and no compliance code."
+        )
     if not (app / "PrivacyInfo.xcprivacy").is_file():
         raise ValueError("Missing app privacy manifest")
     for key in ("NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"):

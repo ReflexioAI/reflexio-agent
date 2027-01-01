@@ -324,10 +324,10 @@ uv run --no-project --python 3.12 python packaging/macos/testflight.py PREVIOUS_
 
 This generates an isolated Xcode project and signs a device archive under
 `dist/testflight-*/`. It checks the app ID, signature, capabilities, privacy
-manifest, version, build and commit. It neither uploads nor reserves the build for
-distribution. The local archive uses development signing. Xcode manages distribution
-signing at upload. For a missing profile, resolve **Signing & Capabilities**
-in Xcode for the [passkey build](../ios/README.md#passkey-builds) first.
+manifest, export declaration, version, build and commit. It neither uploads nor
+reserves the build for distribution. The local archive uses development signing.
+Xcode manages distribution signing at upload. For a missing profile, resolve
+**Signing & Capabilities** in Xcode for the [passkey build](../ios/README.md#passkey-builds) first.
 
 ### Upload a verified release
 
@@ -356,11 +356,16 @@ file outside the checkout on the signing Mac. Never paste its contents into a
 command, chat or log. This option authenticates only export and upload. The
 device archive still needs the local development signing identity and profile.
 
+The shared iPhone target in [ios/project.yml](../ios/project.yml) declares
+[no non-exempt encryption](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
+for each build. Review this with the account holder before changing encryption,
+including bundled code such as noVNC, or the scope of distribution. If the
+classification changes, update the declaration and archive check together.
+
 Match the version and build under **TestFlight** and wait for processing.
-Resolve any [export compliance questions](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)
-with the account holder. Check internal group access and add the build manually
-if needed. Verify installation on an invited iPhone, match **About Reflexio for
-iPhone** to the archive, and check passkey sign-in and chat. For the next build,
+Check internal group access and add the build manually if needed. Verify
+installation on an invited iPhone, match **About Reflexio for iPhone** to
+the archive, and check passkey sign-in and chat. For the next build,
 verify **Update** or automatic installation on that phone.
 
 ## Mac desktop preview
