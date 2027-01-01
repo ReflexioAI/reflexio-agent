@@ -188,8 +188,15 @@ The notification contains only the kind of update. Tap to review current
 items in Reflexio. Chat updates and iPhone alarms have separate controls.
 Reconnect after a host restart and opt in again.
 
-**Follow event updates** is optional. Select both Google Calendar and Gmail,
-then enter a unique reference such as `AB123`, the sender's exact address,
+When you preview Google Calendar and Gmail together, Reflexio can match a
+confirmation subject such as `AB123 booking confirmed` to one upcoming
+timed event. Review the account, sender, reference and cutoff. Select
+**Follow updates** to allow matching message reads for that event. Ambiguous
+matches stay out of the suggestions. Open **Event updates → Stop following**
+to revoke this access and continue checking your original sources.
+
+For manual setup, select **Follow event updates**. Enter a unique
+reference such as `AB123`, the sender's exact address,
 and optionally a Markdown path relative to your notes folder. Preview one
 timed event today or tomorrow. Its title must include the reference and
 matching subjects must start with it. Without this choice only inbox headers

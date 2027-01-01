@@ -1608,6 +1608,7 @@ article pre.coding-patch {
 #assistance .watchBar:has([type=submit][hidden]) p { display: none; }
 #assistance button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 #assistance summary { cursor: pointer; padding-block: 12px; }
+#assistance [data-review] div:has(> .watchItem) { padding-bottom: 12px; }
 #assistance .watchItem { border-top: 1px solid var(--divider); }
 #assistance .watchItem > summary { color: var(--ink); }
 #assistance .watchItem > summary small { margin: 3px 0 0 1rem; }

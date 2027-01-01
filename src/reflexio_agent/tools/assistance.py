@@ -139,8 +139,8 @@ def task_items(now, items):
         )
 
 
-def calendar_items(now, events, source="Calendar"):
-    for event in events:
+def calendar_items(now, events, source="Calendar", offers=None):
+    for index, event in enumerate(events):
         if not event["begins"]:
             continue
         when = datetime.fromisoformat(event["day"]) + timedelta(minutes=event["start"])
@@ -158,7 +158,7 @@ def calendar_items(now, events, source="Calendar"):
         else:
             scope = "Availability only"
             step = "Leave this time free. No event details are available."
-        yield suggestion(
+        item: dict = suggestion(
             source,
             event,
             title,
@@ -168,6 +168,17 @@ def calendar_items(now, events, source="Calendar"):
             bool(travel and when - now <= timedelta(hours=3)),
             scope,
         )
+        if offers and index in offers:
+            item["offer"] = dict(
+                **offers[index],
+                id=key(item["id"], offers[index]),
+                occurrence=key(event["occurrence"], event["day"]),
+                start=when.isoformat(),
+                end=(
+                    datetime.fromisoformat(event["day"]) + timedelta(minutes=event["end"])
+                ).isoformat(),
+            )
+        yield item
 
 
 _ALARM = re.compile(r'^(ALARM|OK|INSUFFICIENT_DATA):\s*"([^"]+)"(.*)$', re.I)
@@ -480,7 +491,10 @@ def collect(config, check, clock, follow):
             errors.append(
                 "Check for one matching event today or tomorrow, the sender and the selected note."
             )
-    items.extend(calendar_items(now, primary, "Google Calendar"))
+    offers = {}
+    if not errors and not config.get("reference") and messages and primary:
+        offers = dict(commitments.offers(primary, messages))
+    items.extend(calendar_items(now, primary, "Google Calendar", offers))
     if config["calendar"]:
         try:
             events, _ = task_calendar.mirror(now.date(), 2)
@@ -662,6 +676,32 @@ def release(watch, token):
         watch.pop("brief_attempt")
 
 
+def follow_offer(watch, items, now, token):
+    # Derive all fields from this fresh read. The caller may only select the
+    # exact scope it saw, never supply an account, sender, note or deadline.
+    for item in items:
+        offer = item.get("offer")
+        if (
+            offer
+            and token == offer["id"]
+            and not item.get("hidden")
+            and item["level"] != "ignore"
+            and now.isoformat() < offer["start"] < offer["end"]
+        ):
+            config = dict(watch["config"], sender=offer["sender"], reference=offer["reference"])
+            commitments.validate(config)
+            follow = commitments.grant(config, now.date())
+            follow.update(id=offer["occurrence"], end=offer["end"])
+            change(watch, config=config, follow=follow, reviewed=False)
+            return
+    raise ValueError("Match changed. Refresh to review the latest event and sender.")
+
+
+def unfollow(watch):
+    watch.pop("follow", None)
+    change(watch, config=watch["config"] | commitments.EMPTY, reviewed=False)
+
+
 def handle(
     args, permissions, clock=datetime.now, *, authorize=lambda: None, owner=False, phones=()
 ) -> dict:
@@ -743,8 +783,20 @@ def handle(
             watch["follow"] = commitments.grant(config, clock().date())
             change(watch, mode="preview", config=config, reviewed=False, mail_access=mail_access)
             return settings(watch, prefs, permissions)
-        elif mode == "off" or action not in ("enable", "review", "correct", "forget"):
+        elif mode == "off" or action not in (
+            "enable",
+            "review",
+            "correct",
+            "forget",
+            "follow",
+            "unfollow",
+        ):
             raise ValueError("Preview the sources first.")
+        elif action == "unfollow":
+            if not watch["config"].get("reference"):
+                raise ValueError(stale)
+            unfollow(watch)
+            return settings(watch, prefs, permissions)
         elif action == "enable":
             if mode != "preview" or not watch.get("reviewed"):
                 raise ValueError(stale)
@@ -756,6 +808,13 @@ def handle(
             validate(watch["config"], permissions, watch.get("mail_access", ""))
             change(watch, mode="live")
             return settings(watch, prefs, permissions)
+        if (
+            mode == "live"
+            and action in ("poll", "review")
+            and (end := watch.get("follow", {}).get("end"))
+            and clock().isoformat() >= end
+        ):
+            unfollow(watch)
         revision = watch["revision"]
         config = watch["config"]
         follow = dict(watch.get("follow", {}))
@@ -791,6 +850,11 @@ def handle(
         if mode == "preview" and not errors and follow:
             watch["follow"] = follow
         items = prepare(watch, items, now)
+        if action == "follow":
+            if errors or config.get("reference") or not owner:
+                raise ValueError(stale)
+            follow_offer(watch, items, now, args["id"])
+            return settings(watch, prefs, permissions)
         if polling:
             return handoff(
                 watch,

@@ -305,3 +305,96 @@ def test_expire_between_protected_reads(monkeypatch, before):
             dict(CONFIG, note="Plan.md"), scope, [EVENT], rows, lambda: current, lambda: None
         )
     assert reads == [rows[0]["id"]]
+
+
+@pytest.mark.unit
+def test_ambiguous_offers():
+    notice = message(1, "booking confirmed")
+    other = dict(notice, subject="CX123 booking confirmation")
+    assert dict(commitments.offers([EVENT], [notice, notice])) == {
+        0: dict(reference="EV123", sender=SENDER)
+    }
+    for events, messages in (
+        ([EVENT, dict(EVENT, occurrence="second")], [notice]),
+        ([dict(EVENT, title="EV123 to CX123")], [notice, other]),
+        ([dict(EVENT, all_day=True)], [notice]),
+        ([dict(EVENT, begins=False)], [notice]),
+        ([dict(EVENT, title="EV123-2")], [notice]),
+        ([EVENT], [notice, {**notice, "from": "different@example.org"}]),
+        ([EVENT], [{**notice, "from": "not-an-address"}]),
+        ([EVENT], [{**notice, "labels": ["INBOX", "DRAFT"]}]),
+        ([EVENT], [message(1, "booking confirmed click now")]),
+        ([dict(EVENT, title="Intro")], [dict(notice, subject="Intro booking confirmed")]),
+    ):
+        assert not list(commitments.offers(events, messages))
+
+
+@pytest.mark.integration
+def test_consent_is_bound_to_current_match(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    rules = PermissionRules(tmp_path)
+    when = NOW
+    events = [EVENT]
+    rows = [message(1, "appointment confirmed"), message(2, "room changed to 303")]
+    reads = []
+
+    def run(action, **fields):
+        if action != "read":
+            fields["revision"] = run("read")["revision"]
+        return assistance.handle(dict(action=action, **fields), rules, lambda: when, owner=True)
+
+    def read(account, identity):
+        reads.append(identity)
+        return rows[1]
+
+    monkeypatch.setattr(assistance, "sources", lambda *_: dict(mail=[ADDRESS], google=[ADDRESS]))
+    monkeypatch.setattr(assistance.calendar_accounts, "primary_events", lambda *_: events.copy())
+    monkeypatch.setattr(gmail, "inbox_headers", lambda *_: rows)
+    monkeypatch.setattr(gmail, "watch_message", read)
+    run("allow", changes=CONFIG | commitments.EMPTY)
+    offer = next(i["offer"] for i in run("review")["items"] if i.get("offer"))
+    token = offer["id"]
+    run("enable")
+    run("poll")
+    with pytest.raises(PermissionError):
+        assistance.handle(dict(action="follow", id=token), rules)
+    events[0] = dict(EVENT, end=805)
+    with pytest.raises(ValueError, match="Match changed"):
+        run("follow", id=token)
+    events[0] = EVENT
+    rows[0]["from"] = "different@example.org"
+    with pytest.raises(ValueError, match="Match changed"):
+        run("follow", id=token)
+    rows[0]["from"] = SENDER
+    with pytest.raises(ValueError, match="Match changed"):
+        run("follow", id="stale")
+    assert not reads
+    grant = run("follow", id=token, changes=dict(sender="other@example.org", note="Private.md"))
+    assert grant["config"] == CONFIG
+    with pytest.raises(ValueError, match="changed"):
+        run("follow", id=token)
+    proposal = run("poll")
+    assert reads == [rows[1]["id"]]
+    assert run("unfollow")["mode"] == "live"
+    assert not run("confirm", id=proposal["id"])["accepted"]
+    with pytest.raises(ValueError, match="changed"):
+        run("unfollow")
+    run("review")
+    assert len(reads) == 1
+    run("follow", id=token)
+    assert "Room 303" in run("review")["items"][0]["title"]
+    assert len(reads) == 2
+    when = NOW.replace(hour=12, minute=50)
+    assert run("review")["config"] == CONFIG | commitments.EMPTY
+    assert len(reads) == 2
+
+    when = NOW
+
+    def cancel(*_):
+        run("stop")
+        return rows
+
+    monkeypatch.setattr(gmail, "inbox_headers", cancel)
+    with pytest.raises(ValueError, match="changed"):
+        run("follow", id=token)
+    assert run("read")["mode"] == "off" and len(reads) == 2
