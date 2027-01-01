@@ -135,7 +135,7 @@ def answer(device, packet, demo=False, worker=None, speech=None, active=lambda: 
     return nonce + cipher.encrypt(nonce, body, b"rx1:reply" + digest)
 
 
-def listen(path, device, demo, stop=None, status_changed=None, restart=None):
+def listen(path, device, demo, stop=None, status_changed=None):
     speech = SpokenReply()
     key = bytes.fromhex(device["key"])
     route = hashlib.sha256(b"rx1:route" + key).hexdigest()
@@ -169,7 +169,7 @@ def listen(path, device, demo, stop=None, status_changed=None, restart=None):
                 if status_changed:
                     status_changed(message)
 
-        while active() and not (restart and restart()):
+        while active():
             try:
                 with client.stream("POST", "/v1/receive") as response:
                     response.raise_for_status()

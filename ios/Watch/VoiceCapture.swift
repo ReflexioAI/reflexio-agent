@@ -73,7 +73,7 @@ final class VoiceCapture: ObservableObject {
                         guard !Task.isCancelled, let self, self.generation == id else { return }
                         self.elapsed = min(30, Int(Date().timeIntervalSince(self.started ?? Date())))
                         if !input.isRecording {
-                            if self.elapsed >= 29 {
+                            if let clip = try? AVAudioFile(forReading: self.file), clip.length >= 480000 {
                                 self.finished = true
                                 self.elapsed = 30
                                 WKInterfaceDevice.current().play(.stop)
@@ -125,7 +125,7 @@ final class VoiceCapture: ObservableObject {
         guard let recorder else { throw VoiceLink.Failure.invalid }
         // The recorder can finish between meter ticks. Accept the full clip
         // even before the next tick, but never send a partial interruption.
-        let stopped = !recorder.isRecording && !finished
+        let stopped = !recorder.isRecording
         recorder.stop()
         let source = try AVAudioFile(forReading: file, commonFormat: .pcmFormatInt16, interleaved: false)
         guard !stopped || source.length >= 480000,

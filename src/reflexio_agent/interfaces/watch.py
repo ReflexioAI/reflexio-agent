@@ -2,16 +2,13 @@
 
 import hashlib
 import json
-import os
-import sys
+import logging
 import threading
-import time
 from pathlib import Path
 from uuid import UUID
 
 from filelock import FileLock, Timeout
 
-from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.interfaces import watch_relay
 
@@ -49,96 +46,43 @@ def status(message):
 
 
 class Guard:
-    def __init__(self, root, expected):
+    def __init__(self, root, expected, stopped):
         self.root = root
         self.expected = expected
-
-    def revoked(self):
-        return (
-            (here / "disabled").exists()
-            or (here / "approved").read_text().strip() != self.expected
-            or binding(self.root)[0] != self.expected
-        )
+        self.stopped = stopped
 
     def is_set(self):
         try:
-            if self.revoked():
-                return True
-            with FileLock(internal(self.root, "service.lock"), timeout=0):
-                return True
-        except Timeout:
-            return False
+            return (
+                self.stopped.is_set()
+                or (here / "disabled").exists()
+                or (here / "approved").read_text().strip() != self.expected
+                or binding(self.root)[0] != self.expected
+            )
         except (OSError, KeyError, TypeError, ValueError, AttributeError):
             return True
 
 
-def prepare():
-    try:
-        from reflexio_agent.interfaces import dictation
-
-        start = time.monotonic()
-        dictation.prepare()
-        note = f"Speech model loaded in {time.monotonic() - start:.1f}s"
-    except Exception as exc:
-        note = "Speech preparation failed: " + type(exc).__name__
-    (here / "speech-status").write_text(note + "\n")
-
-
-def runtime_id():
-    info = Path(sys.executable).stat()
-    return info.st_dev, info.st_ino, info.st_mtime_ns
-
-
-def main():
-    os.umask(0o077)
+def start(stack, root, owner, demo):
+    # Only the running service knows whether owner initialization succeeded.
+    # A stored pairing or a service lock alone says nothing about local-only mode.
+    if demo or not owner or owner.origin != "https://relay.reflexio.ai:9443":
+        return
     if not (here / "approved").is_file():
         return
-    root = home()
-    expected = (here / "approved").read_text().strip()
-    runtime = runtime_id()
-    guard = Guard(root, expected)
-    while True:
-        try:
-            accepted, device = binding(root)
-        except (OSError, KeyError, TypeError, ValueError, AttributeError):
-            status("Stopped. Pairing unavailable.")
-            return
-        if accepted != expected or (here / "disabled").exists():
-            status("Stopped. Pairing changed or access was disabled.")
-            return
-        if runtime_id() != runtime:
-            os.execv(
-                sys.executable,
-                [sys.executable, "-I", "-B", "-m", "reflexio_agent.interfaces.watch"],
-            )
+    stopped = threading.Event()
+    stack.callback(stopped.set)
+    threading.Thread(target=serve, args=(root, stopped), name="watch", daemon=True).start()
+
+
+def serve(root, stopped):
+    try:
+        expected, device = binding(root)
+        guard = Guard(root, expected, stopped)
         if guard.is_set():
-            status("Waiting for Reflexio Agent")
-            while guard.is_set():
-                time.sleep(5)
-                try:
-                    if guard.revoked():
-                        status("Stopped. Pairing changed or access was disabled.")
-                        return
-                except (OSError, KeyError, TypeError, ValueError, AttributeError):
-                    status("Stopped. Pairing unavailable.")
-                    return
-            # Reload the app runtime after a desktop restart or update.
-            os.execv(
-                sys.executable,
-                [sys.executable, "-I", "-B", "-m", "reflexio_agent.interfaces.watch"],
-            )
+            return
         with FileLock(root / "remote/watch.json.listener", timeout=0):
             status("Connecting")
-            threading.Thread(target=prepare, daemon=True).start()
-            watch_relay.listen(
-                root / "remote/watch.link",
-                device,
-                False,
-                guard,
-                status,
-                restart=lambda: runtime_id() != runtime,
-            )
-
-
-if __name__ == "__main__":
-    main()
+            watch_relay.listen(root / "remote/watch.link", device, False, guard, status)
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, Timeout):
+        logging.getLogger(__name__).warning("Watch listener unavailable")

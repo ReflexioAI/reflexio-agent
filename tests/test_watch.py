@@ -296,7 +296,7 @@ def approved(tmp_path, monkeypatch):
 
     monkeypatch.setattr(watch, "here", tmp_path)
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    root = watch.home()
+    root = remote.home()
     origin = "https://relay.reflexio.ai"
     watch.internal(root, "owner-relay").touch()
     owner = watch.internal(root, "owner.json")
@@ -319,84 +319,55 @@ def approved(tmp_path, monkeypatch):
 
 @pytest.mark.integration
 def test_watch_approval_follows_server_and_revocation(approved, monkeypatch):
+    from contextlib import ExitStack
+    from threading import Event
+
     watch, root, expected = approved
-    guard = watch.Guard(root, expected)
-    assert guard.is_set()
-    with watch.FileLock(watch.internal(root, "service.lock")):
-        assert not guard.is_set()
+    owner = SimpleNamespace(origin="https://relay.reflexio.ai:9443")
+    started = Event()
+    guards = []
+
+    def listen(path, device, demo, stop, status):
+        assert not demo and not stop.is_set()
+        guards.append(stop)
+        started.set()
+
+    monkeypatch.setattr(remote, "listen", listen)
+    with ExitStack() as stack:
+        watch.start(stack, root, None, False)
+        watch.start(stack, root, owner, True)
+        assert not started.wait(0.05)
+        watch.start(stack, root, owner, False)
+        assert started.wait(3)
+        guard = guards[0]
         marker = watch.internal(root, "owner-relay")
         marker.unlink()
         assert guard.is_set()
         marker.touch()
-
-        def serve(path, device, demo, stop, status, restart):
-            assert not restart() and not stop.is_set()
-            (watch.here / "disabled").touch()
-            assert stop.is_set()
-
-        monkeypatch.setattr(watch.os, "umask", lambda _: None)
-        monkeypatch.setattr(watch, "prepare", lambda: None)
-        monkeypatch.setattr(remote, "listen", serve)
-        watch.main()
-        assert "disabled" in (watch.here / "status").read_text()
+        (watch.here / "disabled").touch()
+        assert guard.is_set()
         (watch.here / "disabled").unlink()
         (watch.here / "approved").unlink()
         assert guard.is_set()
+        watch.start(stack, root, owner, False)
         (watch.here / "approved").write_text(expected)
-        owner = watch.internal(root, "owner.json")
-        owner.write_text(owner.read_text().replace('"test"', '"reset"'))
-        assert guard.is_set()
-        owner.unlink()
-        assert guard.is_set()
-        watch.main()
-        assert "unavailable" in (watch.here / "status").read_text()
-        (watch.here / "approved").unlink()
-        watch.main()
+        assert not guard.is_set()
+    assert guard.is_set()
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("change", ["restart", "disabled", "missing", "updated"])
-def test_watch_waits_for_host(approved, monkeypatch, change):
-    watch, root, _ = approved
-    monkeypatch.setattr(watch.os, "umask", lambda _: None)
+def test_watch_invalid_binding(approved, monkeypatch):
+    from threading import Event
 
-    def restart(executable, argv):
-        assert argv[-1] == "reflexio_agent.interfaces.watch"
-        raise SystemExit
-
-    monkeypatch.setattr(watch.os, "execv", restart)
-
-    def pause(_):
-        if change == "disabled":
-            (watch.here / "disabled").touch()
-        elif change == "missing":
-            (root / "remote/watch.link").unlink()
-
-    monkeypatch.setattr(watch, "time", SimpleNamespace(sleep=pause))
-    if change == "updated":
-        monkeypatch.setattr(watch, "runtime_id", iter([1, 2]).__next__)
-    if change == "restart":
-        values = iter([True, True, False])
-        monkeypatch.setattr(watch.Guard, "is_set", lambda self: next(values))
-    if change in ("restart", "updated"):
-        with pytest.raises(SystemExit):
-            watch.main()
-    else:
-        watch.main()
-        assert "Stopped" in (watch.here / "status").read_text()
-
-
-@pytest.mark.unit
-def test_watch_invalid_binding_and_warmup(approved, monkeypatch):
-    from reflexio_agent.interfaces import dictation
-
-    watch, root, _ = approved
-    monkeypatch.setattr(dictation, "prepare", lambda: None)
-    watch.prepare()
-    assert "loaded" in (root / "speech-status").read_text()
-    monkeypatch.setattr(dictation, "prepare", lambda: 1 / 0)
-    watch.prepare()
-    assert "failed" in (root / "speech-status").read_text()
+    watch, root, expected = approved
+    owner = watch.internal(root, "owner.json")
+    original = owner.read_text()
+    owner.write_text(original.replace('"test"', '"reset"'))
+    monkeypatch.setattr(remote, "listen", lambda *args: pytest.fail("revoked"))
+    watch.serve(root, Event())
+    owner.unlink()
+    watch.serve(root, Event())
+    owner.write_text(original)
     device = watch.binding(root)[1]
     (root / "sessions" / device["session"] / "deleted").touch()
     with pytest.raises(ValueError, match="Session"):

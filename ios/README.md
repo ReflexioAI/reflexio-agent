@@ -252,13 +252,12 @@ same packet for up to 270 seconds from recording. The Mac uses its digest
 to find the original turn under the session lock. Dismiss stops future
 delivery attempts. Work already received by the Mac may finish.
 
-The Mac login item for an approved pilot runs the bundled Python interpreter
-with `-I -B -m reflexio_agent.interfaces.watch`. Preserve its existing
-LaunchAgent and approval when upgrading. The previous standalone launcher
-can delegate to this module when present. It must never derive a fresh
-approval from a replacement link. Removing approval or adding `disabled`
-in the existing Watch support directory blocks further delivery. Desktop
-installations without a pilot login item do not start a listener.
+The Mac starts the listener inside the running owner service after successful
+initialization. Demo and local-only sessions cannot start it. When migrating
+a pilot, retire the separate compatibility launcher once the bundled module
+is available. Preserve the existing approval and keys. Removing approval or
+adding `disabled` in the Watch support directory blocks further delivery.
+Installations without an existing pilot approval do not start a listener.
 
 For a local recovery check, build Debug for the watchOS 27.2 simulator with
 ad hoc signing so Keychain is available. Run
