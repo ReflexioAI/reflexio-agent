@@ -194,11 +194,12 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     if (!item.offer || item.hidden || item.level === "ignore" || state.errors.length) return row;
     const {id, sender, reference, end} = item.offer;
     const match = node("div");
-    const scope = node("small", [state.config.account, reference, sender, end.slice(0, 16).replace("T", " "),
-      state.zone || localize("host time")].join(" · "));
-    scope.translate = false;
-    match.append(row, node("small", localize("Read matching emails from this sender on the event day until it ends.")),
-      scope, button("Follow updates", () => request("follow", {id})));
+    const scope = node("small", localize("From") + " " + sender + " · " + reference);
+    const inbox = node("small", localize("Inbox") + " · " + state.config.account);
+    const until = localize("Until") + " " + end.slice(0, 16).replace("T", " ") + " " + (state.zone || localize("host time"));
+    scope.translate = inbox.translate = false;
+    match.append(row, node("p", localize("Read matching emails on the event day?")), scope, inbox,
+      node("small", until), button("Follow updates", () => request("follow", {id})));
     return match;
   }
   function moreItems(label, items) {
