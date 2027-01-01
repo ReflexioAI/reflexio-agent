@@ -214,6 +214,12 @@ struct VoiceLink {
                 let aad = Data("rx1:reply".utf8) + SHA256.hash(data: turn.packet)
                 guard let body = try? AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key, authenticating: aad)
                 else { throw Failure.invalid }
+                // Only authenticated, explicitly temporary host failures are replayable.
+                if turn.voice == true,
+                   let result = try? JSONDecoder().decode([String: String].self, from: body),
+                   result["retry"] == "busy" || result["error"] == "The conversation is busy. Try again shortly." {
+                    throw Failure.unavailable
+                }
                 return body
             } catch let error as URLError where [.timedOut, .networkConnectionLost,
                     .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost,

@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from filelock import Timeout
 
 from reflexio_agent.configuration import home
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.remote_speech import SpokenReply
@@ -22,6 +23,10 @@ MAX_VOICE_PACKET = 30 * 16000 * 2 + 40
 
 
 def respond(session, identity, text, demo, worker=None, active=lambda: True):
+    def check():
+        if not active():
+            raise InterruptedError("Watch disconnected.")
+
     def events():
         return [row for row in session.events() if row["run"] == identity]
 
@@ -47,6 +52,7 @@ def respond(session, identity, text, demo, worker=None, active=lambda: True):
                     demo=demo,
                     reservation=True,
                     request_id=identity,
+                    capabilities=Capabilities(continuity_check=check),
                     learning_worker=worker,
                     title_worker=worker,
                 )
@@ -105,7 +111,7 @@ def answer(device, packet, demo=False, worker=None, speech=None, active=lambda: 
         except (ValueError, TypeError, AttributeError, yaml.YAMLError):
             result = {"error": "Check the provider settings on your Mac."}
         except Timeout:
-            result = {"error": "The conversation is busy. Try again shortly."}
+            result = {"error": "The conversation is busy. Try again shortly.", "retry": "busy"}
         except FileNotFoundError:
             result = {"error": "The chat is unavailable."}
     nonce = os.urandom(12)

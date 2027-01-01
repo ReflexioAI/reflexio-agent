@@ -27,12 +27,16 @@ def check(app: Path):
         def do_POST(self):
             packet = self.rfile.read(int(self.headers["Content-Length"]))
             packets.append(packet)
-            body = watch_relay.answer(device, packet, demo=True)
             if attempt == 0:
+                with session.run_lock():
+                    body = watch_relay.answer(device, packet, demo=True)
+            else:
+                body = watch_relay.answer(device, packet, demo=True)
+            if attempt == 1:
                 return  # Lose the response after committing the turn.
-            self.send_response(503 if attempt < 3 else 200)
+            self.send_response(503 if attempt in (2, 3) else 200)
             self.end_headers()
-            if attempt >= 3:
+            if attempt in (0, 4):
                 self.wfile.write(body)
 
     udid = sim(
@@ -58,10 +62,10 @@ def check(app: Path):
                 SIMCTL_CHILD_RX_SIM_PROMPT="test",
                 SIMCTL_CHILD_RX_SIM_SETUP=f"http://127.0.0.1:{server.server_port}#rx1-{device['key']}",
             )
-            for attempt in range(4):
+            for attempt in range(5):
                 server.handle_request()
                 assert len(packets) == attempt + 1 and packets[-1] == packets[0]
-                if attempt == 0:
+                if attempt == 1:
                     sim("terminate", udid, launch[-1])
                     sim(*launch)
             transcribe.assert_called_once_with(bytes([1]) * 16000)
