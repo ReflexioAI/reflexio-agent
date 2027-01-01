@@ -1599,7 +1599,7 @@ article pre.coding-patch {
 #assistance small { display: block; margin: 3px 0 5px; font-size: .81rem; font-weight: normal; }
 #assistance [data-zone] { display: inline; }
 #assistance :is(summary, select, input:not([type=checkbox])) { min-height: 44px; }
-#assistance [data-mail] label { display: grid; gap: 4px; margin-bottom: 8px; }
+#assistance :is([data-mail], [data-details]) label { display: grid; gap: 4px; margin-bottom: 8px; }
 #assistance [data-review] label { display: block; padding-block: 9px; }
 #assistance [data-review] input[type=checkbox] { vertical-align: middle; margin: 0 5px 0 0; }
 #assistance :is(select, input:not([type=checkbox])) { background-color: var(--surface-inset); max-width: 100%; min-width: 0; font-size: 1rem; }

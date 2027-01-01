@@ -9,7 +9,14 @@ from email.utils import parseaddr
 from uuid import uuid4
 
 from reflexio_agent.configuration import home
-from reflexio_agent.tools import calendar_accounts, gmail, notifications, task_calendar, tasks
+from reflexio_agent.tools import (
+    calendar_accounts,
+    commitments,
+    gmail,
+    notifications,
+    task_calendar,
+    tasks,
+)
 
 DEFAULTS = dict(
     tasks=True,
@@ -20,6 +27,7 @@ DEFAULTS = dict(
     topics="",
     brief="18:00",
     interrupt=False,
+    **commitments.EMPTY,
 )
 LEVELS = ("alert", "brief", "quiet", "ignore")
 
@@ -139,7 +147,7 @@ def calendar_items(now, events, source="Calendar"):
         if when <= now:
             continue
         title = event["title"] or "Busy"
-        travel = re.search(r"\b(flight|travel|train|airport)\b", title, re.I)
+        travel = commitments.travel(title)
         time = when.strftime("%a %d %b") if event["all_day"] else when.strftime("%a %d %b · %H:%M")
         if travel:
             scope = "Travel"
@@ -273,11 +281,12 @@ def sources(permissions, owner, today):
 
 
 def validate(config, permissions, mail_access=""):
-    config = {"google": ""} | config
+    config = commitments.EMPTY | {"google": ""} | config
     if config.keys() != DEFAULTS.keys() or any(
         type(config[k]) is not type(v) for k, v in DEFAULTS.items()
     ):
         raise ValueError("Check the assistance settings.")
+    commitments.validate(config)
     if not (config["tasks"] or config["calendar"] or config["account"] or config["google"]):
         raise ValueError("Choose at least one source.")
     account = config["account"]
@@ -313,7 +322,8 @@ def revoke(account):
             forget_source(watch, "Gmail")
             watch.pop("mail_access", None)
             config = watch["config"]
-            config.update(account="", subject="", topics="")
+            config.update(account="", subject="", topics="", **commitments.EMPTY)
+            watch.pop("follow", None)
             change(watch)
             if not (config["tasks"] or config["calendar"] or config.get("google")):
                 watch["mode"] = "off"
@@ -327,7 +337,7 @@ def brief_time(config, prefs):
 
 
 def settings(watch, prefs, permissions):
-    config = {"google": ""} | watch.get("config", DEFAULTS)
+    config = commitments.EMPTY | {"google": ""} | watch.get("config", DEFAULTS)
     return dict(
         brief_time=brief_time(config, prefs),
         revision=watch.get("revision", ""),
@@ -354,8 +364,46 @@ def status_filter(subject, messages):
     )
 
 
-def collect(config, check, clock):
+def followed(config, follow, events, messages, now, check):
+    """Bind the first preview to one occurrence. A later reuse of its reference needs consent."""
+    ref = config["reference"]
+    matches = [
+        event
+        for event in events
+        if event["begins"]
+        and not event["all_day"]
+        and re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", event["title"], re.I)
+    ]
+    if len(matches) != 1 or now.date().isoformat() > follow["through"]:
+        return None
+    event = matches[0]
+    identity = key(event["occurrence"], event["day"])
+    if follow.setdefault("id", identity) != identity:
+        return None
+    note = commitments.note_text(config["note"], follow["folder"], check)
+    if event["day"] != now.date().isoformat() or event["start"] <= now.hour * 60 + now.minute:
+        return None
+    changes = commitments.updates(config, messages, now, check)
+    if not changes:
+        return None
+    info, alert = commitments.describe(changes, note)
+    stamp = max(t for t, _ in changes.values())
+    item = next(calendar_items(now, [event], "Google Calendar"))
+    item.update(
+        title=f"{ref} · {info}"[:240],
+        reason=f"{config['sender']} · {stamp:%H:%M}",
+        step="Check the sender’s update before changing your plans.",
+    )
+    if alert:
+        item.update(id=key(identity, config["sender"], alert), level="alert")
+    elif "time" in changes:
+        item.update(level="brief", silent=True)
+    return event, item
+
+
+def collect(config, check, clock, follow):
     items, errors = [], []
+    messages = []
     if config["account"]:
         try:
             subject = config["subject"]
@@ -395,6 +443,19 @@ def collect(config, check, clock):
         check()
     # A provider query can cross a deadline or midnight.
     now = clock()
+    if config.get("reference") and not errors:
+        try:
+            matched = followed(config, follow, primary, messages, now, check)
+            if not follow.get("id"):
+                errors.append("Match one timed calendar event today or tomorrow by its reference.")
+            if matched:
+                event, item = matched
+                if clock().date() != now.date():
+                    raise ValueError("Day changed")
+                primary.remove(event)
+                items.append(item)
+        except (ValueError, OSError, TypeError, KeyError, AttributeError):
+            errors.append("Cannot verify updates. Check the sender, messages and selected note.")
     items.extend(calendar_items(now, primary, "Google Calendar"))
     if config["calendar"]:
         try:
@@ -486,7 +547,11 @@ def handoff(watch, prefs, items, errors, now, token=None, phones=()):
     )
     alerts, batch, selected = [], [], {}
     for item in items:
-        if item.get("hidden") or item.get("attempted"):
+        if (
+            item.get("hidden")
+            or item.get("attempted")
+            or (item.get("silent") and not item.get("correction"))
+        ):
             continue
         if item["level"] == "alert" and (not quiet or config["interrupt"]):
             alerts.append(dict(kind="urgent", body=item["title"] if prefs["previews"] else ""))
@@ -634,6 +699,9 @@ def handle(
             if watch.get("config", {}).get("google"):
                 forget_source(watch, "Google Calendar")
                 watch["config"]["google"] = ""
+            watch.pop("follow", None)
+            if "config" in watch:
+                watch["config"].update(commitments.EMPTY)
             change(watch, mode="off")
             return settings(watch, prefs, permissions)
         elif action in ("preview", "allow"):
@@ -652,6 +720,7 @@ def handle(
                 forget_source(watch, "Gmail")
             if watch.get("config", {}).get("google") != config.get("google"):
                 forget_source(watch, "Google Calendar")
+            watch["follow"] = commitments.grant(config, clock().date())
             change(watch, mode="preview", config=config, reviewed=False, mail_access=mail_access)
             return settings(watch, prefs, permissions)
         elif mode == "off" or action not in ("enable", "review", "correct", "forget"):
@@ -664,6 +733,7 @@ def handle(
             return settings(watch, prefs, permissions)
         revision = watch["revision"]
         config = watch["config"]
+        follow = dict(watch.get("follow", {}))
 
     # Never block Stop or revocation on a network operation.
     def verify(state):
@@ -680,13 +750,17 @@ def handle(
         with notifications.store() as state:
             verify(state)
 
-    items, errors = collect(config, check, clock)
+    items, errors = collect(config, check, clock, follow)
     with notifications.store() as state:
         watch = verify(state)
         prefs = state["prefs"]
         now = clock()
         if action in ("correct", "forget"):
             correct(watch, items, args, now)
+        if watch.get("follow", {}).get("id") and watch["follow"] != follow:
+            raise ValueError(stale)
+        if mode == "preview" and action == "review" and not errors and follow:
+            watch["follow"] = follow
         items = prepare(watch, items, now)
         if polling:
             return handoff(
