@@ -219,6 +219,7 @@ class Browser:
                 )
             self.target.check()
             self.uncertain = True
+            self.target.keep()
             self.prompt("handoff", self.target.site, None)
             self.target.check()
             return self.act({"op": "inspect"})
@@ -230,6 +231,8 @@ class Browser:
                 )
             self.uncertain = True
             target.check()
+            if self.paired:
+                target.keep()
             self.prompt("verify", target.site, None, page=target)
             target.check()
             if self.paired:

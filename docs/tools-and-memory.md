@@ -179,8 +179,14 @@ saved but inactive.
 | Choice | What stays signed in |
 | --- | --- |
 | Isolated Chromium, Firefox or WebKit | Cookies and local storage are separate for each chat and engine. Each turn opens a fresh tab with restricted networking. |
-| Connected Chrome | The host’s signed-in Chrome profile supplies a separate task tab per chat. |
+| Connected Chrome | The host’s signed-in Chrome profile supplies a temporary task tab. |
 | Personal Firefox or Personal WebKit | A dedicated browser window uses normal networking and keeps a private in-memory profile for that chat. Ask Reflexio to open the site and pause for sign-in on the host. |
+
+Reflexio closes temporary Chrome task tabs when the turn ends, including
+when you stop it. Ask to leave a page open to continue there. Entering form
+data, handing control to you or keeping a voice draft also retains the tab.
+If you navigate away or interact with the page, cleanup leaves it alone.
+Pages opened directly in your browser through Computer Use stay open.
 
 Personal windows use Playwright builds. They do not import the host’s Firefox
 profile or attach to Safari. Closing the task tab, changing browsers, restarting

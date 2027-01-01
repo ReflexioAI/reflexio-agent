@@ -409,6 +409,11 @@ def build_system_prompt(
             f"task tab in the {profile}. Use refs from the latest "
             "page snapshot. New sites may need approval. Inspect results before reporting success."
         )
+        if capabilities.browser_engine == "chromium":
+            browser += (
+                " Temporary Chrome tabs close at turn end. Add keep=true to a browser action "
+                "when the user wants the page left open or needs to continue there."
+            )
         if display_available():
             browser += " Use op=handoff for private interaction on the host after opening the page."
     elif capabilities.background_browser:

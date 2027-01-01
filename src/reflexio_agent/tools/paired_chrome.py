@@ -55,18 +55,52 @@ class WebsiteApproval(ValueError):
 # Keep this adapter fixed. The model supplies JSON data, never Playwright code.
 DOCUMENT_OPERATION = """async (page, input) => {
   const key = Symbol.for("reflexio.chrome.document");
-  if (!page[key]) {
-    page[key] = crypto.randomUUID();
-    page.on("framenavigated", frame => {
-      if (frame === page.mainFrame()) page[key] = crypto.randomUUID();
+  function identify(tab) {
+    if (tab[key]) return;
+    tab[key] = crypto.randomUUID();
+    tab.on("framenavigated", frame => {
+      if (frame === tab.mainFrame()) tab[key] = crypto.randomUUID();
     });
+  }
+  identify(page);
+  // Only this bridge's initial blank and popups from its clicks are candidates.
+  // Store exact Page handles in the driver. Never search by URL or tab position.
+  const task = Symbol.for("reflexio.chrome.task");
+  if (input.temporary && !page.context()[task] && page.url() === "about:blank")
+    page.context()[task] = new Map([[page, {document: page[key]}]]);
+  const tabs = input.temporary || input.op === "finish" ? page.context()[task] : null;
+  const owned = tabs?.get(page);
+  const guard = tab => tab.evaluateHandle(() => {
+    // Only record whether interaction occurred. Never collect input values.
+    const controller = new AbortController();
+    for (const name of ["keydown", "input", "pointerdown"])
+      addEventListener(name, () => controller.abort(), {capture: true, signal: controller.signal});
+    return () => !controller.signal.aborted;
+  });
+  async function untouched(tab, record) {
+    return !tab.isClosed() && record.document === tab[key] &&
+      (!record.guard || await record.guard.evaluate(check => check())) &&
+      record.document === tab[key];
+  }
+  if (input.op === "finish") {
+    if (!tabs?.size) return {};
+    // MCP creates a blank for this command if the last task tab was closed.
+    if ([...tabs.keys()].every(tab => tab.isClosed()) &&
+        page.context().pages().length === 1 && page.url() === "about:blank")
+      await page.close({runBeforeUnload: true});
+    for (const [tab, record] of tabs) {
+      if (await untouched(tab, record)) await tab.close({runBeforeUnload: true});
+    }
+    return {};
   }
   const state = () => ({url: page.url(), document: page[key]});
   const matches = () => input.url === page.url() && input.document === page[key];
   const moved = () => ({...state(), moved: true});
   if (input.op === "location") return state();
   if (input.op === "open") {
+    if (owned && !await untouched(page, owned)) tabs.delete(page);
     await page.goto(input.target, {waitUntil: "domcontentloaded", timeout: 20000});
+    if (owned) Object.assign(owned, {document: page[key], guard: null});
     return state();
   }
   if (input.op === "release") {
@@ -127,6 +161,8 @@ DOCUMENT_OPERATION = """async (page, input) => {
     finally { page.off("frameattached", attached); }
   }
   if (input.op === "inspect") {
+    if (owned && owned.document === page[key] && !owned.guard)
+      owned.guard = await guard(page);
     const tree = await page.ariaSnapshot({mode: "ai"});
     if (!matches()) return moved();
     const scan = input.media ? await page.evaluate(MEDIA_SCAN, input.media) : {};
@@ -135,7 +171,24 @@ DOCUMENT_OPERATION = """async (page, input) => {
   const element = await page.locator(input.target).elementHandle({timeout: 5000});
   try {
     if (!matches()) return moved();
-    if (input.op === "click") await element.click({timeout: 5000});
+    if (input.op === "click") {
+      if (owned && !await untouched(page, owned)) tabs.delete(page);
+      if (!matches()) return moved();
+      const popup = child => {
+        if (!tabs?.has(page) || !child.url() ||
+            new URL(child.url()).origin !== new URL(input.url).origin) return;
+        identify(child);
+        const document = child[key];
+        guard(child).then(handle => tabs.set(child, {document, guard: handle})).catch(() => {});
+      };
+      if (owned) page.on("popup", popup);
+      try {
+        await element.click({timeout: 5000});
+        if (owned) Object.assign(owned, {document: page[key], guard: null});
+      } finally {
+        if (owned) page.off("popup", popup);
+      }
+    }
     if (input.op === "fill") await element.fill(input.value, {timeout: 5000});
     if (input.op === "scroll") {
       await element.evaluate((root, pixels) => root.scrollBy(0, pixels), input.value);
@@ -178,6 +231,9 @@ def main_page_target(target, snapshot):
 
 
 class Bridge:
+    temporary_for: str | None = None
+    attached = False
+
     def __init__(self, token, profile="", *, background=True, engine="chrome"):
         self.directory = TemporaryDirectory(prefix="reflexio-chrome-")
         env = {
@@ -327,7 +383,9 @@ class Bridge:
         return output[:6000] if truncate else output
 
     def document(self, op, **args):
-        data = json.dumps({**args, "op": op})
+        data = json.dumps(
+            {**args, "op": op, "temporary": bool(self.temporary_for) and op != "finish"}
+        )
         operation = voice_mail.OPERATION if op == "voice_mail" else DOCUMENT_OPERATION
         report = self.tool(
             "browser_run_code_unsafe",
@@ -335,6 +393,7 @@ class Bridge:
             code=f"async page => ({operation})(page, {data})",
             _meta={"json": True},
         )
+        self.attached = True
         value = json.loads(json.loads(report)["result"])
         if value.get("moved"):
             raise ValueError("The browser page changed. Inspect the new page before retrying.")
@@ -386,6 +445,9 @@ class ConnectedPage:
         if self.browser.tabs.get(self.session) is not self.tab:
             raise ValueError("Browser tab closed. Inspect the page again.")
 
+    def keep(self):
+        self.tab.temporary_for = None
+
     def idle(self):
         # Recheck policy even when the phone has not opened the view yet.
         if time.monotonic() - self.last_check > 0.5:
@@ -433,7 +495,7 @@ class ConnectedPage:
                     self.browser.tabs.pop(self.session).close()
 
     def close(self):
-        # The chat owns this tab beyond a single turn.
+        # Replacing a preview does not end the task.
         self.viewport.clear()
 
 
@@ -540,6 +602,18 @@ class Chrome:
                 tab.close()
             self.tabs.clear()
 
+    def finish_turn(self, session, turn):
+        with self.lock:
+            tab = self.tabs.get(session)
+            if not turn or tab is None or tab.temporary_for != turn:
+                return
+            self.tabs.pop(session)
+            # The extension can also attach to user tabs. Never ask it to
+            # close an entire group, or retry against another active page.
+            with closing(tab), suppress(OSError, queue.Empty, ValueError, KeyError):
+                if tab.attached:
+                    tab.document("finish")
+
     def approve_website(self, session, site, pairing, scope):
         with self.approvals_lock:
             self.check_website_request(site, pairing)
@@ -580,6 +654,7 @@ class Chrome:
         voice="",
         review=None,
         offer=None,
+        turn=None,
     ):
         if pairing is None:
             pairing = self.pairing
@@ -599,6 +674,7 @@ class Chrome:
                     review,
                     expected,
                     offer,
+                    turn,
                 )
             except ReviewPage as pending:
                 expected, site = pending.args
@@ -638,6 +714,7 @@ class Chrome:
         review=None,
         expected=None,
         offer=None,
+        turn=None,
     ):
         with self.lock:
             engine, connected, _ = self.selection()
@@ -655,6 +732,7 @@ class Chrome:
                     if not token:
                         raise ValueError("Reconnect Chrome in Settings.")
                     bridge = open_bridge(token, self.enabled.read_text(), background=False)
+                    bridge.temporary_for = turn
                 else:
                     bridge = Bridge("", engine=engine, background=False)
                 if len(self.tabs) >= 8:
@@ -665,6 +743,8 @@ class Chrome:
                 self.tabs[session] = bridge
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
+            if voice or args.get("keep") is True:
+                tab.temporary_for = None
             try:
                 if check:
                     check()
@@ -707,6 +787,9 @@ class Chrome:
                     if check:
                         check()
                     self.authorize(session, website_origin(state["url"]), granted, inspect=True)
+                    if op == "fill":
+                        # A draft may now depend on this editor, even on timeout.
+                        tab.temporary_for = None
                     state = tab.document(op, **state, target=target, value=value)
                     tree = self._observe(session, tab, state, granted)
                     if offer:

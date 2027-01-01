@@ -443,3 +443,73 @@ def test_preview_only_returns_stable_top_level_images():
         {},
         {},
     ]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", ["done", "stop", "keep", "disconnected"])
+def test_chrome_turn_releases_only_its_own_tab(tmp_path, monkeypatch, mode):
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from reflexio_agent.core import engine
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    chrome = pc.Chrome(tmp_path)
+    chrome.enabled.touch()
+    site = "https://example.org"
+    chrome.rules.set("sites", site, "allow")
+    tab = Mock(voice_draft=(None,), attached=True)
+    tab.document.side_effect = [
+        {"url": site, "document": "one"},
+        {"tree": "Sample"},
+        OSError() if mode == "disconnected" else {},
+    ]
+    monkeypatch.setattr(pc, "credential", lambda *_: "fixture")
+    monkeypatch.setattr(pc, "open_bridge", lambda *a, **kw: tab)
+
+    def browse(env, *_):
+        args = {"op": "open", "url": site, "keep": mode == "keep"}
+        assert "Sample" in env.browser.act(args)[0]
+        chrome.finish_turn(session.id, "older-turn")
+        tab.close.assert_not_called()
+        if mode == "stop":
+            raise InterruptedError("stopped")
+        return "done"
+
+    monkeypatch.setattr(engine, "invoke", browse)
+    engine.run(session, "look up", demo=True, capabilities=Capabilities(paired_chrome=chrome))
+    if mode == "keep":
+        tab.close.assert_not_called()
+        assert chrome.tabs[session.id] is tab
+        chrome.close()
+        return
+    tab.document.assert_called_with("finish")
+    tab.close.assert_called_once()
+    assert not chrome.tabs
+
+
+@pytest.mark.integration
+def test_temporary_page_cleanup_checks_document_and_user_activity(monkeypatch):
+    from contextlib import closing
+
+    monkeypatch.setattr(pc, "display_available", lambda: False)
+    with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
+        tab.temporary_for = "turn"
+        url = "data:text/html,<title>Research</title><input>"
+        state = tab.document("open", target=url)
+        tab.document("inspect", **state)
+        tab.tool("browser_run_code_unsafe", code="async page => page.fill('input', 'draft')")
+        tab.document("finish")
+        assert "Research" in tab.tool("browser_tabs", action="list")
+        tab.tool("browser_run_code_unsafe", code="async page => page.reload()")
+        tab.document("finish")
+        assert "Research" in tab.tool("browser_tabs", action="list")
+    with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
+        tab.temporary_for = "turn"
+        state = tab.document("open", target=url)
+        tab.document("inspect", **state)
+        tab.document("finish")
+        assert "Research" not in tab.tool("browser_tabs", action="list")
