@@ -517,6 +517,7 @@ def test_temporary_page_cleanup_checks_document_and_user_activity(monkeypatch):
         tab.document("inspect", **state)
         state = tab.document("click", **state, target="button")
         assert state["url"].endswith("#next")
+        tab.document("open", target=state["url"].removesuffix("#next") + "#again")
         tab.document("finish")
         assert "Research" not in tab.tool("browser_tabs", action="list")
 

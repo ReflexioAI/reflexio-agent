@@ -128,10 +128,14 @@ DOCUMENT_OPERATION = """async (page, input) => {
     if (tabs?.has(page)) {
       const site = new URL(input.target).origin;
       if (site !== owned.site) await page.context().addInitScript(monitor, site);
-      Object.assign(owned, {site, clicks: 0});
+      owned.site = site;
     }
-    await page.goto(input.target, {waitUntil: "domcontentloaded", timeout: 20000});
-    if (owned) owned.document = page[key];
+    const response = await page.goto(input.target, {waitUntil: "domcontentloaded", timeout: 20000});
+    if (owned) {
+      // A fragment jump returns no response and keeps the current monitor.
+      if (response || owned.clicks === undefined) owned.clicks = 0;
+      owned.document = page[key];
+    }
     return state();
   }
   if (input.op === "release") {
