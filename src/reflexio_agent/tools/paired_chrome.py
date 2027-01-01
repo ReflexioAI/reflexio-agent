@@ -75,7 +75,14 @@ DOCUMENT_OPERATION = """async (page, input) => {
     const controller = new AbortController();
     for (const name of ["keydown", "input", "pointerdown"])
       addEventListener(name, () => controller.abort(), {capture: true, signal: controller.signal});
-    return () => !controller.signal.aborted;
+    // Focus enters a child without its events bubbling here. Observe the
+    // frame element only, including for dynamically added and foreign frames.
+    const checkFrame = () => {
+      if (document.activeElement?.matches("iframe,frame")) controller.abort();
+    };
+    addEventListener("blur", checkFrame, {signal: controller.signal});
+    checkFrame();
+    return () => { checkFrame(); return !controller.signal.aborted; };
   });
   async function untouched(tab, record) {
     return !tab.isClosed() && record.document === tab[key] &&

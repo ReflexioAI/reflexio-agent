@@ -513,3 +513,29 @@ def test_temporary_page_cleanup_checks_document_and_user_activity(monkeypatch):
         tab.document("inspect", **state)
         tab.document("finish")
         assert "Research" not in tab.tool("browser_tabs", action="list")
+
+
+@pytest.mark.integration
+def test_chrome_keeps_edits_inside_a_dynamic_frame(monkeypatch):
+    from contextlib import closing
+
+    monkeypatch.setattr(pc, "display_available", lambda: False)
+    with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
+        tab.temporary_for = "turn"
+        state = tab.document("open", target="data:text/html,<title>Editor</title><input>")
+        tab.document("inspect", **state)
+        tab.tool(
+            "browser_run_code_unsafe",
+            code="""async page => {
+                await page.evaluate(() => {
+                    const frame = document.createElement("iframe");
+                    frame.sandbox = "allow-scripts";
+                    frame.srcdoc = "<input>";
+                    document.body.append(frame);
+                });
+                await page.frameLocator("iframe").locator("input").fill("draft");
+                await page.locator("input").focus();
+            }""",
+        )
+        tab.document("finish")
+        assert "Editor" in tab.tool("browser_tabs", action="list")
