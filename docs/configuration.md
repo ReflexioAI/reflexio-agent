@@ -463,7 +463,10 @@ system dialog may require someone at the Mac. Never put passwords in chat.
 For [proactive assistance](chat.md#proactive-assistance) alone, an owner
 can preview a signed-in Google primary calendar for today and tomorrow.
 This stores the selected address with the watch and creates no calendar
-mirror. Use Tasks for calendar selection, availability limits or planning.
+mirror. For an optional event follow-up, the watch stores the reference,
+sender, optional relative note path, folder identity, and the matched
+occurrence fingerprint and cutoff. Matching Gmail content and note text
+stay out of the watch record. Stop clears this grant. Use Tasks for calendar selection, availability limits or planning.
 
 On the host, open **Settings → Tasks → Connected calendars**. For another
 account, expand **Add account**. Pick a source if several are available,

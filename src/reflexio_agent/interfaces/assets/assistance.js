@@ -103,6 +103,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     for (const [name, value] of Object.entries(state.config)) {
       if (name !== "google" && name !== "account") field(name)[typeof value === "boolean" ? "checked" : "value"] = value;
     }
+    field("follow").checked = !!state.config.reference;
     calendars(state.sources);
     if (empty && !state.revision) connected.checked = false;
     part("[data-connected]").hidden = empty && !connected.checked;
@@ -117,6 +118,9 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
   function updateChoice() {
     const account = selected("account"), google = selected("google");
     part("[data-mail]").hidden = !account;
+    part("[data-follow]").hidden = !google || !account;
+    const details = part("[data-details]");
+    details.disabled = details.hidden = !google || !account || !field("follow").checked;
     const allow = google || (account && !state.accounts.includes(account));
     part("[data-consent]").hidden = !allow;
     const live = state.mode === "live";
@@ -125,13 +129,14 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     submit.textContent = localize(allow ?
       (live ? "Pause, allow and preview" : "Allow and preview") : (live ? "Pause and preview" : "Preview"));
   }
-  field("calendar").onchange = field("tasks").onchange = updateChoice;
+  field("follow").onchange = field("calendar").onchange = field("tasks").onchange = updateChoice;
   setup.onsubmit = event => {
     event.preventDefault();
     const changes = {};
     for (const [name, value] of Object.entries(state.config)) {
       changes[name] = typeof value === "boolean" ? field(name).checked : selected(name).trim();
     }
+    if (part("[data-details]").disabled) Object.assign(changes, {reference:"", sender:"", note:""});
     void request(part("[data-consent]").hidden ? "preview" : "allow", {changes});
   };
   function delivery(enabled) {
@@ -205,6 +210,15 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     editButton.hidden = false;
     stop.hidden = !live;
     review.replaceChildren();
+    if (state.config.reference) {
+      const {reference, sender, note} = state.config;
+      const scope = node("details"), label = node("summary", localize("Event updates") + " · " + reference);
+      const sources = node("small", [sender, note].filter(Boolean).join(" · "));
+      sources.translate = false;
+      scope.append(label, sources);
+      if (state.followEnd) scope.append(node("small", localize("Until") + " " + state.followEnd + " " + (state.zone || localize("host time"))));
+      review.append(scope);
+    }
     for (const error of state.errors) review.append(node("p", localize(error)));
     if (!state.enabled) review.append(node("p", localize("Checks paused. Turn on notifications and reminders to resume.")));
     const target = state.hasPhones == null ? "Checks on Desktop" : state.hasPhones ? "Desktop + iPhone" : "Desktop";

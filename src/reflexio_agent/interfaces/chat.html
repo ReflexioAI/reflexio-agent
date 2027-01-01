@@ -371,6 +371,15 @@
           <label class="watchRow">Tasks<input name="tasks" type="checkbox" class="settings-switch"></label>
           <div data-google></div>
           <div data-account></div>
+          <div data-follow hidden>
+            <label class="watchRow">Follow event updates<input name="follow" type="checkbox" class="settings-switch"></label>
+            <fieldset data-details hidden>
+              <small>For one event today or tomorrow, read matching emails and an optional note on the event day until it ends.</small>
+              <label>Reference in title and at start of subject<input name="reference" maxlength="32" placeholder="e.g. AB123" required></label>
+              <label>Sender<input name="sender" type="email" maxlength="254" placeholder="updates@example.org" required></label>
+              <label>Note in your folder<input name="note" maxlength="240" placeholder="Optional · Trip.md"></label>
+            </fieldset>
+          </div>
           <label class="watchRow" data-connected><span>Connected calendars<span id="calendarSources"></span></span><input name="calendar" type="checkbox" class="settings-switch"></label>
         </fieldset>
         <label class="watchRow"><span>Daily brief <small data-zone></small></span><input name="brief" type="time" required></label>

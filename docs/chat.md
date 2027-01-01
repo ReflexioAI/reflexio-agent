@@ -188,7 +188,28 @@ The notification contains only the kind of update. Tap to review current
 items in Reflexio. Chat updates and iPhone alarms have separate controls.
 Reconnect after a host restart and opt in again.
 
-Checks use local rules. No message bodies or model calls are needed.
+**Follow event updates** is optional. Select both Google Calendar and Gmail,
+then enter a unique reference such as `AB123`, the sender's exact address,
+and optionally a Markdown path relative to your notes folder. Preview one
+timed event today or tomorrow. Its title must include the reference and
+matching subjects must start with it. Without this choice only inbox headers
+are checked. With it, Reflexio reads up to 12 matching notices in the inbox
+and can check the selected note for a time conflict. This additional check
+runs on the event day until the original end or midnight on the host, whichever
+comes first. Other selected sources keep their normal schedule.
+
+Supported English notices include `AB123 boarding pass available` with
+`Boarding starts at 10:50, Terminal 2, Gate A4` in the body,
+`AB123 gate changed to F8`, `AB123 revised arrival 17:55`,
+`AB123 appointment moved to 14:30`, room and platform changes,
+delivery delays, deadline moves and cancellations. A note like
+`Pickup leaves at 18:15. Allow 25 min.` gives a ready time of 18:20
+and flags the pickup. Use same-day 24-hour times in the same local time
+zone for these comparisons. Other wording or missing evidence can go
+unrecognized. Check the original source before acting. Sender addresses
+can be misleading, and mail delivery can lag behind live changes.
+
+Checks use local rules and make no model calls.
 Insurance updates, invitations and topic matches usually go into a single
 daily brief. Production alarm subjects such as `ALARM: "prod-api"` get a
 separate urgent notice. A matching newer `OK` clears that alarm. Verify

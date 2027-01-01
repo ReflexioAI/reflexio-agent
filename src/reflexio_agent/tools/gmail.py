@@ -274,3 +274,13 @@ def inbox_headers(sender, subject, check):
             return messages
         page = ["--page=" + token]
     raise ValueError("Narrow the inbox watch.")
+
+
+def watch_message(sender, identity):
+    """Recheck the identity of the single delivered message selected by the watch."""
+    if not re.fullmatch("[a-f0-9]{8,32}", identity):
+        raise ValueError("Invalid message ID.")
+    item = _run("--account", sender, "gmail", "get", identity, "--format=full")["message"]
+    if item["id"] != identity or "INBOX" not in item["labelIds"] or "DRAFT" in item["labelIds"]:
+        raise ValueError("Message left the inbox.")
+    return _message(item)
