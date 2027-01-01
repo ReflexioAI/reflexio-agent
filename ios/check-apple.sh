@@ -26,3 +26,10 @@ xcodebuild test -derivedDataPath "$build" -scheme Reflexio \
 plist="$build/Build/Products/Debug-iphonesimulator/Reflexio.app/Info.plist"
 plutil -lint "$(dirname "$plist")/PrivacyInfo.xcprivacy"
 uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py "$plist" "$previous"
+
+xcodebuild build -derivedDataPath "$build" -scheme ReflexioWatch \
+    -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO
+watch="$build/Build/Products/Debug-watchsimulator/ReflexioWatch.app"
+for info in "$watch/Info.plist" "$watch/PlugIns/ReflexioTalk.appex/Info.plist"; do
+    uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py "$info" "$previous"
+done

@@ -1554,13 +1554,15 @@ def run(
     document_size=0,
     document_bytes=None,
     capabilities: Capabilities = NO_CAPABILITIES,
+    *,
+    request_id: str | None = None,
 ):
     with nullcontext() if reservation is not None else session.run_lock():
         try:
             clear_scratch(session.path)
         except OSError:
             logging.getLogger(__name__).warning("Could not clean scratch files for %s", session.id)
-        identity = str(uuid4())
+        identity = request_id or str(uuid4())
         config = settings() if config is None else config
         if isinstance(secret, tuple):
             endpoint, secret = secret
