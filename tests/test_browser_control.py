@@ -283,7 +283,7 @@ def test_connected_browser_needs_its_own_grant_and_a_current_document(tmp_path):
 def test_approved_redirect_reinspects_for_media_without_repeating_open(tmp_path):
     chrome = pc.Chrome(tmp_path)
     chrome.enabled.touch()
-    tab = Mock(voice_draft=(None,))
+    tab = Mock(voice_draft=(None,), temporary_for="turn")
     chrome.tabs["chat"] = tab
     state = {"url": "https://publisher.example/paper", "document": "new"}
     clips = [
@@ -299,6 +299,8 @@ def test_approved_redirect_reinspects_for_media_without_repeating_open(tmp_path)
         granted={start},
         prompt=prompt,
     )
+    chrome.finish_turn("chat", "turn")
+    tab.close.assert_not_called()
     assert result["media"][0]["label"] == "Audio S2"
     prompt.assert_called_once_with(
         "chrome", "https://publisher.example", None, pairing=chrome.pairing

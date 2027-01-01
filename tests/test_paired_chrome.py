@@ -443,3 +443,141 @@ def test_preview_only_returns_stable_top_level_images():
         {},
         {},
     ]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", ["done", "stop", "keep", "disconnected"])
+def test_chrome_turn_releases_only_its_own_tab(tmp_path, monkeypatch, mode):
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from reflexio_agent.core import engine
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    chrome = pc.Chrome(tmp_path)
+    chrome.enabled.touch()
+    site = "https://example.org"
+    chrome.rules.set("sites", site, "allow")
+    tab = Mock(voice_draft=(None,), attached=True)
+    tab.document.side_effect = [
+        {"url": site, "document": "one"},
+        {"tree": "Sample"},
+        OSError() if mode == "disconnected" else {},
+    ]
+    monkeypatch.setattr(pc, "credential", lambda *_: "fixture")
+    monkeypatch.setattr(pc, "open_bridge", lambda *a, **kw: tab)
+
+    def browse(env, *_):
+        args = {"op": "open", "url": site, "keep": mode == "keep"}
+        assert "Sample" in env.browser.act(args)[0]
+        chrome.finish_turn(session.id, "older-turn")
+        tab.close.assert_not_called()
+        if mode == "stop":
+            raise InterruptedError("stopped")
+        return "done"
+
+    monkeypatch.setattr(engine, "invoke", browse)
+    engine.run(session, "look up", demo=True, capabilities=Capabilities(paired_chrome=chrome))
+    if mode == "keep":
+        tab.close.assert_not_called()
+        assert chrome.tabs[session.id] is tab
+        chrome.close()
+        return
+    tab.document.assert_called_with("finish")
+    tab.close.assert_called_once()
+    assert not chrome.tabs
+
+
+@pytest.mark.integration
+def test_temporary_page_cleanup_checks_document_and_user_activity(monkeypatch):
+    from contextlib import closing
+
+    monkeypatch.setattr(pc, "display_available", lambda: False)
+    with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
+        tab.temporary_for = "turn"
+        url = "data:text/html,<title>Research</title><input>"
+        state = tab.document("open", target=url)
+        # The editor can be usable before the first agent inspection.
+        tab.tool("browser_run_code_unsafe", code="async page => page.fill('input', 'draft')")
+        tab.document("inspect", **state)
+        tab.document("finish")
+        assert "Research" in tab.tool("browser_tabs", action="list")
+        tab.tool("browser_run_code_unsafe", code="async page => page.reload()")
+        tab.document("finish")
+        assert "Research" in tab.tool("browser_tabs", action="list")
+    with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
+        tab.temporary_for = "turn"
+        state = tab.document(
+            "open",
+            target=url + """<button onclick="history.pushState(null,null,'%23next')">Go</button>""",
+        )
+        tab.document("inspect", **state)
+        state = tab.document("click", **state, target="button")
+        assert state["url"].endswith("#next")
+        tab.document("open", target=state["url"].removesuffix("#next") + "#again")
+        tab.document("finish")
+        assert "Research" not in tab.tool("browser_tabs", action="list")
+
+
+@pytest.mark.integration
+def test_chrome_keeps_edits_inside_a_dynamic_frame(monkeypatch):
+    from contextlib import closing
+
+    monkeypatch.setattr(pc, "display_available", lambda: False)
+    with closing(pc.Bridge("", engine="chromium", background=False)) as tab:
+        tab.temporary_for = "turn"
+        state = tab.document("open", target="data:text/html,<title>Editor</title><input>")
+        tab.document("inspect", **state)
+        tab.tool(
+            "browser_run_code_unsafe",
+            code="""async page => {
+                await page.evaluate(() => {
+                    const frame = document.createElement("iframe");
+                    frame.sandbox = "allow-scripts";
+                    frame.srcdoc = "<input>";
+                    document.body.append(frame);
+                });
+                await page.frameLocator("iframe").locator("input").fill("draft");
+                await page.locator("input").focus();
+            }""",
+        )
+        tab.document("finish")
+        assert "Editor" in tab.tool("browser_tabs", action="list")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_only_popups_from_the_click_are_retired(interrupted):
+    script = f"""
+    const run = {pc.DOCUMENT_OPERATION};
+    const context = {{addInitScript: async () => {{}}}};
+    const tab = url => Object.assign(new (require('events').EventEmitter)(), {{
+      url: () => url, context: () => context, isClosed() {{ return !!this.closed; }},
+      async close() {{ this.closed = true; }},
+      async goto(target) {{ url = target; }},
+      async evaluate() {{ return true; }},
+      async ariaSnapshot() {{ return 'Sample'; }},
+      locator: () => ({{elementHandle: async () => ({{
+        click: async () => {{}}, dispose: async () => {{}}}})}})
+    }});
+    (async () => {{
+      const page = tab('about:blank'), target = 'https://one.example/';
+      const dispatch = input => run(page, {{...input, temporary:true}});
+      const state = await dispatch({{op:'open',target}});
+      await dispatch({{op:'click', ...state, target:'button'}});
+      const child = tab(target), other = tab('https://two.example/'), user = tab(target);
+      page.emit('popup', child);
+      page.emit('popup', other);
+      await dispatch({{op:'inspect', ...state}});
+      page.emit('popup', user);
+      if ({json.dumps(interrupted)}) page.evaluate = async () => false;
+      await run(page, {{op:'finish'}});
+      console.log(JSON.stringify([page,child,other,user].map(t => t.isClosed())));
+    }})();
+    """
+    node, _ = pc.compute_driver_executable()
+    result = subprocess.check_output([node, "-e", script], timeout=5)
+    assert json.loads(result) == [not interrupted, not interrupted, False, False]

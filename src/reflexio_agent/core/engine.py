@@ -1654,6 +1654,7 @@ def run(
                 prompt=browser.prompt,
                 check=check,
                 pairing=chrome_pairing,
+                turn=identity,
                 **options,
                 show_frame=capabilities.show_frame,
             )
@@ -2171,3 +2172,5 @@ def run(
         finally:
             session.clear_draft()
             browser.close()
+            if paired_chrome and browser.started:
+                paired_chrome.finish_turn(session.id, identity)
