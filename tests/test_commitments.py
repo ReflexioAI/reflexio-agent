@@ -233,7 +233,7 @@ def test_window(monkeypatch):
     scope = commitments.grant(CONFIG, NOW.date())
 
     def scan(now):
-        return assistance.followed(CONFIG, scope, [EVENT], [], now, lambda: None)
+        return assistance.followed(CONFIG, scope, [EVENT], [], lambda: now, lambda: None)
 
     assert scan(NOW - timedelta(days=1)) is None
     assert scan(NOW) is None
@@ -254,6 +254,31 @@ def test_window(monkeypatch):
             commitments.grant(CONFIG, NOW.date()),
             [EVENT],
             [],
-            NOW + timedelta(hours=3),
+            lambda: NOW + timedelta(hours=3),
             lambda: None,
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("before", ["second message", "note"])
+def test_expire_between_protected_reads(monkeypatch, before):
+    scope = commitments.grant(CONFIG, NOW.date())
+    rows = [message(71, "revised arrival 14:00")]
+    if before == "second message":
+        rows.append(message(72, "cancelled"))
+    reads = []
+    current = NOW
+
+    def fetch(account, identity):
+        nonlocal current
+        reads.append(identity)
+        current = NOW.replace(hour=12, minute=50)
+        return rows[0]
+
+    monkeypatch.setattr(gmail, "watch_message", fetch)
+    monkeypatch.setattr(vault, "selected", lambda: pytest.fail("Expired note read"))
+    with pytest.raises(ValueError, match="ended"):
+        assistance.followed(
+            dict(CONFIG, note="Plan.md"), scope, [EVENT], rows, lambda: current, lambda: None
+        )
+    assert reads == [rows[0]["id"]]

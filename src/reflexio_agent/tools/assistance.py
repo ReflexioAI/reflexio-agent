@@ -365,7 +365,7 @@ def status_filter(subject, messages):
     )
 
 
-def followed(config, follow, events, messages, now, check):
+def followed(config, follow, events, messages, clock, check):
     """Bind the first preview to one occurrence. A later reuse of its reference needs consent."""
     ref = config["reference"]
     matches = [
@@ -375,6 +375,7 @@ def followed(config, follow, events, messages, now, check):
         and not event["all_day"]
         and re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", event["title"], re.I)
     ]
+    now = clock()
     today = now.date().isoformat()
     if today > follow["through"] or ("end" in follow and now.isoformat() >= follow["end"]):
         return None
@@ -385,17 +386,27 @@ def followed(config, follow, events, messages, now, check):
     if follow.setdefault("id", identity) != identity:
         raise ValueError("Event changed.")
     end = datetime.fromisoformat(event["day"]) + timedelta(minutes=event["end"])
-    follow.setdefault("end", end.isoformat())
-    if end <= now:
+    cutoff = min(end, datetime.fromisoformat(follow.setdefault("end", end.isoformat())))
+    if cutoff <= now:
         raise ValueError("Event ended.")
     if event["day"] != today:
         return None
-    changes = commitments.updates(config, messages, now, check, follow["grant"])
+
+    def within_grant():
+        check()
+        current = clock()
+        if current >= cutoff or current.date() != now.date():
+            raise ValueError("Event ended.")
+
+    changes = commitments.updates(config, messages, now, within_grant, follow["grant"])
     if not changes:
         return None
     note = (
-        commitments.note_text(config["note"], follow["folder"], check) if "time" in changes else ""
+        commitments.note_text(config["note"], follow["folder"], within_grant)
+        if "time" in changes and "cancel" not in changes
+        else ""
     )
+    within_grant()
     info, alert = commitments.describe(changes, note)
     stamp = max(t for t, _ in changes.values())
     item = next(calendar_items(now, [event], "Google Calendar"), None)
@@ -459,11 +470,9 @@ def collect(config, check, clock, follow):
     now = clock()
     if config.get("reference") and not errors:
         try:
-            matched = followed(config, follow, primary, messages, now, check)
+            matched = followed(config, follow, primary, messages, clock, check)
             if matched:
                 event, item = matched
-                if clock().isoformat() >= follow["end"]:
-                    raise ValueError("Event ended")
                 primary.remove(event)
                 items.append(item)
         except (ValueError, OSError, TypeError, KeyError, AttributeError):
