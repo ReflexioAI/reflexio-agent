@@ -38,7 +38,7 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSAlarmKitUsageDescription: Set alarms you request on this iPhone.
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
-        NSLocationWhenInUseUsageDescription: Reflexio finds a nearby city for weather and local answers in chat. Your coordinates stay on this iPhone.
+        NSLocationWhenInUseUsageDescription: Reflexio finds a nearby city for weather and chat. Location attachments you send include approximate coordinates.
         NSFaceIDUsageDescription: Verify your identity to use the Mac password saved on this iPhone.
         NSCameraUsageDescription: Scan a pairing QR code or take a photo for a chat or note.
         NSMicrophoneUsageDescription: Record dictation on this iPhone or send audio to your paired computer over HTTPS.

@@ -1673,7 +1673,7 @@
     "Ask next time": "次回確認",
     "Open Settings": "設定を開く",
     "Forget permission": "許可を取り消す",
-    "Only the city is shared in chat. Your coordinates stay on this iPhone.": "チャットでは都市名のみを共有します。座標はこのiPhone内で処理します。",
+    "City requests share only the city name. Location attachments include approximate coordinates.": "都市の照会では都市名のみを共有します。位置情報を添付すると、おおよその座標が含まれます。",
     "Automatic asks before sharing with your AI provider and remembers only if you choose. Changing sources turns access off.": "自動モードではAIプロバイダに共有する前に確認し、希望した場合のみ選択を記憶します。ソースを切り替えるとアクセスはオフになります。",
     "Requires a secure connection": "安全な接続が必要です",
     "Share and remember": "共有して記憶",

@@ -1673,7 +1673,7 @@
     "Ask next time": "Preguntar la próxima vez",
     "Open Settings": "Abrir Ajustes",
     "Forget permission": "Olvidar permiso",
-    "Only the city is shared in chat. Your coordinates stay on this iPhone.": "El chat solo recibe la ciudad. Tus coordenadas se quedan en este iPhone.",
+    "City requests share only the city name. Location attachments include approximate coordinates.": "Las consultas de ciudad solo comparten el nombre de la ciudad. Las ubicaciones adjuntas incluyen coordenadas aproximadas.",
     "Automatic asks before sharing with your AI provider and remembers only if you choose. Changing sources turns access off.": "El modo automático te pregunta antes de compartir datos con tu proveedor de IA y solo recuerda tu elección si quieres. Cambiar la fuente desactiva el acceso.",
     "Requires a secure connection": "Requiere una conexión segura",
     "Share and remember": "Compartir y recordar",

@@ -1673,7 +1673,7 @@
     "Ask next time": "下次詢問",
     "Open Settings": "打開設定",
     "Forget permission": "忘記授權",
-    "Only the city is shared in chat. Your coordinates stay on this iPhone.": "聊天中只分享城市名稱，座標只在此 iPhone 上處理。",
+    "City requests share only the city name. Location attachments include approximate coordinates.": "查詢城市時只分享城市名稱。手動附加的位置包含概略座標。",
     "Automatic asks before sharing with your AI provider and remembers only if you choose. Changing sources turns access off.": "自動模式會在與 AI 供應商分享前詢問，僅在你選擇時記住授權。切換來源會關閉取用權限。",
     "Requires a secure connection": "需要安全連線",
     "Share and remember": "分享並記住",

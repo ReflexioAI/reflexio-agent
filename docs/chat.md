@@ -701,6 +701,8 @@ city instead. A named destination takes precedence. Your home stays unchanged.
 **Settings → Personal data → This iPhone** shows the iOS decision. You can
 open iOS Settings, ask every time, turn city sharing off, or forget a saved
 choice. Even with **Always** in iOS, a chat request never starts tracking.
+**From iPhone → Approximate location** is a separate action. It previews
+rounded coordinates and includes them in the message if you attach and send it.
 
 Computer sources apply to local, top-level chats when host commands are
 enabled. The signed-in owner can also adjust the current sources’ permissions
