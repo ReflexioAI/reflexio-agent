@@ -4,3 +4,6 @@ DerivedData/
 Version.xcconfig
 Widget/Info.plist
 Reflexio/MacLogin.html
+
+Watch/Info.plist
+WatchWidget/Info.plist

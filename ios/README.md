@@ -237,3 +237,31 @@ it with another forecast, and clear the previous snapshot from the next
 prompt. After six hours the widget timeline shows the empty state. Check
 the system privacy settings on a locked device. The text stays in the app
 group until cleared or replaced. This pilot has no background refresh.
+
+## Apple Watch pilot
+
+The standalone ReflexioWatch scheme and its Talk complication share the
+release version and revision with the iPhone app. The iPhone archive does
+not install them. The Apple check compiles both Watch targets. Use a signed
+in-place installation with the original team and bundle IDs to retain the
+Watch Keychain items. This integration supports existing pilot links only.
+A fresh pairing still requires the separate pilot approval tool.
+
+A pending encrypted request survives relaunch. Transient failures retry the
+same packet for up to 270 seconds from recording. The Mac uses its digest
+to find the original turn under the session lock. Dismiss stops future
+delivery attempts. Work already received by the Mac may finish.
+
+The Mac starts the listener inside the running owner service after successful
+initialization. Demo and local-only sessions cannot start it. When migrating
+a pilot, retire the separate compatibility launcher once the bundled module
+is available. Preserve the existing approval and keys. Removing approval or
+adding `disabled` in the Watch support directory blocks further delivery.
+Installations without an existing pilot approval do not start a listener.
+
+For a local recovery check, build Debug for the watchOS 27.2 simulator with
+ad hoc signing so Keychain is available. Run
+`uv run python ios/check_watch.py /path/to/ReflexioWatch.app`.
+The check creates a disposable simulator and profile, drops the first reply,
+terminates the app, and returns two temporary errors after relaunch. Expect
+one transcription, one turn and no pending packet after recovery.

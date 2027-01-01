@@ -3889,6 +3889,10 @@ def serve(
                             checking_tasks = False
 
             threading.Thread(target=track_tasks, name="tasks", daemon=True).start()
+        if mac_host and owner and not demo:
+            from . import watch
+
+            watch.start(stack, root, owner, demo)
         with terminals.managed():
             if on_ready:
                 on_ready(local_url)

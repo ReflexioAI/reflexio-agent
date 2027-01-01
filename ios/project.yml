@@ -67,7 +67,52 @@ targets:
       GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: Reflexio
+  ReflexioWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources: [Watch, Shared]
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ReflexioRevision: "$(REFLEXIO_REVISION)"
+        UIBackgroundModes: [audio]
+    dependencies:
+      - target: ReflexioTalk
+        embed: true
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.watch
+      PRODUCT_NAME: ReflexioWatch
+      ASSETCATALOG_COMPILER_APPICON_NAME: WatchAppIcon
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_CFBundleDisplayName: Reflexio
+      INFOPLIST_KEY_WKApplication: YES
+      INFOPLIST_KEY_WKWatchOnly: YES
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record your question and send it encrypted to your Mac for transcription."
+  ReflexioTalk:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources: [WatchWidget, Shared/WatchTalk.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.watch.talk
+      SKIP_INSTALL: YES
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Talk to Reflexio
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ReflexioRevision: "$(REFLEXIO_REVISION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 schemes:
+  ReflexioWatch:
+    build:
+      targets:
+        ReflexioWatch: all
   Reflexio:
     build:
       targets:
