@@ -773,6 +773,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   for (const button of scopes.querySelectorAll("button")) button.onclick = () => { setScope(button.dataset.scope); input.focus(); };
   dialog.onclose = () => {
     if (dialog.open) return;
+    launcher?.clearApps();
     clearTimeout(timer);
     request?.abort();
     if (quick) launcher.closed();
@@ -920,6 +921,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       }
       preferences = readPreferences();
       menu = null;
+      // A new opening can run before the previous dialog's queued close event.
+      if (!dialog.open) launcher?.clearApps();
       if (ask && searchApps) void searchApps().catch(() => {});
       command = null;
       sources = [];

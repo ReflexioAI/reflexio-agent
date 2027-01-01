@@ -3791,7 +3791,6 @@
         }
       }
     }) : null;
-    searchDialog.addEventListener("close", () => { appCatalog = undefined; appIcons.clear(); loadedArt.clear(); appArtwork?.disconnect(); });
     async function searchApps() {
       const catalog = appCatalog ??= post("/access-rules", {group:"apps", catalog:true});
       const apps = await catalog.catch(error => {
@@ -3840,6 +3839,12 @@
     el("#searchMic").append(el("#dictate svg").cloneNode(true));
     const launcher = {
       artwork:appArtwork, loadedArt,
+      clearApps() {
+        appCatalog = undefined;
+        appIcons.clear();
+        loadedArt.clear();
+        appArtwork?.disconnect();
+      },
       get reveal() { return !!notesView || this.systemFiles; },
       get systemFiles() {
         try { return features.native_search && localStorage.launcherFiles !== "workspace"; }

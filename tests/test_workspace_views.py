@@ -1230,12 +1230,18 @@ def test_quick_keyword_precedence_and_early_return(chat_page, folder):
     key("Tab")
     expect(q("#searchMode")).to_contain_text("music")
     key("Escape")
-    key("Escape")
-    expect(query).to_be_hidden()
-    page.evaluate("window.finishApps = null")
-    key("Control+Alt+k")
+    # Reopen in the same event loop turn, before the queued close event.
+    # The new window must start its own discovery and retain it while typing.
+    page.evaluate("""() => {
+      document.querySelector("#chatSearch").close();
+      window.finishApps = null;
+      document.dispatchEvent(new KeyboardEvent("keydown", {
+        key:"k", code:"KeyK", ctrlKey:true, altKey:true, bubbles:true
+      }));
+    }""")
+    expect(query).to_be_visible()
+    page.wait_for_function("!!window.finishApps", timeout=5000)
     query.fill("settings")
-    page.wait_for_function("!!window.finishApps")
     key("Enter")
     page.evaluate("window.finishApps()")
     expect(query).to_be_hidden()
