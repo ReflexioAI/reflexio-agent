@@ -159,11 +159,12 @@ def test_watch_lifetime_and_revocation(tmp_path, monkeypatch):
     rows = [message(1, "revised arrival 13:30")]
     events = [EVENT]
     reads = []
+    current = NOW
 
     def run(action, **fields):
         if action not in ("read", "poll", "confirm"):
             fields["revision"] = run("read")["revision"]
-        return assistance.handle(dict(action=action, **fields), rules, lambda: NOW, owner=True)
+        return assistance.handle(dict(action=action, **fields), rules, lambda: current, owner=True)
 
     def gog(*args):
         if args == ("auth", "list"):
@@ -204,13 +205,35 @@ def test_watch_lifetime_and_revocation(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         run("enable")
     events.pop()
-    assert "pickup" in run("review")["items"][0]["title"]
+    item = run("review")["items"][0]
+    assert "pickup" in item["title"]
+    current = NOW + timedelta(hours=3)
+    with pytest.raises(ValueError, match="ended"):
+        run("enable")
+    current = NOW
+    # A correction can be the first successful collection for this grant.
+    run("allow", changes=dict(CONFIG, note="Plan.md", tasks=True))
+    reads.clear()
+    monkeypatch.setattr(assistance.tasks, "sidebar", lambda *_: dict(items=[]))
+    run("correct", id=item["id"], kind="alert")
     run("enable")
     events[0] = dict(EVENT, occurrence="different")
     assert run("review")["errors"]
     events[0] = EVENT
     proposed = run("poll")
     assert proposed["id"] and len(reads) == 1
+
+    def slow_tasks(*_):
+        nonlocal current
+        current = NOW + timedelta(hours=3)
+        return dict(items=[])
+
+    with monkeypatch.context() as late:
+        late.setattr(assistance.tasks, "sidebar", slow_tasks)
+        assert not run("confirm", id=proposed["id"])["alerts"]
+    current = NOW
+    proposed = run("poll")
+    assert proposed["id"]
     run("stop")
     assert not run("confirm", id=proposed["id"])["accepted"]
     assert not run("read")["config"]["note"]

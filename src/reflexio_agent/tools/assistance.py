@@ -418,6 +418,7 @@ def followed(config, follow, events, messages, clock, check):
         title=f"{ref} · {info}"[:240],
         reason=f"{config['sender']} · {stamp:%H:%M}",
         step="Check the sender’s update before changing your plans.",
+        cutoff=cutoff.isoformat(),
     )
     if alert:
         item.update(id=key(identity, config["sender"], alert), level="alert")
@@ -747,6 +748,11 @@ def handle(
         elif action == "enable":
             if mode != "preview" or not watch.get("reviewed"):
                 raise ValueError(stale)
+            bound = watch.get("follow", {})
+            if watch["config"].get("reference") and (
+                not bound.get("id") or clock().isoformat() >= bound.get("end", "")
+            ):
+                raise ValueError("Event ended. Edit the watch and preview again.")
             validate(watch["config"], permissions, watch.get("mail_access", ""))
             change(watch, mode="live")
             return settings(watch, prefs, permissions)
@@ -774,11 +780,15 @@ def handle(
         watch = verify(state)
         prefs = state["prefs"]
         now = clock()
+        # Another source may have blocked after the last protected read.
+        items = [
+            item for item in items if "cutoff" not in item or now.isoformat() < item.pop("cutoff")
+        ]
         if action in ("correct", "forget"):
             correct(watch, items, args, now)
         if watch.get("follow", {}).get("id") and watch["follow"] != follow:
             raise ValueError(stale)
-        if mode == "preview" and action == "review" and not errors and follow:
+        if mode == "preview" and not errors and follow:
             watch["follow"] = follow
         items = prepare(watch, items, now)
         if polling:
