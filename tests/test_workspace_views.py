@@ -1149,16 +1149,17 @@ def test_quick_app_destinations_and_artwork(chat_page, folder):
     key("Enter")
     expect(query).to_be_hidden()
     assert (folder.parent / "opened").read_text() == "app System Settings"
-    PermissionRules(folder.parent).set("apps", "Numbers", "block")
+    # Use a built-in app to update the real profile even on non-Mac runners.
+    PermissionRules(folder.parent).set("apps", "Calculator", "block")
     assert (
         page.evaluate("""() => post('/launcher',{action:'icons', target:'',
-      titles:['Numbers','/Synthetic/Calculator.app','unknown']})""")
+      titles:['Calculator','/Applications/Numbers.app','unknown']})""")
         == {}
     )
     key("Control+Alt+k")
     query.fill("apple")
-    expect(q("[data-id='app:Calculator']")).to_be_visible()
-    expect(q("[data-id='app:Numbers']")).to_have_count(0)
+    expect(q("[data-id='app:Numbers']")).to_be_visible()
+    expect(q("[data-id='app:Calculator']")).to_have_count(0)
 
 
 @pytest.mark.browser
