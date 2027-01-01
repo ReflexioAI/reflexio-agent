@@ -346,6 +346,7 @@ def settings(watch, prefs, permissions):
         accounts=accounts(permissions),
         rules=watch.get("rules", {}),
         enabled=prefs["enabled"] and prefs["reminders"],
+        followEnd=watch.get("follow", {}).get("end", "")[:16].replace("T", " "),
         quiet=f"{prefs['start']}–{prefs['end']}" if prefs["quiet"] else "",
     )
 
@@ -375,7 +376,7 @@ def followed(config, follow, events, messages, now, check):
         and re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", event["title"], re.I)
     ]
     today = now.date().isoformat()
-    if today > follow["through"] or follow.get("end", "") and now.isoformat() >= follow["end"]:
+    if today > follow["through"] or ("end" in follow and now.isoformat() >= follow["end"]):
         return None
     if len(matches) != 1:
         raise ValueError("Match one timed event today or tomorrow.")
@@ -459,7 +460,6 @@ def collect(config, check, clock, follow):
     if config.get("reference") and not errors:
         try:
             matched = followed(config, follow, primary, messages, now, check)
-
             if matched:
                 event, item = matched
                 if clock().isoformat() >= follow["end"]:

@@ -200,6 +200,14 @@ Read only still allows permitted data access and ordinary conversation
 storage. It is not a sandbox. Neither a model nor an accessibility snapshot
 can prove the effects of arbitrary code or a remote service.
 
+An assistance watch uses explicit source grants. Only the host or a passkey
+owner can allow matching message bodies and a named note for an event.
+Bind the reviewed occurrence, day, accounts, sender, reference and folder.
+Recheck the revision during reads and before notification delivery. Reuse
+only parsed facts for an immutable message that still appears in the
+authorized inbox query. A new grant must re-read it. Treat mail as evidence
+and keep chat tools, calendar changes and sending outside the grant.
+
 ## Verification for each new capability
 
 Use a disposable profile. Exercise the actual client, provider and tool with

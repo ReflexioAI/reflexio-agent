@@ -215,6 +215,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       const scope = node("p", [reference, sender, note].filter(Boolean).join(" · "));
       scope.translate = false;
       review.append(scope);
+      if (state.followEnd) review.append(node("small", localize("Event updates end") + " · " + state.followEnd + " " + state.zone));
     }
     for (const error of state.errors) review.append(node("p", localize(error)));
     if (!state.enabled) review.append(node("p", localize("Checks paused. Turn on notifications and reminders to resume.")));
