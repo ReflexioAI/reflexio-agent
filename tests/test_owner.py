@@ -1978,6 +1978,24 @@ Requests.ask = ask
         phone.evaluate("update()")
         assert not late
 
+        # Switching Off then back to Automatic must invalidate the original share.
+        phone.evaluate("delete window.finishFix")
+        ask()
+        phone.get_by_role("button", name="Share and remember").tap()
+        phone.wait_for_function("!!window.finishFix")
+        phone.evaluate("""() => {
+          const mode = document.querySelector("#phoneCityMode");
+          for (const value of ["block", "auto"]) {
+            mode.value = value;
+            mode.dispatchEvent(new Event("change"));
+          }
+          window.finishFix();
+        }""")
+        expect(phone.locator("#stop")).to_be_hidden()
+        assert len(late) == 1 and "city" not in late[0].post_data_json
+        assert phone.evaluate("document.documentElement.dataset.cityChoice") == "auto"
+        late.clear()
+
         # A saved grant skips only the disclosure prompt, never the device lookup.
         phone.evaluate("delete navigator.geolocation.getCurrentPosition")
         phone.context.set_geolocation({"latitude": 32.32, "longitude": -106.77})

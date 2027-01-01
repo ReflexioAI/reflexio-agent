@@ -14,7 +14,6 @@ from reflexio_agent.configuration import home
 from reflexio_agent.configuration.permissions import (
     COLLECTIONS,
     PERSONAL,
-    REUSABLE_READS,
     SHORTCUTS,
     PermissionRules,
     personal_mode,
@@ -86,7 +85,9 @@ def settings(mac, state=None):
         ]
         rows[source] = dict(options=options, provider=provider, operations=operations)
     return {
-        "rules": {key: personal_mode(state, key) for key in PERSONAL},
+        "rules": {
+            key: personal_mode(state, key, rows[key.split(":")[1]]["provider"]) for key in PERSONAL
+        },
         "remembered": list(state.get("personal_grants", {})),
         "sources": rows,
         "folder": str(home() / "personal"),
@@ -179,17 +180,11 @@ def execute(args, approve, check, *, review=None, recipient="", destination=""):
             target["text"] = change
         elif op != "read" or set(args) != {"op", "source"}:
             raise ValueError("Use read without text or update with text.")
-    mode = personal_mode(state, key)
+    mode = personal_mode(state, key, provider)
     city = provider == "browser"
-    reusable = (
-        mode == "auto"
-        and bool(recipient)
-        and ((provider in ("files", "system") and key in REUSABLE_READS) or city)
-    )
+    reusable = mode == "auto" and bool(recipient)
     granted = reusable and state.get("personal_grants", {}).get(key) == [provider, recipient]
-    automatic = granted or (
-        mode == "allow" and provider in ("files", "system") and key in REUSABLE_READS
-    )
+    automatic = granted or (mode == "allow" and not city)
     if review:
         require_confirmation = review(
             "personal",
@@ -212,7 +207,7 @@ def execute(args, approve, check, *, review=None, recipient="", destination=""):
         if (
             latest.get("personal_revisions", {}).get(key) != revision
             or enabled(discover=True, state=latest).get(key) != provider
-            or personal_mode(latest, key) != mode
+            or personal_mode(latest, key, provider) != mode
         ):
             raise ValueError("Personal access was turned off or changed.")
 
@@ -221,7 +216,6 @@ def execute(args, approve, check, *, review=None, recipient="", destination=""):
         if destination:
             target["destination"] = destination
         if city:
-            target["city"] = True
             target["approved"] = automatic
         if reusable and not granted:
             target["rememberRead"] = source
@@ -233,7 +227,7 @@ def execute(args, approve, check, *, review=None, recipient="", destination=""):
     elif provider == "system":
         result = region(check)
     elif provider == "browser":
-        result = target["position"]
+        result = {"nearby_city": target["nearby_city"]}
     elif provider == "integration":
         if connectors.endpoint(key) != (url, tool):
             raise ValueError("The integration changed. Ask again.")

@@ -161,15 +161,26 @@ COLLECTIONS = {
 PERSONAL = {"read:region", "read:location"} | {
     f"{op}:{source}" for source in COLLECTIONS for op in ("read", "update")
 }
-REUSABLE_READS = {"read:region", "read:calendar", "read:contacts", "read:tasks"}
+AUTOMATIC_READS = {
+    "read:region": "system",
+    "read:location": "browser",
+    "read:calendar": "files",
+    "read:contacts": "files",
+    "read:tasks": "files",
+}
 
 
-def personal_mode(state, key):
+def personal_mode(state, key, provider):
     # Before explicit blocks were persisted, an absent key could mean Off.
-    default = "block"
-    if state.get("personal_defaults") == 1:
-        default = "auto" if key in REUSABLE_READS or key == "read:location" else "ask"
-    return state["personal"].get(key, default)
+    mode = state["personal"].get(key)
+    eligible = AUTOMATIC_READS.get(key) == provider
+    if mode is None:
+        if state.get("personal_defaults") != 1:
+            return "block"
+        return "auto" if eligible else "ask"
+    if mode in ("auto", "allow") and not eligible:
+        return "ask"
+    return mode
 
 
 RULE_GROUPS = {"sites", "apps", "personal"}
@@ -375,10 +386,8 @@ class PermissionRules:
         with self.lock:
             state = self.read()
             if (
-                key not in REUSABLE_READS | {"read:location"}
-                or provider not in {"system", "files", "browser"}
-                or not recipient
-                or personal_mode(state, key) != "auto"
+                not recipient
+                or personal_mode(state, key, provider) != "auto"
                 or state.get("personal_revisions", {}).get(key) != revision
             ):
                 raise ValueError("Personal access changed. Ask again.")
@@ -398,8 +407,8 @@ class PermissionRules:
         elif group == "personal":
             if (
                 target not in PERSONAL
-                or (decision == "auto" and target not in REUSABLE_READS | {"read:location"})
-                or (decision == "allow" and target not in REUSABLE_READS)
+                or (decision in ("auto", "allow") and target not in AUTOMATIC_READS)
+                or (decision == "allow" and target == "read:location")
             ):
                 raise ValueError("Choose an available personal permission.")
         elif target not in SUPPORTED_APPS and (
@@ -414,7 +423,11 @@ class PermissionRules:
             if group == "personal":
                 source = target.split(":")[1]
                 provider = rules.get("sources", {}).get(source)
-                if decision in ("auto", "allow") and provider in ("shortcuts", "integration"):
+                if (
+                    decision in ("auto", "allow")
+                    and provider
+                    and provider != AUTOMATIC_READS[target]
+                ):
                     raise ValueError("Choose an available personal permission.")
                 rules.get("personal_grants", {}).pop(target, None)
                 rules.setdefault("personal_revisions", {})[target] = uuid4().hex

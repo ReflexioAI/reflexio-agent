@@ -1436,22 +1436,10 @@ def serve(
                     ):
                         raise ValueError()
                     if site["name"] == "browser":
-                        if site.get("city"):
-                            city = args.get("city")
-                            if not isinstance(city, str) or city not in places.city_names():
-                                raise ValueError("Nearby city unavailable.")
-                            site["position"] = {"nearby_city": city}
-                        else:
-                            position = args.get("position")
-                            if not isinstance(position, dict) or any(
-                                type(position.get(k)) not in (float, int)
-                                or not -limit <= position[k] <= limit
-                                for k, limit in (("latitude", 90), ("longitude", 180))
-                            ):
-                                raise ValueError("Could not get your location.")
-                            site["position"] = {
-                                k: round(position[k], 2) for k in ("latitude", "longitude")
-                            }
+                        city = args.get("city")
+                        if not isinstance(city, str) or city not in places.city_names():
+                            raise ValueError("Nearby city unavailable.")
+                        site["nearby_city"] = city
                     if scope == "personal_read":
                         site["remembered"] = True
                 elif scope == "personal_read":

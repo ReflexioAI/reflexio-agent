@@ -2882,9 +2882,20 @@
               cancelled = !allow;
               share.disabled = remember.disabled = true;
               const before = phoneCityAccess();
+              // An Off → Automatic round trip still cancels the original consent.
+              let revoked = false;
+              const watch = new MutationObserver(changes => {
+                const now = phoneCityAccess();
+                revoked ||= !now.available || changes.some(({attributeName, oldValue}) =>
+                  attributeName === "data-city-choice" ? (oldValue || "auto") !== (now.saved || now.mode)
+                    : ["denied", "restricted"].includes(oldValue));
+              });
+              watch.observe(document.documentElement, {
+                attributeOldValue:true, attributeFilter:["data-city-choice","data-location-state"]
+              });
               const permitted = () => {
                 const now = phoneCityAccess();
-                return now.available && now.saved === before.saved && now.mode === before.mode &&
+                return !revoked && now.available && now.saved === before.saved && now.mode === before.mode &&
                   (!automatic || now.saved === audience);
               };
               try {
@@ -2918,6 +2929,7 @@
                 decline.disabled = false;
                 if (current() && error.status !== 403) alert(error.message);
               } finally {
+                watch.disconnect();
                 share.disabled = remember.disabled = false;
                 share.textContent = localize("Share nearby city");
               }
@@ -2971,7 +2983,7 @@
           const publish = coding && target.target.operation === "publish";
           const prompt = setup ? (target.target.operation === "install" ? "Install {client} for this profile?" : "Sign in to {client} on this computer?") : coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
             : press ? "Press this button?" : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
-            : computer || app ? "Allow Mac app access?" : personal ? (locate ? (target.city ? "Share a nearby city with your AI provider?" : "Share your approximate location with your AI provider?")
+            : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share a nearby city with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
@@ -3155,7 +3167,7 @@
               const button = node("button", localize(label));
               const decide = async () => {
                 try {
-                  let position, city;
+                  let city;
                   if (allow && locate) {
                     const visible = () => view === chatView && button.isConnected && !stopping && !document.hidden && !el("#chat").hidden;
                     if (!visible()) return;
@@ -3163,11 +3175,9 @@
                     try {
                       const {coords} = await devicePosition();
                       if (!visible()) return;
-                      if (target.city) {
-                        const nearby = await deviceCity(api, coords);
-                        if (!nearby) throw Error();
-                        city = nearby.name;
-                      } else position = {latitude: +coords.latitude.toFixed(2), longitude: +coords.longitude.toFixed(2)};
+                      const nearby = await deviceCity(api, coords);
+                      if (!nearby) throw Error();
+                      city = nearby.name;
                       if (!visible()) return;
                     } catch {
                       if (!visible()) return;
@@ -3179,7 +3189,7 @@
                   if (awayOrigin) {
                     await post("/browser-handoff", {id: active, token: e.data.token, action: allow ? "allow" : "decline"});
                   } else {
-                    await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position, city});
+                    await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, city});
                   }
                   await update();
                 } catch (error) { alert(error.message); }

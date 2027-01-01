@@ -44,7 +44,10 @@ def test_get_started_without_sending_or_granting(chat_page, tmp_path, monkeypatc
     expect(guide.get_by_text("Proactive assistance")).to_be_visible()
     guide.get_by_text("Calendar").click()
     review = page.locator("#settingReview")
-    expect(review).to_contain_text("Off → Ask every time")
+    expect(review).to_contain_text("Current · Automatic")
+    expect(review.get_by_role("button", name="Apply")).to_be_disabled()
+    review.get_by_role("combobox").select_option("ask")
+    expect(review).to_contain_text("Automatic → Ask every time")
     review.get_by_text("Cancel").click()
     expect(review).to_contain_text("Cancelled")
     assert not rules.read()["personal"]

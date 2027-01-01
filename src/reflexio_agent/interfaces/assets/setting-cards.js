@@ -101,7 +101,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   });
   if (!assisted && local && features.personal_access) topics.set("calendar", {
     label:"Calendar", description:"Review whether to ask before reading your calendar.",
-    open:() => show(card("/settings read.calendar ask", true)),
+    open:() => show(card("/settings read.calendar", true)),
   });
   if (assistance) topics.set("assistance", {
     label:"Proactive assistance", description:"Review sources and timing before enabling desktop checks.",

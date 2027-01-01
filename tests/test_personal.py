@@ -208,9 +208,11 @@ def test_linux_permissions(mac, tmp_path, monkeypatch):
     assert "currency" not in personal.region(Mock())
 
     def locate(_, target, pump):
-        target["position"] = {"latitude": 12.34, "longitude": 56.78}
+        target["nearby_city"] = "Phoenix, AZ, USA"
 
-    assert personal.execute(dict(op="read", source="location"), locate, Mock())["latitude"] == 12.34
+    assert personal.execute(dict(op="read", source="location"), locate, Mock()) == {
+        "nearby_city": "Phoenix, AZ, USA"
+    }
     assert personal.providers("other", False, {}) == []
     with pytest.raises(ValueError):
         personal.execute(dict(op="send", source="region"), approve, Mock())
@@ -367,16 +369,18 @@ def test_connectors(mac, monkeypatch, tmp_path):
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
 def test_browser_location(chat_page):
     page = chat_page
-    page.context.set_geolocation({"latitude": 12.346789, "longitude": -23.45678})
+    page.context.set_geolocation({"latitude": 33.4484, "longitude": -112.074})
     page.context.grant_permissions(["geolocation"])
     field = page.get_by_role("textbox", name="Message")
     field.fill("personal location")
     field.press("Enter")
-    page.get_by_role("button", name="Allow once").click()
+    with page.expect_request("**/browser-decision") as submit:
+        page.get_by_role("button", name="Allow once").click()
+    assert submit.value.post_data_json["city"] == "Phoenix, AZ, USA"
+    assert "position" not in submit.value.post_data_json
     reply = page.get_by_label("Assistant reply").last
-    expect(reply).to_contain_text("12.35")
-    expect(reply).to_contain_text("-23.46")
-    expect(reply).not_to_contain_text("12.346")
+    expect(reply).to_contain_text("Phoenix, AZ, USA")
+    expect(reply).not_to_contain_text("latitude")
 
 
 @pytest.mark.unit
@@ -386,7 +390,11 @@ def test_fresh_legacy_and_explicit_personal_preferences(tmp_path, monkeypatch):
     data = personal.settings(True)
     assert data["rules"]["read:location"] == "auto"
     assert data["sources"]["location"]["provider"] == "browser"
-    assert data["rules"]["read:contacts"] == "auto"
+    for source in ("contacts", "calendar", "tasks"):
+        assert data["sources"][source]["provider"] == "files"
+        assert data["rules"][f"read:{source}"] == "auto"
+    selected = {**rules.read(), "sources": {"location": "shortcuts"}}
+    assert personal.settings(True, selected)["rules"]["read:location"] == "ask"
     assert data["rules"]["read:health"] == data["rules"]["update:contacts"] == "ask"
     assert not personal.enabled()
     assert not rules.path.exists()
