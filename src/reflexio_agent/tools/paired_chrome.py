@@ -76,24 +76,32 @@ DOCUMENT_OPERATION = """async (page, input) => {
     page.off("popup", owned.popup);
     owned.popup = null;
   }
-  const guard = tab => tab.evaluateHandle(() => {
-    // Only record whether interaction occurred. Never collect input values.
-    const controller = new AbortController();
-    for (const name of ["keydown", "input", "pointerdown"])
-      addEventListener(name, () => controller.abort(), {capture: true, signal: controller.signal});
-    // Focus enters a child without its events bubbling here. Observe the
-    // frame element only, including for dynamically added and foreign frames.
+  // Install before navigation. An editor may be usable long before load.
+  function monitor(site) {
+    if (window !== top || location.origin !== site) return;
+    const key = Symbol.for("reflexio.chrome.untouched");
+    if (window[key]) return;
+    let edited = false, pointers = 0;
     const checkFrame = () => {
-      if (document.activeElement?.matches("iframe,frame")) controller.abort();
+      if (document.activeElement?.matches("iframe,frame")) edited = true;
     };
-    addEventListener("blur", checkFrame, {signal: controller.signal});
-    checkFrame();
-    return () => { checkFrame(); return !controller.signal.aborted; };
-  });
+    // Store no keys, text, coordinates or frame contents.
+    for (const name of ["keydown", "input"])
+      addEventListener(name, () => { edited = true; }, true);
+    addEventListener("pointerdown", () => pointers++, true);
+    addEventListener("blur", checkFrame);
+    Object.defineProperty(window, key, {value: clicks => {
+      checkFrame();
+      return !edited && pointers === clicks;
+    }});
+  }
   async function untouched(tab, record) {
-    return !tab.isClosed() && record.document === tab[key] &&
-      (!record.guard || await record.guard.evaluate(check => check())) &&
-      record.document === tab[key];
+    if (tab.isClosed() || record.document !== tab[key]) return false;
+    if (!record.site) return tab.url() === "about:blank";
+    if (new URL(tab.url()).origin !== record.site) return false;
+    const clean = await tab.evaluate(clicks =>
+      window[Symbol.for("reflexio.chrome.untouched")]?.(clicks), record.clicks);
+    return clean === true && record.document === tab[key];
   }
   if (input.op === "finish") {
     if (!tabs?.size) return {};
@@ -102,7 +110,6 @@ DOCUMENT_OPERATION = """async (page, input) => {
         page.context().pages().length === 1 && page.url() === "about:blank")
       await page.close({runBeforeUnload: true});
     for (const [tab, record] of tabs) {
-      if (!record.guard && tab.url() !== "about:blank") continue;
       if (await untouched(tab, record)) await tab.close({runBeforeUnload: true});
     }
     return {};
@@ -113,8 +120,13 @@ DOCUMENT_OPERATION = """async (page, input) => {
   if (input.op === "location") return state();
   if (input.op === "open") {
     if (owned && !await untouched(page, owned)) tabs.delete(page);
+    if (tabs?.has(page)) {
+      const site = new URL(input.target).origin;
+      if (site !== owned.site) await page.context().addInitScript(monitor, site);
+      Object.assign(owned, {site, clicks: 0});
+    }
     await page.goto(input.target, {waitUntil: "domcontentloaded", timeout: 20000});
-    if (owned) Object.assign(owned, {document: page[key], guard: null});
+    if (owned) owned.document = page[key];
     return state();
   }
   if (input.op === "release") {
@@ -175,8 +187,6 @@ DOCUMENT_OPERATION = """async (page, input) => {
     finally { page.off("frameattached", attached); }
   }
   if (input.op === "inspect") {
-    if (owned && owned.document === page[key] && !owned.guard)
-      owned.guard = await guard(page);
     const tree = await page.ariaSnapshot({mode: "ai"});
     if (!matches()) return moved();
     const scan = input.media ? await page.evaluate(MEDIA_SCAN, input.media) : {};
@@ -192,8 +202,7 @@ DOCUMENT_OPERATION = """async (page, input) => {
         if (!tabs?.has(page) || !child.url() ||
             new URL(child.url()).origin !== new URL(input.url).origin) return;
         identify(child);
-        const document = child[key];
-        guard(child).then(handle => tabs.set(child, {document, guard: handle})).catch(() => {});
+        tabs.set(child, {document: child[key], site: owned.site, clicks: 0});
       };
       if (owned) {
         owned.popup = popup;
@@ -201,7 +210,10 @@ DOCUMENT_OPERATION = """async (page, input) => {
       }
       try {
         await element.click({timeout: 5000});
-        if (owned) Object.assign(owned, {document: page[key], guard: null});
+        if (owned) {
+          owned.clicks = owned.document === page[key] ? owned.clicks + 1 : 0;
+          owned.document = page[key];
+        }
       } finally {
         if (owned) setTimeout(() => page.off("popup", popup), 250);
       }

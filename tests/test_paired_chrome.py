@@ -500,8 +500,9 @@ def test_temporary_page_cleanup_checks_document_and_user_activity(monkeypatch):
         tab.temporary_for = "turn"
         url = "data:text/html,<title>Research</title><input>"
         state = tab.document("open", target=url)
-        tab.document("inspect", **state)
+        # The editor can be usable before the first agent inspection.
         tab.tool("browser_run_code_unsafe", code="async page => page.fill('input', 'draft')")
+        tab.document("inspect", **state)
         tab.document("finish")
         assert "Research" in tab.tool("browser_tabs", action="list")
         tab.tool("browser_run_code_unsafe", code="async page => page.reload()")
@@ -545,12 +546,12 @@ def test_chrome_keeps_edits_inside_a_dynamic_frame(monkeypatch):
 def test_only_popups_from_the_click_are_retired():
     script = f"""
     const run = {pc.DOCUMENT_OPERATION};
-    const context = {{}};
+    const context = {{addInitScript: async () => {{}}}};
     const tab = url => Object.assign(new (require('events').EventEmitter)(), {{
       url: () => url, context: () => context, isClosed() {{ return !!this.closed; }},
       async close() {{ this.closed = true; }},
       async goto(target) {{ url = target; }},
-      async evaluateHandle() {{ return {{evaluate: async () => true}}; }},
+      async evaluate() {{ return true; }},
       async ariaSnapshot() {{ return 'Sample'; }},
       locator: () => ({{elementHandle: async () => ({{
         click: async () => {{}}, dispose: async () => {{}}}})}})
