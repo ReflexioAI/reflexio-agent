@@ -237,13 +237,15 @@ def test_window(monkeypatch):
 
     assert scan(NOW - timedelta(days=1)) is None
     assert scan(NOW) is None
-    changes = {"place": (NOW, "Platform 15")}
+    changes: dict = {"place": (NOW, "Platform 15")}
     monkeypatch.setattr(commitments, "updates", lambda *_: changes)
-    assert scan(NOW + timedelta(hours=1))[1]["level"] == "alert"
+    result = scan(NOW + timedelta(hours=1))
+    assert result and result[1]["level"] == "alert"
     changes.clear()
     changes["time"] = (NOW, ("revised arrival", "17:45"))
     assert scan(NOW + timedelta(hours=1)) is None
-    assert scan(NOW)[1]["level"] == "brief"
+    result = scan(NOW)
+    assert result and result[1]["level"] == "brief"
     assert scan(NOW + timedelta(hours=3)) is None
     assert scan(NOW + timedelta(days=2)) is None
     with pytest.raises(ValueError, match="ended"):
