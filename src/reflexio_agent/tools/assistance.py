@@ -374,21 +374,34 @@ def followed(config, follow, events, messages, now, check):
         and not event["all_day"]
         and re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", event["title"], re.I)
     ]
-    if len(matches) != 1 or now.date().isoformat() > follow["through"]:
+    today = now.date().isoformat()
+    if today > follow["through"] or follow.get("end", "") and now.isoformat() >= follow["end"]:
         return None
+    if len(matches) != 1:
+        raise ValueError("Match one timed event today or tomorrow.")
     event = matches[0]
     identity = key(event["occurrence"], event["day"])
     if follow.setdefault("id", identity) != identity:
+        raise ValueError("Event changed.")
+    end = datetime.fromisoformat(event["day"]) + timedelta(minutes=event["end"])
+    follow.setdefault("end", end.isoformat())
+    if end <= now:
+        raise ValueError("Event ended.")
+    if event["day"] != today:
         return None
-    note = commitments.note_text(config["note"], follow["folder"], check)
-    if event["day"] != now.date().isoformat() or event["start"] <= now.hour * 60 + now.minute:
-        return None
-    changes = commitments.updates(config, messages, now, check)
+    changes = commitments.updates(config, messages, now, check, follow["grant"])
     if not changes:
         return None
+    note = (
+        commitments.note_text(config["note"], follow["folder"], check) if "time" in changes else ""
+    )
     info, alert = commitments.describe(changes, note)
     stamp = max(t for t, _ in changes.values())
-    item = next(calendar_items(now, [event], "Google Calendar"))
+    item = next(calendar_items(now, [event], "Google Calendar"), None)
+    if item is None:
+        if not alert:
+            return None
+        item = suggestion("Google Calendar", event, ref, "", "", True, True, "Event updates")
     item.update(
         title=f"{ref} · {info}"[:240],
         reason=f"{config['sender']} · {stamp:%H:%M}",
@@ -397,7 +410,7 @@ def followed(config, follow, events, messages, now, check):
     if alert:
         item.update(id=key(identity, config["sender"], alert), level="alert")
     elif "time" in changes:
-        item.update(level="brief", silent=True)
+        item.update(level="brief")
     return event, item
 
 
@@ -446,16 +459,17 @@ def collect(config, check, clock, follow):
     if config.get("reference") and not errors:
         try:
             matched = followed(config, follow, primary, messages, now, check)
-            if not follow.get("id"):
-                errors.append("Match one timed calendar event today or tomorrow by its reference.")
+
             if matched:
                 event, item = matched
-                if clock().date() != now.date():
-                    raise ValueError("Day changed")
+                if clock().isoformat() >= follow["end"]:
+                    raise ValueError("Event ended")
                 primary.remove(event)
                 items.append(item)
         except (ValueError, OSError, TypeError, KeyError, AttributeError):
-            errors.append("Cannot verify updates. Check the sender, messages and selected note.")
+            errors.append(
+                "Check for one matching event today or tomorrow, the sender and the selected note."
+            )
     items.extend(calendar_items(now, primary, "Google Calendar"))
     if config["calendar"]:
         try:
@@ -547,11 +561,7 @@ def handoff(watch, prefs, items, errors, now, token=None, phones=()):
     )
     alerts, batch, selected = [], [], {}
     for item in items:
-        if (
-            item.get("hidden")
-            or item.get("attempted")
-            or (item.get("silent") and not item.get("correction"))
-        ):
+        if item.get("hidden") or item.get("attempted"):
             continue
         if item["level"] == "alert" and (not quiet or config["interrupt"]):
             alerts.append(dict(kind="urgent", body=item["title"] if prefs["previews"] else ""))
@@ -705,7 +715,7 @@ def handle(
             change(watch, mode="off")
             return settings(watch, prefs, permissions)
         elif action in ("preview", "allow"):
-            config = args["changes"]
+            config = commitments.EMPTY | args["changes"]
             if config.get("account") == "":
                 config = dict(config, subject="", topics="")
             if config.get("google") and action != "allow":

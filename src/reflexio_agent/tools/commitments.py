@@ -3,6 +3,8 @@
 import re
 from datetime import datetime, timedelta
 from email.utils import parseaddr
+from functools import lru_cache
+from uuid import uuid4
 
 from reflexio_agent.tools import gmail, vault
 
@@ -16,7 +18,7 @@ CLOCK_CHANGE = re.compile(
 LOCATION = re.compile(rf"(gate|room|platform) changed (?:from {PLACE} )?to ({PLACE})", re.I)
 LIMIT = re.compile(
     rf"\b(pickup|tour|handoff|deadline|connection|meeting|appointment|check-in)"
-    rf"(?: check-in)?(?: leaves| closes| starts| ends)? (?:at|by) ({TIME})\b",
+    rf"(?: check-in)?(?: leaves| closes| starts| ends)? (?:at|by) ({TIME})\b(?!\s*[ap]\.?m)",
     re.I,
 )
 
@@ -30,7 +32,7 @@ def travel(title):
             re.I,
         )
         or re.search(r"\b[A-Z0-9]{2,3}\s?\d{1,4}\s+[A-Z]{3}\s*(?:→|->|to|–|-)\s*[A-Z]{3}\b", title)
-        or title.casefold() in {"flight", "new flight", "train"}
+        or re.fullmatch(r"(?:new |return |outbound )?(?:flight|train)", title.strip(), re.I)
     )
 
 
@@ -60,7 +62,7 @@ def grant(config, today):
     scope = vault.folder_scope(vault.selected()) if config["note"] else ""
     if config["note"] and not scope:
         raise ValueError("Choose a notes folder first.")
-    return dict(folder=scope, through=(today + timedelta(days=1)).isoformat())
+    return dict(grant=uuid4().hex, folder=scope, through=(today + timedelta(days=1)).isoformat())
 
 
 def note_text(name, scope, check):
@@ -86,7 +88,14 @@ def consequences(at, note):
     durations = re.findall(r"\b(\d+)\s*(?:minutes?|mins?)\b", note, re.I)
     if len(durations) > 1 or len(set(k.lower() for k, _ in limits)) != len(limits):
         return "", []
-    minutes = int(durations[0]) if durations and len(durations[0]) <= 3 else 0
+    if durations and (
+        len(durations[0]) > 3
+        or not re.search(
+            r"\b(?:allow|takes|need|requires)(?: at least)? \d+\s*(?:minutes?|mins?)\b", note, re.I
+        )
+    ):
+        return "", []
+    minutes = int(durations[0]) if durations else 0
     clock = datetime.strptime(at, "%H:%M")
     ready = clock + timedelta(minutes=minutes)
     if ready.day != clock.day or minutes > 360:
@@ -119,15 +128,29 @@ def update_text(subject, body):
     return None
 
 
-def updates(config, messages, now, check):
-    """Use exact inbox IDs. Prefer the time a report was issued over delivery order."""
-    changes = {}
+@lru_cache(maxsize=48)
+def _fact(grant, account, sender, identity, title, subject):
+    """Cache only parsed facts from immutable IDs within one grant, never the message body."""
+    row = gmail.watch_message(account, identity)
+    if parseaddr(row["from"])[1].casefold() != sender or row["subject"].strip() != title:
+        raise ValueError("Message changed.")
+    stamp = datetime.fromisoformat(row["date"]).astimezone().replace(tzinfo=None)
+    body = row["body"]
+    if published := re.search(rf"\b(?:issued|published|confirmed)(?: at)? ({TIME})\b", body, re.I):
+        stamp = datetime.combine(stamp.date(), datetime.strptime(published[1], "%H:%M").time())
+    return stamp, update_text(subject, body)
+
+
+def updates(config, messages, now, check, grant):
+    """Require fresh inbox membership on every pass, including delivery confirmation."""
+    reports = {}
     candidates = []
     sender = config["sender"].casefold()
     ref = config["reference"]
     for item in messages:
         if (
-            "DRAFT" in (item.get("labels") or [])
+            "INBOX" not in (item.get("labels") or [])
+            or "DRAFT" in item["labels"]
             or parseaddr(item.get("from") or "")[1].casefold() != sender
         ):
             continue
@@ -142,26 +165,25 @@ def updates(config, messages, now, check):
         raise ValueError("Too many matching notices.")
     for identity, title, subject in candidates:
         check()
-        row = gmail.watch_message(config["account"], identity)
+        stamp, change = _fact(grant, config["account"], sender, identity, title, subject)
         check()
-        if parseaddr(row["from"])[1].casefold() != sender or row["subject"].strip() != title:
-            raise ValueError("Message changed.")
-        stamp = datetime.fromisoformat(row["date"]).astimezone().replace(tzinfo=None)
-        if stamp.date() != now.date() or stamp > now:
+        if stamp.date() != now.date() or stamp > now or not change:
             continue
-        body = row["body"]
-        if published := re.search(
-            rf"\b(?:issued|published|confirmed)(?: at)? ({TIME})\b", body, re.I
-        ):
-            stamp = datetime.combine(stamp.date(), datetime.strptime(published[1], "%H:%M").time())
-            if stamp > now:
-                continue
-        if change := update_text(subject, body):
-            key, value = change
-            if key not in changes or stamp > changes[key][0]:
-                changes[key] = (stamp, value)
-            elif stamp == changes[key][0] and value != changes[key][1]:
+        key, value = change
+        reports.setdefault(key, {}).setdefault(stamp, set()).add(value)
+    changes = {}
+    for key, timeline in reports.items():
+        for stamp in sorted(timeline, reverse=True):
+            values = timeline[stamp]
+            if len(values) != 1:
+                if key in changes:
+                    break
                 raise ValueError("Conflicting notices.")
+            value = next(iter(values))
+            if key in changes and value != changes[key][1]:
+                break
+            # A repeat keeps the original change time. A real A → B → A gets a new identity.
+            changes[key] = stamp, value
     return changes
 
 
@@ -179,7 +201,7 @@ def describe(changes, note):
     if "place" in changes:
         place = changes["place"][1]
         info.insert(0, place)
-        alert.append(place)
+        alert.append((place, changes["place"][0].isoformat()))
     if "time" in changes:
         kind, at = changes["time"][1]
         ready, risk = consequences(at, note)
@@ -190,5 +212,5 @@ def describe(changes, note):
             info.append("At risk: " + ", ".join(risk))
             alert.extend(risk)
         if kind.endswith("moved to"):
-            alert.append(at)
+            alert.append((at, changes["time"][0].isoformat()))
     return " · ".join(info), alert
