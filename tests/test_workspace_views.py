@@ -1092,3 +1092,103 @@ def test_launcher_keeps_selection_on_late_results_and_explicit_open(chat_page, f
     key("Enter")
     expect(query).to_be_hidden()
     assert (folder.parent / "opened").read_text() == "app Calendar"
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
+def test_quick_app_destinations_and_artwork(chat_page, folder):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    query = q("#searchQuery")
+    rows = q("#searchResults .palette-row")
+    selected = q("#searchResults [aria-selected=true]")
+    requests = []
+    page.on(
+        "request",
+        lambda req: requests.append(req.post_data_json) if req.url.endswith("/launcher") else None,
+    )
+    key("Control+Alt+k")
+    query.fill("setting")
+    expect(selected).to_have_attribute("data-id", "app:System Settings")
+    expect(selected.locator("img")).to_be_visible()
+    assert rows.evaluate_all("r=>r.map(e=>e.dataset.id)") == [
+        "app:System Settings",
+        "action:settings",
+        "ask",
+    ]
+    expect(rows.nth(1)).to_contain_text("Reflexio")
+    assert rows.evaluate_all("""rows => {
+      const right = rows.map(r => r.querySelector('kbd').getBoundingClientRect().right);
+      const first = rows[0];
+      const box = selector => first.querySelector(selector).getBoundingClientRect();
+      return new Set(right).size === 1 && box('img').height > box('strong').height &&
+        box('strong').bottom <= box('small').top;
+    }""")
+    assert all(req["action"] == "icons" for req in requests)
+    query.fill("settings")
+    key("Tab")
+    expect(q("#searchMode")).to_contain_text("settings")
+    query.fill("terminal")
+    expect(q("[data-id='settings:terminal']")).to_be_visible()
+    key("Escape")
+    key("Escape")
+    query.fill("apple")
+    expect(q("[data-id='app:Numbers'] img")).to_be_visible()
+    query.fill("apple music")
+    expect(selected).to_have_attribute("data-id", "app:Music")
+    expect(selected.locator(".palette-icon")).to_be_visible()
+    query.fill("What are system settings?")
+    expect(selected).to_have_attribute("data-id", "ask")
+    query.fill("/settings")
+    expect(selected).to_have_attribute("data-id", "command:/settings")
+    query.fill("System Settings")
+    expect(selected).to_have_attribute("data-id", "app:System Settings")
+    key("Enter")
+    expect(query).to_be_hidden()
+    assert (folder.parent / "opened").read_text() == "app System Settings"
+    PermissionRules(folder.parent).set("apps", "Numbers", "block")
+    assert (
+        page.evaluate("""() => post('/launcher',{action:'icons', target:'',
+      titles:['Numbers','/Synthetic/Calculator.app','unknown']})""")
+        == {}
+    )
+    key("Control+Alt+k")
+    query.fill("apple")
+    expect(q("[data-id='app:Calculator']")).to_be_visible()
+    expect(q("[data-id='app:Numbers']")).to_have_count(0)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
+def test_quick_mac_file_search_retry(chat_page):
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    query = q("#searchQuery")
+    attempts = []
+
+    def respond(route):
+        data = route.request.post_data_json
+        if data["action"] != "files":
+            return route.continue_()
+        attempts.append(data["target"])
+        if len(attempts) in {1, 3, 4}:
+            return route.fulfill(status=409, json={})
+        return route.fulfill(json=[dict(title="Found.txt", path="/Found.txt", token="fake")])
+
+    page.route("**/launcher", respond)
+    key("Control+Alt+k")
+    query.fill("Found")
+    expect(q("[data-id='system:/Found.txt']")).to_be_visible()
+    assert attempts == ["Found"] * 2
+    query.fill("calc")
+    expect(q("[data-id='app:Calculator']")).to_be_visible()
+    expect(q("#searchStatus")).to_contain_text("Check Spotlight in System Settings")
+    q("#searchStatus button").click()
+    expect(query).to_have_value("calc")
+    expect(q("[data-id='system:/Found.txt']")).to_be_visible()
+    expect(q("#searchStatus")).to_be_empty()
+    assert attempts == ["Found"] * 2 + ["calc"] * 3

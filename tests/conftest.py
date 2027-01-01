@@ -23,7 +23,8 @@ def web_setup():
     # developer's running apps and a cold AppKit import can outlast an HTTP request.
     return """
 from reflexio_agent.interfaces import web
-web.installed_apps = lambda: web.SUPPORTED_APPS
+from reflexio_agent.configuration.permissions import app_path
+web.installed_apps = lambda: {name: app_path(name) for name in web.SUPPORTED_APPS}
 """
 
 
@@ -353,7 +354,13 @@ from reflexio_agent.configuration import home
 from reflexio_agent.context import embeddings
 from reflexio_agent.interfaces import launcher
 (home()/"config.yaml").write_text("launcher_semantic: true\\n")
-web.installed_apps = lambda: ("Notes","Calculator","Calendar","Passwords")
+web.installed_apps = lambda: {
+    name: Path("/Applications" if name == "Numbers" else "/Synthetic")/(name+".app")
+    for name in ("Notes","Calculator","Calendar","Passwords","System Settings","Numbers","Music")
+}
+launcher.bundle_id = lambda path: "com.apple." + path.stem
+launcher.app_icon = lambda path: ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"
+    "AAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=") if path.stem!="Music" else ""
 def perform(self, action, target, check):
     assert check()
     if target == "expired": raise ValueError("Expired")

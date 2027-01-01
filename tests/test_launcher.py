@@ -134,3 +134,28 @@ def test_invalid_config_disables_optional_launch_features(monkeypatch):
     assert launcher.config() == {}
     monkeypatch.setattr(launcher, "read_config", lambda: {"launcher_semantic": True})
     assert launcher.config()["launcher_semantic"]
+
+
+@pytest.mark.unit
+def test_app_catalog_and_bounded_artwork(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    app = tmp_path / "Example.app"
+    app.mkdir()
+    monkeypatch.setattr(launcher, "bundle_id", lambda path: "com.example.product")
+    catalog = {app.stem: app, "Blocked": tmp_path / "Blocked.app"}
+    assert launcher.app_catalog(catalog, {"Blocked": "block"}) == [
+        {"name": app.stem, "path": str(app), "alias": "example"}
+    ]
+    assert launcher.app_catalog(catalog, {"Blocked": "block"}, demo=True) == [{"name": app.stem}]
+    assert launcher.app_icon(tmp_path / "gone.app") == ""
+    kit, quartz, picture = Mock(), Mock(), Mock()
+    kit.NSWorkspace.sharedWorkspace.return_value.iconForFile_.return_value = picture
+    picture.CGImageForProposedRect_context_hints_.return_value = (object(), None)
+    bitmap = kit.NSBitmapImageRep.alloc.return_value.initWithCGImage_.return_value
+    bitmap.representationUsingType_properties_.return_value = b"png"
+    modules = {"AppKit": kit, "Quartz": quartz}
+    monkeypatch.setattr(launcher, "importlib", SimpleNamespace(import_module=modules.get))
+    assert launcher.app_icon(app) == launcher.app_icon(app) == "cG5n"
+    assert quartz.CGBitmapContextCreate.call_args.args[1:3] == (80, 80)
+    quartz.CGContextDrawImage.assert_called_once()

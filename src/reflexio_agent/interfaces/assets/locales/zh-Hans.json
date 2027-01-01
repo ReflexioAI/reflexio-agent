@@ -123,6 +123,7 @@
     "Check Tasks before trying again.": "请先查看任务，再重试。",
     "Assigned to Reflexio. Follow progress in Tasks.": "已交给 Reflexio，可在任务中查看进度。",
     "Spotlight search unavailable.": "无法使用聚焦搜索。",
+    "Mac file search failed. Check Spotlight in System Settings.": "无法搜索 Mac 文件。请在系统设置中检查“聚焦”。",
     "Search this Mac": "搜索这台 Mac",
     "Copy path": "复制路径",
     "Open a file or app": "打开文件或应用",

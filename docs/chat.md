@@ -444,6 +444,13 @@ dictate a question to start a small chat. **Cmd/Ctrl+Enter** chooses
 **Ask Reflexio** in the unfiltered launcher and opens full chat. You can
 also choose **Open chat** after an answer to continue the same session.
 
+On the Mac host, app results show the app icon and location. Type
+`setting` or `settings` to open **System Settings**. Choose the row marked
+**Reflexio** for this app’s settings, or press **Tab** to search within them.
+Try `apple` to see installed apps or `apple music` to narrow the list.
+**See more** expands the short list. Use **Search** for grouped results
+including chats and files that mention the same words.
+
 Press **Tab** in an empty launcher to see keywords. Type a keyword and
 press **Tab** to select it. A chip confirms the scope. For example, type
 `find`, press **Tab**, then type `budget` to reveal a file in its folder.
@@ -473,8 +480,10 @@ to rename or remove it. The original keyword still works.
 | `learn` | Opt into local ranking. Choose it again to turn it off and forget ranking history. |
 
 On the Mac host, **Settings → Search → Search this Mac** includes Spotlight
-results alongside workspace files. Indexing and macOS access determine
-what appears. Supported documents and regular folders can be opened,
+results alongside workspace files. App discovery works independently.
+If Mac file search is busy, Reflexio retries once. If that fails, select
+**Try again** or check Spotlight in System Settings. Indexing and macOS
+access determine what appears. Supported documents and regular folders can be opened,
 revealed or previewed. Search again after three minutes or if a file
 changes. Turn the switch off for connected-folder search only. There,
 `in` searches Markdown and, with file access, UTF-8 text, CSV, TSV and

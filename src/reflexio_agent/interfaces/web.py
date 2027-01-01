@@ -2303,6 +2303,15 @@ def serve(
 
         def change_access_rules(self, args):
             group = args.get("group")
+            if "catalog" in args:
+                if group != "apps" or args["catalog"] is not True or len(args) != 2:
+                    raise ValueError()
+                if not self.local() or not mac_apps or not self.access().administer:
+                    return self.reply(403, {})
+                return self.reply(
+                    200,
+                    launcher.app_catalog(installed_apps(), permissions.read()["apps"], demo=demo),
+                )
             if group == "review":
                 if not self.local() or not self.access().administer:
                     return self.reply(403, {})
@@ -3105,7 +3114,18 @@ def serve(
             if not mac_apps:
                 return self.reply(403, {})
             try:
-                if action in {"files", "contents"}:
+                if action == "icons":
+                    titles = args.get("titles", [])
+                    if not 1 <= len(titles) <= 8 or not all(isinstance(t, str) for t in titles):
+                        return self.reply(400, {})
+                    apps = installed_apps()
+                    rules = permissions.read()["apps"]
+                    result = {
+                        name: launcher.app_icon(apps[name])
+                        for name in set(titles)
+                        if name in apps and rules.get(name) != "block"
+                    }
+                elif action in {"files", "contents"}:
                     result = shortcuts.search(target, action == "contents")
                 else:
                     result = shortcuts.perform(action, target, lambda: self.access().administer)
