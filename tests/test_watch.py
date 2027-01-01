@@ -160,13 +160,15 @@ def test_watch_speech_is_lazy_encrypted_and_bound_to_one_reply(paired, monkeypat
     monkeypatch.setattr(
         remote_speech, "render", lambda engine, text: rendered.append((engine, text)) or sound
     )
-    monkeypatch.setattr(remote, "respond", lambda *args: {"reply": "hello" * 100})
+    from reflexio_agent.interfaces import dictation
+
+    monkeypatch.setattr(dictation, "transcribe", lambda _: "hello" * 100)
 
     def ask(raw):
         nonce = os.urandom(12)
         packet = nonce + cipher.encrypt(nonce, raw, b"rx1:ask")
         digest = hashlib.sha256(packet).digest()
-        response = remote.answer(device, packet, speech=speech)
+        response = remote.answer(device, packet, demo=True, speech=speech)
         assert len(response) <= 65536
         if not response:
             return digest, None
@@ -190,7 +192,7 @@ def test_watch_speech_is_lazy_encrypted_and_bound_to_one_reply(paired, monkeypat
     assert pieces[0] == pieces[3]
     assert all(piece[:37] == b"AUD1" + hashlib.sha256(sound).digest() + b"\3" for piece in pieces)
     assert b"".join(piece[37:] for piece in pieces[:3]) == sound
-    assert rendered == [("local", ("hello" * 100)[:420])]
+    assert rendered == [("local", json.loads(body)["reply"][:420])]
     assert ask(fetch + b"\3")[1] == b""
     ask(b"PCM1" + stamp + bytes(8002))
     assert ask(fetch + b"\0")[1] == b""
@@ -296,6 +298,7 @@ def approved(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     root = watch.home()
     origin = "https://relay.reflexio.ai"
+    watch.internal(root, "owner-relay").touch()
     owner = watch.internal(root, "owner.json")
     owner.write_text(json.dumps(dict(id="owner", credential="test", origin=origin + ":9443")))
     pilot = os.urandom(32)
@@ -321,6 +324,10 @@ def test_watch_approval_follows_server_and_revocation(approved, monkeypatch):
     assert guard.is_set()
     with watch.FileLock(watch.internal(root, "service.lock")):
         assert not guard.is_set()
+        marker = watch.internal(root, "owner-relay")
+        marker.unlink()
+        assert guard.is_set()
+        marker.touch()
 
         def serve(path, device, demo, stop, status, restart):
             assert not restart() and not stop.is_set()
@@ -333,6 +340,9 @@ def test_watch_approval_follows_server_and_revocation(approved, monkeypatch):
         watch.main()
         assert "disabled" in (watch.here / "status").read_text()
         (watch.here / "disabled").unlink()
+        (watch.here / "approved").unlink()
+        assert guard.is_set()
+        (watch.here / "approved").write_text(expected)
         owner = watch.internal(root, "owner.json")
         owner.write_text(owner.read_text().replace('"test"', '"reset"'))
         assert guard.is_set()
@@ -406,3 +416,52 @@ def test_revoked_during_transcription(paired, monkeypatch):
     monkeypatch.setattr(dictation, "transcribe", lambda data: "Hello")
     assert "error" in remote.respond(session, str(uuid4()), b"audio", True, active=lambda: False)
     assert not list(session.events())
+
+
+@pytest.mark.unit
+def test_queued_voice_checks_approval_before_render(monkeypatch):
+    from reflexio_agent.interfaces import remote_speech
+
+    queue = []
+
+    def submit(*args):
+        from concurrent.futures import Future
+
+        queue.append(args)
+        return Future()
+
+    monkeypatch.setattr(remote_speech._renderers, "submit", submit)
+    monkeypatch.setattr(remote_speech, "wait", lambda *args, **kwargs: SimpleNamespace(done=[]))
+    monkeypatch.setattr(remote_speech, "render", lambda *_: pytest.fail("revoked voice request"))
+    speech = remote_speech.SpokenReply()
+    speech.engine = "elevenlabs"
+    speech.offer(b"turn", {"reply": "hello"})
+    permitted = True
+    assert speech.fetch(b"turn", 0, lambda: permitted) == b"WAIT"
+    permitted = False
+    fn, *args = queue.pop()
+    assert fn(*args) == b""
+
+
+@pytest.mark.unit
+def test_replay_cannot_replace_newer_audio(paired, monkeypatch):
+    from reflexio_agent.interfaces import dictation
+
+    _, device, _ = paired
+    session = remote.Session(device["session"])
+    monkeypatch.setattr(dictation, "transcribe", lambda _: "hello")
+    speech = remote.SpokenReply()
+    speech.engine = "elevenlabs"
+
+    def send(identity, cache=speech):
+        return remote.respond(
+            session, identity, b"voice", True, speech=cache, digest=identity.encode()
+        )
+
+    a, b = str(uuid4()), str(uuid4())
+    assert send(a)["speech"] == "elevenlabs"
+    assert send(a)["speech"] == "elevenlabs"
+    assert send(b)["speech"] == "elevenlabs"
+    assert "speech" not in send(a)
+    assert speech.turn == b.encode()
+    assert "speech" not in send(b, remote.SpokenReply())

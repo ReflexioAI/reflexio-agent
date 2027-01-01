@@ -20,6 +20,8 @@ here = Path.home() / "Library/Application Support/Reflexio/Watch"
 
 
 def binding(root):
+    if not internal(root, "owner-relay").is_file():
+        raise ValueError("Owner relay disabled")
     owner = json.loads(internal(root, "owner.json").read_text())
     device = json.loads((root / "remote/watch.link").read_text())
     pilot = json.loads((root / "remote/watch.json").read_text())
@@ -51,9 +53,16 @@ class Guard:
         self.root = root
         self.expected = expected
 
+    def revoked(self):
+        return (
+            (here / "disabled").exists()
+            or (here / "approved").read_text().strip() != self.expected
+            or binding(self.root)[0] != self.expected
+        )
+
     def is_set(self):
         try:
-            if binding(self.root)[0] != self.expected or (here / "disabled").exists():
+            if self.revoked():
                 return True
             with FileLock(internal(self.root, "service.lock"), timeout=0):
                 return True
@@ -107,7 +116,7 @@ def main():
             while guard.is_set():
                 time.sleep(5)
                 try:
-                    if (here / "disabled").exists() or binding(root)[0] != expected:
+                    if guard.revoked():
                         status("Stopped. Pairing changed or access was disabled.")
                         return
                 except (OSError, KeyError, TypeError, ValueError, AttributeError):

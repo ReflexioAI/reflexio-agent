@@ -36,13 +36,13 @@ def render(engine: str, text: str) -> bytes:
         return output.read_bytes()
 
 
-def _render_before(deadline: float, engine: str, text: str) -> bytes:
+def _render_before(deadline: float, engine: str, text: str, active=lambda: True) -> bytes:
     # A queued job may outlive its client. Never initiate a late paid request
     # or publish a result that arrived after the rendering window.
-    if time.monotonic() >= deadline:
+    if time.monotonic() >= deadline or not active():
         return b""
     data = render(engine, text)
-    return data if time.monotonic() < deadline else b""
+    return data if time.monotonic() < deadline and active() else b""
 
 
 class SpokenReply:
@@ -70,7 +70,7 @@ class SpokenReply:
             self.parts = None
         result["speech"] = self.engine
 
-    def fetch(self, turn: bytes, index: int) -> bytes:
+    def fetch(self, turn: bytes, index: int, active=lambda: True) -> bytes:
         if turn != self.turn or time.monotonic() >= self.expires or index >= MAX_PARTS:
             return b""
         if self.parts is None:
@@ -78,7 +78,9 @@ class SpokenReply:
                 return b""
             if self.job is None:
                 self.deadline = time.monotonic() + 25
-                self.job = _renderers.submit(_render_before, self.deadline, self.engine, self.text)
+                self.job = _renderers.submit(
+                    _render_before, self.deadline, self.engine, self.text, active
+                )
             # Release the single-slot relay between polls so cancelling playback
             # never holds up the next recording for the entire render.
             if not self.job.done() and time.monotonic() < self.deadline:

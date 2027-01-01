@@ -22,7 +22,9 @@ from reflexio_agent.interfaces.remote_speech import SpokenReply
 MAX_VOICE_PACKET = 30 * 16000 * 2 + 40
 
 
-def respond(session, identity, text, demo, worker=None, active=lambda: True):
+def respond(
+    session, identity, text, demo, worker=None, active=lambda: True, *, speech=None, digest=None
+):
     def check():
         if not active():
             raise InterruptedError("Watch disconnected.")
@@ -31,6 +33,7 @@ def respond(session, identity, text, demo, worker=None, active=lambda: True):
         return [row for row in session.events() if row["run"] == identity]
 
     # Completed requests remain readable while a later turn owns the run lock.
+    created = False
     rows = events()
     if not rows:
         with session.run_lock():
@@ -56,10 +59,16 @@ def respond(session, identity, text, demo, worker=None, active=lambda: True):
                     learning_worker=worker,
                     title_worker=worker,
                 )
+                created = True
             rows = events()
     for row in rows:
         if row["kind"] == "assistant":
-            return {"reply": row["data"][:6000]}
+            result = {"reply": row["data"][:6000]}
+            # A replay may read a cached clip, never evict a newer one or start
+            # another paid synthesis after the listener has restarted.
+            if speech and (created or speech.turn == digest):
+                speech.offer(digest, result)
+            return result
     if any(
         row["kind"] == "finished" and str(row["data"]).startswith(("NoKeychain:", "KeyringLocked"))
         for row in rows
@@ -79,7 +88,7 @@ def answer(device, packet, demo=False, worker=None, speech=None, active=lambda: 
             folder = home() / "sessions" / device["session"]
             audio = b""
             if speech and folder.is_dir() and not (folder / "deleted").exists():
-                audio = speech.fetch(raw[12:44], raw[44])
+                audio = speech.fetch(raw[12:44], raw[44], active)
             nonce = os.urandom(12)
             return nonce + cipher.encrypt(nonce, audio, b"rx1:reply" + digest)
         if raw.startswith(b"PCM1"):
@@ -106,7 +115,14 @@ def answer(device, packet, demo=False, worker=None, speech=None, active=lambda: 
     else:
         try:
             result = respond(
-                Session(session), str(UUID(bytes=digest[:16])), text, demo, worker, active
+                Session(session),
+                str(UUID(bytes=digest[:16])),
+                text,
+                demo,
+                worker,
+                active,
+                speech=speech if isinstance(text, bytes) else None,
+                digest=digest,
             )
         except (ValueError, TypeError, AttributeError, yaml.YAMLError):
             result = {"error": "Check the provider settings on your Mac."}
@@ -115,8 +131,6 @@ def answer(device, packet, demo=False, worker=None, speech=None, active=lambda: 
         except FileNotFoundError:
             result = {"error": "The chat is unavailable."}
     nonce = os.urandom(12)
-    if speech and isinstance(text, bytes):
-        speech.offer(digest, result)
     body = json.dumps(result, ensure_ascii=False).encode()
     return nonce + cipher.encrypt(nonce, body, b"rx1:reply" + digest)
 
