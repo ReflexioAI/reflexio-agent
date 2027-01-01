@@ -299,7 +299,10 @@ def test_small_model_can_compare_two_saved_plans():
 
 def test_compact_note_lookup_respects_available_sources(monkeypatch):
     caps = Capabilities(
-        vault_access=True, html_preview=True, phone_time="2026-12-29T12:00", phone_city=lambda _: ""
+        vault_access=True,
+        html_preview=True,
+        phone_time="2026-12-29T12:00",
+        phone_city=lambda *_: "",
     )
     origins = {"https://example.org"}
     refs = {}

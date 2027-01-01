@@ -249,6 +249,7 @@ command that opens the profile migrates it automatically. Use
 | `.internal/state/profile-view.json` | Optional photo and keys shown or hidden on Profile. An older `profile.json` is ignored and left in place. |
 | `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
+| `.internal/state/permissions.json` | Access rules and per-source revisions. A remembered personal read stores the source and an opaque AI connection identifier. No personal records are stored here. See [Personal data](chat.md#personal-data). |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates, `.internal/learning/jobs/` recovery records and chat working files |
 | `.internal/trash/` | Previous and removed task files |

@@ -1,4 +1,4 @@
-/* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
+/* global phoneCityAccess, bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
 window.mountSettings = function ({ select, settingCards, devicePermissions, commandSettings, refreshHost, privateDesktop, api, models, terminal, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
@@ -760,9 +760,29 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
     };
     const {sources:personalLabels, providers:sourceLabels} = settingCards;
     const profileCityRow = el("#profileCityRow");
-    function renderPersonal({rules, sources, folder, gmail = {}}) {
+    const phoneCity = el("#phoneCityGroup");
+    function showPhoneLocation() {
+      if (!document.documentElement.hasAttribute("data-phone-alerts")) return;
+      el("#personalNav").hidden = phoneCity.hidden = false;
+      const {mode, status, saved} = phoneCityAccess();
+      const labels = {inUse:"While using the app", always:"Always", prompt:"Ask next time", denied:"Denied", restricted:"Restricted"};
+      const secure = location.protocol === "https:";
+      el("#phoneCityState").textContent = secure ? "iOS · " + localize(labels[status] || "Unavailable") : localize("Requires a secure connection");
+      el("#phoneCitySettings").hidden = !labels[status] || status === "restricted";
+      el("#phoneCityMode").value = mode;
+      el("#forgetPhoneCity").hidden = !saved;
+    }
+    function setCityMode(choice) {
+      document.documentElement.dataset.cityChoice = choice;
+      showPhoneLocation();
+    }
+    el("#phoneCityMode").onchange = event => setCityMode(event.target.value);
+    el("#forgetPhoneCity").onclick = () => setCityMode("auto");
+    document.addEventListener("reflexio-location", showPhoneLocation);
+    function renderPersonal({rules, sources, folder, gmail = {}, remembered = []}) {
       el("#personalFolder").textContent = folder;
       const list = el("#personalPermissions");
+      const expanded = new Set([...list.querySelectorAll("details[open]")].map(panel => panel.id));
       list.replaceChildren();
       if (Object.keys(gmail).length) {
         const card = node("section", "");
@@ -786,52 +806,78 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         }
         list.append(card);
       }
+      const group = node("section", "");
+      group.className = "settings-card settings-group";
+      const heading = node("h2", localize(phoneCity.hidden ? "Access from local chats" : "On your computer"));
+      heading.className = "settings-group-heading";
+      group.append(heading);
       for (const [source, {options, provider, operations}] of Object.entries(sources)) {
-        const card = node("section", "");
-        card.className = "settings-card settings-group settings-choices";
-        const heading = node("h2", localize(personalLabels[source]));
-        heading.className = "settings-group-heading";
-        card.setAttribute("aria-label", heading.textContent);
-        card.append(heading);
-        function choice(title, id, values, selected, change) {
-          const row = node("label", "");
-          row.className = "settings-choice";
+        const row = node("div", "");
+        row.className = "personal-row";
+        const title = localize(personalLabels[source]);
+        function choice(parent, label, id, values, selected, change) {
+          const line = node("div", "");
+          line.className = "personal-choice";
           const input = node("select", "");
           input.id = id;
           input.setAttribute("aria-describedby", "personalHint");
-          for (const [value, label] of values) input.add(new Option(localize(label), value));
+          for (const [value, text] of values) input.add(new Option(localize(text), value));
           input.value = selected;
           input.onchange = () => {
             const request = change(input.value);
             input.value = selected;
             void personalRules(request, id);
           };
-          row.append(node("span", localize(title)), input);
-          card.append(row);
+          if (parent === details) input.setAttribute("aria-label", title + " · " + label);
+          const name = node("label", label);
+          name.htmlFor = id;
+          line.append(name, input);
+          parent.append(line);
         }
-        if (!local) {
-          card.append(node("small", localize(sourceLabels[provider] || "Unavailable")));
-        } else if (options.length > 1 || !operations.length) {
+        const details = node("details", "");
+        details.id = "options-" + source;
+        details.open = expanded.has(details.id);
+        const summary = localize(operations.length ? sourceLabels[provider] : "Unavailable");
+        if (local && (options.length > 1 || !operations.length)) {
           const values = options.map(key => [key, sourceLabels[key]]);
           if (!operations.length) values.unshift([provider, "Unavailable"]);
-          choice("Source", "source-" + source, values, provider, value => ({source, provider: value}));
-        } else if (provider === "files") {
+          choice(details, localize("Source"), "source-" + source, values, provider, value => ({source, provider: value}));
+        }
+        if (local && provider === "files") {
           const path = node("p", folder + "/" + source);
           path.className = "settings-hint";
           path.translate = false;
-          card.append(path);
+          details.append(path);
         }
+        if (!operations.includes("read")) row.append(node("strong", title));
         for (const op of operations) {
           const target = op + ":" + source;
           const values = settingCards.personalChoices(source,provider,op);
-          choice(op === "read" ? "Read" : "Changes", op + "-" + source, values, rules[target] || "block",
-            decision => local ? {target, decision} : {target, decision, provider, previous:rules[target] || "block"});
+          choice(op === "read" ? row : details, op === "read" ? title : localize("Changes"),
+            op + "-" + source, values, rules[target],
+            decision => ({target, decision, provider, previous:rules[target]}));
         }
-        if (local && source === "location") {
-          card.append(profileCityRow);
-          profileCityRow.hidden = false;
+        const optionsRow = node("div", "");
+        optionsRow.className = "personal-options";
+        if (details.childElementCount) {
+          details.prepend(node("summary", summary));
+          optionsRow.append(details);
+        } else optionsRow.append(node("span", summary));
+        const target = "read:" + source;
+        if (remembered.includes(target)) {
+          const forget = node("button", localize("Forget permission"));
+          forget.type = "button";
+          forget.className = "text-button";
+          forget.onclick = () => void personalRules({target, provider, previous:"auto", decision:"auto"}, "read-" + source);
+          optionsRow.append(forget);
         }
-        list.append(card);
+        row.append(optionsRow);
+        group.append(row);
+      }
+      list.append(group);
+      if (local) {
+        list.append(profileCityRow);
+        profileCityRow.hidden = false;
       }
     }
     async function personalRules(change = {}, id) {
@@ -840,7 +886,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
       list.inert = true;
       status.textContent = localize("Loading…");
       try {
-        renderPersonal(local ? await post("/access-rules", {group: "personal", ...change}) :
+        renderPersonal(local && !change.target ? await post("/access-rules", {group: "personal", ...change}) :
           await post("/personal-settings", change));
         status.textContent = id ? localize("Permission saved.") : "";
       } catch (error) {
@@ -854,13 +900,16 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
     el("#personalNav").hidden = !features.personal_access && !(window.resumeOwner && features.task_host);
     el("#personalFolder").closest("section").hidden = !local;
     document.addEventListener("owner-renewed", () => {
-      el("#personalNav").hidden = !features.task_host;
-      if (!features.task_host && !el("#personalPage").hidden) el("#devicesNav").click();
+      el("#personalNav").hidden = !features.task_host && phoneCity.hidden;
+      if (el("#personalNav").hidden && !el("#personalPage").hidden) el("#devicesNav").click();
     });
-    el("#personalPage details").hidden = hostOS !== "macOS";
+    el("#personalPage .personal-shortcuts").hidden = hostOS !== "macOS";
+    showPhoneLocation();
     el("#personalNav").onclick = () => {
       showSettingsPage(el("#personalPage"));
-      void personalRules();
+      showPhoneLocation();
+      document.dispatchEvent(new Event("reflexio-check-location"));
+      if (features.personal_access || (window.resumeOwner && features.task_host)) void personalRules();
     };
     el("#computerUseNav").hidden = !features.computer_use;
     el("#computerUseNav").onclick = () => {

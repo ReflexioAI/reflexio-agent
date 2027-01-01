@@ -18,6 +18,7 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.model_server import keyless, request_error
 from reflexio_agent.configuration.permissions import PermissionRules
+from reflexio_agent.configuration.providers import PROVIDERS
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, handoff, interleave, named
 from reflexio_agent.context.budget import cost
@@ -533,17 +534,40 @@ class Environment:
             )
         if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
-        if tool == "personal" and self.capabilities.phone_city:
-            if args != {"op": "read", "source": "location"}:
-                raise ValueError("Only a nearby city can be requested from this iPhone.")
-            self.review_action(
-                tool, args, {"provider": "iPhone", "name": "nearby city"}, confirmed_by_source=True
+        if tool == "personal":
+            # Bind consent to the active model connection, never a model-supplied name.
+            identity = self.requests.usage_connection
+            recipient = identity if isinstance(identity, str) else ""
+            provider = self.requests.config.get("provider", "") if recipient else ""
+            destination = (
+                PROVIDERS[provider].label
+                if provider in PROVIDERS
+                else {"chatgpt": "ChatGPT", "openai": "OpenAI", "server": "Model server"}.get(
+                    provider, provider
+                )
             )
-            return {"nearby_city": self.capabilities.phone_city(self.requests.check)}
-        if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
-            return personal.execute(
-                args, self.browser.prompt, self.requests.check, review=self.review_action
-            )
+            if self.capabilities.phone_city:
+                if args != {"op": "read", "source": "location"}:
+                    raise ValueError("Only a nearby city can be requested from this iPhone.")
+                confirm = self.review_action(
+                    tool,
+                    args,
+                    {"provider": "iPhone", "name": "nearby city", "destination": destination},
+                    confirmed_by_source=True,
+                )
+                city = self.capabilities.phone_city(
+                    self.requests.check, recipient, destination, bool(confirm)
+                )
+                return {"nearby_city": city}
+            if self.capabilities.personal_access and self.browser.prompt:
+                return personal.execute(
+                    args,
+                    self.browser.prompt,
+                    self.requests.check,
+                    review=self.review_action,
+                    recipient=recipient,
+                    destination=destination,
+                )
         if (
             self.capabilities.before_mac
             and tool in {"computer", "open_app"}

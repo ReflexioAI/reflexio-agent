@@ -1,4 +1,5 @@
 import Combine
+import CoreLocation
 import Network
 import UniformTypeIdentifiers
 import SwiftUI
@@ -110,7 +111,37 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func setForeground(_ active: Bool) {
         foreground = active
-        if active { recover() } else { retry?.cancel() }
+        if active {
+            recover()
+            refreshCityPermission()
+        } else { retry?.cancel() }
+    }
+
+    // The LAN web view is ephemeral. Persist the choice for this server only,
+    // never the fix or the city. Reading authorization does not prompt.
+    fileprivate var cityPreference: String { "chatCity." + server.url.absoluteString }
+
+    static func locationState(_ status: CLAuthorizationStatus) -> String {
+        switch status {
+        case .authorizedAlways: return "always"
+        case .authorizedWhenInUse: return "inUse"
+        case .notDetermined: return "prompt"
+        case .restricted: return "restricted"
+        default: return "denied"
+        }
+    }
+
+    fileprivate func refreshCityPermission() {
+        guard ready, let url = browser.url, server.permits(url), url.path != "/owner" else { return }
+        browser.callAsyncJavaScript("""
+            const root = document.documentElement;
+            root.dataset.locationState = systemState;
+            root.dataset.cityChoice = choice;
+            document.dispatchEvent(new Event('reflexio-location'));
+            """, arguments: [
+                "systemState": Self.locationState(CLLocationManager().authorizationStatus),
+                "choice": UserDefaults.standard.string(forKey: cityPreference) ?? "auto"
+            ], in: nil, in: .defaultClient) { _ in }
     }
 
     private func recover() {
@@ -265,6 +296,31 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         const permissions = () => window.webkit.messageHandlers.phoneActions.postMessage('permissions');
         document.documentElement.setAttribute('data-phone-layout', '');
         document.documentElement.setAttribute('data-phone-alerts', '');
+        const sendCity = choice => window.webkit.messageHandlers.phoneActions.postMessage({cityChoice: choice});
+        let pendingCity = '';
+        document.addEventListener('change', event => {
+            if (event.isTrusted && event.target.id === 'phoneCityMode') {
+                pendingCity = '';
+                sendCity(event.target.value);
+            }
+        }, true);
+        document.addEventListener('click', event => {
+            if (!event.isTrusted) return;
+            const button = event.target.closest?.('button');
+            if (button?.id === 'phoneCitySettings') window.webkit.messageHandlers.phoneActions.postMessage('locationSettings');
+            if (button?.id === 'forgetPhoneCity') {
+                pendingCity = '';
+                sendCity('auto');
+            }
+            if (button?.dataset.rememberCity) pendingCity = button.dataset.rememberCity;
+        }, true);
+        document.addEventListener('reflexio-city-shared', () => {
+            if (pendingCity && pendingCity === document.documentElement.dataset.cityChoice) sendCity(pendingCity);
+            pendingCity = '';
+        });
+        document.addEventListener('reflexio-check-location', () => {
+            window.webkit.messageHandlers.phoneActions.postMessage('locationStatus');
+        });
         // Only the isolated script can register a real send and consume it
         // once. Loading a transcript or clicking a task never arms an alert.
         const alertSends = new Set();
@@ -571,6 +627,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             // Keep the native exit available on pairing and unfamiliar pages.
             self.failures = 0
             self.ready = !pairing && found as? Bool == true
+            self.refreshCityPermission()
             self.finishLoading()
             if self.ready { Task { await self.flushAlerts() } }
         }
@@ -724,6 +781,13 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
             return
         }
         if let data = message.body as? [String: String], connection.ready {
+            if let choice = data["cityChoice"] {
+                guard ["auto", "ask", "block"].contains(choice) ||
+                    choice.wholeMatch(of: /[a-f0-9]{64}/) != nil else { return }
+                UserDefaults.standard.set(choice, forKey: connection.cityPreference)
+                connection.refreshCityPermission()
+                return
+            }
             #if SNAPSHOT_WIDGET
             if let text = data["snapshot"] {
                 guard !text.isEmpty, text.count <= 200,
@@ -765,6 +829,14 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
             return
         }
         guard connection.ready, !connection.importing, !connection.permissions else { return }
+        if action == "locationStatus" {
+            connection.refreshCityPermission()
+            return
+        }
+        if action == "locationSettings", let settings = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(settings)
+            return
+        }
         if action == "alerts" {
             connection.phoneAlert = PhoneAlert()
             return

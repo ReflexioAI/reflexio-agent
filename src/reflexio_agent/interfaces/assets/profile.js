@@ -1,5 +1,16 @@
-/* exported setupProfile, devicePosition, deviceCity */
+/* exported setupProfile, devicePosition, deviceCity, phoneCityAccess */
 /* global showMessagePopup */
+// A saved choice is scoped to this installation, server, viewer and AI connection.
+// Device authorization is independent and can disappear while a fix is pending.
+function phoneCityAccess() {
+  const {cityChoice = "auto", locationState:status} = document.documentElement.dataset;
+  const saved = /^[a-f0-9]{64}$/.test(cityChoice) ? cityChoice : "";
+  const mode = saved ? "auto" : cityChoice;
+  const available = ["ask", "auto"].includes(mode) && !["restricted","denied"].includes(status)
+    && !!navigator.geolocation && location.protocol === "https:";
+  return {mode, saved, status, available};
+}
+
 function devicePosition() {
   return new Promise((resolve, reject) =>
     navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 12000}));

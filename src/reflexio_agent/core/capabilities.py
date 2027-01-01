@@ -126,7 +126,7 @@ class Capabilities:
     endpoint: "Endpoint | None" = None
     phone_time: str = ""
     # A foreground request to this turn's phone. No access to host personal data.
-    phone_city: Callable[[Callable[[], None]], str] | None = None
+    phone_city: Callable[[Callable[[], None], str, str, bool], str] | None = None
     # Only the root turn's initial provider reads, before any model-directed tools.
     provider_wait: "ProviderRecovery | None" = None
     desktop_access: str = ""  # Human-only viewer status, never an agent tool.

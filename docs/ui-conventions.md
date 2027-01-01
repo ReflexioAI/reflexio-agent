@@ -326,6 +326,10 @@ decision it changes. Remove steps that only repeat a choice.
   switch in a consistent position. Distinguish an access grant, a last-seen
   timestamp and a live connection. A time update must preserve focus and
   open disclosures.
+- Label the device that supplies a result. Show its current OS permission
+  separately from the chat sharing choice. Offer one-time access first and
+  describe the scope of any remembered choice. Keep revocation visible in
+  the same row. Opening the page must never request a personal record.
 - Put current grants and their controls beside the device they affect.
   Reserve the connection menu for infrequent actions such as disconnecting.
   When an approved action needs an OS permission, open the missing pane

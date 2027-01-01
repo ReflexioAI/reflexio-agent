@@ -210,6 +210,32 @@ If the system itself locks on disconnect, explain that behavior. Changing
 a system setting for every client is a separate decision from ending one
 session.
 
+### Resolve personal data access
+
+Respect existing permissions, infer intent, request access when needed,
+and remember the decisions the person asks to keep. This is an engineering
+application of [user sovereignty](principles.md#user-sovereignty).
+
+1. The operating system or connected service enforces access to the
+   resource. Read its current decision on the device that owns the data.
+2. The agent identifies the minimum information relevant to the current
+   request. It can discover an available capability before reading any records.
+3. The [Permission Judge](../permission-judge.md#authority) and the source
+   check the resolved action. Verify who asked, which device or account
+   supplies the result, which provider receives it and how long permission
+   lasts. A model decision can narrow authority. Only the owner can grant it.
+
+For example, a weather question on a phone can use a nearby city. Respect a
+named destination first. Resolve the city on the phone. Ask before sharing
+it with the AI provider unless a current grant covers that use. Offer a
+typed city if location is unavailable. A chat decision grants no background
+tracking or access to the computer's location.
+
+After an OS prompt or other wait, check that the same turn, permission,
+source and recipient are still valid. Drop a stale result before disclosure.
+Test a second request, a denial, a provider switch and revocation while
+waiting. Verify what reached the recipient, including when Settings is absent.
+
 ### Extend an existing capability first
 
 1. Identify the [owner](definitions.md#capability-guide) of the record or

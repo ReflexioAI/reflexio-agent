@@ -15,6 +15,8 @@ have different consequences. Reuse an existing grant for a permitted observation
 Show a decision where the user can still prevent a consequential change.
 Avoid training people to approve every step.
 
+See [Resolve personal data access](design/guidance.md#resolve-personal-data-access) for device, intent and disclosure checks.
+
 ## Rollout
 
 The host owner chooses **Settings → General → Action review**. The choice

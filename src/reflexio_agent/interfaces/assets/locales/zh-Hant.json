@@ -1665,6 +1665,20 @@
     "Forget saved password": "忘記已儲存的密碼",
     "Couldn’t forget the password.": "無法移除密碼。",
     "Password couldn’t be saved. Check your iPhone passcode settings.": "無法儲存密碼。請檢查 iPhone 密碼設定。",
-    "Continue without saving": "不儲存並繼續"
+    "Continue without saving": "不儲存並繼續",
+    "This iPhone": "此 iPhone",
+    "On your computer": "你的電腦",
+    "While using the app": "使用 App 期間",
+    "Always": "永遠",
+    "Ask next time": "下次詢問",
+    "Open Settings": "打開設定",
+    "Forget permission": "忘記授權",
+    "Only the city is shared in chat. Your coordinates stay on this iPhone.": "聊天中只分享城市名稱，座標只在此 iPhone 上處理。",
+    "Automatic asks before sharing with your AI provider and remembers only if you choose. Changing sources turns access off.": "自動模式會在與 AI 供應商分享前詢問，僅在你選擇時記住授權。切換來源會關閉取用權限。",
+    "Requires a secure connection": "需要安全連線",
+    "Share and remember": "分享並記住",
+    "Allow and remember": "允許並記住",
+    "Remember applies to future reads of {source}.": "記住授權後，日後讀取「{source}」時也會生效。",
+    "Share a nearby city with your AI provider?": "要與 AI 供應商分享附近的城市名稱嗎？"
   }
 }

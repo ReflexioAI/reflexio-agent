@@ -690,32 +690,42 @@ In isolated browsing mode on a host with a graphical display the agent uses a de
 
 ## Personal data
 
-On iPhone, ask for local information such as “What’s the weather now?”
-over a secure connection. Tap **Share nearby city** in chat and allow
-location access if iOS asks. The phone matches one location against the
-public city list described below. Only the city label goes to the service
-and your AI provider. It can appear in the reply. This choice applies to
-one request and leaves your saved home unchanged. If you decline, use an
-HTTP connection or have no nearby match, type the city instead. Asking
-about a named place or **at home** uses that place directly.
+On iPhone, ask “What’s the weather here?” over a secure connection.
+**Share nearby city** applies to this request. **Share and remember**
+allows later requests from the same phone and AI connection when relevant.
+The phone checks location access for each request and matches a fresh fix
+against a public city list. Only the city label goes to the service and AI
+provider. If you decline, location is unavailable or you use HTTP, type a
+city instead. A named destination takes precedence. Your home stays unchanged.
 
-Open **Settings → Personal data** in a local chat on the Mac or Linux
-computer running the service. Host commands must be enabled. These controls
-apply to host sources in local, top-level chats. Paired clients,
-delegated runs and background jobs cannot request these sources.
+**Settings → Personal data → This iPhone** shows the iOS decision. You can
+open iOS Settings, ask every time, turn city sharing off, or forget a saved
+choice. Even with **Always** in iOS, a chat request never starts tracking.
 
-New sources start off. Existing Mac permissions still apply to the same
-shortcuts. Switching sources resets both permissions for that category.
-Choose **Ask every time** to review each request, then **Allow once** or
-**Decline** in chat. Turning access off blocks requests still awaiting
-approval. It cannot undo changes already made.
+Computer sources apply to local, top-level chats when host commands are
+enabled. The signed-in owner can also adjust the current sources’ permissions
+from a phone. Only a local administrator can change sources. Pairing, delegated
+work, and background watches have separate controls.
+
+- **Automatic** on new profiles offers access in chat when needed. **Allow
+  once** covers one tool call. **Allow and remember** covers future reads
+  of that category from the same source for the same AI connection. The
+  Permission Judge can still ask or block. Choose **Forget permission** to
+  return to the first-use prompt.
+- **Ask every time** requires a decision on each use. Changes, health,
+  finance, shortcuts and custom integrations always require confirmation.
+  Expand the source below a category to review changes or switch sources.
+- **Off** blocks requests including those awaiting approval. Changing a
+  source turns off both reads and changes. Existing preferences are kept.
+  Earlier versions could represent Off by omitting an entry, so missing
+  entries in an existing permission file remain off.
 
 - **Region and units** uses the service computer’s locale and time zone.
   **Use in every chat** includes this context at the start of local turns.
   Linux uses locale defaults for currency and measurement where available.
 - **Current location** can ask the foreground browser for a single location.
-  Coordinates are rounded to two decimal places before sending. Browser and
-  OS permissions still apply. If your desktop runtime has no location service,
+  The browser resolves a nearby city before sharing. Browser and OS
+  permissions still apply. If your desktop runtime has no location service,
   use the local browser link, a Mac shortcut, or type a city in chat.
   **Profile location** has three choices on each device. The Mac app remembers
   the mode across local server port changes. It stores no coordinates or
@@ -742,8 +752,7 @@ approval. It cannot undo changes already made.
   ([CC BY 4.0](https://open-meteo.com/en/licence)). Select the weather
   line to visit the source. Weather is hidden when unavailable.
 - **Allow reading** lets the agent consult local calendar, contact or task
-  files when relevant without asking again. Health, finance, location,
-  shortcuts and custom integrations require approval each time.
+  files across local chats. This is broader than remembering one AI connection.
 - **Changes** allows requests to create, replace or remove records. Review
   the destination and any proposed text. For edits or deletions enable
   reading too, so the agent can get the current version first.
