@@ -187,11 +187,6 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         const search = document.querySelector('#openSearch');
         const host = document.querySelector('#agentHost');
         if (search && host) search.after(host);
-        const menu = document.querySelector('#sidebarToggle svg');
-        if (menu) {
-            menu.querySelector('rect')?.remove();
-            menu.querySelector('path')?.setAttribute('d', 'M3 7h18M3 16h12');
-        }
         // A delayed transcription must not outlive a trip to the app switcher.
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) delete window.phoneDraft;
@@ -321,21 +316,6 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             alerts.textContent = 'Alarms & reminders';
             alerts.onclick = event => { if (event.isTrusted) window.webkit.messageHandlers.phoneActions.postMessage('alerts'); };
             button.after(alerts);
-        }
-        // The shared editor owns autosave, conflict handling and draft confirmation.
-        const notesTitle = document.querySelector('#notesTitle');
-        const closeNote = document.querySelector('#noteClose');
-        if (notesTitle && closeNote && document.querySelector('#workspaceTabs')) {
-            const back = document.createElement('button');
-            back.type = 'button';
-            back.id = 'phoneNoteBack';
-            back.setAttribute('aria-controls', 'noteLibrary');
-            const label = () => { back.textContent = notesTitle.textContent; };
-            label();
-            document.addEventListener('interface-language-change', label);
-            back.onclick = () => closeNote.click();
-            // The host may hide the whole heading while a note is open.
-            (notesTitle.closest('#fileHeading') ?? notesTitle).before(back);
         }
         // Use the host's drawer action, preserving the current workspace and its selection.
         const drawerToggle = document.querySelector('#sidebarToggle');

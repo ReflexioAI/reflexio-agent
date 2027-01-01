@@ -137,9 +137,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         await loadTasks();
       });
     }
-    function phoneLayout() {
-      return document.documentElement.hasAttribute("data-phone-layout");
-    }
+    const touch = matchMedia("(pointer: coarse)");
     function phoneAlert(item, action) {
       if (item.done || !document.documentElement.hasAttribute("data-phone-alerts")) return;
       const alert = action("Set iPhone alert", () => {});
@@ -170,7 +168,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       if (!inline) showPanel(t.title);
       else {
         const heading = node("h2", t.title);
-        if (phoneLayout() && !readonlyTask(t)) {
+        if (touch.matches && !readonlyTask(t)) {
           const row = node("div", "");
           row.className = "task-detail-heading";
           row.append(heading, button("Edit", () => editTask(t)));
@@ -202,7 +200,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         if (t.repeat) facts.append(node("span", repeatLabel(t.repeat)));
         progressFacts(t, facts);
         if (personal(t) && t.due) {
-          const label = phoneLayout()
+          const label = touch.matches
             ? (t.reminder ? "Change desktop reminder" : "Add desktop reminder")
             : (t.reminder ? "Reschedule reminder" : "Add reminder");
           facts.append(button(label, () => {
@@ -217,10 +215,8 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
             if (t.reminder) content.append(button("Remove reminder", () => amend(t, {reminder: ""})));
           }));
         }
-        if (phoneLayout()) {
-          const alert = phoneAlert(t, button);
-          if (alert) facts.append(alert);
-        }
+        const alert = phoneAlert(t, button);
+        if (alert) facts.append(alert);
         bar.before(facts);
       }
       const goal = t.target && !t.repeat && (t.progress || 0) < t.target;
@@ -318,7 +314,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
           if (t.repeat) bar.append(button("Skip once", () => amend(t, {}, "skip")));
           if (t.owner !== "reflexio") bar.append(button("Delegate to Reflexio", () => delegate(t)));
           bar.append(button("Ask Reflexio", () => advice(t)));
-          if (!inline || !phoneLayout()) bar.append(button("Open task", () => {
+          if (!inline || !touch.matches) bar.append(button("Open task", () => {
             panel.close();
             editTask(t);
           }));
@@ -1617,7 +1613,7 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
         edit.title = checkbox.title = localize(item.state === "Running" ? "Running" : "Manage this task on your computer.");
       }
       edit.onclick = () => {
-        if (!phoneLayout() || !session.workspace || !compact.matches) return editTask(item);
+        if (!touch.matches || !session.workspace || !compact.matches) return editTask(item);
         selectedTask = item.id;
         // Drilling into one row leaves the preferred layout intact.
         returnLayout = layout;
@@ -2287,8 +2283,8 @@ window.mountTasks = function ({ activityIcon, applyAccess, chatFind, compact, co
       filterButton.setAttribute("aria-pressed", String(filters.size > 0 || showCompleted));
       const drafts = taskView==="suggested" && session.workspace;
       tasks.classList.toggle("focus-layout", layout === "details" && !drafts);
-      taskBack.hidden = !phoneLayout() || drafts || layout !== "details";
-      taskKind.hidden = !phoneLayout() || drafts || !session.workspace;
+      taskBack.hidden = !touch.matches || drafts || layout !== "details";
+      taskKind.hidden = !touch.matches || drafts || !session.workspace;
       taskKind.value = filters.get("Show") || "All tasks";
       layouts.querySelector('[data-layout="details"]').hidden = !session.workspace;
       layouts.hidden = drafts || el("#taskViews").hidden;

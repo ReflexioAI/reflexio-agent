@@ -32,7 +32,7 @@
 /* Installed iPhone clients inject their own Files back button before the heading. */
 #phoneNoteBack:has(~ #fileHeading #noteChatBack:not([hidden])) { display: none !important; }
 @media (max-width: 700px) {
-  #phoneNoteBack ~ #fileHeading #noteChatBack {
+  #fileHeading #noteChatBack {
     position: sticky; top: 0; z-index: 2; min-height: 60px; padding-inline-start: 56px;
   }
 }
@@ -286,14 +286,17 @@ SOFTWARE.
 #noteLink form { display:grid; gap:12px; }
 #noteLink input { min-width:0; padding:10px; font-size:16px; }
 #noteLink .notes-row { justify-content:flex-end; }
+#libraryBack { display: none; }
 @media(max-width:700px) {
   #noteInsert { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
   #noteEditor #noteInsert button { min-height:44px; padding-inline:7px; gap:8px; }
-  #notesPage:has(#phoneNoteBack):not(.file-overview):has(#noteEditor:not([hidden]) #noteTitle:not([hidden])) #fileHeading { display:none; }
-  #notesPage:has(#phoneNoteBack):not(.file-overview) #noteEditor:has(#noteTitle:not([hidden])) #noteMore {
+}
+@media (pointer: coarse) and (max-width: 700px) {
+  #notesPage:not(.file-overview):has(#noteEditor:not([hidden]) #noteTitle:not([hidden])) #fileHeading:not(:has(#noteChatBack:not([hidden]))) { display:none; }
+  #notesPage:not(.file-overview) #noteEditor:has(#noteTitle:not([hidden])) #noteMore {
     position:fixed; top:8px; right:var(--page-gutter); z-index:3;
   }
-  #notesPage:has(#phoneNoteBack) #noteTitle { width:100%; }
+  #notesPage #noteTitle { width:100%; }
 }
 #noteEditor :is(#noteTitle, #noteReader [contenteditable]):focus {
   outline:none; background-image:none; caret-color:var(--primary);
@@ -320,4 +323,79 @@ SOFTWARE.
     margin:0; border:0; border-radius:0;
     padding:calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   }
+}
+
+@media (pointer: coarse) {
+  #noteList strong, #noteLibrary #findNotes { font-size: 16px; }
+  #noteList button,
+  #fileViews button, #fileShelf :is(button, input, select),
+  #notesPage :is(#noteCollections, #noteOptions) button, #reviewNotes, #askNotes {
+    min-height: 44px; min-width: 44px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 700px) {
+  #fileHeading:not([hidden]) { display: contents; }
+  #notesTitle { display: flex; }
+  #notesPage:not(.file-overview):has(#noteEditor:not([hidden])) #notesTitle { display: none; }
+  #notesPage:not(.file-overview):has(#noteEditor:not([hidden])):not(:has(#noteChatBack:not([hidden]), #phoneNoteBack)) #libraryBack {
+    display: flex; gap: 6px; font-size: 17px; font-weight: 550; border: none;
+  }
+  #noteToolbar button { font-size: 14px; }
+  #noteToolbar #newNote .icon { width: 24px; height: 24px; }
+  #noteToolbar .icon { width: 20px; height: 20px; }
+  #notesPage #noteFilters [aria-pressed=true] { background: var(--accent); color: var(--ink); font-weight: 600; }
+  #notesPage #fileViews button { flex: 1 0 min-content; min-width: 44px; font-size: 14px; padding-inline: 4px; }
+  #notesPage #noteToolbar { align-items: center; }
+  #notesPage #noteFilters button { flex: 1; }
+  #notesPage #noteLibrary > .notes-row { gap: 4px; }
+  #notesPage #noteLibrary > .notes-row button {
+    font-size: 14px; font-weight: 500; padding: 6px 10px; background: var(--card); border-radius: 12px;
+  }
+  #notesPage #noteLibrary #noteCollections .active { background: var(--accent); color: var(--ink); }
+  #notesPage #fileShelf .notes-row {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 6px;
+  }
+  #fileShelf #fileQuery { grid-column: 1/3; grid-row: 1; width: 100%; }
+  #fileShelf #fileAdd { grid-column: 3; grid-row: 1; background: #0864d9; color: white; border: none; }
+  #fileShelf :is(button,input,select) { border-radius: 12px; }
+  #notesPage #fileShelf :is(input,select) { width: 100%; max-width: none; font-size: 16px; border: none; background-color: var(--card); }
+  #fileShelf #refreshFiles { background: none; border: none; color: light-dark(#075ecf, #69adff); }
+  #fileShelf #fileStatus:empty { margin: 0; }
+  #notesPage #fileRows { margin-top: 10px; gap: 0; }
+  #fileRows button:first-child { min-width: 0; min-height: 58px; font-size: 16px; align-content: center; }
+  #notesPage:not(:has([data-files=gallery][aria-pressed=true])) #fileRows button[data-format] {
+    grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; padding-inline-start: 0;
+    &::before {
+      content: attr(data-format); grid-column: 1; grid-row: 1 / span 2; align-self: center;
+      display: grid; place-items: center; height: 44px; font-size: 11px; font-weight: 600;
+      border-radius: 12px; color: var(--ink); background: var(--card);
+    }
+  }
+  #fileRows button:last-child { flex: none; color: var(--subtle); }
+  #fileRows button:last-child[aria-pressed=true] { color: light-dark(#a76200, #ffcc00); }
+  #notesPage:has([data-files=gallery][aria-pressed=true]) #fileRows {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 8px;
+    & > div { position: relative; border: none; align-items: start; }
+    & button:first-child { padding: 0; font-size: 14px; grid-template-columns: minmax(0,1fr); gap: 6px; }
+    & button:first-child:not(:has(img))::before {
+      content: attr(data-format); aspect-ratio: 1; background: var(--card); border-radius: 12px;
+      display: grid; place-items: center; font-weight: 600; color: var(--subtle);
+    }
+    & img { aspect-ratio: 1; border-radius: 12px; background: var(--card); }
+    & small { display: none; }
+    & strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    & button:last-child {
+      position: absolute; inset: 0 0 auto auto; color: white; padding: 0; font-size: 21px;
+      background: radial-gradient(circle,#0009 15px,transparent 16px);
+    }
+    & button[aria-pressed=true] { color: #ffda4a; }
+  }
+  #noteList > div { border-bottom: 1px solid var(--line); border-radius: 0; }
+  #noteList button:first-child { min-height: 60px; }
+  #noteEditor #noteMore { width: 44px; height: 44px; }
+}
+
+@media (pointer: coarse) and (max-width: 359px) {
+  #notesPage #fileViews { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

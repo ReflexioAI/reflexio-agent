@@ -891,87 +891,19 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(result as? [Bool], [true, true, true, true])
     }
 
-    @MainActor func testPhoneWorkspacesAndNoteReturn() async throws {
+    @MainActor func testPhoneLeavesWorkspaceMarkupIntact() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 660))
         let result = try await browser.callAsyncJavaScript("""
-            document.head.innerHTML = `<meta name="viewport" content="width=device-width">
-                <style>* { box-sizing: border-box } [hidden] { display:none !important }
-                #workspaceTabs { display:flex } #sidebar { display:flex; flex-direction:column }
-                .sidebar-footer { display:flex }</style>`;
-            document.body.innerHTML = `<aside id="sidebar">
-                <nav id="workspaceTabs"><button>Sessions</button><button>Tasks</button>
-                    <button aria-current="page">Notes</button></nav>
-                <nav class="chat-actions"><button id="newChat">New chat</button></nav>
-                <nav id="history"><div id="recents">
-                    <button class="session-link"><svg class="icon activity-icon" data-state="chat"></svg>Saved</button>
-                    <button class="session-link"><svg class="activity-icon" data-state="attention"></svg>Review</button>
-                </div></nav>
-                <section id="settingsSidebar" hidden></section>
-                <div class="sidebar-footer"><button>Settings</button></div>
-                </aside><main id="notesPage"><header id="fileHeading"><h1 id="notesTitle">Notes</h1></header>
-                    <section id="noteEditor" hidden><button id="noteClose">Close</button></section>
-                </main>`;
+            document.body.innerHTML = `<button id="sidebarToggle"><svg><rect/><path/></svg></button>
+                <nav id="workspaceTabs"><button>Sessions</button><button>Tasks</button></nav>
+                <main id="notesPage"><header id="fileHeading"><h1 id="notesTitle">Files</h1></header>
+                <button id="noteClose">Close</button></main>`;
+            const original = document.body.innerHTML;
             \(Connection.phoneLayout)
-            const tabs = document.querySelector('#workspaceTabs');
-            const buttons = [...tabs.querySelectorAll('button')];
-            const targets = buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
-            const chatFirst = document.querySelector('#newChat').offsetTop < document.querySelector('#history').offsetTop;
-            const [idle, active] = document.querySelectorAll('#recents svg');
-            const activity = !idle.getBoundingClientRect().width && active.getBoundingClientRect().width > 0;
-            const drawer = document.querySelector('#sidebar');
-            const footer = drawer.querySelector('.sidebar-footer');
-            drawer.querySelector('#settingsSidebar').hidden = false;
-            const clear = getComputedStyle(footer).paddingTop === '0px';
-            drawer.hidden = true;
-            const link = document.querySelector('#phoneNoteBack');
-            const editor = document.querySelector('#noteEditor');
-            const initiallyHidden = !link.offsetHeight;
-            const heading = document.querySelector('#fileHeading');
-            heading.hidden = true;
-            editor.hidden = false;
-            const reachable = link.offsetHeight >= 44;
-            heading.hidden = false;
-            const title = document.querySelector('#notesTitle');
-            const oneHeading = !title.offsetHeight && link.offsetHeight >= 44;
-            const notes = document.querySelector('#notesPage');
-            notes.classList.add('file-overview');
-            const gallery = !link.offsetHeight && title.offsetHeight > 0;
-            notes.classList.remove('file-overview');
-            let requested = 0;
-            document.querySelector('#noteClose').onclick = () => requested++;
-            link.click();
-            document.querySelector('#notesTitle').textContent = 'Notas';
-            document.dispatchEvent(new Event('interface-language-change'));
-            return [targets, chatFirst, activity, clear, initiallyHidden, reachable, oneHeading, gallery,
-                    requested === 1 && !editor.hidden, link.textContent === 'Notas'];
+            return document.documentElement.hasAttribute('data-phone-layout') &&
+                document.body.innerHTML === original;
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 10))
-    }
-
-    @MainActor func testPhoneTaskAndFileControls() async throws {
-        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let result = try await browser.callAsyncJavaScript("""
-            document.head.innerHTML = `<meta name="viewport" content="width=device-width">
-                <style>* { box-sizing: border-box } [hidden] { display:none !important }
-                #fileRows { display:grid }</style>`;
-            document.body.innerHTML = `<main id="tasks">
-                <button id="taskBack" hidden>Tasks</button>
-                <div id="taskViews"><select id="taskKind"><option>All tasks</option></select></div>
-                <ul id="taskGroups"><li><input type="checkbox"><button class="task-body">Task</button></li></ul>
-                </main><main id="notesPage">
-                <button data-files="gallery" aria-pressed="true">Gallery</button>
-                <div id="fileRows"><div>Photo A</div><div>Photo B</div></div></main>`;
-            \(Connection.phoneLayout)
-            const q = s => document.querySelector(s);
-            const touch = s => q(s).offsetHeight >= 44 && q(s).offsetWidth >= 44;
-            const controls = touch('#taskKind') && touch('#taskGroups input');
-            q('#taskBack').hidden = false;
-            const [a,b] = q('#fileRows').children;
-            return [document.documentElement.hasAttribute('data-phone-layout'), controls,
-                    touch('#taskBack') && !q('#taskViews').offsetHeight,
-                    a.offsetTop === b.offsetTop && a.offsetLeft < b.offsetLeft];
-            """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Bool], [true, true, true, true])
+        XCTAssertEqual(result as? Bool, true)
     }
 
     @MainActor func testSidebarSwipe() async throws {
