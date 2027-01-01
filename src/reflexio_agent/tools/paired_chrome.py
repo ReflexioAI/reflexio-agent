@@ -102,6 +102,7 @@ DOCUMENT_OPERATION = """async (page, input) => {
         page.context().pages().length === 1 && page.url() === "about:blank")
       await page.close({runBeforeUnload: true});
     for (const [tab, record] of tabs) {
+      if (!record.guard && tab.url() !== "about:blank") continue;
       if (await untouched(tab, record)) await tab.close({runBeforeUnload: true});
     }
     return {};
@@ -837,7 +838,13 @@ class Chrome:
         url = state["url"]
         if url == "about:blank":
             return ""
-        self.authorize(session, website_origin(url), granted, inspect=True)
+        try:
+            self.authorize(session, website_origin(url), granted, inspect=True)
+        except (WebsiteApproval, ActionDenied):
+            # A redirect is visible before we have permission to monitor
+            # interaction there. Never infer inactivity across that gap.
+            tab.temporary_for = None
+            raise
         if args and (kind := web_media.requested(args)):
             result = tab.document("inspect", **state, media=kind)
             self.authorize(session, website_origin(url), granted, inspect=True)
