@@ -403,7 +403,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       items = [...installed.filter(item => item.rank === -1 || (item.rank <= 1 && paletteFold(item.title).includes(term))),
         ...(own ? [{...own,title:localize("Settings"),detail:"Reflexio",icon:"settings",badge:"Tab"}] : []),
         ...choices.filter(item => item.id === "ask")];
-    } else if (!command && choices[0]?.id === "ask" && (exact || !matches(query).length)) {
+    } else if (!command && choices[0]?.id === "ask" && !matches(query).length) {
       const appsFirst = installed.filter(item => item.rank <= 1 || item === direct);
       if (direct) items = [direct, ...choices, ...appsFirst.filter(item => item !== direct)];
       else items = [...choices, ...appsFirst];
@@ -575,7 +575,9 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     input.setAttribute("aria-expanded", String(!empty));
     if (quick) launcher.size(list, status);
     const keep = moved && options.some(option => option.row.dataset.id === selectedId);
-    select(keep ? selectedId : options[0]?.row.dataset.id);
+    // The Mac destination can arrive above Reflexio's own settings. Avoid
+    // highlighting a temporary default while that one lookup is pending.
+    select(keep ? selectedId : pending && settingsRequest(query) ? "" : options[0]?.row.dataset.id);
   }
 
   function select(id, scroll = true) {
@@ -828,7 +830,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
         await catalog;
         if (!dialog.open || current !== request || input.value.trim() !== query) return;
         feedback.textContent = "";
-        if (moved || selectedId !== "ask" || !query.includes(" ")) return;
+        if (moved || menu) return;
+        if (settingsRequest(query)) {
+          if (selectedId !== "app:System Settings" && selectedId !== "action:settings") return;
+        } else if (selectedId !== "ask" || !query.includes(" ")) return;
       }
       let target = quick && full && !menu && options.some(o => o.item?.id === "ask") ? "ask" : selectedId;
       if (!moved && commandLookup !== null && ["all", "commands"].includes(scope) &&

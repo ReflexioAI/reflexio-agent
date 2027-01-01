@@ -1192,3 +1192,50 @@ def test_quick_mac_file_search_retry(chat_page):
     expect(q("[data-id='system:/Found.txt']")).to_be_visible()
     expect(q("#searchStatus")).to_be_empty()
     assert attempts == ["Found"] * 2 + ["calc"] * 3
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["launcher"], indirect=True)
+def test_quick_keyword_precedence_and_early_return(chat_page, folder):
+    page = chat_page
+    q, key = page.locator, page.keyboard.press
+    query = q("#searchQuery")
+    page.evaluate("""() => {
+      const prior = window.fetch;
+      window.fetch = async (url, opts) => {
+        if (String(url).endsWith("/access-rules") && JSON.parse(opts.body).catalog) {
+          await new Promise(resolve => { window.finishApps = resolve; });
+        }
+        return prior(url, opts);
+      };
+    }""")
+    key("Control+Alt+k")
+    query.fill("setting")
+    page.wait_for_function("!!window.finishApps")
+    key("Enter")
+    query.fill("calc")
+    page.evaluate("window.finishApps()")
+    expect(q("[data-id='app:Calculator']")).to_be_visible()
+    assert not (folder.parent / "opened").exists()
+    query.fill("alias")
+    key("Tab")
+    query.fill("music = in")
+    key("Enter")
+    expect(q("#searchResults")).to_contain_text("music → in")
+    key("Escape")
+    query.fill("music")
+    expect(q("[data-id='app:Music']")).to_be_visible()
+    key("Tab")
+    expect(q("#searchMode")).to_contain_text("music")
+    key("Escape")
+    key("Escape")
+    expect(query).to_be_hidden()
+    page.evaluate("window.finishApps = null")
+    key("Control+Alt+k")
+    query.fill("settings")
+    page.wait_for_function("!!window.finishApps")
+    key("Enter")
+    page.evaluate("window.finishApps()")
+    expect(query).to_be_hidden()
+    assert (folder.parent / "opened").read_text() == "app System Settings"
