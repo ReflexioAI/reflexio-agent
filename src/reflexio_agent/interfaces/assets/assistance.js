@@ -191,7 +191,15 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       row.append(editor, button("Snooze 1 hour", () => correct("snooze")), button("Dismiss", () => correct("dismiss")));
     }
     if (item.hidden || item.correction === "Just this item") row.append(button("Undo", () => correct("reset")));
-    return row;
+    if (!item.offer || item.hidden || item.level === "ignore" || state.errors.length) return row;
+    const {id, sender, reference, end} = item.offer;
+    const match = node("div");
+    const scope = node("small", [state.config.account, reference, sender, end.slice(0, 16).replace("T", " "),
+      state.zone || localize("host time")].join(" · "));
+    scope.translate = false;
+    match.append(row, node("small", localize("Read matching emails from this sender on the event day until it ends.")),
+      scope, button("Follow updates", () => request("follow", {id})));
+    return match;
   }
   function moreItems(label, items) {
     const list = node("details");
@@ -217,6 +225,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       sources.translate = false;
       scope.append(label, sources);
       if (state.followEnd) scope.append(node("small", localize("Until") + " " + state.followEnd + " " + (state.zone || localize("host time"))));
+      scope.append(button("Stop following", () => request("unfollow")));
       review.append(scope);
     }
     for (const error of state.errors) review.append(node("p", localize(error)));
@@ -258,7 +267,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     const body = {action, grant:state?.grant, revision:state?.revision, ...args};
     const prior = saving;
     const response = post("/assistance", body);
-    if (["allow", "preview", "enable", "correct", "forget"].includes(action)) saving = response;
+    if (["allow", "preview", "enable", "correct", "forget", "follow", "unfollow"].includes(action)) saving = response;
     try {
       return await response;
     } catch (error) {

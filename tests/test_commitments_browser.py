@@ -67,3 +67,44 @@ def test_review_commitment(shared_chat_browser, start_web, web_setup, width):
         panel.get_by_text("Stop", exact=True).click()
         expect(panel.locator("[name=account]")).not_to_be_checked()
         expect(follow).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_offer_commitment(shared_chat_browser, start_web, web_setup, width):
+    setup = SETUP.replace(
+        'return dict(messages=[dict(item,labels=["INBOX"])])',
+        """return dict(messages=[dict(item,labels=["INBOX"]),
+            dict(item, id="abcd1234", subject="3344 booking confirmed",labels=["INBOX"])])""",
+    )
+    with (
+        start_web(web_setup + setup, demo=False) as link,
+        shared_chat_browser.new_context(
+            user_agent="Reflexio Desktop Electron/45", viewport={"width": width, "height": 760}
+        ) as context,
+    ):
+        page = context.new_page()
+        page.set_default_timeout(6500)
+        page.goto(link)
+        page.locator("#chat textarea").fill("/noti")
+        page.get_by_role("option", name="/notifications").click()
+        page.locator("#chatAssistance").click()
+        panel = page.locator("#assistance")
+        panel.locator("[name=account]").check()
+        panel.locator("[name=google]").check()
+        panel.get_by_text("Allow and preview", exact=True).click()
+        offer = panel.get_by_role("button", name="Follow updates")
+        expect(offer).to_be_visible()
+        expect(panel).not_to_contain_text("Room 710")
+        assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+        panel.get_by_text("Enable assistance", exact=True).click()
+        offer.click()
+        expect(panel).to_contain_text("Room 710")
+        expect(offer).to_have_count(0)
+        panel.get_by_text("Event updates · 3344", exact=True).click()
+        panel.get_by_role("button", name="Stop following").click()
+        expect(offer).to_be_visible()
+        expect(panel).not_to_contain_text("Room 710")
+        expect(panel.get_by_text("Check now", exact=True)).to_be_visible()
+        assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+        panel.get_by_text("Stop", exact=True).click()
+        expect(panel.locator("[name=google]")).not_to_be_checked()

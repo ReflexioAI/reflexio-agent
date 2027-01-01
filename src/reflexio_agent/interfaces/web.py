@@ -3001,6 +3001,8 @@ def serve(
                         "preview",
                         "review",
                         "enable",
+                        "follow",
+                        "unfollow",
                         "stop",
                         "correct",
                         "forget",

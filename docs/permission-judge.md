@@ -202,7 +202,11 @@ can prove the effects of arbitrary code or a remote service.
 
 An assistance watch uses explicit source grants. Only the host or a passkey
 owner can allow matching message bodies and a named note for an event.
-Bind the reviewed occurrence, day, accounts, sender, reference and folder.
+Suggest a follow-up only from already authorized headers and calendar titles.
+On acceptance, recompute the unique match, including the displayed sender
+and event times. Reject stale choices. The client can select a suggestion
+by ID. Only manual setup can add a note. Bind the reviewed occurrence,
+day, accounts, sender, reference and folder.
 Recheck the revision during reads and before notification delivery. Reuse
 only parsed facts for an immutable message that still appears in the
 authorized inbox query. A new grant must re-read it. Treat mail as evidence

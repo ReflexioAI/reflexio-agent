@@ -36,6 +36,46 @@ def travel(title):
     )
 
 
+NOTICE = re.compile(
+    r"([A-Z0-9][A-Z0-9-]{2,31}) (?:booking|reservation|appointment|delivery|order) "
+    r"(?:confirmed|confirmation)",
+    re.ASCII | re.I,
+)
+ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def offers(events, messages):
+    """Suggest a scope from headers alone. Ambiguous references require manual setup."""
+    senders = {}
+    for message in messages:
+        labels = message.get("labels") or []
+        match = NOTICE.fullmatch((message.get("subject") or "").strip())
+        if not match or "INBOX" not in labels or "DRAFT" in labels:
+            continue
+        ref = match[1].upper()
+        if not any(c.isdigit() for c in ref):
+            continue
+        sender = parseaddr(message.get("from") or "")[1].lower()
+        senders.setdefault(ref, set()).add(sender)
+    candidates = {}
+    for index, event in enumerate(events):
+        if not event["begins"] or event["all_day"]:
+            continue
+        refs = {
+            token.upper()
+            for token in re.findall(r"(?<![\w-])[A-Za-z0-9-]{3,32}(?![\w-])", event["title"] or "")
+            if token.upper() in senders
+        }
+        for ref in refs:
+            candidates[ref] = index if len(refs) == 1 and ref not in candidates else None
+    for ref, index in candidates.items():
+        if index is None or len(senders[ref]) != 1:
+            continue
+        sender = next(iter(senders[ref]))
+        if ADDRESS.fullmatch(sender) and len(sender) <= 254:
+            yield index, dict(reference=ref, sender=sender)
+
+
 def validate(config):
     if not any(config.get(k) for k in EMPTY):
         return
@@ -43,7 +83,7 @@ def validate(config):
         config.get("google")
         and config["account"]
         and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{2,31}", config["reference"])
-        and re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", config["sender"])
+        and ADDRESS.fullmatch(config["sender"])
         and len(config["sender"]) <= 254
     ):
         raise ValueError("Choose Google Calendar and Gmail, a reference and one sender address.")
