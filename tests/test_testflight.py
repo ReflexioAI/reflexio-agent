@@ -1,5 +1,6 @@
 """Rehearse the real release command with local Git and recorded Apple tool calls."""
 
+import json
 import os
 import plistlib
 import shutil
@@ -8,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +30,10 @@ def release(tmp_path, monkeypatch):
     monkeypatch.chdir(source)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
+    project = yaml.safe_load((ROOT / "ios/project.yml").read_text())
+    properties = project["targets"]["Reflexio"]["info"]["properties"]
+    declaration = {key: value for key, value in properties.items() if key.startswith("ITS")}
+    monkeypatch.setenv("EXPORT_INFO", json.dumps(declaration))
 
     def git(*args):
         subprocess.run(["git", *args], check=True)
@@ -49,6 +55,8 @@ assert "webcredentials:relay.reflexio.ai" in sys.argv[-2]
 sys.exit(int("BAD_SIGNATURE" in os.environ))
 """,
         "xcodebuild": """
+import json
+
 def option(name):
     return Path(sys.argv[sys.argv.index(name)+1])
 app = option("-archivePath") / "Products/Applications/Reflexio.app"
@@ -66,6 +74,7 @@ if sys.argv[1] == "archive":
         "CFBundleVersion":config["CURRENT_PROJECT_VERSION"],
         "ReflexioRevision":config["REFLEXIO_REVISION"]
     }
+    info.update(json.loads(os.environ["EXPORT_INFO"]))
     if "NO_HEALTH_UPDATE" not in os.environ:
         info["NSHealthUpdateUsageDescription"] = "Read only"
     (app/"Info.plist").write_bytes(plistlib.dumps(info))
@@ -135,6 +144,22 @@ def test_internal_only_and_reservation(release, tmp_path):
         ("0", {"TEST_BUNDLE": "ai.reflexio.other"}, "device app"),
         ("0", {"BAD_SIGNATURE": "1"}, "codesign"),
         ("0", {"NO_MANIFEST": "1"}, "privacy manifest"),
+        ("0", {"EXPORT_INFO": "{}"}, "export declaration"),
+        ("0", {"EXPORT_INFO": '{"ITSAppUsesNonExemptEncryption": "false"}'}, "export declaration"),
+        ("0", {"EXPORT_INFO": '{"ITSAppUsesNonExemptEncryption": 0}'}, "export declaration"),
+        ("0", {"EXPORT_INFO": '{"ITSAppUsesNonExemptEncryption": true}'}, "export declaration"),
+        (
+            "0",
+            {
+                "EXPORT_INFO": json.dumps(
+                    {
+                        "ITSAppUsesNonExemptEncryption": False,
+                        "ITSEncryptionExportComplianceCode": "ABC",
+                    }
+                )
+            },
+            "export declaration",
+        ),
         ("0", {"NO_HEALTH_UPDATE": "1"}, "NSHealthUpdateUsageDescription"),
         ("0", {"HEALTH_READ": "  "}, "NSHealthShareUsageDescription"),
         ("0", {"DIRTY": "1"}, "clean checkout"),
