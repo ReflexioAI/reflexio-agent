@@ -1977,7 +1977,7 @@ window.mountNotes = function ({ bindRefresh, closeButton, local, openWorkspaceFi
       if (current === entry || !current) { text.disabled = disabled; move.disabled = readButton.disabled = editButton.disabled = path.disabled = false; }
     }
   }
-  for (const [button,action] of [[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
+  for (const [button,action] of [[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"],[el("#libraryBack"),"close"]]) {
     button.onclick = () => finish(action);
   }
   chatBack.onclick = () => {

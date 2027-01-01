@@ -6397,20 +6397,9 @@ def test_detached_companion_review_and_failed_correction(chat_page: Page, tmp_pa
     expect(draft).to_have_value("Keep my draft")
 
 
-def test_iphone_controls_follow_language(chat_page: Page):
-    from pathlib import Path
-
-    source = (Path(__file__).parents[1] / "ios/Reflexio/Connection.swift").read_text()
-    layout = source.split('static let phoneLayout = """', 1)[1].split('"""', 1)[0]
-    layout = layout.replace(r"\(phoneStyles)", "").replace(r"\(buildDescription)", "0.1.37")
+def test_iphone_controls_follow_language(chat_page: Page, iphone_layout):
     page = chat_page
-    page.add_init_script(
-        """document.addEventListener("DOMContentLoaded", () => {
-          window.webkit = {messageHandlers: {phoneActions: {postMessage() {}}}};
-        """
-        + layout
-        + "});"
-    )
+    page.add_init_script(iphone_layout)
     page.evaluate("localStorage.setItem('interfaceLanguage', 'zh-Hans')")
     page.reload()
     permissions = page.locator("#phonePermissions")

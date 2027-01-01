@@ -6,6 +6,31 @@ when several interactions share a need. Keep dimensions and labels in source.
 Follow the [record and interface invariants](design/invariants.md#records-and-interfaces)
 when adding or removing a view.
 
+## Shared clients
+
+Desktop, mobile browsers and the iPhone web view load the same chat page.
+Keep each interaction’s markup, state, actions and accessibility in that
+page or its owning view. Adapt layout to available space and controls to
+input capabilities in the same stylesheet. A change to a session row
+should reach every client when the server updates.
+
+| Responsibility | Owner |
+| --- | --- |
+| Sessions, workspace navigation, shared layout and reading surfaces | [Chat shell](../src/reflexio_agent/interfaces/chat.html) and its shared styles |
+| Task details, Files and notes, settings, dashboard | The [owning view](../src/reflexio_agent/interfaces/views/) including its touch rules and return actions |
+| Window and OS integration | [Desktop](../src/reflexio_agent/interfaces/desktop_window.cjs) and [iPhone](../ios/Reflexio/Connection.swift) adapters |
+| Whether an action is available | The capability provider. A touch screen alone never implies a native service or permission. |
+
+Keep native adapters focused on platform responsibilities such as camera
+access, safe areas and dictation. Avoid rewriting shared icons or rearranging
+controls after render. When touching an existing override, check whether
+the shared component can take it over. Exercise the same user flow on
+desktop and touch, with and without the native overlay. Check the platform
+integration separately in its own runtime. The [touch test fixture](../tests/conftest.py)
+runs each case against mobile web and the actual iPhone layout script with a
+stubbed native message handler. Test upgrades in both orders when changing
+the boundary since an installed client can outlive the page it was built for.
+
 ## Page width
 
 Center the overview area in the space left after navigation. Start every

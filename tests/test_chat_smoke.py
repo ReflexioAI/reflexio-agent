@@ -1,4 +1,3 @@
-from pathlib import Path
 from time import time
 from uuid import uuid4
 
@@ -22,7 +21,8 @@ def test_composer_focus_and_send(chat_page: Page):
     expect(chat_page.get_by_text("Offline demo: Hello from Playwright", exact=True)).to_be_visible()
 
 
-def test_touch_session_icons(launch_link, shared_chat_browser):
+def test_touch_sidebar(touch_page):
+    phone = touch_page
     sessions = [
         {"id": str(uuid4()), "title": title, "pinned": pin, "activity": state}
         for title, pin, state in [
@@ -32,28 +32,36 @@ def test_touch_session_icons(launch_link, shared_chat_browser):
             ("Working", False, "working"),
         ]
     ]
-    with shared_chat_browser.new_context(
-        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
-    ) as context:
-        phone = context.new_page()
-        phone.emulate_media(reduced_motion="reduce")
-        phone.route("**/sidebar", lambda route: route.fulfill(json=sessions))
-        phone.goto(launch_link)
-        phone.add_style_tag(path=str(Path("ios/Reflexio/Phone.css")))
-        phone.locator("#sidebarToggle").tap()
-        rows = phone.locator("#recents .session-row")
-        expect(rows).to_have_count(4)
-        icons = rows.locator("svg:visible")
-        expect(icons).to_have_count(4)
-        assert icons.evaluate_all("""icons => {
-            const boxes = icons.map(icon => icon.getBoundingClientRect());
-            return boxes.every(box => box.x === boxes[0].x && box.width === boxes[0].width);
-        }""")
-        expect(rows.first.locator("[aria-pressed=true]")).to_have_css("order", "-1")
-        menu = rows.first.locator("[aria-controls]")
-        assert menu.evaluate("b => b.offsetWidth >= 44 && b.offsetHeight >= 44")
-        menu.tap()
-        expect(phone.locator("#sessionOptions [data-action=pin]")).to_be_visible()
+    phone.route("**/sidebar", lambda route: route.fulfill(json=sessions))
+    phone.reload()
+    phone.locator("#sidebarToggle").tap()
+    rows = phone.locator("#recents .session-row")
+    expect(rows).to_have_count(4)
+    tabs = phone.locator("#workspaceTabs button:visible")
+    expect(tabs.first).to_be_visible()
+    assert tabs.evaluate_all("tabs => tabs.every(t => t.offsetHeight >= 44 && t.offsetWidth >= 44)")
+    assert rows.locator(".session-link").evaluate_all(
+        "links => links.every(l => l.offsetHeight >= 44)"
+    )
+    icons = rows.locator("svg:visible")
+    expect(icons).to_have_count(4)
+    assert icons.evaluate_all("""icons => {
+        const boxes = icons.map(icon => icon.getBoundingClientRect());
+        return boxes.every(box => box.x === boxes[0].x && box.width === boxes[0].width);
+    }""")
+    assert rows.evaluate_all("""rows => {
+        const starts = rows.map(row => {
+            const text = document.createRange();
+            text.selectNodeContents(row.querySelector(".session-link").lastChild);
+            return text.getBoundingClientRect().left;
+        });
+        return starts.every(x => x === starts[0]) &&
+            rows[0].querySelector("svg").getBoundingClientRect().right <= starts[0];
+    }""")
+    menu = rows.first.locator("[aria-controls]")
+    assert menu.evaluate("b => b.offsetWidth >= 44 && b.offsetHeight >= 44")
+    menu.tap()
+    expect(phone.locator("#sessionOptions [data-action=pin]")).to_be_visible()
 
 
 def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str):

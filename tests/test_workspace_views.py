@@ -199,17 +199,42 @@ def test_today_across_layouts(chat_page, folder):
 
 @pytest.mark.browser
 @pytest.mark.e2e
-def test_phone_workspace_tasks(chat_page, folder):
+def test_touch_workspace_files(touch_page, folder):
+    q = touch_page.locator
+    for name in ["Kyoto", "Tokyo"]:
+        (folder / f"{name}.gif").write_bytes(
+            base64.b64decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")
+        )
+    q("#sidebarToggle").tap()
+    q("#openNotes").tap()
+    q("[data-files=gallery]").tap()
+    q("#allowFiles").tap()
+    expect(q("#fileRows strong")).to_have_count(2)
+    assert q("#fileRows > div").evaluate_all("rows => rows[0].offsetTop === rows[1].offsetTop")
+    q("[data-files=notes]").tap()
+    if not q("#newNote").is_visible():
+        q("#sidebarToggle").tap()
+    q("#newNote").tap()
+    q("#noteTitle").fill("Trip")
+    q(".note-tail").fill("Kyoto")
+    expect(q("#notesTitle")).to_be_hidden()
+    expect(q("#libraryBack")).to_have_text("Files")
+    q("#libraryBack").tap()
+    expect(q("#libraryBack")).to_be_hidden()
+    expect(q("#notesTitle")).to_be_visible()
+    q("#noteList button").filter(has_text="Trip").first.tap()
+    expect(q("#noteReader")).to_contain_text("Kyoto")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_touch_workspace_tasks(touch_page, folder):
+    chat_page = touch_page
     today = date.today()
     uid = tasks.sidebar(
         "create", "Phrases", fields={"target": 100, "progress": 38, "due": str(today)}
     )["created"]
     tasks.sidebar("create", "Study", fields={"repeat": "daily", "due": str(today)})
-    chat_page.set_viewport_size({"width": 390, "height": 844})
-    chat_page.evaluate("""() => {
-        document.documentElement.setAttribute("data-phone-layout", "");
-        document.documentElement.setAttribute("data-phone-alerts", "");
-    }""")
     q = chat_page.locator
     q("#sidebarToggle").click()
     q("#openTasks").click()
@@ -229,11 +254,14 @@ def test_phone_workspace_tasks(chat_page, folder):
     chat_page.get_by_role("button", name="Save reminder").click()
     expect(chat_page.get_by_role("button", name="Change desktop reminder")).to_be_visible()
     alert = q("#taskGroups [data-phone-alert]")
-    assert json.loads(alert.get_attribute("data-phone-alert")) == {
-        "kind": "reminder",
-        "title": "Phrases",
-        "at": f"{today}T12:00",
-    }
+    if chat_page.evaluate("document.documentElement.hasAttribute('data-phone-alerts')"):
+        assert json.loads(alert.get_attribute("data-phone-alert")) == {
+            "kind": "reminder",
+            "title": "Phrases",
+            "at": f"{today}T12:00",
+        }
+    else:
+        expect(alert).to_have_count(0)
     # The host can refresh the board after Back has already returned focus to the row.
     tasks.sidebar("edit", "Phrases revised", item_id=uid)
     q("#taskBack").click()

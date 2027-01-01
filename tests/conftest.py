@@ -3,6 +3,7 @@ import os
 import sys
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from time import time
 
 import pytest
@@ -418,6 +419,43 @@ def chat_page(launch_link, shared_chat_browser):
         browser.new_context(user_agent="Reflexio Desktop Electron/45") as context,
     ):
         page = context.new_page()
+        page.goto(launch_link)
+        expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+        yield page
+
+
+@pytest.fixture
+def iphone_layout():
+    """Inject the app's actual layout and stub only its native message handler."""
+    source = (Path(__file__).parents[1] / "ios/Reflexio/Connection.swift").read_text()
+    layout = source.split('static let phoneLayout = """', 1)[1].split('"""', 1)[0]
+    layout = layout.replace(r"\(phoneStyles)", Path("ios/Reflexio/Phone.css").read_text()).replace(
+        r"\(buildDescription)", "0.1.37"
+    )
+    return (
+        """document.addEventListener("DOMContentLoaded", () => {
+          window.webkit = {messageHandlers: {phoneActions: {postMessage() {}}}};
+        """
+        + layout
+        + "});"
+    )
+
+
+@pytest.fixture(params=["mobile-web", "iphone"])
+def touch_page(launch_link, shared_chat_browser, request, iphone_layout):
+    manager = nullcontext(shared_chat_browser) if shared_chat_browser else launch_chat_browser()
+    with (
+        manager as browser,
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            reduced_motion="reduce",
+        ) as context,
+    ):
+        page = context.new_page()
+        if request.param == "iphone":
+            page.add_init_script(iphone_layout)
         page.goto(launch_link)
         expect(page.get_by_role("textbox", name="Message")).to_be_visible()
         yield page

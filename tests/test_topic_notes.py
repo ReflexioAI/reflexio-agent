@@ -195,9 +195,9 @@ def test_topic_review_editor_and_undo(chat_page, library, monkeypatch, sample_re
 
 @pytest.mark.e2e
 @pytest.mark.browser
-def test_compact_chat_notes_and_return(chat_page, library, monkeypatch):
+def test_compact_chat_notes_and_return(touch_page, library, monkeypatch):
     _, root = library
-    page = chat_page
+    page = touch_page
     page.set_viewport_size({"width": 390, "height": 490})
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Plan a trip")
@@ -224,6 +224,7 @@ def test_compact_chat_notes_and_return(chat_page, library, monkeypatch):
     primary.click()
     expect(page.locator("#noteReader h1")).to_have_text(names[-1])
     back = page.get_by_role("button", name="Back to chat", exact=True)
+    expect(page.locator("#libraryBack")).to_be_hidden()
     back.click()
     expect(primary).to_be_focused()
     propose(session, root, monkeypatch, title="Travel checklist")
