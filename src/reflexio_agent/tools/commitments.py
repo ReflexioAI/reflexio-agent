@@ -209,7 +209,7 @@ def describe(changes, note):
         if ready:
             info.append(ready)
         if risk:
-            info.append("At risk: " + ", ".join(risk))
+            info.insert(0, "At risk: " + ", ".join(risk))
             alert.extend(risk)
         if kind.endswith("moved to"):
             alert.append((at, changes["time"][0].isoformat()))

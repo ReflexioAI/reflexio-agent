@@ -212,10 +212,12 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     review.replaceChildren();
     if (state.config.reference) {
       const {reference, sender, note} = state.config;
-      const scope = node("p", [reference, sender, note].filter(Boolean).join(" · "));
-      scope.translate = false;
+      const scope = node("details"), label = node("summary", localize("Event updates") + " · " + reference);
+      const sources = node("small", [sender, note].filter(Boolean).join(" · "));
+      sources.translate = false;
+      scope.append(label, sources);
+      if (state.followEnd) scope.append(node("small", localize("Until") + " " + state.followEnd + " " + (state.zone || localize("host time"))));
       review.append(scope);
-      if (state.followEnd) review.append(node("small", localize("Event updates end") + " · " + state.followEnd + " " + state.zone));
     }
     for (const error of state.errors) review.append(node("p", localize(error)));
     if (!state.enabled) review.append(node("p", localize("Checks paused. Turn on notifications and reminders to resume.")));
