@@ -5,6 +5,14 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    @MainActor func testLocationStatusNeverConflatesPromptWithDenial() {
+        XCTAssertEqual(Connection.locationState(.authorizedAlways), "always")
+        XCTAssertEqual(Connection.locationState(.authorizedWhenInUse), "inUse")
+        XCTAssertEqual(Connection.locationState(.notDetermined), "prompt")
+        XCTAssertEqual(Connection.locationState(.restricted), "restricted")
+        XCTAssertEqual(Connection.locationState(.denied), "denied")
+    }
+
     private final class SignInPage: NSObject, WKNavigationDelegate {
         var finished: WKNavigation?
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

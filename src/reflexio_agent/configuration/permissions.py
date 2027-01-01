@@ -161,6 +161,28 @@ COLLECTIONS = {
 PERSONAL = {"read:region", "read:location"} | {
     f"{op}:{source}" for source in COLLECTIONS for op in ("read", "update")
 }
+AUTOMATIC_READS = {
+    "read:region": "system",
+    "read:location": "browser",
+    "read:calendar": "files",
+    "read:contacts": "files",
+    "read:tasks": "files",
+}
+
+
+def personal_mode(state, key, provider):
+    # Before explicit blocks were persisted, an absent key could mean Off.
+    mode = state["personal"].get(key)
+    eligible = AUTOMATIC_READS.get(key) == provider
+    if mode is None:
+        if state.get("personal_defaults") != 1:
+            return "block"
+        return "auto" if eligible else "ask"
+    if mode in ("auto", "allow") and not eligible:
+        return "ask"
+    return mode
+
+
 RULE_GROUPS = {"sites", "apps", "personal"}
 BROWSER_DEFAULTS = {"ask", "allow", "block"}
 
@@ -211,7 +233,13 @@ class PermissionRules:
         try:
             return {"personal": {}, "browser_default": "ask", **json.loads(self.path.read_text())}
         except FileNotFoundError:
-            return {"sites": {}, "apps": {}, "personal": {}, "browser_default": "ask"}
+            return {
+                "sites": {},
+                "apps": {},
+                "personal": {},
+                "browser_default": "ask",
+                "personal_defaults": 1,
+            }
 
     def review_policy(self):
         rules = self.read()
@@ -346,20 +374,41 @@ class PermissionRules:
             rules = self.read()
             rules.setdefault("sources", {})[source] = provider
             for op in ("read", "update"):
-                rules["personal"].pop(f"{op}:{source}", None)
+                key = f"{op}:{source}"
+                if key in PERSONAL:
+                    rules["personal"][key] = "block"
+                    rules.get("personal_grants", {}).pop(key, None)
+                    rules.setdefault("personal_revisions", {})[key] = uuid4().hex
             self._write(rules)
+
+    def remember_personal(self, key, provider, recipient, revision):
+        """Commit the reviewed read only after a successful, still-current request."""
+        with self.lock:
+            state = self.read()
+            if (
+                not recipient
+                or personal_mode(state, key, provider) != "auto"
+                or state.get("personal_revisions", {}).get(key) != revision
+            ):
+                raise ValueError("Personal access changed. Ask again.")
+            state.setdefault("personal_grants", {})[key] = [provider, recipient]
+            state.setdefault("personal_revisions", {})[key] = uuid4().hex
+            self._write(state)
 
     def set(self, group, target, decision, *, from_prompt=False):
         if group not in RULE_GROUPS or (
-            decision not in BROWSER_DEFAULTS and (group != "sites" or decision != "default")
+            decision not in BROWSER_DEFAULTS
+            and not (group == "personal" and decision == "auto")
+            and (group != "sites" or decision != "default")
         ):
             raise ValueError("Choose Allow, Block or Ask.")
         if group == "sites":
             target = website_origin(target)
         elif group == "personal":
-            if target not in PERSONAL or (
-                decision == "allow"
-                and target not in {"read:region", "read:calendar", "read:contacts", "read:tasks"}
+            if (
+                target not in PERSONAL
+                or (decision in ("auto", "allow") and target not in AUTOMATIC_READS)
+                or (decision == "allow" and target == "read:location")
             ):
                 raise ValueError("Choose an available personal permission.")
         elif target not in SUPPORTED_APPS and (
@@ -371,7 +420,18 @@ class PermissionRules:
             fallback = rules["browser_default"] if group == "sites" else "ask"
             if from_prompt and rules[group].get(target, fallback) == "block":
                 raise ValueError("Change the blocked permission in Settings first.")
-            default = {"sites": "default", "personal": "block", "apps": "ask"}
+            if group == "personal":
+                source = target.split(":")[1]
+                provider = rules.get("sources", {}).get(source)
+                if (
+                    decision in ("auto", "allow")
+                    and provider
+                    and provider != AUTOMATIC_READS[target]
+                ):
+                    raise ValueError("Choose an available personal permission.")
+                rules.get("personal_grants", {}).pop(target, None)
+                rules.setdefault("personal_revisions", {})[target] = uuid4().hex
+            default = {"sites": "default", "personal": None, "apps": "ask"}
             if decision == default[group]:
                 rules[group].pop(target, None)
             else:

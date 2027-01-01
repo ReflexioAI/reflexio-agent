@@ -146,13 +146,14 @@ def test_personal_approval(chat_page):
     page = chat_page
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Personal data").click()
+    page.locator("#options-health summary").click()
     update = page.locator("#update-health")
     expect(update).to_be_enabled()
-    expect(update).to_have_value("block")
-    update.select_option("ask")
-    expect(page.locator("#personalStatus")).to_have_text("Permission saved.")
-    expect(page.locator("#read-health")).to_have_value("block")
     expect(update).to_have_value("ask")
+    update.select_option("block")
+    expect(page.locator("#personalStatus")).to_have_text("Permission saved.")
+    expect(page.locator("#read-health")).to_have_value("ask")
+    expect(update).to_have_value("block")
     page.locator("#source-health").select_option("files")
     expect(update).to_have_value("block")
     page.locator("#source-health").select_option("shortcuts")
@@ -207,9 +208,11 @@ def test_linux_permissions(mac, tmp_path, monkeypatch):
     assert "currency" not in personal.region(Mock())
 
     def locate(_, target, pump):
-        target["position"] = {"latitude": 12.34, "longitude": 56.78}
+        target["nearby_city"] = "Phoenix, AZ, USA"
 
-    assert personal.execute(dict(op="read", source="location"), locate, Mock())["latitude"] == 12.34
+    assert personal.execute(dict(op="read", source="location"), locate, Mock()) == {
+        "nearby_city": "Phoenix, AZ, USA"
+    }
     assert personal.providers("other", False, {}) == []
     with pytest.raises(ValueError):
         personal.execute(dict(op="send", source="region"), approve, Mock())
@@ -366,13 +369,128 @@ def test_connectors(mac, monkeypatch, tmp_path):
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
 def test_browser_location(chat_page):
     page = chat_page
-    page.context.set_geolocation({"latitude": 12.346789, "longitude": -23.45678})
+    page.context.set_geolocation({"latitude": 33.4484, "longitude": -112.074})
     page.context.grant_permissions(["geolocation"])
     field = page.get_by_role("textbox", name="Message")
     field.fill("personal location")
     field.press("Enter")
-    page.get_by_role("button", name="Allow once").click()
+    with page.expect_request("**/browser-decision") as submit:
+        page.get_by_role("button", name="Allow once").click()
+    assert submit.value.post_data_json["city"] == "Phoenix, AZ, USA"
+    assert "position" not in submit.value.post_data_json
     reply = page.get_by_label("Assistant reply").last
-    expect(reply).to_contain_text("12.35")
-    expect(reply).to_contain_text("-23.46")
-    expect(reply).not_to_contain_text("12.346")
+    expect(reply).to_contain_text("Phoenix, AZ, USA")
+    expect(reply).not_to_contain_text("latitude")
+
+
+@pytest.mark.unit
+def test_fresh_legacy_and_explicit_personal_preferences(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    rules = PermissionRules(tmp_path)
+    data = personal.settings(True)
+    assert data["rules"]["read:location"] == "auto"
+    assert data["sources"]["location"]["provider"] == "browser"
+    for source in ("contacts", "calendar", "tasks"):
+        assert data["sources"][source]["provider"] == "files"
+        assert data["rules"][f"read:{source}"] == "auto"
+    selected = {**rules.read(), "sources": {"location": "shortcuts"}}
+    assert personal.settings(True, selected)["rules"]["read:location"] == "ask"
+    assert data["rules"]["read:health"] == data["rules"]["update:contacts"] == "ask"
+    assert not personal.enabled()
+    assert not rules.path.exists()
+    rules.set("personal", "read:contacts", "block")
+    assert PermissionRules(tmp_path).read()["personal"]["read:contacts"] == "block"
+    assert "read:contacts" not in personal.enabled(discover=True)
+    assert personal.settings(True)["rules"]["read:region"] == "auto"
+    for key in ("read:finance", "update:contacts"):
+        with pytest.raises(ValueError):
+            rules.set("personal", key, "auto")
+    # Old versions dropped the key on Off. Preserve that denial and explicit grants.
+    rules.path.write_text('{"personal":{"read:region":"allow","read:location":"ask"}}')
+    state = personal.settings(True)
+    assert state["sources"]["location"]["provider"] == "shortcuts"
+    assert state["rules"]["read:region"] == "allow"
+    assert state["rules"]["read:contacts"] == "block"
+    assert state["rules"]["read:location"] == "ask"
+
+
+@pytest.mark.unit
+def test_remembered_read_rechecks_recipient_source_policy_and_revocation(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    key = "read:contacts"
+    args = dict(op="read", source="contacts")
+    rules = PermissionRules(tmp_path)
+
+    def accept(action, site, pump):
+        assert action == "personal" and site["rememberRead"] == "contacts"
+        site["remembered"] = True
+
+    approve = Mock(side_effect=accept)
+
+    def read(recipient="a", **kwargs):
+        return personal.execute(args, approve, Mock(), recipient=recipient, **kwargs)
+
+    assert read()["ids"] == []
+    assert read()["ids"] == []
+    assert approve.call_count == 1
+    assert not personal.enabled()
+    assert personal.settings(False)["remembered"] == [key]
+    approve.side_effect = ValueError("declined")
+    with pytest.raises(ValueError, match="declined"):
+        read("b")
+    with pytest.raises(ValueError, match="declined"):
+        read(review=lambda *a, **k: True)
+    assert not read()["ids"]
+    rules.personal_source("contacts", "files")
+    assert not personal.settings(False)["remembered"]
+    with pytest.raises(ValueError, match="off"):
+        read()
+    rules.personal_source("contacts", "integration")
+    with pytest.raises(ValueError):
+        rules.set("personal", key, "auto")
+    rules.personal_source("contacts", "files")
+    rules.set("personal", key, "auto")
+
+    def revoke(*_):
+        rules.set("personal", key, "block")
+        rules.set("personal", key, "auto")
+
+    approve.side_effect = revoke
+    with pytest.raises(ValueError, match="changed"):
+        read()
+    approve.side_effect = accept
+    monkeypatch.setattr(personal.personal_files, "execute", revoke)
+    with pytest.raises(ValueError, match="changed"):
+        read()
+    assert not rules.read()["personal_grants"]
+
+
+@pytest.mark.unit
+def test_personal_review_knows_the_resolved_source():
+    from reflexio_agent.core.permission_judge import Judge
+
+    gate = Judge("read", "Look up a contact", Mock())
+
+    def check(provider, op="read"):
+        return gate.guard(
+            "personal",
+            dict(op=op, source="contacts"),
+            Mock(secret=""),
+            None,
+            target={"provider": provider},
+            confirmed_by_source=True,
+        )
+
+    for provider in ("files", "browser", "system", "iPhone"):
+        assert not check(provider)
+    for provider in ("integration", "shortcuts"):
+        with pytest.raises(ValueError, match="Read-only"):
+            check(provider)
+    with pytest.raises(ValueError, match="Read-only"):
+        check("files", "delete")
+    gate.mode = "ask"
+    assert check("files")
+    gate.mode = "automatic"
+    gate.decide = Mock(return_value="block")
+    with pytest.raises(ValueError, match="blocked"):
+        check("files")

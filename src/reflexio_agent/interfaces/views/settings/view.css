@@ -18,6 +18,25 @@
 .settings-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
 .settings-row > div:first-child { min-width: 0; }
+#personalPage .settings-content { container-type: inline-size; }
+#personalPage .personal-row { padding-block: 12px; min-width: 0; }
+#personalPage .personal-row + .personal-row { border-top: 1px solid var(--divider); }
+.personal-choice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(51%, 14rem)); align-items: center; gap: 8px; }
+#personalPage .personal-choice label { margin: 0; overflow-wrap: anywhere; }
+#personalPage .personal-choice select { min-width: 0; width: 100%; margin: 0; }
+.personal-options { display: flex; gap: 4px 12px; flex-wrap: wrap; align-items: center; color: var(--subtle); font-size: .875rem; }
+.personal-options details { flex: auto; min-width: 0; }
+.personal-options details[open] { flex-basis: 100%; }
+.personal-options summary { cursor: pointer; padding: 6px 0; }
+.personal-options .personal-choice { margin-top: 8px; color: var(--text); }
+#personalPage .personal-row .settings-hint { margin: 0; overflow-wrap: anywhere; }
+#personalPage .personal-options .text-button { margin-left: auto; }
+@media (pointer: coarse) {
+  #personalPage summary, #personalPage .personal-options .text-button { min-height: 44px; align-content: center; }
+}
+@container (max-width: 21rem) {
+  .personal-choice { grid-template-columns: minmax(0, 1fr); }
+}
 #personalPermissions .settings-row > div { overflow-wrap: anywhere; }
 #personalPermissions .settings-row .settings-hint { margin: 0; }
 .settings-row :is(label, h2) { margin: 0; }

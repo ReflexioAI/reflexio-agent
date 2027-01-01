@@ -1665,6 +1665,20 @@
     "Forget saved password": "Esquecer senha salva",
     "Couldn’t forget the password.": "Não foi possível excluir a senha.",
     "Password couldn’t be saved. Check your iPhone passcode settings.": "Falha ao salvar. Confira os ajustes do código do iPhone.",
-    "Continue without saving": "Continuar sem salvar"
+    "Continue without saving": "Continuar sem salvar",
+    "This iPhone": "Este iPhone",
+    "On your computer": "No seu computador",
+    "While using the app": "Durante o uso do app",
+    "Always": "Sempre",
+    "Ask next time": "Perguntar na próxima vez",
+    "Open Settings": "Abrir Ajustes",
+    "Forget permission": "Esquecer permissão",
+    "City requests share only the city name. Location attachments include approximate coordinates.": "As consultas de cidade compartilham apenas o nome da cidade. Os locais anexados incluem coordenadas aproximadas.",
+    "Automatic asks before sharing with your AI provider and remembers only if you choose. Changing sources turns access off.": "O modo automático pede permissão antes de compartilhar com o provedor de IA e só memoriza sua escolha se você quiser. Mudar a fonte desativa o acesso.",
+    "Requires a secure connection": "Requer uma conexão segura",
+    "Share and remember": "Compartilhar e lembrar",
+    "Allow and remember": "Permitir e lembrar",
+    "Remember applies to future reads of {source}.": "A escolha vale para leituras futuras de {source}.",
+    "Share a nearby city with your AI provider?": "Compartilhar uma cidade próxima com seu provedor de IA?"
   }
 }

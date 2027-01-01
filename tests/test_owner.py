@@ -1882,6 +1882,7 @@ def test_phone_city_is_one_shot_and_bound_to_the_requesting_phone(tmp_path, endp
     extra = """
 from reflexio_agent.models import Requests
 def ask(self,messages,purpose,**kw):
+    if purpose == "host_review": return {"decision":"allow"}
     if purpose != "chat": return {}
     if not hasattr(self, "asked"):
         self.asked = True
@@ -1976,6 +1977,44 @@ Requests.ask = ask
         phone.evaluate("window.finishFix()")
         phone.evaluate("update()")
         assert not late
+
+        # Switching Off then back to Automatic must invalidate the original share.
+        phone.evaluate("delete window.finishFix")
+        ask()
+        phone.get_by_role("button", name="Share and remember").tap()
+        phone.wait_for_function("!!window.finishFix")
+        phone.evaluate("""() => {
+          const mode = document.querySelector("#phoneCityMode");
+          for (const value of ["block", "auto"]) {
+            mode.value = value;
+            mode.dispatchEvent(new Event("change"));
+          }
+          window.finishFix();
+        }""")
+        expect(phone.locator("#stop")).to_be_hidden()
+        assert len(late) == 1 and "city" not in late[0].post_data_json
+        assert phone.evaluate("document.documentElement.dataset.cityChoice") == "auto"
+        late.clear()
+
+        # A saved grant skips only the disclosure prompt, never the device lookup.
+        phone.evaluate("delete navigator.geolocation.getCurrentPosition")
+        phone.context.set_geolocation({"latitude": 32.32, "longitude": -106.77})
+        ask()
+        phone.get_by_role("button", name="Share and remember").tap()
+        expect(reply).to_contain_text("Las Cruces")
+        phone.context.set_geolocation({"latitude": 33.4484, "longitude": -112.074})
+        expect(phone.locator("#stop")).to_be_hidden()
+        draft.fill("What's the weather here now?")
+        draft.press("Enter")
+        expect(reply).to_contain_text("Phoenix")
+        assert len(late) == 2
+        assert all(set(r.post_data_json) == {"city", "id", "token"} for r in late)
+        phone.evaluate("document.documentElement.dataset.locationState = 'denied'")
+        expect(phone.locator("#stop")).to_be_hidden()
+        draft.fill("What's the weather here?")
+        draft.press("Enter")
+        expect(reply).to_contain_text("Which city?")
+        assert len(late) == 2
 
 
 @pytest.mark.browser
@@ -2973,3 +3012,55 @@ def test_setup_handoff_is_navigation_only(tmp_path, endpoint):
         phone.locator("#exitDesktop").click()
         expect(host.locator("#remoteActive")).to_be_hidden(timeout=8000)
         assert calls == ["plan"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_local_personal_access_in_chat_without_settings(tmp_path, endpoint):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    sample = tmp_path / "profile/personal/contacts/Alex.vcf"
+    sample.parent.mkdir(parents=True)
+    sample.write_text("BEGIN:VCARD\nVERSION:3.0\nUID:example\nFN:Test Person\nEND:VCARD\n")
+    rules = PermissionRules(tmp_path / "profile")
+    setup = """
+from reflexio_agent.models import Requests
+def ask(self,messages,purpose,**kw):
+    if purpose == "host_review": return {"decision":"allow"}
+    if purpose != "chat": return {}
+    if not hasattr(self,"asked"):
+        self.asked = True
+        return {"tool":"personal","args":{"op":"read","source":"contacts","id":"Alex.vcf"}}
+    return {"reply":"Found Alex" if "Test Person" in str(messages[-1]) else "No result"}
+Requests.ask = ask
+"""
+    with (
+        sync_playwright() as p,
+        service(tmp_path, endpoint, "--host-commands", "--local-only", setup=setup) as link,
+    ):
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(link)
+        draft = page.locator("#chat textarea")
+        draft.fill("/interface remove settings")
+        draft.press("Enter")
+        with page.expect_navigation():
+            page.get_by_role("button", name="Apply", exact=True).click()
+        expect(page.locator("#personalNav")).to_have_count(0)
+        for choice in ("Decline", "Allow once", "Allow and remember", None):
+            draft.fill("Find my contact Alex")
+            draft.press("Enter")
+            if choice:
+                page.get_by_role("button", name=choice, exact=True).click(timeout=10000)
+            expect(page.locator("#stop")).to_be_hidden(timeout=10000)
+            expected = "No result" if choice == "Decline" else "Found Alex"
+            expect(page.get_by_label("Assistant reply").last).to_contain_text(expected)
+            assert bool(rules.read().get("personal_grants")) == (
+                choice in ("Allow and remember", None)
+            )
+        rules.set("personal", "read:contacts", "block")
+        draft.fill("Find my contact Alex again")
+        draft.press("Enter")
+        expect(page.get_by_label("Assistant reply").last).to_contain_text("No result")
+        assert sample.is_file()
+        browser.close()

@@ -594,7 +594,8 @@ def build_system_prompt(
             "Never promise a change or use tools to set permissions. Only the user applies it. "
             "Omit the value to show choices. General permissions → /settings access.\n"
             "Personal data → /settings read.SOURCE or /settings update.SOURCE followed by "
-            "ask, block or allow (supported reads only). SOURCE: calendar, contacts, tasks, "
+            "ask, block, auto or allow (last two for supported reads only). "
+            "SOURCE: calendar, contacts, tasks, "
             "health, finance, region or location.\n"
             "Allow reading contacts → /settings read.contacts allow.\n"
             "For terminal/CLI approvals, only the user can choose the reviewer. "
@@ -645,7 +646,7 @@ def build_system_prompt(
                 "Only location is available via the personal tool. "
                 "Unless the user supplied their current place, first request the nearby city "
                 'once with {"tool":"personal","args":{"op":"read","source":"location"}}. '
-                "The phone asks before sharing. If declined or unavailable, "
+                "The phone checks permission before sharing. If declined or unavailable, "
             )
         else:
             stable += "If the current place is unknown, "

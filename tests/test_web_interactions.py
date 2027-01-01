@@ -1602,7 +1602,7 @@ def test_profile_city_is_local_cached_and_optional(chat_page: Page):
     expect(toggle).to_have_value("off")
     toggle.select_option("city")
     expect(page.locator("#profileCityStatus")).to_have_text("Sunnyvale, CA, USA")
-    expect(page.locator("#read-location")).to_have_value("block")
+    expect(page.locator("#read-location")).to_have_value("auto")
     page.locator("#back").click()
     page.context.set_geolocation({"latitude": 48.8566, "longitude": 2.3522})
     page.locator(".sidebar-account").click()
@@ -4353,7 +4353,7 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     expect(status).to_have_text("Sunnyvale, CA, USA")
     expect(retry).to_be_hidden()
     expect(page.locator("#profileCity")).to_have_value("weather")
-    expect(page.locator("#read-location")).to_have_value("block")
+    expect(page.locator("#read-location")).to_have_value("auto")
 
 
 def test_packaged_automatic_updates(chat_page):

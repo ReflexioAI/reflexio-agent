@@ -101,7 +101,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   });
   if (!assisted && local && features.personal_access) topics.set("calendar", {
     label:"Calendar", description:"Review whether to ask before reading your calendar.",
-    open:() => show(card("/settings read.calendar ask", true)),
+    open:() => show(card("/settings read.calendar", true)),
   });
   if (assistance) topics.set("assistance", {
     label:"Proactive assistance", description:"Review sources and timing before enabling desktop checks.",
@@ -138,8 +138,10 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   const canSetPersonal = () => features.personal_access || !!(window.resumeOwner && features.task_host);
   function personalChoices(source, provider, op) {
     const values = [["block", "Off"], ["ask", "Ask every time"]];
-    if (op === "read" && (provider === "system" ||
-        (provider === "files" && !["health","finance"].includes(source)))) {
+    const reusable = !["health","finance"].includes(source) &&
+      (provider === "system" || provider === "files");
+    if (op === "read" && (provider === "browser" || reusable)) values.unshift(["auto", "Automatic"]);
+    if (op === "read" && reusable && source !== "location") {
       values.push(["allow", source === "region" ? "Use in every chat" : "Allow reading"]);
     }
     return values;
@@ -227,7 +229,7 @@ window.setupSettingCards = function ({el, node, localize, post, requestAlerts, o
   function permission(key, value) {
     const [op,source] = key.split(".");
     if (!["read","update"].includes(op) || !Object.hasOwn(sources,source) ||
-        (value && !["block","ask","allow"].includes(value)) || (op === "update" && (value === "allow" || ["location","region"].includes(source)))) return;
+        (value && !["block","ask","allow","auto"].includes(value)) || (op === "update" && (["allow","auto"].includes(value) || ["location","region"].includes(source)))) return;
     const target = op + ":" + source;
     return {
       title:localize(sources[source]) + " · " + localize(op === "read" ? "Read" : "Changes"),

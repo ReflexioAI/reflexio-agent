@@ -729,7 +729,7 @@
       if (document.documentElement.hasAttribute("data-phone-alerts") && (path === "/send" || path === "/retry")) {
         const now = new Date();
         headers["X-Reflexio-Phone-Time"] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        if (navigator.geolocation && location.protocol === "https:") headers["X-Reflexio-Phone-City"] = "1";
+        if (phoneCityAccess().available) headers["X-Reflexio-Phone-City"] = "1";
       }
       // A feature-specific failure (e.g. speech) must not freeze unrelated work.
       const shared = headers["X-Reflexio-Render"] || ["/sidebar", "/models",
@@ -2866,44 +2866,83 @@
           if (e.data.action === "phone_city") {
             const actions = node("div", "");
             actions.className = "host-actions";
+            const {audience, destination, confirm} = e.data;
             const share = node("button", localize("Share nearby city"));
+            const remember = node("button", localize("Share and remember"));
             const decline = node("button", localize("Decline"));
             const current = () => view === chatView && share.isConnected && !stopping;
-            const answer = async allow => {
-              share.disabled = decline.disabled = true;
+            const visible = () => current() && !document.hidden && !el("#chat").hidden;
+            const access = phoneCityAccess();
+            const automatic = !confirm && access.available && audience && access.saved === audience;
+            remember.hidden = !audience || access.mode !== "auto" || access.saved === audience;
+            if (!remember.hidden) remember.dataset.rememberCity = audience;
+            let cancelled = false;
+            const answer = async (allow, persist = false) => {
+              if (!visible() || (allow && share.disabled) || cancelled) return;
+              cancelled = !allow;
+              share.disabled = remember.disabled = true;
+              const before = phoneCityAccess();
+              // An Off → Automatic round trip still cancels the original consent.
+              let revoked = false;
+              const watch = new MutationObserver(changes => {
+                const now = phoneCityAccess();
+                revoked ||= !now.available || changes.some(({attributeName, oldValue}) =>
+                  attributeName === "data-city-choice" ? (oldValue || "auto") !== (now.saved || now.mode)
+                    : ["denied", "restricted"].includes(oldValue));
+              });
+              watch.observe(document.documentElement, {
+                attributeOldValue:true, attributeFilter:["data-city-choice","data-location-state"]
+              });
+              const permitted = () => {
+                const now = phoneCityAccess();
+                return !revoked && now.available && now.saved === before.saved && now.mode === before.mode &&
+                  (!automatic || now.saved === audience);
+              };
               try {
                 let city;
-                if (allow) {
+                if (allow && permitted()) {
                   city = "";
                   share.textContent = localize("Loading…");
                   try {
                     const {coords} = await devicePosition();
-                    if (!current()) return;
+                    if (cancelled || !visible()) return;
                     const nearby = await deviceCity(api, coords);
                     if (nearby) city = nearby.name;
-                  } catch { /* No fix. Let the agent ask which city to use. */ }
-                  // The user may have stopped the turn or revoked this phone
-                  // while iOS was asking for permission. Recheck before sending.
-                  if (!current()) return;
+                  } catch { /* Let the agent ask which city to use. */ }
+                  if (cancelled || !visible()) return;
                   const pending = await api("/" + active + "/pending-city", {signal: AbortSignal.timeout(10000)});
                   if (!pending.ok || (await pending.json()).token !== e.data.token) return;
-                  if (document.hidden || el("#chat").hidden) return;
+                  if (cancelled) return;
+                  if (!permitted()) city = undefined;
                 }
-                if (!current()) return;
+                if (!visible()) return;
+                decline.disabled = true;
                 await post("/phone-city", {id: active, token: e.data.token, city});
+                if (city && persist && before.mode === "auto" && permitted() && audience) {
+                  document.documentElement.dataset.cityChoice = audience;
+                  document.dispatchEvent(new Event("reflexio-city-shared"));
+                }
+                document.dispatchEvent(new Event("reflexio-check-location"));
                 await update();
               } catch (error) {
+                cancelled = false;
+                decline.disabled = false;
                 if (current() && error.status !== 403) alert(error.message);
               } finally {
-                share.disabled = decline.disabled = false;
+                watch.disconnect();
+                share.disabled = remember.disabled = false;
                 share.textContent = localize("Share nearby city");
               }
             };
             share.onclick = () => answer(true);
+            remember.onclick = () => answer(true, true);
             decline.onclick = () => answer(false);
-            actions.append(share, decline);
-            s.append(node("p", localize("Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.")), actions);
+            actions.append(share, remember, decline);
+            s.append(node("p", localize("Share a nearby city with your AI provider for this reply? Your coordinates stay on this iPhone.")));
+            if (destination) s.append(node("small", destination));
+            s.append(actions);
             transcript.append(s);
+            if (automatic || !access.available) setTimeout(() => void answer(!!automatic), 0);
             continue;
           }
           if (["offer", "requested"].includes(e.data.action)) {
@@ -2944,7 +2983,7 @@
           const publish = coding && target.target.operation === "publish";
           const prompt = setup ? (target.target.operation === "install" ? "Install {client} for this profile?" : "Sign in to {client} on this computer?") : coding ? (publish ? "Open a draft pull request?" : "Send this assignment to Codex?")
             : press ? "Press this button?" : review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
-            : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
+            : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share a nearby city with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
@@ -2955,6 +2994,12 @@
             : chrome ? (e.data.personal_browser ? "Allow Reflexio to use {site} in the personal browser?" : "Allow Reflexio to use {site} in Chrome?")
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{client}", specialist).replace("Codex", specialist).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
+          if (personal && target.destination) {
+            const scope = target.rememberRead;
+            const label = scope && settingCards.sources[scope];
+            const note = label && localize("Remember applies to future reads of {source}.").replace("{source}", localize(label));
+            s.append(node("small", [target.destination, note].filter(Boolean).join(" · ")));
+          }
           if (setup) {
             const dest = target.target;
             s.append(node("p", dest.package ? "npm · " + dest.package : localize("Complete sign-in in your browser. Keep passwords out of chat.")));
@@ -3107,6 +3152,9 @@
               {label: "Decline", allow: false}
             ] : [
               {label: press ? "Press button" : publish ? "Publish draft" : handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
+              ...(personal && target.rememberRead ? [
+                {label: "Allow and remember", allow:true, scope:"personal_read"}
+              ] : []),
               ...(chrome ? [
                 {label: "Allow for this conversation", allow: true, scope: "conversation"},
                 {label: "Always allow this site", allow: true, remember: true}
@@ -3117,15 +3165,22 @@
             actions.className = "host-actions";
             for (const {label, allow, remember, scope} of choices) {
               const button = node("button", localize(label));
-              button.onclick = async () => {
+              const decide = async () => {
                 try {
-                  let position;
+                  let city;
                   if (allow && locate) {
+                    const visible = () => view === chatView && button.isConnected && !stopping && !document.hidden && !el("#chat").hidden;
+                    if (!visible()) return;
                     button.disabled = true;
                     try {
                       const {coords} = await devicePosition();
-                      position = {latitude: +coords.latitude.toFixed(2), longitude: +coords.longitude.toFixed(2)};
+                      if (!visible()) return;
+                      const nearby = await deviceCity(api, coords);
+                      if (!nearby) throw Error();
+                      city = nearby.name;
+                      if (!visible()) return;
                     } catch {
+                      if (!visible()) return;
                       await post("/browser-decision", {id: active, token: e.data.token, allow: false});
                       await update();
                       throw Error(localize("Location unavailable. Check browser permissions or share a city in chat."));
@@ -3134,12 +3189,14 @@
                   if (awayOrigin) {
                     await post("/browser-handoff", {id: active, token: e.data.token, action: allow ? "allow" : "decline"});
                   } else {
-                    await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
+                    await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, city});
                   }
                   await update();
                 } catch (error) { alert(error.message); }
               };
+              button.onclick = decide;
               actions.append(button);
+              if (allow && locate && target.approved && local) setTimeout(decide, 0);
             }
             s.append(actions);
           } else if (!verify) s.append(node("small", localize("Respond in chat on the agent host.")));

@@ -1387,6 +1387,7 @@ def serve(
                 "always",
                 "mac_session",
                 "mac_all",
+                "personal_read",
                 *gmail_scopes,
             } or ((remember or scope != "turn") and not args["allow"]):
                 raise ValueError()
@@ -1422,21 +1423,27 @@ def serve(
                     return permissions.approve_mac(s.id, app, all_sessions=scope == "mac_all")
                 elif scope in {"mac_session", "mac_all"}:
                     raise ValueError()
-                elif action == "personal" and request["site"]["name"] == "browser":
-                    position = args.get("position")
+                elif action == "personal":
+                    site = request["site"]
                     if (
-                        scope != "turn"
-                        or not isinstance(position, dict)
-                        or any(
-                            type(position.get(k)) not in (float, int)
-                            or not -limit <= position[k] <= limit
-                            for k, limit in (("latitude", 90), ("longitude", 180))
+                        not self.local()
+                        or not personal_host
+                        or remember
+                        or (
+                            scope != "turn"
+                            and not (scope == "personal_read" and site.get("rememberRead"))
                         )
                     ):
-                        raise ValueError("Could not get your location.")
-                    request["site"]["position"] = {
-                        k: round(position[k], 2) for k in ("latitude", "longitude")
-                    }
+                        raise ValueError()
+                    if site["name"] == "browser":
+                        city = args.get("city")
+                        if not isinstance(city, str) or city not in places.city_names():
+                            raise ValueError("Nearby city unavailable.")
+                        site["nearby_city"] = city
+                    if scope == "personal_read":
+                        site["remembered"] = True
+                elif scope == "personal_read":
+                    raise ValueError()
                 elif action == "chrome":
                     chrome.approve_website(s.id, request["site"], request["pairing"], scope)
                 elif scope != "turn":
@@ -2126,7 +2133,9 @@ def serve(
 
             city_requested = False
 
-            def request_city(check):
+            city_owner = self.owner_label or viewer
+
+            def request_city(check, recipient, destination, confirm):
                 nonlocal city_requested
                 if city_requested:
                     raise ValueError("City already requested. Ask the user which city to use.")
@@ -2139,10 +2148,20 @@ def serve(
                 still_paired()
                 city = city_requests.request(
                     s.id,
-                    {"action": "phone_city"},
+                    {
+                        "action": "phone_city",
+                        "audience": hashlib.sha256(
+                            f"city:{city_owner}:{recipient}".encode()
+                        ).hexdigest()
+                        if recipient
+                        else "",
+                        "destination": destination,
+                        "confirm": confirm,
+                    },
                     still_paired,
                     control=OriginDecision(viewer, key),
                 )
+                still_paired()
                 if not city:
                     raise ValueError("Nearby city unavailable. Ask which city to use.")
                 return city
@@ -2971,13 +2990,20 @@ def serve(
                         op not in selected["operations"]
                         or provider != args["provider"]
                         or data["rules"].get(args["target"], "block") != args["previous"]
-                        or (args["decision"] == "allow" and provider not in {"system", "files"})
+                        or (
+                            args["decision"] in ("auto", "allow")
+                            and provider in ("shortcuts", "integration")
+                        )
                     ):
                         raise BadRequest("Personal data settings changed. Review them again.")
                     if not authorized():
                         return self.reply(403, {})
-                    data["rules"] = permissions.set("personal", args["target"], args["decision"])
-            return self.reply(200, {"rules": data["rules"], "sources": data["sources"]})
+                    permissions.set("personal", args["target"], args["decision"])
+                    data = personal.settings(mac_host)
+            return self.reply(
+                200,
+                data if self.local() else {k: data[k] for k in ("rules", "sources", "remembered")},
+            )
 
         def notification_settings(self, args):
             watch = self.path == "/assistance"

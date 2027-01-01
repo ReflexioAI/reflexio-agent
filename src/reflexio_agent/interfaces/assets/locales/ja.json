@@ -1665,6 +1665,20 @@
     "Forget saved password": "保存したパスワードを削除",
     "Couldn’t forget the password.": "パスワードを削除できません。",
     "Password couldn’t be saved. Check your iPhone passcode settings.": "保存できません。iPhoneのパスコード設定を確認してください。",
-    "Continue without saving": "保存せずに続ける"
+    "Continue without saving": "保存せずに続ける",
+    "This iPhone": "このiPhone",
+    "On your computer": "コンピュータ",
+    "While using the app": "アプリの使用中",
+    "Always": "常に許可",
+    "Ask next time": "次回確認",
+    "Open Settings": "設定を開く",
+    "Forget permission": "許可を取り消す",
+    "City requests share only the city name. Location attachments include approximate coordinates.": "都市の照会では都市名のみを共有します。位置情報を添付すると、おおよその座標が含まれます。",
+    "Automatic asks before sharing with your AI provider and remembers only if you choose. Changing sources turns access off.": "自動モードではAIプロバイダに共有する前に確認し、希望した場合のみ選択を記憶します。ソースを切り替えるとアクセスはオフになります。",
+    "Requires a secure connection": "安全な接続が必要です",
+    "Share and remember": "共有して記憶",
+    "Allow and remember": "許可して記憶",
+    "Remember applies to future reads of {source}.": "記憶した許可は今後の「{source}」の読み取りにも適用されます。",
+    "Share a nearby city with your AI provider?": "近くの都市名をAIプロバイダと共有しますか？"
   }
 }

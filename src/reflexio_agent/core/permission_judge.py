@@ -201,6 +201,13 @@ class Judge:
             and not (tool == "computer" and args.get("focus"))
         )
         if self.mode == "read":
+            # A Shortcut or custom connector named "read" can still have side effects.
+            if (
+                tool == "personal"
+                and op == "read"
+                and (target or {}).get("provider") in ("system", "files", "browser", "iPhone")
+            ):
+                return
             if not reading:
                 raise ValueError("Read-only mode prevents this action.")
             return
@@ -272,6 +279,9 @@ class Judge:
             if tool in ("computer", "open_app", "browser", "use_tool", "build_tool"):
                 raise ActionDenied("Permission review blocked this action.")
             raise ValueError("Permission review blocked this action.")
+        if tool == "personal" and confirmed_by_source:
+            # Narrow an existing source grant with a single in-context confirmation.
+            return decision != "allow"
         prompted = decision != "allow" and not confirmed_by_source
         if prompted:
             if not prompt:
