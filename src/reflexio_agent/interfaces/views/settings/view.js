@@ -2442,7 +2442,7 @@ window.mountSettings = function ({ select, settingCards, devicePermissions, comm
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Website access and browser automation", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
-        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#sidebarSettings").click()},
+        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["settings", "preferences", "options"], run: () => el("#sidebarSettings").click()},
       ],
     };
 };

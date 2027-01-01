@@ -121,6 +121,10 @@ input with uncertain results calls for a fresh observation before further input.
 
 ## Host launcher
 
+App locations and icon thumbnails are local display data. Resolve names
+against the host catalog and exclude blocked apps before returning either.
+Bundle keywords can suggest matches and never establish identity or authority.
+
 The authenticated local user can directly open an installed app or
 select a Spotlight document. The host rechecks the canonical app against
 blocks and verifies the launch target. Document actions use a short-lived

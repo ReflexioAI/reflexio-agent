@@ -1,16 +1,20 @@
 """Direct actions selected in the host launcher. Never accept a path or a command line."""
 
+import base64
+import importlib
 import secrets
 import stat
 import subprocess
 import threading
 import time
 from collections import OrderedDict
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
 
 from reflexio_agent.configuration import read_config
+from reflexio_agent.configuration.permissions import bundle_id
 from reflexio_agent.interfaces.workspace_files import SUPPORTED, version
 from reflexio_agent.tools import desktop_apps
 from reflexio_agent.tools.shell import command
@@ -65,6 +69,45 @@ def spotlight(query, contents, *, partial=False):
     if not paths and not partial:
         return spotlight(query, contents, partial=True)
     return [Path(p) for p in paths[:300] if p.isprintable()]
+
+
+def app_catalog(apps, rules, *, demo=False):
+    """Only local search needs app paths and bundle keywords. Never accept either back."""
+    rows = []
+    for name, path in apps.items():
+        if rules.get(name) == "block":
+            continue
+        if demo:
+            rows.append({"name": name})
+            continue
+        # A reverse DNS component is a search hint, never a verified publisher.
+        parts = (bundle_id(path) or "").split(".")
+        rows.append({"name": name, "path": str(path), "alias": parts[1] if len(parts) >= 3 else ""})
+    return rows
+
+
+@lru_cache(maxsize=128)
+def _icon_png(path, modified):
+    kit = importlib.import_module("AppKit")
+    cg = importlib.import_module("Quartz")
+    icon = kit.NSWorkspace.sharedWorkspace().iconForFile_(str(path))
+    # The original can contain a 1024 px representation. Send only a 2x thumbnail.
+    image, _ = icon.CGImageForProposedRect_context_hints_(None, None, None)
+    context = cg.CGBitmapContextCreate(
+        None, 80, 80, 8, 0, cg.CGColorSpaceCreateDeviceRGB(), cg.kCGImageAlphaPremultipliedLast
+    )
+    cg.CGContextDrawImage(context, ((0, 0), (80, 80)), image)
+    bitmap = kit.NSBitmapImageRep.alloc().initWithCGImage_(cg.CGBitmapContextCreateImage(context))
+    png = bitmap.representationUsingType_properties_(kit.NSBitmapImageFileTypePNG, {})
+    return base64.b64encode(png).decode("ascii")
+
+
+def app_icon(path):
+    try:
+        return _icon_png(path, path.stat().st_mtime_ns)
+    except Exception:
+        # Missing or unreadable artwork must not break app discovery.
+        return ""
 
 
 class Launcher:

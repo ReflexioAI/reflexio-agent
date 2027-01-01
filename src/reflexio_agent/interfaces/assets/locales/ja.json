@@ -123,6 +123,7 @@
     "Check Tasks before trying again.": "再試行する前にタスクを確認してください。",
     "Assigned to Reflexio. Follow progress in Tasks.": "Reflexio に任せました。進捗はタスクで確認できます。",
     "Spotlight search unavailable.": "Spotlight 検索を利用できません。",
+    "Mac file search failed. Check Spotlight in System Settings.": "Macのファイルを検索できませんでした。システム設定でSpotlightを確認してください。",
     "Search this Mac": "この Mac を検索",
     "Copy path": "パスをコピー",
     "Open a file or app": "ファイルまたはアプリを開く",

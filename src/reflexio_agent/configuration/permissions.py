@@ -141,7 +141,10 @@ def bundle_id(path):
 
 def installed_apps():
     known = SYSTEM_APPS + tuple(name for name in OPTIONAL_APPS if app_path(name).is_dir())
-    return known + tuple(sorted(discover_apps(), key=str.casefold))
+    extra = discover_apps()
+    return {name: app_path(name) for name in known} | {
+        name: extra[name] for name in sorted(extra, key=str.casefold)
+    }
 
 
 SHORTCUTS = {

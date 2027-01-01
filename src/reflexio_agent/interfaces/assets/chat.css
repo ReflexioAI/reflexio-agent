@@ -250,6 +250,36 @@ body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
 #searchVoice:empty { display: none; }
 .minimal .search-bar { margin: 0; min-height: 62px; padding: 0 14px 0 18px; gap: 8px; border: 0; background: transparent; box-shadow: none; }
 .minimal .search-bar input { font-size: 1.12rem; }
+/* Keep the same text and shortcut columns on rows with or without actions. */
+.palette-art { flex: none; width: 28px; height: 28px; object-fit: contain; }
+#chatSearch.quick .search-bar { border-bottom: 1px solid var(--line); border-radius: 0; }
+#chatSearch.quick .search-bar input { font-size: 1.35rem; }
+#chatSearch.quick #searchResults { padding: 5px 8px 8px; scrollbar-gutter: auto; }
+.quick .palette-row {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) 28px auto;
+  min-height: 58px; padding: 6px 10px; column-gap: 10px;
+}
+.quick .palette-row[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 15%, var(--surface-page)); box-shadow: none; }
+.quick .palette-icon { justify-self: center; width: 24px; height: 24px; }
+.quick .palette-art { width: 46px; height: 46px; }
+.quick .palette-line { flex-direction: column; align-items: stretch; gap: 0; }
+.quick .palette-line strong, .quick .palette-line:has(.palette-detail) strong { max-width: none; font-size: 1.125rem; line-height: 1.3; font-weight: 550; }
+.quick .palette-detail, .quick .palette-snippet { flex: none; font-size: .82rem; line-height: 1.38; }
+.quick .palette-detail::before { content: none; }
+.quick .palette-actions { grid-column: 3; grid-row: 1; }
+.quick .palette-meta { grid-column: 4; grid-row: 1; justify-content: end; gap: 12px; }
+.quick .palette-badge { border: none; padding: 0; font-size: .78rem; max-width: 8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick .palette-age { order: -1; }
+.quick .palette-row kbd { width: 3em; padding: 0; text-align: right; border: none; background: transparent; font-size: .82rem; font-variant-numeric: tabular-nums; }
+#searchStatus:has(button) { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px; }
+#searchStatus button { flex: none; padding: 4px 9px; font-size: inherit; }
+@media (max-width: 640px) {
+  .quick .palette-row { grid-template-columns: 36px minmax(0, 1fr) 40px auto; column-gap: 5px; padding-inline: 4px; }
+  .quick .palette-art { width: 36px; height: 36px; }
+  .quick .palette-age { display: none; }
+  .quick .palette-badge { max-width: 5em; }
+}
+
 #searchMode > span { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 #searchMode { width: auto; max-width: 34%; display: flex; gap: 6px; padding-inline: 8px; font-size: .82rem; background: var(--accent); color: var(--ink); }
 #searchVoice { margin: 0; padding: 0 18px 12px; font-size: .82rem; color: var(--subtle); }

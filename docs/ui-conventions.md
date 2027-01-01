@@ -167,6 +167,13 @@ during downloads and tests. A failed test must leave the current choice intact.
   Cmd/Ctrl+Enter available to ask about an unscoped query. Preserve an
   explicit keyboard selection as results arrive. Ignore stationary pointers
   and respect IME composition.
+- In quick results, give a destination one row even if a keyword, command
+  and action lead there. Rank app names above incidental mentions. Keep
+  the full grouped search available. Use a native icon spanning a single-line
+  title and a smaller single-line description. Truncate both independently
+  and align shortcuts at the right edge. Show a fallback icon while loading.
+- A failed search source should leave other results usable. Label the
+  affected source and offer a retry that keeps the query.
 - Use Tab to attach a selected result and → or **…** for its actions.
   Keep context visible and removable. Delegation requires a labeled
   assignment action and goes through Tasks. Never submit while typing.

@@ -3818,15 +3818,44 @@
       }));
     }
     let appCatalog;
-    searchDialog.addEventListener("close", () => { appCatalog = undefined; });
+    const appIcons = new Map();
+    const loadedArt = new Map();
+    // Fetch art in small batches after names render. A slow or missing icon
+    // must never hold up the list, change the selection or replace a newer row.
+    const appArtwork = features.native_search ? new IntersectionObserver(entries => {
+      const visible = entries.filter(e => e.isIntersecting && e.target.isConnected).map(e => e.target);
+      while (visible.length) {
+        const rows = visible.splice(0,8);
+        const titles = rows.map(row => row.dataset.app).filter(name => !appIcons.has(name));
+        if (titles.length) {
+          const batch = post("/launcher", {action:"icons",target:"",titles}).catch(() => ({}));
+          for (const name of titles) appIcons.set(name, batch.then(data => data[name]));
+        }
+        for (const row of rows) {
+          appArtwork.unobserve(row);
+          appIcons.get(row.dataset.app).then(png => {
+            if (!png || !row.isConnected) return;
+            const image = new Image();
+            image.alt = "";
+            image.className = "palette-art";
+            image.onload = () => {
+              if (!row.isConnected) return;
+              loadedArt.set(row.dataset.app, image);
+              row.replaceWith(image);
+            };
+            image.src = "data:image/png;base64," + png;
+          });
+        }
+      }
+    }) : null;
     async function searchApps() {
-      const catalog = appCatalog ??= post("/access-rules", {group:"apps"});
-      const {apps, rules} = await catalog.catch(error => {
+      const catalog = appCatalog ??= post("/access-rules", {group:"apps", catalog:true});
+      const apps = await catalog.catch(error => {
         if (appCatalog === catalog) appCatalog = undefined;
         throw error;
       });
-      return apps.filter(name => rules[name] !== "block").map(name => ({
-        section:"apps", id:"app:"+name, title:name, native:"app", badge:localize("Open"),
+      return apps.map(({name,path,alias}) => ({
+        section:"apps", id:"app:"+name, title:name, native:"app", detail:path, alias,
         run:() => post("/launcher", {action:"app",target:name}),
       }));
     }
@@ -3866,6 +3895,13 @@
     }).observe(el("#chat"), {attributes:true,attributeFilter:["hidden"]});
     el("#searchMic").append(el("#dictate svg").cloneNode(true));
     const launcher = {
+      artwork:appArtwork, loadedArt,
+      clearApps() {
+        appCatalog = undefined;
+        appIcons.clear();
+        loadedArt.clear();
+        appArtwork?.disconnect();
+      },
       get reveal() { return !!notesView || this.systemFiles; },
       get systemFiles() {
         try { return features.native_search && localStorage.launcherFiles !== "workspace"; }

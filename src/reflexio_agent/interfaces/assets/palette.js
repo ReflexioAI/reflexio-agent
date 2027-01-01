@@ -28,7 +28,14 @@ function rankPaletteItem(item, query) {
   const words = paletteWords(query);
   if (!words.length) return 3;
   const title = paletteFold(item.title);
-  const haystack = paletteFold([item.title, item.detail, ...(item.keywords || [])].join(" "));
+  // App paths explain where the app lives. Matching /Applications would
+  // otherwise turn "app" into a match for almost every installed program.
+  if (item.native === "app" && item.alias) {
+    const alias = paletteFold(item.alias);
+    if (words.join(" ") === alias + " " + title) return 0;
+    if (words.includes(alias) && words.every(word => word === alias || title.includes(word))) return 1;
+  }
+  const haystack = item.native === "app" ? title : paletteFold([item.title, item.detail, ...(item.keywords || [])].join(" "));
   if (!item.matched && !words.every(word => haystack.includes(word))) {
     // Prefer literal hits. Allow initials, skipped characters and one adjacent typo.
     const parts = title.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -117,6 +124,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   const mic = dialog.querySelector("#searchMic");
   const feedback = dialog.querySelector("#searchVoice");
   const switcher = dialog.querySelector("#searchSwitch");
+  const settingsRequest = query => quick && !command && !picking && !menu && scope === "all" &&
+    !preferences.aliases[query.toLowerCase()] && (/^settings?$/iu.test(query) || paletteFold(query) === paletteFold(localize("Settings")));
   const compactView = () => compact && !picking && scope === "all" && !input.value.trim() && !command;
   // A pasted question can be longer than a local search. Never drop its ending.
   const skipSearch = query => compactView() || picking || menu || query.length > searchLimit ||
@@ -351,7 +360,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     ];
     const grouped = PALETTE_SECTIONS.map(([key, label]) => ({ key, label, items: [], best: Infinity }));
     for (const item of items) {
-      const rank = rankPaletteItem(item, query) ?? (related.get(item.id) ?? null);
+      const rank = item.id === "app:System Settings" && settingsRequest(query) ? -1 :
+        rankPaletteItem(item, query) ?? (related.get(item.id) ?? null);
       const group = grouped.find(section => section.key === item.section);
       if (rank === null || !group) continue;
       group.items.push({ ...item, rank });
@@ -366,36 +376,58 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       .sort((a, b) => (query ? a.best - b.best : 0) || PALETTE_SECTIONS.findIndex(([key]) => key === a.key) - PALETTE_SECTIONS.findIndex(([key]) => key === b.key));
   }
 
+  function quickGroups(query, groups) {
+    const choices = quickItems(query);
+    const term = paletteFold(query);
+    const settings = settingsRequest(query);
+    const hits = groups.flatMap(group => group.items.map(item => ({
+      ...item, icon:item.icon || group.key, badge:item.badge || localize(group.label),
+    }))).sort((a,b) => a.rank - b.rank || ((preferences.counts[b.id] || 0) - (preferences.counts[a.id] || 0)));
+    const installed = hits.filter(item => item.native === "app");
+    // For a bundle keyword, prioritize apps installed directly in Applications
+    // over system utilities and nested helpers. Preserve the learned order on ties.
+    const location = item => paletteFold(item.alias) === term && item.detail?.startsWith("/Applications/") &&
+      !item.detail.includes(".app/") ? 0 : 1;
+    installed.sort((a,b) => a.rank - b.rank || location(a) - location(b));
+    const pinned = preferences.pins?.find(p => p.length === term.length &&
+      installed.some(item => item.id === p.id && paletteFold(item.title).startsWith(term)));
+    const exact = installed.find(item => paletteFold(item.title) === term) ||
+      installed.find(item => item.alias && paletteFold(item.alias + " " + item.title) === term);
+    const direct = exact || installed.find(item => item.id === pinned?.id) ||
+      installed.find(item => !/\s/u.test(term) && (item.rank === 0 ||
+        (item.rank === 1 && paletteFold(item.title).includes(term)) || nearApp(paletteFold(item.title),term)));
+    let items = [...choices,...hits];
+    if (settings) {
+      // One destination for Reflexio itself. Tab still enters the settings filter.
+      const own = hits.find(item => item.id === "action:settings");
+      items = [...installed.filter(item => item.rank === -1 || (item.rank <= 1 && paletteFold(item.title).includes(term))),
+        ...(own ? [{...own,title:localize("Settings"),detail:"Reflexio",icon:"settings",badge:"Tab"}] : []),
+        ...choices.filter(item => item.id === "ask")];
+    } else if (!command && choices[0]?.id === "ask" && !matches(query).length) {
+      const appsFirst = installed.filter(item => item.rank <= 1 || item === direct);
+      if (direct) items = [direct, ...choices, ...appsFirst.filter(item => item !== direct)];
+      else items = [...choices, ...appsFirst];
+      const promoted = new Set(appsFirst);
+      items.push(...hits.filter(item => !promoted.has(item)));
+    }
+    return items.length ? [{key:"results",label:"Search results",items}] : [];
+  }
+
   function render() {
     const query = input.value.trim();
     const now = Date.now();
     const empty = compactView();
     dialog.classList.toggle("minimal", empty || quick);
     dialog.classList.toggle("idle", empty);
+    dialog.classList.toggle("quick", quick);
     if (launcher) {
       tools.title = localize(quick ? "Commands" : "Show results from");
       tools.setAttribute("aria-label", tools.title);
       tools.setAttribute("aria-pressed", String(picking));
     }
     let groups = skipSearch(query) ? [] : sections();
-    if (quick) {
-      const choices = quickItems(query);
-      const hits = groups.flatMap(group => group.items.map(item => ({
-        ...item, icon:item.icon || group.key, badge:item.badge || localize(group.label),
-      })))
-        .sort((a,b) => a.rank - b.rank || ((preferences.counts[b.id] || 0) - (preferences.counts[a.id] || 0)));
-      // Promote a visible app for short, literal matches. A sentence stays a question.
-      const term = paletteFold(query);
-      const eligible = item => item.native === "app" && !/\s/u.test(term) &&
-        (item.rank === 0 || nearApp(paletteFold(item.title), term));
-      const pinned = preferences.pins?.find(p => p.length === term.length &&
-        hits.some(item => item.id === p.id && paletteFold(item.title).startsWith(term)));
-      const app = hits.find(item => item.native === "app" && paletteFold(item.title) === term) ||
-        hits.find(item => item.id === pinned?.id) || hits.find(eligible);
-      const items = app && choices[0]?.id === "ask" && !command && !matches(query).length ?
-        [app, ...choices, ...hits.filter(item => item !== app)] : [...choices, ...hits];
-      groups = items.length ? [{key:"results",label:"Search results",items}] : [];
-    }
+    if (quick) groups = quickGroups(query, groups);
+    launcher?.artwork?.disconnect();
     list.replaceChildren();
     options = [];
     let shortcut = 0;
@@ -425,7 +457,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       container.setAttribute("aria-labelledby", header.id);
       container.append(header);
       const visible = quick && moved ? group.items.findIndex(item => item.id === selectedId) + 1 : 0;
-      const limit = (quick ? Math.max(8,visible) : scope === group.key ? PALETTE_STEP : PALETTE_PREVIEW) + (expanded[group.key] || 0);
+      const limit = (quick ? Math.max(picking || command ? 8 : 6,visible) : scope === group.key ? PALETTE_STEP : PALETTE_PREVIEW) + (expanded[group.key] || 0);
       for (const item of group.items.slice(0, limit)) {
         const row = document.createElement("div");
         row.setAttribute("role", "option");
@@ -435,6 +467,11 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
         const icon = document.createElement("span");
         icon.className = "palette-icon palette-icon-" + (item.icon || group.key);
         icon.setAttribute("aria-hidden", "true");
+        const art = item.section === "apps" && launcher?.loadedArt.get(item.title);
+        if (item.section === "apps" && launcher?.artwork && !art) {
+          icon.dataset.app = item.title;
+          launcher.artwork.observe(icon);
+        }
         const text = document.createElement("span");
         text.className = "palette-text";
         const line = document.createElement("span");
@@ -446,12 +483,12 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
         if (item.detail && item.detail !== item.title) {
           const detail = document.createElement("small");
           detail.className = item.snippet ? "palette-snippet" : "palette-detail";
-          detail.append(highlight(item.detail, query));
+          detail.append(item.native === "app" || item.id === "ask" ? item.detail : highlight(item.detail, query));
           (item.snippet ? text : line).append(detail);
         }
         const meta = document.createElement("span");
         meta.className = "palette-meta";
-        if (item.badge) {
+        if (item.badge && (!quick || item.native !== "app")) {
           const badge = document.createElement("span");
           badge.className = "palette-badge";
           badge.textContent = item.badge;
@@ -471,7 +508,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
           keys.setAttribute("aria-hidden", "true");
           meta.append(keys);
         }
-        row.append(icon, text, meta);
+        row.append(art || icon, text, meta);
         if (quick && objectResult(item)) {
           const button = document.createElement("button");
           button.type = "button";
@@ -528,10 +565,19 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     status.classList.toggle("compact", !loading && options.length > 0);
     status.replaceChildren(...(heading ? [Object.assign(document.createElement("strong"), { textContent: localize(heading) })] : []),
       ...(message && !options.length && !loading ? [Object.assign(document.createElement("span"), { textContent: localize(message) })] : []));
+    if (!loading && error === "Spotlight search unavailable.") {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = localize("Try again");
+      retry.onclick = () => { input.focus(); refresh(0); };
+      status.replaceChildren(localize("Mac file search failed. Check Spotlight in System Settings."),retry);
+    }
     input.setAttribute("aria-expanded", String(!empty));
     if (quick) launcher.size(list, status);
     const keep = moved && options.some(option => option.row.dataset.id === selectedId);
-    select(keep ? selectedId : options[0]?.row.dataset.id);
+    // The Mac destination can arrive above Reflexio's own settings. Avoid
+    // highlighting a temporary default while that one lookup is pending.
+    select(keep ? selectedId : pending && settingsRequest(query) ? "" : options[0]?.row.dataset.id);
   }
 
   function select(id, scroll = true) {
@@ -648,12 +694,14 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       render();
       return;
     }
-    const includeChats = ["all", "chats", "commands"].includes(scope);
-    const includeNotes = !(command?.name === "in" && !query) && !scopes.querySelector("[data-scope=notes]").hidden &&
+    const specific = settingsRequest(query);
+    const includeChats = !specific && ["all", "chats", "commands"].includes(scope);
+    const includeNotes = !specific && !(command?.name === "in" && !query) && !scopes.querySelector("[data-scope=notes]").hidden &&
       (scope === "notes" || (scope === "all" && query.length > 0));
-    const includeTasks = !!searchTasks && (scope === "tasks" || (scope === "all" && !!query));
+    const includeTasks = !specific && !!searchTasks && (scope === "tasks" || (scope === "all" && !!query));
     const includeApps = !!searchApps && (scope === "apps" || (command?.name === "open" && !!query) || (scope === "all" && query.length >= (preferences.learning ? 1 : 2)));
     const includeSystem = includeNotes && Boolean(launcher?.systemFiles) && query.length >= (command ? 1 : 3) &&
+      (scope !== "all" || !query.startsWith("/")) &&
       (scope === "notes" || query.split(/\s+/u).length <= 4);
 
     pending = Number(includeChats) + Number(includeNotes) + Number(includeTasks) + Number(includeApps) + Number(includeSystem);
@@ -692,8 +740,19 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       current.then(() => { if (current === catalog) catalog = null; });
     }
     timer = setTimeout(() => {
-      if (includeSystem) void load((text, signal) => launcher.files(text,signal,command?.name),
-        rows => { files = rows; }, "Spotlight search unavailable.");
+      if (includeSystem) void load(async (text, signal) => {
+        const mode = command?.name;
+        // Don't start an OS search for every intermediate keystroke.
+        if (!mode) await new Promise(resolve => setTimeout(resolve, 150));
+        signal.throwIfAborted();
+        try { return await launcher.files(text,signal,mode); }
+        catch (failure) {
+          if (signal.aborted || failure.status !== 409) throw failure;
+          await new Promise(resolve => setTimeout(resolve, 300));
+          if (signal.aborted) throw failure;
+          return launcher.files(text,signal,mode);
+        }
+      }, rows => { files = rows; }, "Spotlight search unavailable.");
       if (includeChats) void load(searchChats, rows => { chats = rows; }, "Could not search chats.");
       if (includeTasks) void load(searchTasks, rows => { tasks = rows; }, "Could not load this page.");
       if (includeNotes) void load((text,signal) => searchNotes(text, signal, command?.name), result => {
@@ -714,6 +773,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
   for (const button of scopes.querySelectorAll("button")) button.onclick = () => { setScope(button.dataset.scope); input.focus(); };
   dialog.onclose = () => {
     if (dialog.open) return;
+    launcher?.clearApps();
     clearTimeout(timer);
     request?.abort();
     if (quick) launcher.closed();
@@ -763,12 +823,18 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       event.preventDefault();
       const query = input.value.trim();
       const full = event.metaKey || event.ctrlKey;
-      if (quick && !moved && !full && !menu && catalog && selectedId === "ask" && !command && !query.includes(" ")) {
+      if (quick && !moved && !full && !menu && catalog && !command &&
+          (settingsRequest(query) || (selectedId === "ask" && query.split(/\s+/u).length <= 3))) {
         // Never send an apparent app search to the model while discovery is in flight.
         feedback.textContent = localize("Searching…");
+        const current = request;
         await catalog;
-        if (dialog.open && input.value.trim() === query) feedback.textContent = "";
-        return;
+        if (!dialog.open || current !== request || input.value.trim() !== query) return;
+        feedback.textContent = "";
+        if (moved || menu) return;
+        if (settingsRequest(query)) {
+          if (selectedId !== "app:System Settings" && selectedId !== "action:settings") return;
+        } else if (selectedId !== "ask" || !query.includes(" ")) return;
       }
       let target = quick && full && !menu && options.some(o => o.item?.id === "ask") ? "ask" : selectedId;
       if (!moved && commandLookup !== null && ["all", "commands"].includes(scope) &&
@@ -789,6 +855,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
     } else if (event.key === "Tab") {
       event.preventDefault();
       if (quick) {
+        if ((!moved || selectedId === "action:settings") && settingsRequest(input.value.trim())) {
+          const settings = commands().find(entry => entry.name === "settings");
+          if (settings) { enterMode(settings); return; }
+        }
         if (objectResult(currentItem())) { withObject(currentItem()); return; }
         if (command) { enterMode(null); return; }
         const modes = options.filter(option => option.item?.id.startsWith("mode:"));
@@ -851,6 +921,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, refreshComma
       }
       preferences = readPreferences();
       menu = null;
+      // A new opening can run before the previous dialog's queued close event.
+      if (!dialog.open) launcher?.clearApps();
       if (ask && searchApps) void searchApps().catch(() => {});
       command = null;
       sources = [];
