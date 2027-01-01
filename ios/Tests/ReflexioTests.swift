@@ -903,7 +903,7 @@ final class ReflexioTests: XCTestCase {
                     <button aria-current="page">Notes</button></nav>
                 <nav class="chat-actions"><button id="newChat">New chat</button></nav>
                 <nav id="history"><div id="recents">
-                    <button class="session-link"><svg class="icon activity-icon" data-state="chat"></svg>Saved</button>
+                    <button class="session-link"><svg class="activity-icon" data-state="chat"></svg>Saved</button>
                     <button class="session-link"><svg class="activity-icon" data-state="attention"></svg>Review</button>
                 </div></nav>
                 <section id="settingsSidebar" hidden></section>
@@ -917,7 +917,8 @@ final class ReflexioTests: XCTestCase {
             const targets = buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
             const chatFirst = document.querySelector('#newChat').offsetTop < document.querySelector('#history').offsetTop;
             const [idle, active] = document.querySelectorAll('#recents svg');
-            const activity = !idle.getBoundingClientRect().width && active.getBoundingClientRect().width > 0;
+            const activity = [idle, active].every(icon =>
+                icon.getBoundingClientRect().width > 0 && getComputedStyle(icon).float === 'none');
             const drawer = document.querySelector('#sidebar');
             const footer = drawer.querySelector('.sidebar-footer');
             drawer.querySelector('#settingsSidebar').hidden = false;

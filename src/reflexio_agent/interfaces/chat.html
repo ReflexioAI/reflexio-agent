@@ -552,8 +552,6 @@
     function activityIcon(state) {
       const icon = lineIcon(activityPaths[state]);
       icon.classList.add("activity-icon");
-      // Older iPhone clients hide .icon to keep idle rows text-only.
-      if (state === "chat") icon.classList.add("icon");
       icon.dataset.state = state;
       return icon;
     }

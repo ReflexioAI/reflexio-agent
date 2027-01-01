@@ -76,6 +76,8 @@ end of a conversation and after opening or dismissing the keyboard.
 - Use one fixed icon position to show a row’s current state. Give an action
   waiting for the user priority over work in progress. Use the record’s
   ordinary icon again when idle. Keep the title, focus and target stable.
+  Keep icon choice and placement in the shared sidebar. Adapt target size
+  and menu visibility to the input device.
   Use distinct shapes, localized descriptions and reduced-motion styles.
   Only show states the host can confirm. A question in a reply alone does
   not establish that a turn is waiting.

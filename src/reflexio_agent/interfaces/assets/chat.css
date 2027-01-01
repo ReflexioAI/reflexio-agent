@@ -298,15 +298,18 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
   color: color-mix(in srgb, var(--ink) 65%, var(--sidebar));
 }
 .history small { display: block; margin: 5px 8px; font-size: .8125rem; color: var(--subtle); }
+#history { --session-icon: 15px; --session-inset: 10px; --session-gap: 8px; }
 .session-row { display: flex; align-items: center; border-radius: 8px; }
 .session-row:is(:hover, :focus-within, :has([aria-current=true])) { background: var(--accent); }
 .session-row button { background: transparent; border: 0; }
 .session-link { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .pin-action { display: grid; place-items: center; padding: 4px; width: 28px; height: 28px; font-size: 1rem; color: var(--subtle); }
 /* Only the idle pin is an action in the leading slot. Live icons open the chat. */
+.session-link:has(svg), #viewRecents { padding-inline-start: var(--session-inset); }
 .session-link:not(:has(svg)) { padding-inline-start: 0; }
-.session-row:not(:has(.session-link svg)) .pin-action[aria-pressed=true] { order: -1; width: 33px; padding-inline: 10px 8px; }
-.pin-action[aria-pressed=true] svg { fill: currentColor; width: 15px; height: 15px; }
+.session-row:not(:has(.session-link svg)) .pin-action[aria-pressed=true] { order: -1; width: auto; padding-inline: var(--session-inset) var(--session-gap); }
+.pin-action[aria-pressed=true] svg { fill: currentColor; }
+#history :is(.pin-action svg, .activity-icon, #viewRecents svg) { width: var(--session-icon); height: var(--session-icon); }
 :is(#sessionOptions, #noteOptions, #noteActions, #noteMenu, #taskOptions, #taskFilters, #taskChoices) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-elevated); box-shadow: var(--shadow-overlay); }
 .pin-action svg, :is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 :is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
@@ -320,6 +323,8 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
   .session-row:has(.session-link svg):not(:hover, :has(:focus-visible)) .pin-action { width: 0; opacity: 0; padding: 0; overflow: hidden; }
 }
 @media (hover: none) {
+  .pin-action { min-width: 44px; min-height: 44px; }
+  #history { --session-icon: 18px; --session-inset: 13px; --session-gap: 13px; }
   /* Touch users can pin and unpin from the row menu. Keep one leading symbol. */
   .session-row:has(.session-link svg) .pin-action[aria-pressed] { display: none; }
 }
@@ -740,12 +745,12 @@ footer { position: relative; }
 
 
 
-.activity-icon, #viewRecents svg { width: 15px; height: 15px; }
+.activity-icon { width: 15px; height: 15px; }
 .activity-icon {
   fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.session-link .activity-icon, #viewRecents svg { margin-inline-end: 8px; vertical-align: -2px; }
+.session-link .activity-icon, #viewRecents svg { margin-inline-end: var(--session-gap); vertical-align: -2px; }
 .activity-icon:is([data-state=attention],[data-state=credentials]) { color: light-dark(#925010, #f0ba6c); stroke-width: 2.2; }
 .activity-icon:is([data-state=working],[data-state=tool],[data-state=delegating],[data-state=background]) { color: light-dark(#23645f, #89cbc3); }
 @media (prefers-reduced-motion: no-preference) {
