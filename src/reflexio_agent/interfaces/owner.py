@@ -1,4 +1,4 @@
-"""Single-owner passkey pilot. Only public credentials survive a service restart."""
+"""Single-owner passkey pilot. A saved push destination never restores a session."""
 
 import hashlib
 import json
@@ -103,6 +103,61 @@ class Owner:
         if self.record["origin"] != origin:
             raise ValueError("The registered Reflexio origin changed")
 
+        # A remembered routing token cannot authenticate. Generate a new
+        # registration on every boot so interrupted sends cannot cross it.
+        for identity, device in self.record["devices"].items():
+            token = device.get("assistance")
+            if token and re.fullmatch(r"(?:[0-9a-f]{2}){16,256}", token):
+                self.devices.assistance_tokens[identity] = (secrets.token_hex(16), token)
+
+    def destinations(self):
+        return self.devices.destinations()
+
+    def _save_destinations(self, preference=None):
+        known = self.record["devices"].copy()
+        for identity, device in known.items():
+            key = self.viewers.get(identity, ("", identity))[1]
+            remember = "assistance" in device
+            if preference and preference[0] == key:
+                remember = preference[1]
+            token = self.devices.assistance_tokens.get(key, ("", None))[1] if remember else None
+            if token != device.get("assistance"):
+                updated = device.copy()
+                updated.pop("assistance", None)
+                if token:
+                    updated["assistance"] = token
+                known[identity] = updated
+        if known != self.record["devices"]:
+            self.save(devices=known)
+
+    def assistance_push(self, key, bearer, args):
+        with self.lock, self.devices.lock:
+            identity = next((i for i, pair in self.viewers.items() if pair == (bearer, key)), None)
+            if not identity:
+                raise PermissionError
+            if "remember" in args and ("token" in args or "refresh" in args):
+                raise PermissionError
+            before = self.devices.assistance_tokens.copy()
+            registration = self.devices.assistance_push(
+                key, bearer, args.get("token"), args.get("refresh")
+            )
+            remember = args.get("remember")
+            if remember is not None and (
+                not registration or args.get("registration") != registration
+            ):
+                raise PermissionError
+            try:
+                self._save_destinations((key, remember) if remember is not None else None)
+            except OSError:
+                self.devices.assistance_tokens = before
+                raise
+            return registration, "assistance" in self.record["devices"][identity]
+
+    def expire_assistance(self, registration):
+        with self.lock, self.devices.lock:
+            self.devices.expire_assistance(registration)
+            self._save_destinations()
+
     def save(self, **changes):
         updated = {**self.record, **changes}
         with NamedTemporaryFile(dir=self.file.parent, delete=False) as tmp:
@@ -191,8 +246,10 @@ class Owner:
             known = self.record["devices"].copy()
             del known[identity]
             self.save(devices=known)
-            if viewer := self.viewers.pop(identity, None):
-                self.devices.forget_owner(viewer[0])
+            with self.devices.lock:
+                self.devices.assistance_tokens.pop(identity, None)
+                if viewer := self.viewers.pop(identity, None):
+                    self.devices.forget_owner(viewer[0])
             for access, (device, _) in list(self.sessions.items()):
                 if device == identity:
                     self.drop(access)
@@ -410,6 +467,9 @@ class Owner:
                 computer=self.computer, browser=self.browser
             )
         _, connection = self.viewers[identity]
+        with self.devices.lock:
+            if saved := self.devices.assistance_tokens.pop(identity, None):
+                self.devices.assistance_tokens[connection] = saved
         access = secrets.token_urlsafe(32)
         self.sessions[access] = (identity, time.monotonic() + 900)
         return dict(access=access, connection=connection)

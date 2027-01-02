@@ -108,3 +108,56 @@ def test_offer_commitment(shared_chat_browser, start_web, web_setup, width):
         assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
         panel.get_by_text("Stop", exact=True).click()
         expect(panel.locator("[name=google]")).not_to_be_checked()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_source_status_and_recovery(shared_chat_browser, start_web, web_setup, tmp_path, width):
+    setup = (
+        SETUP
+        + """
+from pathlib import Path
+from reflexio_agent.configuration import home
+import subprocess
+def sometimes_offline(*args):
+    if args[0].startswith("--account") and (home() / "offline").exists():
+        raise subprocess.CalledProcessError(1, "gog", stderr="invalid_grant private@example.org")
+    return source(*args)
+calendar_api.gog = sometimes_offline
+def mail(*args):
+    if args[0].startswith("--account") and (home() / "offline").exists():
+        raise gmail.GmailReadError("Sign in to Google again on the host.")
+    return source(*args)
+gmail._run = mail
+"""
+    )
+    with (
+        start_web(web_setup + setup, demo=False) as link,
+        shared_chat_browser.new_context(viewport={"width": width, "height": 760}) as context,
+    ):
+        page = context.new_page()
+        page.goto(link)
+        page.locator("#chat textarea").fill("/noti")
+        page.get_by_role("option", name="/notifications").click()
+        page.locator("#chatAssistance").click()
+        panel = page.locator("#assistance")
+        for name in ("account", "google"):
+            panel.locator(f"[name={name}]").check()
+        panel.get_by_text("Allow and preview", exact=True).click()
+        panel.get_by_text("Enable assistance", exact=True).click()
+        expect(panel.get_by_text("Sources · 3/3 checked")).to_be_visible()
+        (tmp_path / "offline").touch()
+        panel.get_by_text("Check now", exact=True).click()
+        expect(panel.locator("[data-mode]")).to_have_text("Partial")
+        expect(
+            panel.get_by_text(
+                "Gmail, Google Calendar unavailable. Sign in to Google again on the host."
+            )
+        ).to_have_count(1)
+        expect(panel).not_to_contain_text("private@example.org")
+        panel.get_by_text("Sources · 1/3 checked").click()
+        expect(panel.get_by_text("Gmail · Unavailable · Last success", exact=False)).to_be_visible()
+        assert panel.evaluate("n=>n.scrollWidth<=n.clientWidth")
+        (tmp_path / "offline").unlink()
+        panel.get_by_text("Check now", exact=True).click()
+        expect(panel.get_by_text("Sources · 3/3 checked")).to_be_visible()
+        expect(panel.locator("[data-mode]")).to_have_text("Enabled")

@@ -11,22 +11,41 @@ from pathlib import Path
 
 import httpx
 import jwt
+from dotenv import dotenv_values
 
+from reflexio_agent.configuration import home
 from reflexio_agent.tools import assistance, notifications
 
 
+def _settings():
+    # Choose one source as a unit. Never blend sandbox and distribution credentials.
+    prefix = "REFLEXIO_APNS_"
+    values = os.environ
+    if not any(k.startswith(prefix) for k in values):
+        try:
+            values = dotenv_values(home() / ".env", interpolate=False)
+        except (OSError, ValueError):
+            return {}
+    return {k.removeprefix(prefix): v for k, v in values.items() if k.startswith(prefix) and v}
+
+
 def configured():
-    return all(os.getenv("REFLEXIO_APNS_" + field) for field in ("KEY_FILE", "KEY_ID", "TEAM_ID"))
+    values = _settings()
+    return (
+        all(values.get(k) for k in ("KEY_FILE", "KEY_ID", "TEAM_ID"))
+        and Path(values["KEY_FILE"]).is_file()
+    )
 
 
 @lru_cache(maxsize=1)
-def _provider_token(_period: int):  # Cache key rotates the token every 45 minutes.
-    key = Path(os.environ["REFLEXIO_APNS_KEY_FILE"]).read_bytes()
+def _provider_token(settings):
+    _period, path, team, key_id = settings  # Cache key rotates the token every 45 minutes.
+    key = Path(path).read_bytes()
     return jwt.encode(
-        {"iss": os.environ["REFLEXIO_APNS_TEAM_ID"], "iat": int(time.time())},
+        {"iss": team, "iat": int(time.time())},
         key,
         algorithm="ES256",
-        headers={"kid": os.environ["REFLEXIO_APNS_KEY_ID"]},
+        headers={"kid": key_id},
     )
 
 
@@ -59,7 +78,8 @@ def deliver(registry, attempt):
 def send(device: str, *, unlock=False, attention=False, kind="", current=lambda: False):
     if not configured() or not re.fullmatch(r"[0-9a-f]{32,512}", device):
         return
-    production = os.getenv("REFLEXIO_APNS_ENV") == "production"
+    values = _settings()
+    production = values.get("ENV") == "production"
     domain = "api.push.apple.com" if production else "api.sandbox.push.apple.com"
     try:
         with notifications.store() as state:
@@ -85,8 +105,16 @@ def send(device: str, *, unlock=False, attention=False, kind="", current=lambda:
         if prefs["sound"]:
             aps["sound"] = "default"
         headers = {
-            "authorization": "bearer " + _provider_token(int(time.time()) // 2700),
-            "apns-topic": os.getenv("REFLEXIO_APNS_TOPIC", "ai.reflexio.iphone"),
+            "authorization": "bearer "
+            + _provider_token(
+                (
+                    int(time.time()) // 2700,
+                    values.get("KEY_FILE"),
+                    values.get("TEAM_ID"),
+                    values.get("KEY_ID"),
+                )
+            ),
+            "apns-topic": values.get("TOPIC", "ai.reflexio.iphone"),
             "apns-push-type": "alert",
             "apns-expiration": "0" if kind else str(int(time.time()) + 3600),
         }

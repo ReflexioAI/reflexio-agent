@@ -28,6 +28,14 @@ your reply without repeating the draft. Only the user can send it. No Gmail draf
 """
 
 
+class GmailReadError(ValueError):
+    """Retain only the actionable category, never CLI output."""
+
+    def __init__(self, hint):
+        self.hint = hint
+        super().__init__("Check your Gmail connection in gog and try again.")
+
+
 def _run(*args, body=None):
     try:
         result = subprocess.run(
@@ -41,8 +49,8 @@ def _run(*args, body=None):
             check=True,
         )
         return json.loads(result.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        raise ValueError("Check your Gmail connection in gog and try again.") from None
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise GmailReadError(google_cli.read_hint(exc)) from None
 
 
 def logins():
@@ -273,7 +281,7 @@ def inbox_headers(sender, subject, check):
         if not token:
             return messages
         page = ["--page=" + token]
-    raise ValueError("Narrow the inbox watch.")
+    raise GmailReadError("More than 1,000 messages. Narrow the subject filter.")
 
 
 def watch_message(sender, identity):

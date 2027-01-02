@@ -339,7 +339,7 @@ def run(*args, **kwargs):
     assert args[-1].endswith('subject:"policy"')
     return dict(messages=[dict(id="1", subject="Insurance policy", **{"from":"me"})])
 gmail._run = run
-calendar_api.local_accounts = lambda: ["other@example.org"]
+calendar_api.local_accounts = lambda **kw: ["other@example.org"]
 calendar_api.gog = lambda *args: dict(events=[])
 calendar_accounts.accounts = lambda: dict(test=dict(provider="google", error=True,
     primary="linked", label="linked", mode="busy", calendars={"secret":dict(selected=True)}))

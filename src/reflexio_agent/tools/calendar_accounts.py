@@ -184,7 +184,7 @@ def google_choices(logins, store):
 
 def primary_events(login, start, check):
     """Read only the selected primary calendar, without enrolling it in Tasks sync."""
-    if login not in google_choices(api.local_accounts(), accounts()):
+    if login not in google_choices(api.local_accounts(strict=True), accounts()):
         raise ValueError("Google Calendar access changed.")
     window = [
         datetime.combine(start + timedelta(days=day), datetime.min.time()).astimezone().isoformat()

@@ -103,6 +103,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     for (const [name, value] of Object.entries(state.config)) {
       if (name !== "google" && name !== "account") field(name)[typeof value === "boolean" ? "checked" : "value"] = value;
     }
+    field("local_match").closest("label").hidden = status === "delegated";
     field("follow").checked = !!state.config.reference;
     calendars(state.sources);
     if (empty && !state.revision) connected.checked = false;
@@ -136,18 +137,52 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     for (const [name, value] of Object.entries(state.config)) {
       changes[name] = typeof value === "boolean" ? field(name).checked : selected(name).trim();
     }
+    if (!changes.account) changes.local_match = false;
     if (part("[data-details]").disabled) Object.assign(changes, {reference:"", sender:"", note:""});
     void request(part("[data-consent]").hidden ? "preview" : "allow", {changes});
+  };
+  const persist = part("[data-persist]"), remember = persist.querySelector("input");
+  remember.onchange = async () => {
+    const before = state;
+    remember.disabled = true;
+    try {
+      const result = await post("/assistance-push", {remember:remember.checked, registration:before.registration});
+      if (state === before) state.remembered = result.remembered;
+    } catch {
+      if (state === before) status.textContent = localize("Refresh to check iPhone delivery.");
+    } finally {
+      if (state === before) remember.checked = !!state.remembered;
+      remember.disabled = false;
+    }
   };
   function delivery(enabled) {
     phone.hidden = !phone.dataset.native || typeof enabled !== "boolean";
     phone.disabled = !enabled && !state.pushConfigured;
-    phone.querySelector("span").textContent = localize(enabled ? "On" : state.pushConfigured ? "Off" : "Host setup needed");
+    persist.hidden = phone.hidden || !enabled || !state.registration;
+    remember.checked = !!state.remembered;
+    phone.querySelector("span").textContent = localize(!state.pushConfigured ? "Host setup needed" : enabled ? "On" : "Off");
   }
-  phone.addEventListener("push-status", () => {
-    if (state) {
-      state.phoneEnabled = phone.dataset.enabled === "true";
-      delivery(state.phoneEnabled);
+  let phoneRequest = 0;
+  phone.addEventListener("push-status", async () => {
+    const requestId = ++phoneRequest;
+    if (!state) return;
+    const before = state;
+    state.phoneEnabled = phone.dataset.enabled === "true";
+    state.registration = "";
+    delivery(state.phoneEnabled);
+    try {
+      const result = await post("/assistance-push", {});
+      if (state === before && requestId === phoneRequest) {
+        state.pushConfigured = result.configured;
+        state.phoneEnabled = result.enabled;
+        state.registration = result.registration;
+        state.remembered = result.remembered;
+        delivery(result.enabled);
+      }
+    } catch {
+      if (state === before && requestId === phoneRequest) {
+        status.textContent = localize("Refresh to check iPhone delivery.");
+      }
     }
   });
   function card(item) {
@@ -229,9 +264,34 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
       scope.append(button("Stop following", () => request("unfollow")));
       review.append(scope);
     }
-    for (const error of state.errors) review.append(node("p", localize(error)));
+    if (live && state.enabled && state.errors.length) mode.textContent = localize(state.health?.some(row => !row.issue) ? "Partial" : "Unavailable");
+    const health = node("details");
+    const checks = state.health || [];
+    const issue = checks.filter(row => row.issue);
+    const count = checks.length - issue.length;
+    const label = localize("Sources") + " · " + count + "/" + checks.length + " " + localize("checked");
+    health.append(node("summary", label));
+    for (const row of checks) {
+      const last = row.last ? localize("Last success") + " " + row.last.replace("T", " ") : localize("No successful check yet");
+      const detail = row.issue ? localize("Unavailable") : row.count + " " + localize("to review");
+      health.append(node("small", [localize(row.source), detail, last].join(" · ")));
+    }
+    if (checks.length) review.append(health);
+    const problems = new Map();
+    for (const row of issue) {
+      if (!problems.has(row.issue)) problems.set(row.issue, []);
+      problems.get(row.issue).push(localize(row.source));
+    }
+    for (const [hint, names] of problems) {
+      review.append(node("p", names.join(", ") + " " + localize("unavailable.") + " " + localize(hint)));
+    }
+    if (!checks.length) for (const error of state.errors) review.append(node("p", localize(error)));
+    if (live && state.enabled && issue.length) review.append(node("small", localize("Retrying automatically.")));
+    if (state.matching) review.append(node("small", localize(state.matching)));
     if (!state.enabled) review.append(node("p", localize("Checks paused. Turn on notifications and reminders to resume.")));
-    const target = state.hasPhones == null ? "Checks on Desktop" : state.hasPhones ? "Desktop + iPhone" : "Desktop";
+    const target = state.hasPhones == null ? "Checks on Desktop" :
+      state.pushConfigured === false ? "Desktop only · iPhone push needs host setup" :
+        state.hasPhones ? "Desktop + iPhone" : "Desktop only · Enable alerts on iPhone";
     const urgent = state.items.filter(i => i.level === "alert" && !i.hidden);
     const daily = state.items.filter(i => i.level === "brief" && !i.hidden);
     const quiet = state.items.filter(i => i.level === "quiet" && !i.hidden);

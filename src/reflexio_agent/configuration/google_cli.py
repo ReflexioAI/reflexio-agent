@@ -41,6 +41,49 @@ ASSETS = {
 }
 
 
+NETWORK = "Connection interrupted. Check the host network."
+
+
+def read_hint(exc):
+    """Provider errors can include private URLs and identifiers."""
+    detail = str(getattr(exc, "stderr", "")).casefold()
+    if isinstance(exc, FileNotFoundError):
+        return "Set up the Google CLI on the host."
+    if any(
+        word in detail
+        for word in ("invalid_grant", "expired or revoked", "reauth", "unauthorized_client")
+    ):
+        return "Sign in to Google again on the host."
+    if any(
+        word in detail
+        for word in (
+            "insufficientpermissions",
+            "insufficient authentication scopes",
+            "access_denied",
+            "accessnotconfigured",
+        )
+    ):
+        return "Check Google permissions on the host."
+    if "keychain" in detail or "keyring" in detail:
+        return "Unlock the host credential store."
+    if "ratelimit" in detail or "quota" in detail or "429" in detail:
+        return "Google request limit reached. Try later."
+    if isinstance(exc, subprocess.TimeoutExpired) or any(
+        word in detail
+        for word in (
+            "timeout",
+            "timed out",
+            "deadline exceeded",
+            "dial tcp",
+            "connection reset",
+            "tls handshake",
+            "network is unreachable",
+        )
+    ):
+        return NETWORK
+    return "Check the connected account on the host."
+
+
 def target():
     return internal(home(), "runtimes") / "gogcli" / VERSION / "gog"
 

@@ -384,11 +384,13 @@
         </fieldset>
         <label class="watchRow"><span>Daily brief <small data-zone></small></span><input name="brief" type="time" required></label>
         <button type="button" id="assistancePhone" class="watchRow text-button" hidden>iPhone alerts <span></span></button>
+        <label class="watchRow" data-persist hidden><span>Keep alerts after restarts<small>Save this iPhone’s push token on the host until you turn alerts off or disconnect.</small></span><input type="checkbox" class="settings-switch"></label>
         <details data-options>
           <summary>More options</summary>
           <div data-mail hidden>
             <label>Subject filter<input name="subject" maxlength="80" placeholder="Optional phrase"></label>
             <label>Authors or topics<input name="topics" maxlength="300" placeholder="Separate with commas"></label>
+            <label class="watchRow"><span>Match related mail<small>Use local Ollama (qwen3.5:4b) for up to 16 other subjects, your topics and upcoming task and event titles.</small></span><input name="local_match" type="checkbox" class="settings-switch"></label>
             <small>Verify production alarms in CloudWatch.</small>
           </div>
           <label class="watchRow" data-quiet><span>Allow urgent alerts during quiet hours<small data-hours></small></span><input name="interrupt" type="checkbox" class="settings-switch"></label>

@@ -186,6 +186,12 @@ use a provisioning profile with the APNs entitlement and configure the server en
 Override with `REFLEXIO_APNS_TOPIC` if needed. Use the default sandbox
 for development and `REFLEXIO_APNS_ENV=production` for distribution.
 
+To keep push configured after a Finder launch or upgrade, use the same
+variable names in the host profile's private `.env`. Use an absolute path to
+the key file outside the repository. Keep the key itself out of `.env`.
+Any `REFLEXIO_APNS_` variable in the process environment selects the
+environment as the sole source for this configuration.
+
 Over HTTPS with workspace access, choose **Settings → Permissions →
 Enable chat updates**. The server keeps the push token in memory for
 this connection. Revoking access clears it. The server respects task
@@ -199,7 +205,10 @@ Checks run on Reflexio Desktop. The desktop confirms eligible alerts
 before the host attempts one push per kind per phone. Pushes expire
 immediately if the device is offline. Tap to open the current review.
 Stop the watch to stop checks, or turn off alerts and briefs in Permissions
-to stop delivery to this phone. Opt in again after disconnect or host restart.
+to stop delivery to this phone. By default a host restart also ends delivery. To save a push destination
+on this host, use **Proactive assistance → Edit → Keep alerts after restarts**
+on the enrolled iPhone. Disabling alerts or disconnecting the device removes
+the saved destination. Signing in and chat updates stay separate.
 
 ## Scope
 

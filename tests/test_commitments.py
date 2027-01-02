@@ -205,7 +205,9 @@ def test_watch_lifetime_and_revocation(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         run("enable")
     events.pop()
-    item = run("review")["items"][0]
+    received = run("review")
+    assert next(r for r in received["health"] if r["source"] == "Event updates")["count"] == 1
+    item = received["items"][0]
     assert "pickup" in item["title"]
     current = NOW + timedelta(hours=3)
     with pytest.raises(ValueError, match="ended"):
@@ -218,7 +220,10 @@ def test_watch_lifetime_and_revocation(tmp_path, monkeypatch):
     run("correct", id=item["id"], kind="alert")
     run("enable")
     events[0] = dict(EVENT, occurrence="different")
-    assert run("review")["errors"]
+    failed = run("review")
+    assert failed["errors"]
+    health = next(row for row in failed["health"] if row["source"] == "Event updates")
+    assert health["issue"] and health["last"] == NOW.isoformat(timespec="minutes")
     events[0] = EVENT
     proposed = run("poll")
     assert proposed["id"] and len(reads) == 1

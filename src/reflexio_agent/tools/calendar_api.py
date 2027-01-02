@@ -28,7 +28,7 @@ def gog(*args):
     return json.loads(result.stdout or "{}")
 
 
-def local_accounts():
+def local_accounts(*, strict=False):
     try:
         return [
             a["email"]
@@ -36,6 +36,8 @@ def local_accounts():
             if "calendar" in a["services"]
         ]
     except (OSError, ValueError, subprocess.SubprocessError):
+        if strict:
+            raise
         return []
 
 

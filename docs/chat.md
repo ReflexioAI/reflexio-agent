@@ -186,7 +186,10 @@ choose **Enable alerts and briefs** in Permissions. This requires a passkey
 connection and [Apple push setup](../ios/README.md#optional-iphone-updates).
 The notification contains only the kind of update. Tap to review current
 items in Reflexio. Chat updates and iPhone alarms have separate controls.
-Reconnect after a host restart and opt in again.
+By default the opt-in ends on disconnect or host restart. In **Edit**, turn on
+**Keep alerts after restarts** to remember this phone. This stores the push
+token on the host, separately from its sign-in. Turn the switch off for
+session-only delivery. Turning off iPhone alerts or removing the device clears it.
 
 When you preview Google Calendar and Gmail together, Reflexio can match a
 confirmation subject such as `AB123 booking confirmed` to one upcoming
@@ -216,17 +219,26 @@ zone for these comparisons. Other wording or missing evidence can go
 unrecognized. Check the original source before acting. Sender addresses
 can be misleading, and mail delivery can lag behind live changes.
 
-Checks use local rules and make no model calls.
+Checks use local rules by default. In **More options**, **Match related mail**
+asks an already running local Ollama server at `127.0.0.1:11434` with
+`qwen3.5:4b` to compare up to 16 recent, otherwise ignored subjects with up
+to 12 interests from your topics and selected task and event titles. Use
+only with a trusted local installation. This option never downloads a model.
+A possible match can enter the brief. It cannot trigger an urgent alert or
+override a saved correction. If matching fails, the rules still run.
 Insurance updates, invitations and topic matches usually go into a single
 daily brief. Production alarm subjects such as `ALARM: "prod-api"` get a
 separate urgent notice. A matching newer `OK` clears that alarm. Verify
 the report in CloudWatch. Mail can be delayed or misleading, so keep your
 existing incident paging. **Review only** items never send a notification.
 
-Checks run about once a minute. Unavailable sources and inbox searches
-over 1,000 results show a warning. The brief waits for a complete check.
-Urgent alerts from available sources continue. Narrow the filter or restore access and
-try **Check now**. **Allow notifications** and **Reminders and watches**
+Checks run about once a minute. Open **Sources** for each last successful
+check in host time and the number of items to review. **Partial** means some
+checks failed. A quick connection failure gets one retry. Other failures wait
+for the next check. Narrow the subject filter if the inbox exceeds 1,000
+messages. Urgent alerts and a partial brief can still arrive. When the
+missing sources recover, a single follow-up brief can include remaining
+items. Choose **Check now** to refresh the review. **Allow notifications** and **Reminders and watches**
 must both be on. Quiet hours apply unless you allow urgent interruptions. If your chosen
 brief time falls inside quiet hours, the daily brief uses the end of quiet
 hours instead.
