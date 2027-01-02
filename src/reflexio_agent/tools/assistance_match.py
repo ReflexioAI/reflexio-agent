@@ -35,6 +35,7 @@ def _matches(interests, mail, revision, check):
         if cached and cached[0] > time.monotonic():
             return cached[1]
     check()
+    model_server.check_destination(model_server.OLLAMA)
     # A loopback server may front a cloud model. Reuse the host catalog's
     # local-only eligibility check before sending any watch content.
     if MODEL not in (local_setup.inventory(model_server.OLLAMA) or {}):
@@ -43,6 +44,7 @@ def _matches(interests, mail, revision, check):
     with httpx.Client(
         base_url=model_server.OLLAMA.removesuffix("/v1"), trust_env=False, timeout=12
     ) as client:
+        model_server.check_destination(model_server.OLLAMA)
         reply = client.post(
             "/api/chat",
             json={

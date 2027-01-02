@@ -180,7 +180,9 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
         delivery(result.enabled);
       }
     } catch {
-      if (state === before) status.textContent = localize("Refresh to check iPhone delivery.");
+      if (state === before && requestId === phoneRequest) {
+        status.textContent = localize("Refresh to check iPhone delivery.");
+      }
     }
   });
   function card(item) {

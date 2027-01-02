@@ -1267,9 +1267,25 @@ def test_personal_matching_is_opt_in_bounded_and_correctable(watch, inbox, tmp_p
         return next(i for i in owner("review")["items"] if i["title"].startswith("Predicting"))
 
     local = {}
-    monkeypatch.setattr(assistance_match.local_setup, "inventory", lambda endpoint: local)
+    server = {"endpoint": "https://example.org/v1", "restricted": True}
+    catalog = []
+
+    def inventory(endpoint):
+        catalog.append(endpoint)
+        server["restricted"] = True
+        return local
+
+    monkeypatch.setattr(
+        assistance_match.model_server, "read_config", lambda: {"model_server": server}
+    )
+    monkeypatch.setattr(assistance_match.local_setup, "inventory", inventory)
+    assert paper()["level"] == "ignore" and not catalog
+    server["restricted"] = False
     assert paper()["level"] == "ignore" and not calls
     local[assistance_match.MODEL] = "installed"
+    server["restricted"] = False
+    assert paper()["level"] == "ignore" and len(catalog) == 2 and not calls
+    server["endpoint"] = assistance_match.model_server.OLLAMA
     item = paper()
     assert item["level"] == "brief" and "Personal Agents" in item["reason"]
     assert paper() == item and len(calls) == 1

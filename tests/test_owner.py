@@ -342,12 +342,26 @@ def check_phone_settings(page, host):
     refresh = dict(token="cd" * 32, refresh=initial["registration"])
     renewed = page.evaluate(enroll, refresh)
     assert renewed["enabled"] and renewed["registration"] != initial["registration"]
+    # Let the previous Off query fail after a newer On response is visible.
+    page.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = (url, ...args) => {
+            if (!String(url).endsWith("/assistance-push")) return original(url, ...args);
+            window.fetch = original;
+            return new Promise((_, reject) => { window.failOldStatus = reject; });
+        };
+    }""")
+    refresh_phone()
+    page.wait_for_function("!!window.failOldStatus")
     page.locator("#assistancePhone").evaluate("""button=>{
         button.dataset.enabled="true";
         button.dispatchEvent(new Event("push-status"));
     }""")
     expect(panel.locator("#assistancePhone span")).to_have_text("On")
     persist = panel.locator("[data-persist] input")
+    expect(persist).to_be_visible()
+    page.evaluate("() => window.failOldStatus(new TypeError('offline'))")
+    expect(panel).not_to_contain_text("Refresh to check iPhone delivery.")
     persist.check()
     expect(persist).to_be_enabled()
     assert page.evaluate(enroll, {})["remembered"]
