@@ -1266,6 +1266,10 @@ def test_personal_matching_is_opt_in_bounded_and_correctable(watch, inbox, tmp_p
     def paper():
         return next(i for i in owner("review")["items"] if i["title"].startswith("Predicting"))
 
+    local = {}
+    monkeypatch.setattr(assistance_match.local_setup, "inventory", lambda endpoint: local)
+    assert paper()["level"] == "ignore" and not calls
+    local[assistance_match.MODEL] = "installed"
     item = paper()
     assert item["level"] == "brief" and "Personal Agents" in item["reason"]
     assert paper() == item and len(calls) == 1
@@ -1471,3 +1475,8 @@ def test_partial_brief_reserves_followed_event(watch, monkeypatch):
     recovered = list(assistance.calendar_items(NOW, [event, other], "Google Calendar"))
     recovered[0]["title"] = "Boarding pass ready"
     assert brief(recovered, {}) == "1 to review · Boarding pass ready"
+    event["title"] = "Other appointment AP456"
+    changed, _, _ = assistance.collect(
+        config, lambda: None, lambda: NOW, dict(id=assistance.key("saved", event["day"]))
+    )
+    assert not changed[0].get("pending_update")

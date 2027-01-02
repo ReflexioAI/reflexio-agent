@@ -7,6 +7,8 @@ import time
 
 import httpx
 
+from reflexio_agent.configuration import local_setup, model_server
+
 MODEL = "qwen3.5:4b"
 # Only the last input fingerprint and match indices, never the prompt or titles.
 _cache = {}
@@ -33,7 +35,14 @@ def _matches(interests, mail, revision, check):
         if cached and cached[0] > time.monotonic():
             return cached[1]
     check()
-    with httpx.Client(base_url="http://127.0.0.1:11434", trust_env=False, timeout=12) as client:
+    # A loopback server may front a cloud model. Reuse the host catalog's
+    # local-only eligibility check before sending any watch content.
+    if MODEL not in (local_setup.inventory(model_server.OLLAMA) or {}):
+        raise ValueError("Local model unavailable")
+    check()
+    with httpx.Client(
+        base_url=model_server.OLLAMA.removesuffix("/v1"), trust_env=False, timeout=12
+    ) as client:
         reply = client.post(
             "/api/chat",
             json={

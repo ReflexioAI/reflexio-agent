@@ -142,7 +142,7 @@ def task_items(now, items):
         )
 
 
-def calendar_items(now, events, source="Calendar", offers=None, waiting=""):
+def calendar_items(now, events, source="Calendar", offers=None, waiting=None):
     for index, event in enumerate(events):
         if not event["begins"]:
             continue
@@ -173,7 +173,11 @@ def calendar_items(now, events, source="Calendar", offers=None, waiting=""):
         )
         # A slow second source or local match can cross the event start.
         item["starts"] = when.isoformat()
-        if waiting and waiting == key(event["occurrence"], event["day"]):
+        if (
+            waiting
+            and waiting[0] == key(event["occurrence"], event["day"])
+            and _matches_event(event, waiting[1])
+        ):
             # Keep the event visible, but reserve its brief for the verified update.
             item["pending_update"] = True
             item["reason"] += " · Waiting for event updates"
@@ -389,16 +393,18 @@ def status_filter(subject, messages):
     )
 
 
+def _matches_event(event, ref):
+    return (
+        event["begins"]
+        and not event["all_day"]
+        and re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", event["title"], re.I)
+    )
+
+
 def followed(config, follow, events, messages, clock, check):
     """Bind the first preview to one occurrence. A later reuse of its reference needs consent."""
     ref = config["reference"]
-    matches = [
-        event
-        for event in events
-        if event["begins"]
-        and not event["all_day"]
-        and re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", event["title"], re.I)
-    ]
+    matches = [event for event in events if _matches_event(event, ref)]
     now = clock()
     today = now.date().isoformat()
     if today > follow["through"] or ("end" in follow and now.isoformat() >= follow["end"]):
@@ -523,6 +529,7 @@ def collect(config, check, clock, follow):
             if matched:
                 event, item = matched
                 primary.remove(event)
+                item["health_source"] = "Event updates"
                 items.append(item)
         except (ValueError, OSError, TypeError, KeyError, AttributeError):
             errors["Event updates"] = (
@@ -531,7 +538,11 @@ def collect(config, check, clock, follow):
     offers = {}
     if not errors and not config.get("reference") and messages and primary:
         offers = dict(commitments.offers(primary, messages))
-    waiting = follow.get("id", "") if config.get("reference") and errors else ""
+    waiting = (
+        (follow["id"], config["reference"])
+        if follow.get("id") and config.get("reference") and errors
+        else None
+    )
     items.extend(calendar_items(now, primary, "Google Calendar", offers, waiting))
     if config["calendar"]:
         try:
@@ -939,7 +950,7 @@ def handle(
                 count=sum(
                     1
                     for item in items
-                    if item["source"] == source
+                    if item.get("health_source", item["source"]) == source
                     and not item.get("hidden")
                     and item["level"] != "ignore"
                 ),

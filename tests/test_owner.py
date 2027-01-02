@@ -320,6 +320,22 @@ def check_phone_settings(page, host):
         == 403
     )
     expect(panel.locator("#assistancePhone span")).to_have_text("Off")
+    page.route(
+        "**/assistance-push",
+        lambda route: route.fulfill(json={"enabled": False, "configured": False}),
+    )
+
+    def refresh_phone():
+        panel.locator("#assistancePhone").evaluate("""button=>{
+            button.dataset.enabled="false";
+            button.dispatchEvent(new Event("push-status"));
+        }""")
+
+    refresh_phone()
+    expect(panel.locator("#assistancePhone span")).to_have_text("Host setup needed")
+    page.unroute("**/assistance-push")
+    refresh_phone()
+    expect(panel.locator("#assistancePhone span")).to_have_text("Off")
     enroll = 'async args=>await post("/assistance-push",args)'
     initial = page.evaluate(enroll, dict(token="ab" * 32))
     assert initial["enabled"]

@@ -162,16 +162,19 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     remember.checked = !!state.remembered;
     phone.querySelector("span").textContent = localize(!state.pushConfigured ? "Host setup needed" : enabled ? "On" : "Off");
   }
+  let phoneRequest = 0;
   phone.addEventListener("push-status", async () => {
+    const requestId = ++phoneRequest;
     if (!state) return;
     const before = state;
     state.phoneEnabled = phone.dataset.enabled === "true";
     state.registration = "";
     delivery(state.phoneEnabled);
-    if (!state.phoneEnabled) return;
     try {
       const result = await post("/assistance-push", {});
-      if (state === before && state.phoneEnabled) {
+      if (state === before && requestId === phoneRequest) {
+        state.pushConfigured = result.configured;
+        state.phoneEnabled = result.enabled;
         state.registration = result.registration;
         state.remembered = result.remembered;
         delivery(result.enabled);
