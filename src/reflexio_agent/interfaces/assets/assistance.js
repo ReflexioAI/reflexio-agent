@@ -103,6 +103,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     for (const [name, value] of Object.entries(state.config)) {
       if (name !== "google" && name !== "account") field(name)[typeof value === "boolean" ? "checked" : "value"] = value;
     }
+    field("local_match").closest("label").hidden = status === "delegated";
     field("follow").checked = !!state.config.reference;
     calendars(state.sources);
     if (empty && !state.revision) connected.checked = false;
@@ -159,7 +160,7 @@ window.setupAssistance = function ({post, el, node, localize, desktop, remote}) 
     phone.disabled = !enabled && !state.pushConfigured;
     persist.hidden = phone.hidden || !enabled || !state.registration;
     remember.checked = !!state.remembered;
-    phone.querySelector("span").textContent = localize(enabled ? "On" : state.pushConfigured ? "Off" : "Host setup needed");
+    phone.querySelector("span").textContent = localize(!state.pushConfigured ? "Host setup needed" : enabled ? "On" : "Off");
   }
   phone.addEventListener("push-status", async () => {
     if (!state) return;

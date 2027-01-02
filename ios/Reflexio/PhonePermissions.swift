@@ -125,7 +125,13 @@ struct PhonePermissions: View {
                     } header: {
                         Text("Proactive assistance")
                     } footer: {
-                        Text("Receive urgent alerts and daily briefs on this iPhone. Details stay in Reflexio. Access ends on disconnect or host restart.")
+                        if status.enabled && !status.configured {
+                            Text("Set up Apple push on the host to resume alerts.")
+                        } else if status.remembered {
+                            Text("This iPhone stays enrolled after host restarts. Turn off alerts or disconnect to remove it.")
+                        } else {
+                            Text("Details stay in Reflexio. Alerts end on disconnect or host restart.")
+                        }
                     }
                 }
                 if retryAssistance {

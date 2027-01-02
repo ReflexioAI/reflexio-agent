@@ -291,17 +291,19 @@ final class ReflexioTests: XCTestCase {
                 const {token,refresh} = JSON.parse(options.body);
                 if (token === 'test') window.current = 'initial';
                 if (token === 'new' && refresh === 'initial') window.current = 'rotated';
-                return {ok:true, json:async()=>({enabled:!!window.current,configured:true,registration:window.current})};
+                return {ok:true, json:async()=>({enabled:!!window.current,configured:true,registration:window.current,remembered:window.current === 'rotated'})};
             };
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
         let initial = try await connection.assistanceStatus()
         XCTAssertFalse(initial.enabled)
+        XCTAssertFalse(initial.remembered)
         await connection.refreshAssistanceToken { XCTFail("Disabled alerts asked for a token"); return "new" }
         let result = try await connection.assistanceStatus(initial, token: "test")
         XCTAssertTrue(result.enabled)
         await connection.refreshAssistanceToken { "new" }
         let refreshed = try await connection.assistanceStatus()
         XCTAssertEqual(refreshed.registration, "rotated")
+        XCTAssertTrue(refreshed.remembered)
         _ = try await browser.evaluateJavaScript("sessionStorage.reflexioConnection='replaced'")
         do {
             _ = try await connection.assistanceStatus(result, token: "")

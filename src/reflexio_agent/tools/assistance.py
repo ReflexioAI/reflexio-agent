@@ -142,7 +142,7 @@ def task_items(now, items):
         )
 
 
-def calendar_items(now, events, source="Calendar", offers=None):
+def calendar_items(now, events, source="Calendar", offers=None, waiting=""):
     for index, event in enumerate(events):
         if not event["begins"]:
             continue
@@ -171,6 +171,12 @@ def calendar_items(now, events, source="Calendar", offers=None):
             bool(travel and when - now <= timedelta(hours=3)),
             scope,
         )
+        # A slow second source or local match can cross the event start.
+        item["starts"] = when.isoformat()
+        if waiting and waiting == key(event["occurrence"], event["day"]):
+            # Keep the event visible, but reserve its brief for the verified update.
+            item["pending_update"] = True
+            item["reason"] += " · Waiting for event updates"
         if offers and index in offers:
             item["offer"] = dict(
                 **offers[index],
@@ -335,6 +341,7 @@ def revoke(account):
         watch = state.get("assistance", {})
         if account and watch.get("config", {}).get("account") == account:
             forget_source(watch, "Gmail")
+            watch.get("last_success", {}).pop("Event updates", None)
             watch.pop("mail_access", None)
             config = watch["config"]
             config.update(account="", subject="", topics="", local_match=False, **commitments.EMPTY)
@@ -431,6 +438,8 @@ def followed(config, follow, events, messages, clock, check):
         if not alert:
             return None
         item = suggestion("Google Calendar", event, ref, "", "", True, True, "Event updates")
+    # Followed notices have their own authorized window and can arrive mid-event.
+    item.pop("starts", None)
     item.update(
         title=f"{ref} · {info}"[:240],
         reason=f"{config['sender']} · {stamp:%H:%M}",
@@ -510,6 +519,7 @@ def collect(config, check, clock, follow):
     if config.get("reference") and not errors:
         try:
             matched = followed(config, follow, primary, messages, clock, check)
+            checked.add("Event updates")
             if matched:
                 event, item = matched
                 primary.remove(event)
@@ -521,7 +531,8 @@ def collect(config, check, clock, follow):
     offers = {}
     if not errors and not config.get("reference") and messages and primary:
         offers = dict(commitments.offers(primary, messages))
-    items.extend(calendar_items(now, primary, "Google Calendar", offers))
+    waiting = follow.get("id", "") if config.get("reference") and errors else ""
+    items.extend(calendar_items(now, primary, "Google Calendar", offers, waiting))
     if config["calendar"]:
         try:
             events, _ = task_calendar.mirror(now.date(), 2)
@@ -618,7 +629,7 @@ def handoff(watch, prefs, items, errors, now, token=None, phones=()):
             continue
         if item["level"] == "alert" and (not quiet or config["interrupt"]):
             alerts.append(dict(kind="urgent", body=item["title"] if prefs["previews"] else ""))
-        elif item["level"] == "brief" and brief:
+        elif item["level"] == "brief" and brief and not item.get("pending_update"):
             batch.append(item["title"])
         else:
             continue
@@ -737,6 +748,7 @@ def follow_offer(watch, items, now, token):
 
 def unfollow(watch):
     watch.pop("follow", None)
+    watch.get("last_success", {}).pop("Event updates", None)
     change(watch, config=watch["config"] | commitments.EMPTY, reviewed=False)
 
 
@@ -799,7 +811,7 @@ def handle(
                 watch["config"]["google"] = ""
             watch.pop("follow", None)
             if "config" in watch:
-                watch["config"].update(commitments.EMPTY)
+                watch["config"].update(commitments.EMPTY, local_match=False)
             watch.pop("last_success", None)
             change(watch, mode="off")
             return settings(watch, prefs, permissions)
@@ -891,7 +903,10 @@ def handle(
             history[source] = max(history.get(source, ""), timestamp)
         # Another source may have blocked after the last protected read.
         items = [
-            item for item in items if "cutoff" not in item or now.isoformat() < item.pop("cutoff")
+            item
+            for item in items
+            if ("starts" not in item or now.isoformat() < item.pop("starts"))
+            and ("cutoff" not in item or now.isoformat() < item.pop("cutoff"))
         ]
         if action in ("correct", "forget"):
             correct(watch, items, args, now)

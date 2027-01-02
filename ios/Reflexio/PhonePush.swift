@@ -91,6 +91,7 @@ extension Connection {
         let enabled: Bool
         let configured: Bool
         let registration: String
+        let remembered: Bool
     }
 
     var ownerChatReady: Bool {
@@ -122,13 +123,13 @@ extension Connection {
             if (key !== sessionStorage.reflexioConnection) return null;
             if (response.status === 401) return "expired";
             if (!response.ok) return null;
-            const {enabled, configured, registration = ""} = await response.json();
+            const {enabled, configured, registration = "", remembered = false} = await response.json();
             const button = document.querySelector('#assistancePhone');
             if (button) {
                 button.dataset.enabled = String(enabled);
                 button.dispatchEvent(new Event('push-status'));
             }
-            return {key,enabled,configured,registration};
+            return {key,enabled,configured,registration,remembered};
             """, arguments: ["previousKey": previous?.key ?? "", "change": token != nil, "token": token ?? "",
                               "refresh": refresh ? (previous?.registration ?? "") : ""],
             in: nil, contentWorld: .defaultClient)
@@ -150,7 +151,8 @@ extension Connection {
             throw URLError(.badServerResponse)
         }
         return AssistanceStatus(key: key, enabled: enabled, configured: configured,
-                                registration: data["registration"] as? String ?? "")
+                                registration: data["registration"] as? String ?? "",
+                                remembered: data["remembered"] as? Bool ?? false)
     }
 
     static let reviewAssistance = """

@@ -218,7 +218,10 @@ def test_watch_lifetime_and_revocation(tmp_path, monkeypatch):
     run("correct", id=item["id"], kind="alert")
     run("enable")
     events[0] = dict(EVENT, occurrence="different")
-    assert run("review")["errors"]
+    failed = run("review")
+    assert failed["errors"]
+    health = next(row for row in failed["health"] if row["source"] == "Event updates")
+    assert health["issue"] and health["last"] == NOW.isoformat(timespec="minutes")
     events[0] = EVENT
     proposed = run("poll")
     assert proposed["id"] and len(reads) == 1

@@ -1278,6 +1278,7 @@ def test_personal_matching_is_opt_in_bounded_and_correctable(watch, inbox, tmp_p
         assert "Using rules" in owner("review")["matching"]
     assert assistance_match.personalize([], "", "", lambda: None) == "No new candidates"
     owner("stop")
+    assert not watch()["config"]["local_match"]
 
 
 @pytest.mark.integration
@@ -1357,3 +1358,116 @@ def test_host_push_file_isolated_from_environment(tmp_path, monkeypatch):
     assert apple_push.configured() and apple_push._settings()["ENV"] == "production"
     monkeypatch.setenv("REFLEXIO_APNS_KEY_ID", "DIFFERENT")
     assert not apple_push.configured()
+
+
+@pytest.mark.integration
+def test_event_starts_while_matching(tmp_path, monkeypatch, watch, inbox):
+    now = NOW
+    rules = PermissionRules(tmp_path)
+
+    def request(action, **kwargs):
+        return assistance.handle({"action": action, **kwargs}, rules, lambda: now, owner=True)
+
+    flight = dict(
+        day=now.date().isoformat(),
+        begins=True,
+        all_day=False,
+        start=19 * 60 + 1,
+        end=20 * 60,
+        title="Flight EV123",
+    )
+    monkeypatch.setattr(assistance.task_calendar, "mirror", lambda *_: ([flight], []))
+
+    def model(*args):
+        nonlocal now
+        if slow:
+            now += timedelta(minutes=1)
+        return {}
+
+    slow = False
+    monkeypatch.setattr(assistance.assistance_match, "_matches", model)
+    inbox[:] = [message("one", "Random message")]
+    config = watch()["config"] | dict(local_match=True)
+    rev = request("preview", revision=watch()["revision"], changes=config)["revision"]
+    assert request("review", revision=rev)["items"][0]["level"] == "alert"
+    request("enable", revision=rev)
+    proposal = request("poll")
+    slow = True
+    assert not request("confirm", id=proposal["id"])["alerts"]
+
+
+@pytest.mark.unit
+def test_matching_uses_only_titles_and_recent_subjects(monkeypatch):
+    from reflexio_agent.tools import assistance_match as matcher
+
+    items = list(
+        assistance.mail_items(
+            assistance.DEFAULTS, [message(str(i), f"Study {i}") for i in range(20)]
+        )
+    )
+    items.append(
+        dict(source="Google Calendar", level="alert", title="From private note", cutoff="later")
+    )
+    assert matcher.personalize(items, "", "rev", lambda: None) == "No new candidates"
+    items.append(dict(source="Tasks", level="brief", title="Prepare for exam"))
+
+    def match(interests, mail, revision, check):
+        assert interests == ["Prepare for exam"]
+        assert [row["title"] for row in mail] == [f"Study {i}" for i in range(16)]
+        return {0: 0}
+
+    monkeypatch.setattr(matcher, "_matches", match)
+    assert matcher.personalize(items, "", "rev", lambda: None) == "Local matching active"
+    assert items[19]["reason"] == "Possible match · Prepare for exam"
+
+
+@pytest.mark.integration
+def test_calendar_discovery_preserves_read_error(watch, monkeypatch):
+    import subprocess
+
+    def unavailable(*args):
+        raise subprocess.CalledProcessError(1, "gog", stderr="Keychain private@example.org")
+
+    monkeypatch.setattr(calendar_api, "gog", unavailable)
+    assert not calendar_api.local_accounts()
+    cfg = dict(assistance.DEFAULTS, google=ACCOUNT, calendar=False, tasks=False)
+    _, errors, checked = assistance.collect(cfg, lambda: None, lambda: NOW, {})
+    assert not checked and errors == {"Google Calendar": "Unlock the host credential store."}
+
+
+@pytest.mark.integration
+def test_partial_brief_reserves_followed_event(watch, monkeypatch):
+    event = dict(
+        title="Ticket TR98",
+        day="2026-12-24",
+        begins=True,
+        all_day=False,
+        start=650,
+        end=720,
+        occurrence="saved",
+    )
+    other = event | dict(title="Discussion", occurrence="another")
+    config = assistance.DEFAULTS | dict(
+        calendar=False, tasks=False, google=ACCOUNT, account=ACCOUNT, reference="TR98"
+    )
+    watch_state = dict(config=config, records={})
+    monkeypatch.setattr(calendar_accounts, "primary_events", lambda *_: [event, other])
+    monkeypatch.setattr(gmail, "account", lambda: "disconnected")
+    items, errors, _ = assistance.collect(
+        config, lambda: None, lambda: NOW, dict(id=assistance.key("saved", event["day"]))
+    )
+    assert errors and items[0]["pending_update"]
+    prefs = notifications.DEFAULTS | dict(previews=True)
+
+    def brief(rows, issues):
+        rows = assistance.prepare(watch_state, rows, NOW)
+        handoff = assistance.handoff(watch_state, prefs, rows, issues, NOW)
+        confirmation: dict = assistance.handoff(
+            watch_state, prefs, rows, issues, NOW, handoff["id"]
+        )
+        return confirmation["alerts"][0]["body"]
+
+    assert brief(items, errors) == "Partial brief · 1 to review · Discussion"
+    recovered = list(assistance.calendar_items(NOW, [event, other], "Google Calendar"))
+    recovered[0]["title"] = "Boarding pass ready"
+    assert brief(recovered, {}) == "1 to review · Boarding pass ready"
