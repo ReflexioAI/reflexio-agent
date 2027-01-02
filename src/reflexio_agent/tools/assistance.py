@@ -4,12 +4,14 @@ import hashlib
 import json
 import re
 import subprocess
+import time
 from datetime import datetime, timedelta
 from email.utils import parseaddr
 from uuid import uuid4
 
-from reflexio_agent.configuration import home
+from reflexio_agent.configuration import google_cli, home
 from reflexio_agent.tools import (
+    assistance_match,
     calendar_accounts,
     commitments,
     gmail,
@@ -25,6 +27,7 @@ DEFAULTS = dict(
     account="",
     subject="",
     topics="",
+    local_match=False,
     brief="18:00",
     interrupt=False,
     **commitments.EMPTY,
@@ -292,7 +295,7 @@ def sources(permissions, owner, today):
 
 
 def validate(config, permissions, mail_access=""):
-    config = commitments.EMPTY | {"google": ""} | config
+    config = commitments.EMPTY | {"google": "", "local_match": False} | config
     if config.keys() != DEFAULTS.keys() or any(
         type(config[k]) is not type(v) for k, v in DEFAULTS.items()
     ):
@@ -318,6 +321,7 @@ def change(watch, **updates):
 
 
 def forget_source(watch, source):
+    watch.get("last_success", {}).pop(source, None)
     watch["rules"] = {
         s: v for s, v in watch.get("rules", {}).items() if not s.startswith(source + " · ")
     }
@@ -333,7 +337,7 @@ def revoke(account):
             forget_source(watch, "Gmail")
             watch.pop("mail_access", None)
             config = watch["config"]
-            config.update(account="", subject="", topics="", **commitments.EMPTY)
+            config.update(account="", subject="", topics="", local_match=False, **commitments.EMPTY)
             watch.pop("follow", None)
             change(watch)
             if not (config["tasks"] or config["calendar"] or config.get("google")):
@@ -348,7 +352,9 @@ def brief_time(config, prefs):
 
 
 def settings(watch, prefs, permissions):
-    config = commitments.EMPTY | {"google": ""} | watch.get("config", DEFAULTS)
+    config = (
+        commitments.EMPTY | {"google": "", "local_match": False} | watch.get("config", DEFAULTS)
+    )
     return dict(
         brief_time=brief_time(config, prefs),
         revision=watch.get("revision", ""),
@@ -438,8 +444,23 @@ def followed(config, follow, events, messages, clock, check):
     return event, item
 
 
+def _read_source(read, check):
+    """One retry for a fast connection failure. Slow reads wait for the next poll."""
+    started = time.monotonic()
+    try:
+        return read()
+    except (gmail.GmailReadError, subprocess.SubprocessError) as exc:
+        hint = exc.hint if isinstance(exc, gmail.GmailReadError) else google_cli.read_hint(exc)
+        if hint != google_cli.NETWORK or time.monotonic() - started >= 3:
+            raise
+    check()
+    return read()
+
+
 def collect(config, check, clock, follow):
-    items, errors = [], []
+    items, errors = [], {}
+    checked = set()
+
     messages = []
     if config["account"]:
         try:
@@ -447,27 +468,33 @@ def collect(config, check, clock, follow):
             messages = (
                 []
                 if status_filter(subject, [])
-                else gmail.inbox_headers(config["account"], subject, check)
+                else _read_source(
+                    lambda: gmail.inbox_headers(config["account"], subject, check), check
+                )
             )
             if status_filter(subject, messages):
-                errors.append(
+                errors["Gmail"] = (
                     "Use the alarm name in the Gmail filter to include recovery messages."
                 )
             else:
                 items.extend(list(mail_items(config, messages)))
+                checked.add("Gmail")
+        except gmail.GmailReadError as exc:
+            errors["Gmail"] = exc.hint
         except (ValueError, KeyError, TypeError):
-            errors.append(
-                "Gmail unavailable or over 1,000 messages. Check access or narrow the filter."
-            )
+            errors["Gmail"] = "Check the selected account on the host."
     check()
     primary = []
     if login := config.get("google"):
         try:
             start = clock().date()
-            primary = calendar_accounts.primary_events(login, start, check)
+            primary = _read_source(
+                lambda: calendar_accounts.primary_events(login, start, check), check
+            )
             if start != clock().date():
                 primary = []
                 raise ValueError("Date changed.")
+            checked.add("Google Calendar")
         except (
             OSError,
             ValueError,
@@ -475,8 +502,8 @@ def collect(config, check, clock, follow):
             TypeError,
             AttributeError,
             subprocess.SubprocessError,
-        ):
-            errors.append("Google Calendar unavailable. Check the connected account and try again.")
+        ) as exc:
+            errors["Google Calendar"] = google_cli.read_hint(exc)
         check()
     # A provider query can cross a deadline or midnight.
     now = clock()
@@ -488,7 +515,7 @@ def collect(config, check, clock, follow):
                 primary.remove(event)
                 items.append(item)
         except (ValueError, OSError, TypeError, KeyError, AttributeError):
-            errors.append(
+            errors["Event updates"] = (
                 "Check for one matching event today or tomorrow, the sender and the selected note."
             )
     offers = {}
@@ -499,19 +526,20 @@ def collect(config, check, clock, follow):
         try:
             events, _ = task_calendar.mirror(now.date(), 2)
             items.extend(calendar_items(now, events))
+            checked.add("Calendar")
         except (OSError, ValueError):
-            errors.append(
-                "Calendar unavailable. Refresh connected calendars and check local files."
-            )
+            errors["Calendar"] = "Refresh connected calendars and check local files."
     if config["tasks"]:
         try:
             result = tasks.sidebar("read")
             items.extend(task_items(now, result["items"]))
             if result.get("skipped"):
-                errors.append("Some task files could not be read.")
+                errors["Tasks"] = "Some task files could not be read."
+            else:
+                checked.add("Tasks")
         except (OSError, ValueError):
-            errors.append("Tasks unavailable. Check your task files.")
-    return list({item["id"]: item for item in items}.values()), errors
+            errors["Tasks"] = "Check your task files."
+    return list({item["id"]: item for item in items}.values()), errors, checked
 
 
 def correct(watch, items, args, now):
@@ -579,7 +607,8 @@ def handoff(watch, prefs, items, errors, now, token=None, phones=()):
     quiet = notifications.quiet(prefs, now)
     today = now.date().isoformat()
     brief = (
-        not (quiet or errors)
+        not quiet
+        and (not errors or watch.get("partial") != today)
         and now.strftime("%H:%M") >= brief_time(config, prefs)
         and watch.get("briefed") != today
     )
@@ -620,8 +649,14 @@ def handoff(watch, prefs, items, errors, now, token=None, phones=()):
     # brief can include late arrivals without postponing independent alarms.
     if batch:
         body = f"{len(batch)} to review · " + " · ".join(batch[:4])
+        # Reserve one partial batch and one complete batch. Previously attempted
+        # items drop out in prepare(), even when the missing source recovers.
+        if errors:
+            body = "Partial brief · " + body
+            watch.update(partial=today, partial_attempt=token)
+        else:
+            watch.update(briefed=today, brief_attempt=token)
         alerts.append(dict(kind="briefing", body=body[:300] if prefs["previews"] else ""))
-        watch.update(briefed=today, brief_attempt=token)
     for identity, (level, source) in selected.items():
         watch["records"].setdefault(identity, {}).update(
             sent=level, source=source, seen=today, attempt=token
@@ -671,6 +706,9 @@ def release(watch, token):
         if record.get("attempt") == token:
             record.pop("sent", None)
             del record["attempt"]
+    if watch.get("partial_attempt") == token:
+        watch.pop("partial")
+        watch.pop("partial_attempt")
     if watch.get("brief_attempt") == token:
         watch.pop("briefed")
         watch.pop("brief_attempt")
@@ -730,7 +768,7 @@ def handle(
         watch = state.get("assistance", {})
         if watch.get("config", {}).get("google") and (not owner or not permissions):
             raise PermissionError
-        if watch.get("mail_access") and not owner:
+        if (watch.get("mail_access") or watch.get("config", {}).get("local_match")) and not owner:
             raise PermissionError
         prefs = state["prefs"]
         mode = watch.get("mode", "off")
@@ -755,19 +793,22 @@ def handle(
         elif action == "stop":
             if watch.pop("mail_access", None):
                 forget_source(watch, "Gmail")
-                watch["config"].update(account="", subject="", topics="")
+                watch["config"].update(account="", subject="", topics="", local_match=False)
             if watch.get("config", {}).get("google"):
                 forget_source(watch, "Google Calendar")
                 watch["config"]["google"] = ""
             watch.pop("follow", None)
             if "config" in watch:
                 watch["config"].update(commitments.EMPTY)
+            watch.pop("last_success", None)
             change(watch, mode="off")
             return settings(watch, prefs, permissions)
         elif action in ("preview", "allow"):
             config = commitments.EMPTY | args["changes"]
             if config.get("account") == "":
-                config = dict(config, subject="", topics="")
+                config = dict(config, subject="", topics="", local_match=False)
+            if config.get("local_match") and not owner:
+                raise PermissionError
             if config.get("google") and action != "allow":
                 raise ValueError("Allow Google Calendar access first.")
             if mail_access and mail_access in accounts(permissions):
@@ -780,6 +821,8 @@ def handle(
                 forget_source(watch, "Gmail")
             if watch.get("config", {}).get("google") != config.get("google"):
                 forget_source(watch, "Google Calendar")
+            if config != watch.get("config"):
+                watch.pop("last_success", None)
             watch["follow"] = commitments.grant(config, clock().date())
             change(watch, mode="preview", config=config, reviewed=False, mail_access=mail_access)
             return settings(watch, prefs, permissions)
@@ -834,11 +877,18 @@ def handle(
         with notifications.store() as state:
             verify(state)
 
-    items, errors = collect(config, check, clock, follow)
+    items, errors, checked = collect(config, check, clock, follow)
+    matching = ""
+    if config.get("local_match") and "Gmail" in checked:
+        matching = assistance_match.personalize(items, config["topics"], revision, check)
     with notifications.store() as state:
         watch = verify(state)
         prefs = state["prefs"]
         now = clock()
+        history = watch.setdefault("last_success", {})
+        timestamp = now.isoformat(timespec="minutes")
+        for source in checked:
+            history[source] = max(history.get(source, ""), timestamp)
         # Another source may have blocked after the last protected read.
         items = [
             item for item in items if "cutoff" not in item or now.isoformat() < item.pop("cutoff")
@@ -866,7 +916,28 @@ def handle(
                 phones,
             )
         watch["reviewed"] = not errors
-        return dict(**settings(watch, prefs, permissions), items=items, errors=errors)
+        health = [
+            dict(
+                source=source,
+                last=history.get(source, ""),
+                issue=errors.get(source, ""),
+                count=sum(
+                    1
+                    for item in items
+                    if item["source"] == source
+                    and not item.get("hidden")
+                    and item["level"] != "ignore"
+                ),
+            )
+            for source in sorted(checked | errors.keys())
+        ]
+        return dict(
+            **settings(watch, prefs, permissions),
+            items=items,
+            health=health,
+            matching=matching,
+            errors=[f"{name} unavailable. {hint}" for name, hint in errors.items()],
+        )
 
 
 def filter_words(subject):

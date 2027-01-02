@@ -53,7 +53,7 @@ class Device(TypedDict):
 
 class DevicePresence:
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         # The client-provided display ID never authorizes a request. Bind grants to
         # a separate server-issued key, kept only for this connection's lifetime.
         self.grants: dict[tuple[str, str], tuple[str, Access]] = {}

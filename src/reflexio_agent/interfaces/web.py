@@ -171,7 +171,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "shared?": bool,
     },
     "/iphone-push": {"token": str},
-    "/assistance-push": {"token?": str, "refresh?": str},
+    "/assistance-push": {"token?": str, "refresh?": str, "remember?": bool, "registration?": str},
     "/device-alerts": {
         "action": str,
         "handoff?": str,
@@ -1675,15 +1675,16 @@ def serve(
                 return self.reply(503, {"error": "Apple push is not configured on this server."})
             key = self.headers.get("X-Reflexio-Connection", "")
             try:
-                registration = self.registry.assistance_push(
-                    key, self.bearer(), args.get("token"), args.get("refresh")
-                )
+                if not owner:
+                    raise PermissionError
+                registration, remembered = owner.assistance_push(key, self.bearer(), args)
             except PermissionError:
                 return self.reply(403, {})
             return self.reply(
                 200,
                 dict(
                     enabled=bool(registration),
+                    remembered=remembered,
                     configured=apple_push.configured(),
                     registration=registration,
                 ),
@@ -3061,7 +3062,7 @@ def serve(
                 if watch:
                     if action == "push":
                         if owner and (attempt := assistance.claim_phone(args["id"])):
-                            apple_push.deliver(owner.devices, attempt)
+                            apple_push.deliver(owner, attempt)
                         return self.reply(200, {})
                     result = assistance.handle(
                         args,
@@ -3074,11 +3075,15 @@ def serve(
                     )
                     if owner and (self.local() or self.remote) and "items" in result:
                         result["hasPhones"] = bool(owner.devices.destinations())
-                    if self.remote:
-                        result["phoneEnabled"] = bool(
-                            self.registry.assistance_push(key, self.bearer())
-                        )
+                    if owner and (self.local() or self.remote):
                         result["pushConfigured"] = apple_push.configured()
+                    if self.remote and owner:
+                        registration, remembered = owner.assistance_push(key, self.bearer(), {})
+                        result.update(
+                            phoneEnabled=bool(registration),
+                            remembered=remembered,
+                            registration=registration,
+                        )
                 else:
                     result = notifications.handle(
                         args,

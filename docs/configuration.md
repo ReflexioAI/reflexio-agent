@@ -247,7 +247,7 @@ command that opens the profile migrates it automatically. Use
 | `.internal/state/interface-access.json` | Owner approval and workspace sharing for exact page revisions. Missing approvals leave scripts and sharing off. |
 | `memory/*.md` | Personal and other facts, including the optional `display-name.md`. Profile and Dashboard read the same files. |
 | `.internal/state/profile-view.json` | Optional photo and keys shown or hidden on Profile. An older `profile.json` is ignored and left in place. |
-| `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
+| `.internal/state/` | Permissions, notifications (including local assistance settings, explicit rules, hashed occurrence IDs, last successful source check times, deferrals and handoff attempts), usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/notes-default-eligible` | Marks a new profile eligible for automatic Notes setup. An explicit disconnect takes precedence. |
 | `.internal/state/permissions.json` | Access rules and per-source revisions. A remembered personal read stores the source and an opaque AI connection identifier. No personal records are stored here. See [Personal data](chat.md#personal-data). |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
@@ -277,6 +277,11 @@ To roll back, restore your complete pre-upgrade backup in a separate directory
 and point the older version there with `REFLEXIO_HOME`.
 
 ## Owner access
+
+**Keep alerts after restarts** saves a push token only on that passkey device's
+entry in `.internal/state/owner.json`. Treat this private file as sensitive.
+The phone receives only generic alerts. Removing a device or resetting remote
+access removes its saved destination. See [push setup](../ios/README.md#optional-iphone-updates).
 
 Keep host administration available locally. Each owner origin must belong to a
 single trusted host. Protect DNS and TLS as well as the physical host. A synced

@@ -331,6 +331,13 @@ def check_phone_settings(page, host):
         button.dispatchEvent(new Event("push-status"));
     }""")
     expect(panel.locator("#assistancePhone span")).to_have_text("On")
+    persist = panel.locator("[data-persist] input")
+    persist.check()
+    expect(persist).to_be_enabled()
+    assert page.evaluate(enroll, {})["remembered"]
+    persist.uncheck()
+    expect(persist).to_be_enabled()
+    assert not page.evaluate(enroll, {})["remembered"]
     expect(panel.locator("[name=calendar]")).to_be_hidden()
     panel.get_by_text("More options", exact=True).click()
     expect(panel.get_by_text("Remote desktop", exact=True)).to_be_visible()

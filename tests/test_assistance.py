@@ -20,6 +20,7 @@ from reflexio_agent.tools import (
 
 NOW = datetime(2026, 12, 23, 19)
 ACCOUNT = "owner@example.org"
+ORIGINAL_RUN = gmail._run
 
 
 @pytest.fixture
@@ -629,7 +630,7 @@ def test_confirmation_refresh_and_brief_membership(watch, inbox, tmp_path):
 
 
 @pytest.mark.integration
-def test_incomplete_check_preserves_brief_but_not_urgent_work(watch, inbox, tmp_path, monkeypatch):
+def test_partial_brief_and_urgent_work_survive_missing_source(watch, inbox, tmp_path, monkeypatch):
     tasks.sidebar("create", "Urgent task", fields=dict(priority=1, due="2026-12-20"))
     tasks.sidebar("create", "Important task", fields=dict(flagged=True))
     watch("review")
@@ -639,7 +640,8 @@ def test_incomplete_check_preserves_brief_but_not_urgent_work(watch, inbox, tmp_
         offline.setattr(gmail, "account", lambda: "Disconnected")
         current = watch("confirm", id=pending["id"])
         assert current["incomplete"]
-        assert [a["kind"] for a in current["alerts"]] == ["urgent"]
+        assert [a["kind"] for a in current["alerts"]] == ["urgent", "briefing"]
+        assert not watch("poll")["alerts"]
     recovered = watch("poll")
     assert [a["kind"] for a in recovered["alerts"]] == ["urgent", "briefing"]
     assert watch("poll")["alerts"] == []
@@ -1142,3 +1144,216 @@ def test_apple_token_rotation_is_bound_to_existing_subscription():
     devices.assistance_push(key, bearer, "")
     assert not devices.assistance_push(key, bearer, token, rotated)
     assert devices.destinations() == {active: other}
+
+
+@pytest.mark.integration
+def test_health_recovery_and_no_private_errors(watch, inbox, monkeypatch):
+    import subprocess
+
+    from reflexio_agent.configuration import google_cli
+
+    tasks.sidebar("create", "Plan trip", fields=dict(flagged=True))
+    ready = watch("review")
+    assert all(row["last"] == "2026-12-23T19:00" for row in ready["health"])
+    assert next(row for row in ready["health"] if row["source"] == "Gmail")["count"] == 6
+    watch("enable")
+    now = NOW + timedelta(minutes=2)
+    sentinel = "private-query@example.org"
+    with monkeypatch.context() as offline:
+
+        def failure(*args, **kwargs):
+            raise subprocess.CalledProcessError(1, "gog", stderr="invalid_grant " + sentinel)
+
+        offline.setattr(gmail, "_run", ORIGINAL_RUN)
+        offline.setattr(subprocess, "run", failure)
+        result = watch("review", now)
+        assert "Sign in" in result["errors"][0] and sentinel not in json.dumps(result)
+        mail = next(row for row in result["health"] if row["source"] == "Gmail")
+        assert mail["last"] == "2026-12-23T19:00" and mail["issue"]
+        with notifications.store() as state:
+            assert sentinel not in json.dumps(state)
+            state["prefs"]["previews"] = True
+        assert watch("poll", now)["alerts"] == [
+            dict(kind="briefing", body="Partial brief · 1 to review · Plan trip")
+        ]
+        assert not watch("poll", now)["alerts"]
+    recovered = watch("poll", now)
+    assert not recovered["incomplete"]
+    assert [a["kind"] for a in recovered["alerts"]] == ["urgent", "briefing"]
+    assert "Plan trip" not in recovered["alerts"][1]["body"]
+    assert not watch("poll", now)["alerts"]
+    assert all(row["last"].endswith("19:02") for row in watch("review", now)["health"])
+    with notifications.store() as state:
+        assert all(
+            x not in json.dumps(state["assistance"]["last_success"]) for x in (ACCOUNT, "Plan trip")
+        )
+    watch("stop")
+    with notifications.store() as state:
+        assert "last_success" not in state["assistance"]
+    for word, hint in [
+        ("insufficientPermissions", "permissions"),
+        ("keychain", "Unlock"),
+        ("quota", "limit"),
+        ("dial tcp", "network"),
+    ]:
+        assert hint in google_cli.read_hint(subprocess.CalledProcessError(1, "gog", stderr=word))
+    assert "CLI" in google_cli.read_hint(FileNotFoundError())
+
+
+@pytest.mark.unit
+def test_transient_read_rechecks_before_retry():
+    from reflexio_agent.configuration import google_cli
+
+    calls = []
+
+    def read():
+        calls.append("read")
+        if len(calls) == 1:
+            raise gmail.GmailReadError(google_cli.NETWORK)
+        return "ok"
+
+    assert assistance._read_source(read, lambda: calls.append("check")) == "ok"
+    assert calls == ["read", "check", "read"]
+    calls.clear()
+
+    def revoke():
+        raise PermissionError
+
+    with pytest.raises(PermissionError):
+        assistance._read_source(read, revoke)
+    assert calls == ["read"]
+
+
+@pytest.mark.integration
+@pytest.mark.evaluation
+def test_personal_matching_is_opt_in_bounded_and_correctable(watch, inbox, tmp_path, monkeypatch):
+    from reflexio_agent.tools import assistance_match
+
+    permissions = PermissionRules(tmp_path)
+
+    def owner(action, **kwargs):
+        if action != "read":
+            kwargs["revision"] = owner("read")["revision"]
+        return assistance.handle(
+            dict(action=action, **kwargs), permissions, lambda: NOW, owner=True
+        )
+
+    inbox.insert(0, message("new", "Predicting when to intervene"))
+    config = assistance.DEFAULTS | dict(
+        account=ACCOUNT, topics="Personal Agents", local_match=True, subject="reflexio"
+    )
+    with pytest.raises(PermissionError):
+        watch("preview", changes=config)
+    owner("preview", changes=config)
+    with pytest.raises(PermissionError):
+        watch("read")
+    calls = []
+    result = '{"A":"Personal Agents"}'
+
+    def post(self, url, **kwargs):
+        assert str(self.base_url).rstrip("/") == "http://127.0.0.1:11434"
+        payload = kwargs["json"]["messages"][-1]["content"]
+        assert "prod-api" not in payload and "sale" not in payload and ACCOUNT not in payload
+        calls.append(payload)
+        return httpx.Response(
+            200,
+            json={"message": {"content": result}},
+            request=httpx.Request("POST", "http://localhost/"),
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+
+    def paper():
+        return next(i for i in owner("review")["items"] if i["title"].startswith("Predicting"))
+
+    item = paper()
+    assert item["level"] == "brief" and "Personal Agents" in item["reason"]
+    assert paper() == item and len(calls) == 1
+    owner("correct", id=item["id"], kind="ignore")
+    assert paper()["level"] == "ignore"
+    assert not any("Predicting" in str(entry) for entry in assistance_match._cache.values())
+    inbox.insert(0, message("later", "Unrelated note"))
+    for invalid in ("{}", '{"A":"UNKNOWN","B":"NONE"}', "not-json"):
+        result = invalid
+        assert "Using rules" in owner("review")["matching"]
+    assert assistance_match.personalize([], "", "", lambda: None) == "No new candidates"
+    owner("stop")
+
+
+@pytest.mark.integration
+def test_remember_phone_is_explicit_revocable_and_not_a_session(tmp_path, monkeypatch):
+    from reflexio_agent.interfaces.owner import Owner
+
+    saved = tmp_path / "owner.json"
+
+    def boot():
+        return Owner(saved, "https://reflexio.example", DevicePresence())
+
+    owner = boot()
+    owner.save(devices={"phone": {"name": "iPhone", "seen": 1}})
+    bearer, key = owner.devices.owner_session()
+    owner.viewers["phone"] = (bearer, key)
+
+    def register(**args):
+        return owner.assistance_push(key, bearer, args)
+
+    token = "cd" * 32
+    first, remembered = register(token=token)
+    assert not remembered and not boot().destinations()
+    with pytest.raises(PermissionError):
+        register(remember=True, registration="obsolete")
+    with pytest.raises(PermissionError):
+        register(token="", remember=True)
+    with pytest.raises(PermissionError):
+        owner.assistance_push(key, "wrong", {})
+    assert register(remember=True, registration=first) == (first, True)
+    assert token not in json.dumps(owner.status())
+    restarted = boot()
+    assert not restarted.sessions and not restarted.viewers
+    assert (
+        list(restarted.destinations().values()) == [token] and first not in restarted.destinations()
+    )
+    second, persisted = register(token="ab" * 32, refresh=first)
+    assert persisted and list(boot().destinations().values()) == ["ab" * 32]
+    owner.expire_assistance(first)
+    assert register() == (second, True)
+    assert register(remember=False, registration=second) == (second, False)
+    assert owner.destinations() and not boot().destinations()
+    with monkeypatch.context() as m:
+
+        def failed(**kwargs):
+            raise OSError
+
+        m.setattr(owner, "save", failed)
+        with pytest.raises(OSError):
+            register(remember=True, registration=second)
+    register(remember=True, registration=second)
+    register(token="")
+    assert not boot().destinations()
+    third, _ = register(token=token)
+    register(remember=True, registration=third)
+    owner.expire_assistance(third)
+    assert not boot().destinations()
+    fourth, _ = register(token=token)
+    register(remember=True, registration=fourth)
+    new = boot()
+    new.remove("phone")
+    assert not new.destinations() and not boot().destinations()
+
+
+@pytest.mark.unit
+def test_host_push_file_isolated_from_environment(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for key in list(os.environ):
+        if key.startswith("REFLEXIO_APNS_"):
+            monkeypatch.delenv(key)
+    (tmp_path / ".env").write_text(
+        f"REFLEXIO_APNS_KEY_FILE={tmp_path}/test.p8\nREFLEXIO_APNS_KEY_ID=TEST\nREFLEXIO_APNS_TEAM_ID=TEAM\nREFLEXIO_APNS_ENV=production\n"
+    )
+    assert not apple_push.configured()
+    (tmp_path / "test.p8").touch()
+    assert apple_push.configured() and apple_push._settings()["ENV"] == "production"
+    monkeypatch.setenv("REFLEXIO_APNS_KEY_ID", "DIFFERENT")
+    assert not apple_push.configured()

@@ -142,6 +142,13 @@ authorizes continuing help, five decisions remain separate.
    a way to reverse it. Measure missed, stale and duplicate prompts as
    well as timely help and the effort of reviewing it.
 
+Check sources independently. Make incomplete coverage visible and show
+the last success without saving source content. Send independent work once
+and reserve a follow-up for unseen work after recovery. An opt-in relevance
+model may suggest a possible match for review. Keep interruptions, explicit
+corrections, access checks and delivery decisions in code. A remembered
+phone destination requires separate consent and conveys no session rights.
+
 For example, a recovery can cancel a pending incident alert while a task
 to write the postmortem stays open. Muting a staging test must leave an
 independent production failure eligible to interrupt. Reconsider a
